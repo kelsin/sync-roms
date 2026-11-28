@@ -19,7 +19,7 @@ def _mounted(card):
 
 def _spruce(base, name, card, dry_run):
     if dry_run:
-        applied.show(spruce_settings.entries(card, base) + spruce_wifi.entries(base) + spruce_syncthing.entries(card, base)
+        applied.show(spruce_settings.entries(card, base) + spruce_wifi.entries(base, card) + spruce_syncthing.entries(card, base)
                      + spruce_hotkeys.entries(base) + spruce_retroarch.entries(base), True)
         return 0
     failed = spruce_settings.install(name, "spruce", base, False)
