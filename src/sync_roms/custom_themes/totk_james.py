@@ -1,5 +1,6 @@
 """The "ToTK - James" spruceOS theme: the ToTK theme with the Triforce and "James" as its title picture (in its preview
-too), a Collections card for the main menu, collections shown and no main menu title. It has no palette, so it is built once."""
+too), a Collections card for the main menu, collections shown and no main menu title. Its options/ (docs/theme-options-format.md) offer a "Vertical" variant: the
+system list as text with the system's picture beside it, like Collections. It has no palette, so it is built once."""
 import json
 import os
 import shutil
@@ -25,6 +26,8 @@ IGM = {  # the in-game menu's igm.json (spruceOS 4.5.0+), in the ToTK base theme
     },
 }
 IGM_FONT = "HYLIA.TTF"  # at the base theme's root, its title and grid font
+VARIANTS = (("grid", "Grid"), ("vertical", "Vertical"))  # the first is the default, the top-level files
+VERTICAL = {"systemSelectViewType": "TEXT_AND_IMAGE"}  # PyUI's system list view, a GRID_VIEW when unset
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "themes", "totk-james")
 
 
@@ -65,6 +68,7 @@ def build_named(base_dir, out_dir, style, title):
             config["collectionsEnabled"] = True  # PyUI's Show Collections, off when the theme doesn't set it
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(config, f, indent=4, ensure_ascii=False)
+    _write_options(dest)
     igm = {"name": style, **IGM}
     if os.path.isfile(os.path.join(dest, IGM_FONT)):  # a missing font would only fall back to stock
         igm["font"] = {"path": IGM_FONT}
@@ -72,3 +76,25 @@ def build_named(base_dir, out_dir, style, title):
         json.dump(igm, f, indent=4)
         f.write("\n")
     return dest
+
+
+def _write_options(dest):
+    """Write dest's options/: the manifest and applied.json, and each variant's config*.json (docs/theme-options-format.md)."""
+    options = os.path.join(dest, "options")
+    for name in sorted(os.listdir(dest)):
+        path = os.path.join(dest, name)
+        if not (name.startswith("config") and name.endswith(".json") and os.path.isfile(path)):
+            continue
+        with open(path, encoding="utf-8") as f:
+            config = json.load(f)
+        for variant, _ in VARIANTS:
+            folder = os.path.join(options, "variants", variant)
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                json.dump({**config, **(VERTICAL if variant == "vertical" else {})}, f, indent=4, ensure_ascii=False)
+    default = VARIANTS[0][0]
+    manifest = {"formatVersion": 1, "variants": {"default": default, "list": [{"id": v, "name": n} for v, n in VARIANTS]}}
+    for name, data in (("manifest.json", manifest), ("applied.json", {"variant": default})):
+        with open(os.path.join(options, name), "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+            f.write("\n")
