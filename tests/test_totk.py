@@ -9,7 +9,7 @@ import helpers  # noqa: E402,F401  (imports isolate first)
 from PIL import Image  # noqa: E402
 
 import sync_roms  # noqa: E402
-from sync_roms.custom_themes import totk_james, totk_kelsin  # noqa: E402
+from sync_roms.custom_themes import totk  # noqa: E402
 
 DATA = os.path.join(os.path.dirname(sync_roms.__file__), "data", "themes", "totk-james")
 
@@ -73,79 +73,78 @@ class Build(unittest.TestCase):
 
     def test_build_lays_art_over_base(self):
         self.config(json.dumps({"name": "ToTK", "title": {"size": 30}}))
-        dest = totk_james.build(self.base, self.out)
-        self.assertEqual(dest, os.path.join(self.out, "ToTK - James"))
+        dest = totk.build(self.base, self.out)
+        self.assertEqual(dest, os.path.join(self.out, "ToTK - Custom"))
         skin = os.path.join(dest, "skin")
-        self.assertEqual(read(os.path.join(skin, "bg-title.png")), read(os.path.join(DATA, "bg-title.png")))
+        self.assertEqual(read(os.path.join(skin, "bg-title.png")), read(os.path.join(DATA, "bg-title-kelsin.png")))
         for state in ("f", "n"):
             self.assertEqual(read(os.path.join(skin, f"ic-collection-{state}.png")),
                              read(os.path.join(DATA, "cards", f"rauru-{state}.png")))
-            for cid in totk_james.CHARACTERS:
+            for cid in totk.CHARACTERS:
                 self.assertTrue(os.path.exists(os.path.join(skin, f"ic-collection-{cid}-{state}.png")))
         self.assertTrue(os.path.exists(os.path.join(skin, "ic-game-f.png")))
         with open(os.path.join(dest, "config.json"), encoding="utf-8") as f:
             config = json.load(f)
-        self.assertEqual((config["name"], config["mainMenuTitle"], config["title"]), ("ToTK - James", "", {"size": 30}))
+        self.assertEqual((config["name"], config["mainMenuTitle"], config["title"]), ("ToTK - Custom", "", {"size": 30}))
         self.assertIs(config["collectionsEnabled"], True)
         self.assertNotIn("systemSelectViewType", config)
-        options = os.path.join(dest, "options")
-        with open(os.path.join(options, "manifest.json")) as f:
-            self.assertEqual([v["id"] for v in json.load(f)["variants"]["list"]], ["grid", "vertical"])
-        for variant, want in (("grid", None), ("vertical", "TEXT_AND_IMAGE")):
-            with open(os.path.join(options, "variants", variant, "config.json")) as f:
-                self.assertEqual(json.load(f).get("systemSelectViewType"), want)
 
     def test_build_replaces_previous_output(self):
         self.config("{}")
-        stray = os.path.join(self.out, "ToTK - James", "stray.txt")
+        stray = os.path.join(self.out, "ToTK - Custom", "stray.txt")
         os.makedirs(os.path.dirname(stray))
         open(stray, "w").close()
-        totk_james.build(self.base, self.out)
+        totk.build(self.base, self.out)
         self.assertFalse(os.path.exists(stray))
 
-    def test_system_icons_replace_the_bases_for_its_ids(self):
-        self.config("{}")
+    def test_variants_carry_their_own_files(self):
+        self.config(json.dumps({"name": "ToTK"}))
         for sub in ("", "sel"):
             os.makedirs(os.path.join(self.base, "icons", sub), exist_ok=True)
-        for sub in ("", "sel"):
-            Image.new("RGBA", (132, 143), (1, 2, 3, 255)).save(os.path.join(self.base, "icons", sub, "gba.png"))
-            Image.new("RGBA", (132, 143), (1, 2, 3, 255)).save(os.path.join(self.base, "icons", sub, "unknown.png"))
-        dest = totk_james.build(self.base, self.out)
-        for sub in ("", "sel"):
-            self.assertEqual(read(os.path.join(dest, "icons", sub, "gba.png")), read(os.path.join(DATA, "icons", sub, "gba.png")))
-            with Image.open(os.path.join(dest, "icons", sub, "unknown.png")) as im:
-                self.assertEqual(im.convert("RGBA").getpixel((0, 0)), (1, 2, 3, 255))
+            for name in ("gba", "unknown"):
+                Image.new("RGBA", (132, 143), (1, 2, 3, 255)).save(os.path.join(self.base, "icons", sub, f"{name}.png"))
+        dest = totk.build(self.base, self.out)
+        options = os.path.join(dest, "options")
+        with open(os.path.join(options, "manifest.json")) as f:
+            manifest = json.load(f)
+        self.assertEqual([v["name"] for v in manifest["variants"]["list"]], [
+            "Kelsin - Outline", "James - Outline", "Kelsin - Original", "James - Original", "Kelsin - Outline - Vertical",
+            "James - Outline - Vertical", "Kelsin - Original - Vertical", "James - Original - Vertical"])
+        self.assertEqual(manifest["variants"]["default"], "kelsin-outline")
+        with open(os.path.join(options, "applied.json")) as f:
+            self.assertEqual(json.load(f), {"variant": "kelsin-outline"})
+        for variant, _, person, icons, vertical in totk.variants():
+            folder = os.path.join(options, "variants", variant)
+            title = "bg-title-kelsin.png" if person == "kelsin" else "bg-title.png"
+            self.assertEqual(read(os.path.join(folder, "skin", "bg-title.png")), read(os.path.join(DATA, title)))
+            with open(os.path.join(folder, "config.json")) as f:
+                self.assertEqual(json.load(f).get("systemSelectViewType"), "TEXT_AND_IMAGE" if vertical else None)
+            for sub in ("", "sel"):
+                gba = read(os.path.join(folder, "icons", sub, "gba.png"))
+                if icons == "original":
+                    self.assertEqual(gba, read(os.path.join(DATA, "icons", sub, "gba.png")))
+                else:
+                    self.assertEqual(gba, read(os.path.join(self.base, "icons", sub, "gba.png")))
+                self.assertFalse(os.path.exists(os.path.join(folder, "icons", sub, "unknown.png")))
+        for sub in ("", "sel"):  # the top level is the default variant: the base's own icons
+            self.assertEqual(read(os.path.join(dest, "icons", sub, "gba.png")), read(os.path.join(self.base, "icons", sub, "gba.png")))
 
     def test_bom_config(self):
         self.config(json.dumps({"name": "ToTK"}), "utf-8-sig")
-        dest = totk_james.build(self.base, self.out)
+        dest = totk.build(self.base, self.out)
         with open(os.path.join(dest, "config.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["mainMenuTitle"], "")
 
     def test_preview_gets_the_title(self):
         self.config("{}")
         Image.new("RGB", (640, 480), (9, 80, 7)).save(os.path.join(self.base, "preview.png"))
-        dest = totk_james.build(self.base, self.out)
+        dest = totk.build(self.base, self.out)
         with Image.open(os.path.join(dest, "preview.png")) as preview, \
-                Image.open(os.path.join(DATA, "bg-title.png")) as title:
+                Image.open(os.path.join(DATA, "bg-title-kelsin.png")) as title:
             self.assertEqual(preview.size, (640, 480))
             self.assertEqual(preview.convert("RGB").crop((0, 0, 196, 51)).tobytes(), title.convert("RGB").tobytes())
             self.assertEqual(preview.convert("RGB").getpixel((196, 0)), (9, 80, 7))
             self.assertEqual(preview.convert("RGB").getpixel((0, 51)), (9, 80, 7))
-
-    def test_kelsin_build(self):
-        self.config(json.dumps({"name": "ToTK"}))
-        Image.new("RGB", (640, 480), (9, 80, 7)).save(os.path.join(self.base, "preview.png"))
-        dest = totk_kelsin.build(self.base, self.out)
-        self.assertEqual(dest, os.path.join(self.out, "ToTK - Kelsin"))
-        title = os.path.join(DATA, "bg-title-kelsin.png")
-        self.assertEqual(read(os.path.join(dest, "skin", "bg-title.png")), read(title))
-        self.assertEqual(read(os.path.join(dest, "skin", "ic-collection-f.png")),
-                         read(os.path.join(DATA, "cards", "rauru-f.png")))
-        with Image.open(os.path.join(dest, "preview.png")) as preview, Image.open(title) as im:
-            self.assertEqual(preview.convert("RGB").crop((0, 0, 196, 51)).tobytes(), im.convert("RGB").tobytes())
-        with open(os.path.join(dest, "config.json"), encoding="utf-8") as f:
-            self.assertEqual(json.load(f)["name"], "ToTK - Kelsin")
 
     def igm(self, dest, style):
         with open(os.path.join(dest, "igm.json"), encoding="utf-8") as f:
@@ -159,18 +158,18 @@ class Build(unittest.TestCase):
     def test_igm_json_with_hylia(self):
         self.config("{}")
         open(os.path.join(self.base, "HYLIA.TTF"), "wb").close()
-        for module in (totk_james, totk_kelsin):
+        for module in (totk,):
             igm = self.igm(module.build(self.base, self.out), module.STYLE)
             self.assertEqual(igm["font"], {"path": "HYLIA.TTF"})
 
     def test_igm_json_without_hylia(self):
         self.config("{}")
-        for module in (totk_james, totk_kelsin):
+        for module in (totk,):
             self.assertNotIn("font", self.igm(module.build(self.base, self.out), module.STYLE))
 
     def test_no_preview_in_base(self):
         self.config("{}")
-        dest = totk_james.build(self.base, self.out)
+        dest = totk.build(self.base, self.out)
         self.assertFalse(os.path.exists(os.path.join(dest, "preview.png")))
 
 
