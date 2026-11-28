@@ -745,7 +745,8 @@
     "resolution": "640x480",
     "firmwares": [
       "spruce"
-    ]
+    ],
+    "syncthing": false
   },
   {
     "id": "miyoo-flip",
@@ -770,7 +771,8 @@
       "allium",
       "spruce"
     ],
-    "network": false
+    "network": false,
+    "syncthing": false
   },
   {
     "id": "miyoo-mini-flip",
@@ -782,7 +784,8 @@
       "onion",
       "allium",
       "spruce"
-    ]
+    ],
+    "syncthing": false
   },
   {
     "id": "miyoo-mini-plus",
@@ -794,7 +797,8 @@
       "onion",
       "allium",
       "spruce"
-    ]
+    ],
+    "syncthing": false
   },
   {
     "id": "retroid-pocket-2s",

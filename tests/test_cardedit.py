@@ -436,7 +436,8 @@ class Flow(DataDir):
             with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(labels) or None):
                 cardedit.settings_menu("c", CATALOG["systems"], [])
             self.assertEqual(any("Spruce theme" in l for l in seen[-1]), shown)
-        self.assertEqual(seen[-1][-2:], ["🎨 One theme only: off", "🎨 Spruce theme: none"])
+        self.assertEqual(seen[-1][-3:-1], ["🎨 One theme only: off", "🎨 Spruce theme: none"])
+        self.assertTrue(seen[-1][-1].startswith("🔄 Syncthing"))
 
     @mock.patch.object(cardedit.theme_options, "manifest", lambda name: None)  # storage has no options theme
     def test_settings_menu_sets_and_clears_spruce_theme(self):
@@ -451,7 +452,7 @@ class Flow(DataDir):
         with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(labels) or next(picks)), \
                 mock.patch.object(cardedit.spruce_themes, "pick_one", return_value=False):
             cardedit.settings_menu("c", CATALOG["systems"], [])
-        self.assertEqual(seen[0][-1], "🎨 Spruce theme: Mono")
+        self.assertEqual(seen[0][-2], "🎨 Spruce theme: Mono")
         self.assertEqual(self.read("cards.json")["c"]["spruce_theme"], "Mono")
         with mock.patch.object(picker, "filter_list", side_effect=[9, None]), \
                 mock.patch.object(cardedit.spruce_themes, "pick_one", return_value=None) as pick:
@@ -475,7 +476,7 @@ class Flow(DataDir):
         picks = iter([8, 8, None])
         with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(labels) or next(picks)):
             cardedit.settings_menu("c", CATALOG["systems"], [])
-        self.assertEqual([l[-2] for l in seen], ["🎨 One theme only: off", "🎨 One theme only: on", "🎨 One theme only: off"])
+        self.assertEqual([l[-3] for l in seen], ["🎨 One theme only: off", "🎨 One theme only: on", "🎨 One theme only: off"])
         self.assertNotIn("one_theme", self.read("cards.json")["c"])
         with mock.patch.object(picker, "filter_list", side_effect=[8, None]):
             cardedit.settings_menu("c", CATALOG["systems"], [])

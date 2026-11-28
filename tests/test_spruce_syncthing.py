@@ -43,12 +43,38 @@ class Setting(helpers.DataDir):
         self.assertTrue(spruce_syncthing.enabled())
 
     def test_forced_settings_skip_syncthing_without_wifi(self):
-        store.write_cards({"c": {"device": "miyoo-mini", "layout": "spruce"}})
+        store.write_cards({"c": {"device": "anbernic-rg-28xx", "layout": "spruce"}})
         self.assertNotIn(self.ENABLE, spruce_syncthing.forced_settings("c"))
         store.write_cards({"c": {"device": "anbernic-rg-sp", "layout": "spruce"}})
         self.assertIn(self.ENABLE, spruce_syncthing.forced_settings("c"))
         usersettings.save_settings({"syncthing": False})
         self.assertEqual(spruce_syncthing.forced_settings("c"), [])
+
+    def test_slow_device_starts_off_and_the_card_overrides(self):
+        store.write_cards({"c": {"device": "miyoo-mini-flip", "layout": "spruce"}, "d": {"device": "anbernic-rg-sp", "layout": "spruce"}})
+        self.assertFalse(spruce_syncthing.enabled("c"))
+        self.assertEqual(spruce_syncthing.forced_settings("c"), [])
+        self.assertTrue(spruce_syncthing.enabled("d"))
+        cards = store.load_cards()
+        spruce_syncthing.set_enabled(cards["c"], True)
+        spruce_syncthing.set_enabled(cards["d"], False)
+        self.assertEqual((cards["c"]["syncthing"], cards["d"]["syncthing"]), (True, False))
+        store.write_cards(cards)
+        self.assertTrue(spruce_syncthing.enabled("c"))
+        self.assertFalse(spruce_syncthing.enabled("d"))
+        self.assertEqual(spruce_syncthing.forced_settings("d"), [])
+        spruce_syncthing.set_enabled(cards["d"], True)  # the default again: no field
+        self.assertNotIn("syncthing", cards["d"])
+        usersettings.save_settings({"syncthing": False})  # the setting wins over a card
+        self.assertFalse(spruce_syncthing.enabled("c"))
+
+    def test_toggle_in_the_card_editor(self):
+        from sync_roms import cardedit
+        store.write_cards({"c": {"device": "miyoo-mini-flip", "layout": "spruce"}})
+        self.assertTrue(cardedit.toggle_syncthing("c"))
+        self.assertIs(store.load_cards()["c"]["syncthing"], True)
+        self.assertFalse(cardedit.toggle_syncthing("c"))
+        self.assertNotIn("syncthing", store.load_cards()["c"])
 
     def test_config_set_takes_it(self):
         self.assertIs(commands.config_value("syncthing", "false"), False)

@@ -81,17 +81,17 @@ def _indent(text):
 MISSING = object()
 
 
-def allowed():
-    """{section: [keys]} that spruce_settings may hold (data/spruce-settings.json)."""
+def allowed(card=None):
+    """{section: [keys]} that spruce_settings may hold (data/spruce-settings.json); the keys Syncthing forces are left out while it is on (for the card)."""
     from . import spruce_syncthing
     sections = store.repo_json("spruce-settings")["sections"]
-    if not spruce_syncthing.enabled():
+    if not spruce_syncthing.enabled(card):
         return sections
     forced = spruce_syncthing.forced_keys()
     return {section: [k for k in keys if (section, k) not in forced] for section, keys in sections.items()}
 
 
-def wanted_settings():
+def wanted_settings(card=None):
     """[(section, key, value)] of the allowlisted spruce_settings entries; others, and a malformed value, are warned about once.
     While Syncthing is on, the keys it forces are dropped without a warning."""
     from . import spruce_syncthing
@@ -101,8 +101,8 @@ def wanted_settings():
     if not isinstance(saved, dict) or not all(isinstance(v, dict) for v in saved.values()):
         ui.warn("spruce_settings in settings.json must be {section: {key: value}}; ignored")
         return []
-    allow = allowed()
-    forced = spruce_syncthing.forced_keys() if spruce_syncthing.enabled() else set()
+    allow = allowed(card)
+    forced = spruce_syncthing.forced_keys() if spruce_syncthing.enabled(card) else set()
     result, unknown = [], []
     for section, keys in saved.items():
         for key, value in keys.items():
@@ -146,7 +146,7 @@ def entries(card, base):
     """[Entry] for every saved spruce setting that applies to the card's spruce-config.json, changed or not; [] when it can't be used."""
     from . import spruce_syncthing
     values = wanted()
-    extra = wanted_settings()
+    extra = wanted_settings(card)
     forced = spruce_syncthing.forced_settings(card)
     keys = _key_entries(base)
     if not values and not extra and not forced:
@@ -182,7 +182,7 @@ def install(card, layout_name, base, dry_run):
     _install_key(base, dry_run)
     from . import spruce_syncthing
     values = wanted()
-    extra = wanted_settings()
+    extra = wanted_settings(card)
     forced = spruce_syncthing.forced_settings(card)
     if not values and not extra and not forced:
         return 0

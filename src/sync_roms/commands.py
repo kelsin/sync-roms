@@ -12,7 +12,7 @@ import sys
 import webbrowser
 
 from . import collections as colls
-from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, guest, inventory, knulli_conf, m3u, names, pages_site, picker, runtime, s3, shared, spruce_settings, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
+from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, guest, inventory, knulli_conf, m3u, names, pages_site, picker, runtime, s3, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
@@ -446,7 +446,8 @@ def cards_list(args):
                      "guest": guest.is_guest(cards[name]),
                      "surprise": surprise.enabled(cards[name]), "theme": store.card_flag(cards[name], "theme"),
                      "collections": store.card_flag(cards[name], "custom_collections"),
-                     "raofflineproxy": store.card_flag(cards[name], "raofflineproxy")})
+                     "raofflineproxy": store.card_flag(cards[name], "raofflineproxy"),
+                     "syncthing": cards[name].get("layout") == "spruce" and spruce_syncthing.enabled(name)})
     if args.json:
         ui.emit_json(rows)
         return 0
@@ -477,6 +478,7 @@ def cards_list(args):
     # one fixed two-column slot per status emoji (blank when it doesn't apply), so several line up; add new ones here
     badges = lambda r: "".join(emoji if on else "  " for emoji, on in [("🎁", r["surprise"]), ("🎨", r["theme"]),
                                                                          ("💖", r["collections"]), ("🏆", r["raofflineproxy"]),
+                                                                         ("🔄", r["syncthing"]),
                                                                          ("👤", r["guest"])])
     ui.table([(r["name"], r["device"] or "(no device set)", r["layout"] or "", used(r), *picks(r), badges(r))
               for r in rows])

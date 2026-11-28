@@ -352,7 +352,7 @@ class Forced(InstallBase):
         self.assertNotIn("aren't shared", self.err.getvalue())
 
     def test_no_wifi_device_keeps_syncthing_off(self):
-        store.write_cards({"c": {"device": "miyoo-mini", "layout": "spruce"}})
+        store.write_cards({"c": {"device": "anbernic-rg-28xx", "layout": "spruce"}})
         self.run_install()
         self.assertEqual(self.values(), ["True", "True", "Always", "False"])
 

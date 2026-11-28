@@ -18,8 +18,28 @@ def data():
     return store.repo_json("syncthing")
 
 
-def enabled():
-    return usersettings.load_settings().get("syncthing") is not False
+def default_on(entry):
+    """Whether a card's cards.json entry syncs saves by default: yes, except on a device marked `"syncthing": false` (too slow)."""
+    device = entry.get("device") if isinstance(entry, dict) else None
+    return not any(d.get("id") == device and d.get("syncthing") is False for d in store.repo_json("devices"))
+
+
+def enabled(card=None):
+    """Whether Syncthing is on: the `syncthing` setting is not false and, for a card name, the card's `syncthing` field (a bool) or else its device's default."""
+    if usersettings.load_settings().get("syncthing") is False:
+        return False
+    if card is None:
+        return True
+    entry = store.saved_card(card)
+    on = entry.get("syncthing")
+    return on if isinstance(on, bool) else default_on(entry)
+
+
+def set_enabled(entry, on):
+    """Save a card's Syncthing choice in its cards.json entry: stored only when it differs from `default_on`."""
+    entry.pop("syncthing", None)
+    if on != default_on(entry):
+        entry["syncthing"] = on
 
 
 def forced_keys():
@@ -29,7 +49,7 @@ def forced_keys():
 
 def forced_settings(card):
     """[(section, key, value)] sync sets on the card's spruce-config.json: [] when off, and without enableSyncthing on a device with no WiFi."""
-    if not enabled():
+    if not enabled(card):
         return []
     no_wifi = _no_wifi(card)
     return [(section, key, value) for section, keys in data()["spruce"]["settings"].items()
@@ -325,7 +345,7 @@ def _config_entries(base, srv):
 
 def entries(card, base):
     """[Entry] for every Syncthing core and RetroArch save setting, changed or not; [] when Syncthing is off."""
-    if not enabled():
+    if not enabled(card):
         return []
     warnings = []
     result = []
@@ -355,7 +375,7 @@ def entries(card, base):
 
 def run(card, layout_name, base, dry_run):
     """Set the Syncthing cores and RetroArch save settings on a spruce card. 0: a problem is a warning."""
-    if layout_name != "spruce" or not enabled():
+    if layout_name != "spruce" or not enabled(card):
         return 0
     writes, lines, warnings = [], [], []
     srv = server()
