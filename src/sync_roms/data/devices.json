@@ -11,6 +11,7 @@
   },
   {
     "id": "anbernic-rg-cubexx",
+    "wifi_band": "2.4",
     "name": "Anbernic RG CubeXX",
     "soc": "Allwinner H700",
     "screen": "1:1",
@@ -65,6 +66,7 @@
   },
   {
     "id": "anbernic-rg-sp",
+    "wifi_band": "2.4",
     "name": "Anbernic RG SP",
     "soc": "Allwinner H700",
     "screen": "3:2",
@@ -129,6 +131,7 @@
   },
   {
     "id": "anbernic-rg-34xx",
+    "wifi_band": "2.4",
     "name": "Anbernic RG34XX",
     "soc": "Allwinner H700",
     "screen": "3:2",
@@ -145,6 +148,7 @@
   },
   {
     "id": "anbernic-rg-34xxsp",
+    "wifi_band": "2.4",
     "name": "Anbernic RG34XX SP",
     "soc": "Allwinner H700",
     "screen": "3:2",
@@ -202,6 +206,7 @@
   },
   {
     "id": "anbernic-rg-35xxh",
+    "wifi_band": "2.4",
     "name": "Anbernic RG35XX H",
     "soc": "Allwinner H700",
     "screen": "4:3",
@@ -218,6 +223,7 @@
   },
   {
     "id": "anbernic-rg-35xx-plus",
+    "wifi_band": "2.4",
     "name": "Anbernic RG35XX Plus",
     "soc": "Allwinner H700",
     "screen": "4:3",
@@ -234,6 +240,7 @@
   },
   {
     "id": "anbernic-rg-35xx-pro",
+    "wifi_band": "2.4",
     "name": "Anbernic RG35XX Pro",
     "soc": "Allwinner H700",
     "screen": "4:3",
@@ -250,6 +257,7 @@
   },
   {
     "id": "anbernic-rg-35xxsp",
+    "wifi_band": "2.4",
     "name": "Anbernic RG35XX SP",
     "soc": "Allwinner H700",
     "screen": "4:3",
@@ -306,6 +314,7 @@
   },
   {
     "id": "anbernic-rg-40xxh",
+    "wifi_band": "2.4",
     "name": "Anbernic RG40XX H",
     "soc": "Allwinner H700",
     "screen": "4:3",
@@ -322,6 +331,7 @@
   },
   {
     "id": "anbernic-rg-40xxv",
+    "wifi_band": "2.4",
     "name": "Anbernic RG40XX V",
     "soc": "Allwinner H700",
     "screen": "4:3",

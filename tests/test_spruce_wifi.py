@@ -8,7 +8,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import cardfs, spruce_wifi, usersettings  # noqa: E402
+from sync_roms import cardfs, spruce_wifi, store, usersettings  # noqa: E402
 
 HEADER = "ctrl_interface=/var/run/wpa_supplicant\nupdate_config=1\n\n"
 VALEFOR = '\nnetwork={\n    ssid="Valefor"\n    psk="cakeordeath"\n}\n'
@@ -185,6 +185,71 @@ class Install(helpers.CardDir):
             self.run_install([{"ssid": "Valefor", "psk": "cakeordeath"}])
         self.assertEqual(self.failures, 1)
         self.assertIn("read-only", self.err.getvalue())
+
+
+FREQ = "    freq_list=2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462\n"
+PINNED = '\nnetwork={\n    ssid="Valefor"\n    psk="cakeordeath"\n' + FREQ + "}\n"
+NET = {"ssid": "Valefor", "psk": "cakeordeath"}
+
+
+class Band(Install):
+    def device(self, device):
+        store.write_cards({"c": {"device": device, "layout": "spruce"}})
+
+    def test_flagged_device_pins_to_2_4(self):
+        self.device("anbernic-rg-sp")
+        self.run_install([NET])
+        self.assertEqual(self.conf(), HEADER + PINNED)
+
+    def test_unflagged_device_does_not(self):
+        self.device("miyoo-mini")
+        self.run_install([NET])
+        self.assertEqual(self.conf(), HEADER + VALEFOR)
+
+    def test_band_2_4_forces_and_auto_opts_out(self):
+        self.device("miyoo-mini")
+        self.run_install([{**NET, "band": "2.4"}])
+        self.assertEqual(self.conf(), HEADER + PINNED)
+        self.device("anbernic-rg-sp")
+        self.run_install([{**NET, "band": "auto"}])
+        self.assertEqual(self.conf(), HEADER + VALEFOR)
+
+    def test_bad_band_is_skipped_with_a_warning(self):
+        self.put(HEADER + VALEFOR)
+        self.run_install([{**NET, "band": "5"}, {"ssid": "Home", "psk": "device-pw", "band": 2.4}])
+        self.assertEqual(self.conf(), HEADER + VALEFOR)
+        self.assertIn("Valefor band", self.err.getvalue())
+        self.assertIn("Home band", self.err.getvalue())
+        self.assertNotIn("cakeordeath", self.err.getvalue())
+
+    def test_existing_block_gains_the_line_and_then_is_a_no_op(self):
+        self.device("anbernic-rg-sp")
+        self.put(HEADER + VALEFOR + HOME)
+        out = self.run_install([NET])
+        self.assertIn("Updating the Valefor", out)
+        self.assertEqual(self.conf(), HEADER + HOME + PINNED)
+        before = os.stat(self.path).st_mtime_ns
+        self.assertIn("already on the card", self.run_install([NET]))
+        self.assertEqual(os.stat(self.path).st_mtime_ns, before)
+
+    def test_switching_to_auto_removes_the_line(self):
+        self.put(HEADER + PINNED)
+        out = self.run_install([{**NET, "band": "auto"}])
+        self.assertIn("Updating the Valefor", out)
+        self.assertEqual(self.conf(), HEADER + VALEFOR)
+
+    def test_entries_use_the_cards_device(self):
+        self.device("anbernic-rg-sp")
+        self.put(HEADER + VALEFOR)
+        usersettings.save_settings({"wifi_networks": [NET]})
+        self.assertEqual(spruce_wifi.entries(self.card, "c")[0].old, "different")
+        self.assertEqual(spruce_wifi.entries(self.card)[0].old, "present")
+
+    def test_exactly_these_devices_are_flagged(self):
+        flagged = {d["id"] for d in store.repo_json("devices") if d.get("wifi_band") == "2.4"}
+        self.assertEqual(flagged, {f"anbernic-rg-{n}" for n in
+                                   ("sp", "34xxsp", "34xx", "cubexx", "35xxsp", "35xxh", "35xx-plus", "35xx-pro", "40xxh", "40xxv")})
+        self.assertTrue(all(d.get("wifi_band") in (None, "2.4") for d in store.repo_json("devices")))
 
 
 if __name__ == "__main__":
