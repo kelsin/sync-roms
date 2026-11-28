@@ -1,0 +1,76 @@
+# Drawing ToTK system art
+
+For whoever adds, redraws or regenerates the ToTK system cards in `src/sync_roms/data/themes/totk-james/systems/`.
+Each card is a gold glowing line drawing of a system on the ToTK collection card (swirl background, cream frame,
+Triforce divider), with the system's title in the theme's HYLIA font at the bottom: the same card as the collection
+art (`tools/gen_zelda_art.py`), at the same sizes (336x480, 210x300, 140x200).
+
+## Where things are
+
+| Path | Holds |
+|---|---|
+| `tools/gen_totk_systems.py` | The renderer: fits a drawing in the card, adds the glow, frame and title, writes the three sizes |
+| `tools/totk_systems/<group>.py` | The drawings, one function per system, ending with `DRAWINGS = {"<outline id>": func}` |
+| `tools/totk_systems/common.py` | Shared helpers: `dpad`, `pill`, `grille`, plus `arc`, `rounded`, `spline`, `mirror`, `turn`, `star` |
+| `tools/totk_systems/names.py` | `NAMES` (each outline id's card title; `None` for no title), `ALIASES` (ids that reuse another's drawing), `OUTLINE_IDS` (sync-roms ids whose outline id differs), `DEFAULT` |
+| `tools/gen_theme_art.py` | The `Pen` drawing API and the rough-edge inking the renderer uses |
+| `tests/test_totk_systems.py` | Every outline id has a drawing or alias; every spruce system has its three sizes and nothing else is there |
+
+The ids are Art Book Next's `artwork-outline` ids (ES-DE system names), all 212 of them. Every one is drawn, but
+only the systems spruce cards sync (`systems.json` entries with a `spruce` folder, through `OUTLINE_IDS`) plus
+`_default` are committed as PNGs.
+
+## Regenerating
+
+```bash
+uv run python tools/gen_totk_systems.py                # the spruce set; removes any other card in the folder
+uv run python tools/gen_totk_systems.py --all          # every outline system, for another frontend
+uv run python tools/gen_totk_systems.py --ref gb gbc   # those ids only, plus a review sheet in the cache
+```
+
+It reads the HYLIA font from the ToTK theme in storage (`os/spruceos/themes/ToTK/`, `--base` for another folder)
+and, for `--ref`, the outlines from the Art Book Next archive in storage's `os/esde/themes/` (unpacked once to
+`~/.sync-roms/cache/theme-art/outline/<id>.png`). It never writes to storage. Commit the PNGs with the drawing
+change. Run the tests after: `uv run python tools/run_tests.py`.
+
+A new spruce system in `systems.json` needs a card: if its bucket isn't an outline id, add it to `OUTLINE_IDS`
+(or, with no outline, a new `NAMES` entry and a drawing), then regenerate.
+
+## Drawing a system
+
+1. **Look at the original.** Read `~/.sync-roms/cache/theme-art/outline/<id>.png` (run any `--ref` once to unpack
+   them). It shows which subject to draw (console, controller, handheld, computer, logo, mascot). The originals are
+   cut off on the right by the theme's slanted band and drawn at an angle, so never trace or mirror them.
+2. **Research.** Search the web for photos of the real thing: button layout, proportions, screen position, ports,
+   logo shape. Real asymmetry matters (a Game Boy has a D-pad on the left and A/B on the right, not two D-pads).
+3. **Draw the whole subject**, straight and front-on (or in its clearest view), in the module for its group: a
+   function named after the id (`-` → `_`; a leading digit or underscore gets a word, e.g. `three_do`, `default`)
+   with a `# what it is` comment, added to that module's `DRAWINGS`. A system whose outline is another's drawing
+   goes in `ALIASES` instead.
+4. **Check it.** `uv run python tools/gen_totk_systems.py --ref <id>` (up to 3 ids per sheet) prints a sheet path
+   with the original next to the new card. Read it, then crop and enlarge the drawing 2x to check every join, line
+   end and overlap. Compare with the cards around it. Review sheets stay out of the repo.
+
+## Drawing rules
+
+- **Units:** draw in a box of about -50..50, y down. The renderer fits the drawing's bounding box into 268x280 px, so
+  size is automatic, but the stroke is a fixed 7 px. In a drawing 100 units wide the stroke is about 2.6 units, so
+  keep parallel lines and small details at least about 5 units apart, and simplify what would blob together (a dense
+  keypad becomes fewer, bigger keys). Tall, narrow subjects scale up and can carry more detail; very wide or very
+  tall ones come out small.
+- **Pen:** `p.l(pts)` polyline, `p.pg(pts, r)` rounded closed polygon, `p.c(pts)` open spline, `p.cc(pts)` closed
+  spline, `p.o(cx, cy, rx, ry=None, rot=0)` ellipse, `p.rr(x0, y0, x1, y1, r, rot=0)` rounded rect,
+  `p.path(pts, closed, opaque)`, `p.fill(pts)` (a small solid shape, sparingly), `with p.inside(shape):` (cuts
+  strokes at that outline), `p.dash(...)`.
+- **No wobble:** no jitter or varying thickness; the renderer adds the rough edge.
+- **Line ends:** every end lands on another stroke, runs into an outline via `p.inside` (draw the detail too long),
+  or is an obviously free mark (a cable end, motion dashes). No ends stopping just short of an outline or poking past
+  it.
+- **Overlaps:** drawn back to front, with `opaque=True` on the front shape; no line runs through a shape in front.
+- **Shapes:** prefer `arc`, `rounded` polygons and `mirror` of one half (only for parts that really are symmetric)
+  over a closed spline through a few points, which comes out lumpy. Use `spline` for open curves and for outlines
+  with about ten evenly spaced points. Close every shape.
+- **Subject:** draw it as it really looks. When the outline isn't a device (an engine, a game, an app, a
+  collection), draw the same subject as a clean, recognisable simplification, not a detailed copy of a trademarked
+  logo or character. Write text only as a few big letters that read clearly ("3DO", "EPIC"); otherwise use a shape.
+- **Titles:** HYLIA has only plain letters; the renderer folds accents and `²` (`SAM Coupé` → `SAM Coupe`).
