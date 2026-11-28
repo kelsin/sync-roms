@@ -1,0 +1,157 @@
+"""Make the ToTK-style system art: one card per Art Book Next outline system, drawn whole in the collection art's style.
+
+Each system's drawing (tools/totk_systems/) is a gold glowing line drawing on the same card as the ToTK collection art
+(gen_zelda_art.py), with the system's title (totk_systems/names.py) at the bottom. Writes
+src/sync_roms/data/themes/totk-james/systems/Imgs|Imgs_med|Imgs_small/<system>.png for every system with a drawing.
+With --sheet, also writes a contact sheet to the cache; with --ref, a sheet of each system's Art Book Next outline next
+to its card (the outline read from the theme archive in storage). Prints the sheets' paths.
+
+uv run python tools/gen_totk_systems.py [--base DIR] [--sheet] [--ref] [system ...]
+"""
+
+import argparse
+import os
+import random
+import sys
+import tarfile
+import unicodedata
+import zlib
+
+from PIL import Image, ImageChops
+
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(TOOLS, "..", "src"))
+sys.path.insert(0, TOOLS)
+import gen_theme_art as g  # noqa: E402
+import gen_zelda_art as z  # noqa: E402
+import totk_systems  # noqa: E402
+from sync_roms import store  # noqa: E402
+from totk_systems.names import NAMES  # noqa: E402
+
+OUT = os.path.join(store.REPO_DATA, "themes", "totk-james", "systems")
+ARCHIVE = "/Volumes/roms/os/esde/themes/art-book-next-es-de.tar.gz"
+BOX = (268, 280)  # px the drawing is fitted in
+CENTRE_Y = 200
+STROKE = 7.0
+
+
+def lines(draw, seed):
+    """The drawing as an L mask (W x H), fitted in BOX and centred at (W / 2, CENTRE_Y)."""
+    pen = g.Pen()
+    draw(pen)
+    pts = [q for stroke, *_ in pen.strokes for q in stroke]
+    xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+    mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    u = min(BOX[0] / max(max(xs) - min(xs), 1), BOX[1] / max(max(ys) - min(ys), 1))
+
+    def place(stroke):
+        return [(z.W / 2 + (x - mx) * u, CENTRE_Y + (y - my) * u) for x, y in stroke]
+
+    strokes = [(place(s), closed, opaque, clip and place(clip)) for s, closed, opaque, clip in pen.strokes]
+    g.W, g.H, g.STROKE = z.W, z.H, STROKE
+    return g._ink(strokes, random.Random(seed))
+
+
+def plain(name):
+    """name without accents and with ² as 2: HYLIA has only plain letters."""
+    return "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
+
+
+def render(system, draw, font_path):
+    """The card of system, RGBA W x H."""
+    seed = zlib.crc32(system.encode())
+    img = z.swirls(seed, (44, 44, 40), (28, 28, 26))
+    ink = lines(draw, seed)
+    layer, blur = z.glow(ink, (255, 200, 90), 9, 0.9)
+    img.paste(layer, mask=blur)
+    img.paste(Image.new("RGB", (z.W, z.H), z.GOLD), mask=ink)
+    z.frame(img, z.CREAM)
+    z.divider(img, 370, z.GOLD)
+    if NAMES[system]:
+        z.title(img, plain(NAMES[system]), z.CREAM, 392, font_path)
+    img.putalpha(z.corner_mask())
+    return img
+
+
+def outline(system, archive=ARCHIVE):
+    """The Art Book Next outline of system, its lines light on dark and cropped, or None."""
+    cache = os.path.join(store.cache_dir(), "theme-art", "outline")
+    path = os.path.join(cache, f"{system}.png")
+    if not os.path.isfile(path):
+        os.makedirs(cache, exist_ok=True)
+        with tarfile.open(archive) as tar:
+            for member in tar.getmembers():
+                if "/_inc/systems/artwork-outline/" in member.name and member.name.endswith(".png"):
+                    with open(os.path.join(cache, os.path.basename(member.name)), "wb") as f:
+                        f.write(tar.extractfile(member).read())
+    if not os.path.isfile(path):
+        return None
+    with Image.open(path) as im:
+        im = im.convert("RGBA")
+    band = max(c for c in im.getcolors(1 << 20) if c[1][3] == 255)[1]
+    ink = ImageChops.subtract(im.convert("L"), Image.new("L", im.size, int(sum(band[:3]) / 3)))
+    ink = ImageChops.multiply(ink.point(lambda v: min(255, v * 3)), im.getchannel("A"))
+    box = ink.point(lambda v: 255 if v > 80 else 0).getbbox()
+    return ink.crop(box) if box else ink
+
+
+def ref_sheet(systems, found, font_path, path):
+    """Rows of (outline, card) per system."""
+    pad, cw = 12, 300
+    rows = []
+    for system in systems:
+        card = render(system, totk_systems.draw_for(system, found), font_path)
+        ref = outline(system) or Image.new("L", (10, 10))
+        ref = ref.resize((cw, round(ref.height * cw / ref.width))) if ref.width > cw else ref
+        rows.append((ref, card))
+    w = pad * 3 + cw + z.W
+    sheet = Image.new("RGB", (w * 2, pad + sum(max(r.height, c.height) + pad for r, c in rows[::2])), (60, 60, 60))
+    y = pad
+    for i in range(0, len(rows), 2):
+        for j, (ref, card) in enumerate(rows[i:i + 2]):
+            x = j * w
+            sheet.paste(Image.new("RGB", ref.size, (20, 20, 20)), (x + pad, y))
+            sheet.paste((230, 230, 230), (x + pad, y), ref)
+            sheet.paste(card, (x + pad * 2 + cw, y), card)
+        y += max(max(r.height, c.height) for r, c in rows[i:i + 2]) + pad
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    sheet.save(path)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--base", default=z.BASE, help="the ToTK base theme folder, for its font (read only)")
+    ap.add_argument("--sheet", action="store_true", help="also write a contact sheet to the cache")
+    ap.add_argument("--ref", action="store_true", help="also write the outline-and-card review sheet to the cache")
+    ap.add_argument("systems", nargs="*", help="system ids (default: every system with a drawing)")
+    args = ap.parse_args()
+    font_path = os.path.join(args.base, "HYLIA.TTF")
+    found = totk_systems.drawings()
+    unknown = [s for s in args.systems if s not in NAMES]
+    if unknown:
+        ap.error(f"not an outline system: {', '.join(unknown)}")
+    systems = args.systems or [s for s in NAMES if totk_systems.draw_for(s, found)]
+    cards = []
+    for system in systems:
+        draw = totk_systems.draw_for(system, found)
+        if draw is None:
+            print(f"{system}: no drawing yet", file=sys.stderr)
+            continue
+        card = render(system, draw, font_path)
+        for size, im in z.sizes(card).items():
+            os.makedirs(os.path.join(OUT, size), exist_ok=True)
+            im.save(os.path.join(OUT, size, f"{system}.png"), optimize=True)
+        cards.append((system, card))
+    tag = "-".join(args.systems) if 0 < len(args.systems) <= 3 else f"{zlib.crc32(' '.join(systems).encode()):08x}"
+    if args.sheet and cards:
+        path = os.path.join(store.cache_dir(), "theme-art", "totk-systems", f"sheet-{tag}.png")
+        z.contact_sheet([c for _, c in cards], path)
+        print(path)
+    if args.ref and cards:
+        path = os.path.join(store.cache_dir(), "theme-art", "totk-systems", f"ref-{tag}.png")
+        ref_sheet([s for s, _ in cards], found, font_path, path)
+        print(path)
+
+
+if __name__ == "__main__":
+    main()

@@ -237,6 +237,7 @@ Rules for tagged games:
 - `art/<id>.png`, drawn by `tools/gen_theme_art.py`, with a generated `art/README.md` gallery for GitHub that sync never copies.
 - `art-box/Imgs|Imgs_med|Imgs_small/<id>.png`: retro game boxes for SpruceOS, 336x480, 210x300 and 140x200, drawn by `tools/gen_box_art.py` from `sprites/<id>.txt` (32x32 pixel sprites, colours in `box-palette.json`) with the art's title in `box-font.json` and a badge picked by the id's hash. Run it after changing a sprite and commit both.
 - `../totk-james/collections/Imgs|Imgs_med|Imgs_small/<id>.png`: ToTK-style collection art (gold glowing outline drawings from `gen_theme_art.py` on the theme's swirl card, title in its HYLIA font), 336x480, 210x300 and 140x200 128-colour palette PNGs, drawn by `tools/gen_zelda_art.py` (reads HYLIA from the ToTK theme in storage). Sync uses it instead of `art-box/` on `spruce` cards whose `spruce_theme` is `ToTK`, `ToTK - James` or `ToTK - Kelsin`. Run it after changing a drawing or a title and commit both.
+- `../totk-james/systems/Imgs|Imgs_med|Imgs_small/<system>.png`: the same cards for every system of Art Book Next's `artwork-outline` set (ES-DE system ids), each system redrawn whole (not traced: the originals are cut off by the band) in `tools/totk_systems/<group>.py` (`DRAWINGS`, `{system: draw(pen)}`), titles and `ALIASES` (systems whose outline is another's drawing) in `tools/totk_systems/names.py`, drawn by `tools/gen_totk_systems.py` (`--ref` writes a sheet of each outline next to its card to the cache). Nothing syncs them yet.
 - `emoji.json`: each art id's own emoji, for the editors.
 - `logo-font.json`: the logo font's outlines (OFL).
 
@@ -280,7 +281,7 @@ Checking:
 
 - Never finish without looking at the result. Read the generated PNG (the drawing is in y 600..1050), and also crop that part and enlarge it 2x to check every join, line end and overlap.
 - Compare with the pictures next to it in a contact sheet of all of `art/`, and show the user that sheet or the changed pictures. Keep review images out of the commit.
-- The tests check that every `art.json` id has a PNG in `art/`, a sprite (and no sprite lacks an id), the three `art-box/` sizes (equal to what the sprite renders to), the three `totk-james/collections/` sizes and its own emoji.
+- The tests check that every `art.json` id has a PNG in `art/`, a sprite (and no sprite lacks an id), the three `art-box/` sizes (equal to what the sprite renders to), the three `totk-james/collections/` sizes and its own emoji; and that every outline system has a drawing (or an alias) and its three `totk-james/systems/` sizes.
 
 ## Devices
 
