@@ -2,7 +2,7 @@
 and each system's games with tag and scraped-metadata filters. Changes are saved to cards.json as they are made."""
 import queue
 
-from . import budget, cardpicks, collections as colls, edit, gamecols, guest, inventory, languages, listedit, metafilter, names, picker, previews, s3, spruce_themes, store, surprise, tagui, tags, theme_options, themeart, ui, usersettings
+from . import budget, cardpicks, collections as colls, edit, gamecols, guest, inventory, languages, listedit, metafilter, names, picker, previews, s3, spruce_syncthing, spruce_themes, store, surprise, tagui, tags, theme_options, themeart, ui, usersettings
 from .gamemeta import LOADING, Metadata, _spawn  # noqa: F401  (Metadata, LOADING: used here and by tests)
 
 FULL_KEY = "f"
@@ -436,7 +436,7 @@ def card_status(name, setup, systems, to_fetch=None):
 
 
 def settings_menu(name, systems, playable):
-    """S in the system list: turn the card's Surprise, theme, custom collections or RAOfflineProxy on or off, pick the systems
+    """S in the system list: turn the card's Surprise, theme, custom collections or RAOfflineProxy on or off (a spruce card's Syncthing too), pick the systems
     Surprise may use on every card or on this card (playable: the systems the card can play) and, on a spruce card, its one-theme mode, current theme
     and the variant and palette of each theme with options."""
     state = lambda on: "on" if on else "off"
@@ -458,7 +458,8 @@ def settings_menu(name, systems, playable):
             "Tags Surprise picks from (every card)",
             "Tags Surprise picks from (this card)",
             *([f"🎨 One theme only: {state(entry.get('one_theme') is True)}",
-               f"🎨 Spruce theme: {current or 'none'}"] if spruce else []),
+               f"🎨 Spruce theme: {current or 'none'}",
+               f"🔄 Syncthing (saves and states sync between devices): {state(spruce_syncthing.enabled(name))}"] if spruce else []),
             *(row for _, row in option_rows)], cursor=pos)
         if i is None:
             return
@@ -479,8 +480,10 @@ def settings_menu(name, systems, playable):
             toggle_one_theme(name)
         elif i == 9 and spruce:
             pick_spruce_theme(name, current)
-        elif i >= 10 and spruce:
-            theme = option_rows[i - 10][0]
+        elif i == 10 and spruce:
+            toggle_syncthing(name)
+        elif i >= 11 and spruce:
+            theme = option_rows[i - 11][0]
             pick_theme_options(name, theme, manifests.get(theme))
 
 
@@ -580,6 +583,17 @@ def toggle_flag(name, field):
     store.set_card_flag(entry, field, not store.card_flag(entry, field))
     store.write_cards(cards)
     return store.card_flag(entry, field)
+
+
+def toggle_syncthing(name):
+    """Switch a card's Syncthing on or off (see spruce_syncthing.set_enabled); returns the new state."""
+    cards = store.load_cards()
+    entry = cards.get(name)
+    if not isinstance(entry, dict):
+        return spruce_syncthing.default_on(entry)
+    spruce_syncthing.set_enabled(entry, not spruce_syncthing.enabled(name))
+    store.write_cards(cards)
+    return spruce_syncthing.enabled(name)
 
 
 def pick_surprise_systems(systems):
