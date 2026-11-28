@@ -28,6 +28,30 @@ class ArtData(unittest.TestCase):
                 self.assertEqual(im.size, (196, 51))
 
 
+class SystemIcons(unittest.TestCase):
+    def test_icons_and_selected_looks_match_and_are_sized(self):
+        folder = os.path.join(DATA, "icons")
+        normal = sorted(n for n in os.listdir(folder) if n.endswith(".png"))
+        self.assertEqual(normal, sorted(os.listdir(os.path.join(folder, "sel"))))
+        self.assertGreater(len(normal), 70)
+        for sub in ("", "sel"):
+            for name in normal:
+                with Image.open(os.path.join(folder, sub, name)) as im:
+                    self.assertEqual(im.size, (132, 143), name)
+                    self.assertEqual(im.convert("RGBA").getpixel((0, 0))[3], 0, name)
+
+
+    def test_every_icon_has_a_drawing_and_a_title(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
+        import gen_totk_icons as gen
+        names = [n[:-4] for n in os.listdir(os.path.join(DATA, "icons")) if n.endswith(".png")]
+        titles = gen.labels()
+        self.assertEqual(sorted(n.lower() for n in names), sorted(gen.DRAW))
+        for name in names:
+            self.assertTrue(titles.get(name.lower()), name)
+            self.assertLessEqual(len(titles[name.lower()]), 14, name)
+
+
 def read(path):
     with open(path, "rb") as f:
         return f.read()
@@ -78,6 +102,19 @@ class Build(unittest.TestCase):
         open(stray, "w").close()
         totk_james.build(self.base, self.out)
         self.assertFalse(os.path.exists(stray))
+
+    def test_system_icons_replace_the_bases_for_its_ids(self):
+        self.config("{}")
+        for sub in ("", "sel"):
+            os.makedirs(os.path.join(self.base, "icons", sub), exist_ok=True)
+        for sub in ("", "sel"):
+            Image.new("RGBA", (132, 143), (1, 2, 3, 255)).save(os.path.join(self.base, "icons", sub, "gba.png"))
+            Image.new("RGBA", (132, 143), (1, 2, 3, 255)).save(os.path.join(self.base, "icons", sub, "unknown.png"))
+        dest = totk_james.build(self.base, self.out)
+        for sub in ("", "sel"):
+            self.assertEqual(read(os.path.join(dest, "icons", sub, "gba.png")), read(os.path.join(DATA, "icons", sub, "gba.png")))
+            with Image.open(os.path.join(dest, "icons", sub, "unknown.png")) as im:
+                self.assertEqual(im.convert("RGBA").getpixel((0, 0)), (1, 2, 3, 255))
 
     def test_bom_config(self):
         self.config(json.dumps({"name": "ToTK"}), "utf-8-sig")

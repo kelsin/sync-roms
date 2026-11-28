@@ -36,6 +36,18 @@ def build(base_dir, out_dir, palette=None):
     return build_named(base_dir, out_dir, STYLE, "bg-title.png")
 
 
+def put_system_icons(dest):
+    """Replace the theme's system icons (icons/<id>.png and icons/sel/<id>.png) with DATA's, for the ids it has."""
+    for folder in ("", "sel"):
+        icons = os.path.join(dest, "icons", folder)
+        if not os.path.isdir(icons):
+            continue
+        for name in sorted(os.listdir(icons)):
+            art = os.path.join(DATA, "icons", folder, name)
+            if name.endswith(".png") and os.path.isfile(art):
+                shutil.copyfile(art, os.path.join(icons, name))
+
+
 def build_named(base_dir, out_dir, style, title):
     """Write <out_dir>/<style>/ (replacing it): the base with the cards and DATA's title picture `title` laid over it,
     named style. Returns that path."""
@@ -58,6 +70,7 @@ def build_named(base_dir, out_dir, style, title):
             shutil.copyfile(card, os.path.join(skin, f"ic-collection-{character}-{state}.png"))
             if character == COLLECTIONS:
                 shutil.copyfile(card, os.path.join(skin, f"ic-collection-{state}.png"))
+    put_system_icons(dest)
     for name in sorted(os.listdir(dest)):
         path = os.path.join(dest, name)
         if name.startswith("config") and name.endswith(".json") and os.path.isfile(path):
