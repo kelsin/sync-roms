@@ -281,3 +281,12 @@ ALIASES = {
     "windows3x": "windows",
     "windows9x": "windows",
 }
+
+# sync-roms system ids (systems.json "bucket") whose outline has another id
+OUTLINE_IDS = {
+    "sg1000": "sg-1000",
+    "3ds": "n3ds",
+    "mark3": "mastersystem",
+}
+
+DEFAULT = "_default"  # the card for a system with no art of its own

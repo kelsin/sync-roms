@@ -2,11 +2,13 @@
 
 Each system's drawing (tools/totk_systems/) is a gold glowing line drawing on the same card as the ToTK collection art
 (gen_zelda_art.py), with the system's title (totk_systems/names.py) at the bottom. Writes
-src/sync_roms/data/themes/totk-james/systems/Imgs|Imgs_med|Imgs_small/<system>.png for every system with a drawing.
+src/sync_roms/data/themes/totk-james/systems/Imgs|Imgs_med|Imgs_small/<outline id>.png. With no ids, writes the
+systems spruce cards sync (systems.json entries with a spruce folder, plus the _default card) and removes the other
+cards there; with --all, every outline system (all are drawn); with ids, only those.
 With --sheet, also writes a contact sheet to the cache; with --ref, a sheet of each system's Art Book Next outline next
 to its card (the outline read from the theme archive in storage). Prints the sheets' paths.
 
-uv run python tools/gen_totk_systems.py [--base DIR] [--sheet] [--ref] [system ...]
+uv run python tools/gen_totk_systems.py [--base DIR] [--sheet] [--ref] [--all | system ...]
 """
 
 import argparse
@@ -123,14 +125,26 @@ def main():
     ap.add_argument("--base", default=z.BASE, help="the ToTK base theme folder, for its font (read only)")
     ap.add_argument("--sheet", action="store_true", help="also write a contact sheet to the cache")
     ap.add_argument("--ref", action="store_true", help="also write the outline-and-card review sheet to the cache")
-    ap.add_argument("systems", nargs="*", help="system ids (default: every system with a drawing)")
+    ap.add_argument("--all", action="store_true", help="every outline system with a drawing, not only spruce's")
+    ap.add_argument("systems", nargs="*", help="outline system ids (default: the systems spruce cards sync)")
     args = ap.parse_args()
     font_path = os.path.join(args.base, "HYLIA.TTF")
     found = totk_systems.drawings()
     unknown = [s for s in args.systems if s not in NAMES]
     if unknown:
         ap.error(f"not an outline system: {', '.join(unknown)}")
-    systems = args.systems or [s for s in NAMES if totk_systems.draw_for(s, found)]
+    if args.systems:
+        systems = args.systems
+    elif args.all:
+        systems = [s for s in NAMES if totk_systems.draw_for(s, found)]
+    else:
+        systems = totk_systems.spruce()
+        keep = {f"{s}.png" for s in systems}
+        for size in z.SIZES:  # the cards of systems spruce no longer syncs
+            folder = os.path.join(OUT, size)
+            for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+                if name.endswith(".png") and name not in keep:
+                    os.remove(os.path.join(folder, name))
     cards = []
     for system in systems:
         draw = totk_systems.draw_for(system, found)
