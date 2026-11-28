@@ -1,5 +1,15 @@
 # Changelog
 
+## [4.17.0](https://github.com/kelsin/sync-roms/compare/v4.16.0...v4.17.0) (2026-11-28)
+
+
+### :video_game: Features
+
+* **art:** add totk system art for spruce systems ([#688](https://github.com/kelsin/sync-roms/issues/688)) ([0479d8f](https://github.com/kelsin/sync-roms/commit/0479d8f12d45ec6dab933c9a0296c6c95ad1cf5e))
+* **syncthing:** per-card setting, off by default on slow devices ([#690](https://github.com/kelsin/sync-roms/issues/690)) ([0edb960](https://github.com/kelsin/sync-roms/commit/0edb9609e684441d9d58a777afe879ff1fd9793b))
+* **themes:** add a vertical system list variant to the ToTK themes ([#686](https://github.com/kelsin/sync-roms/issues/686)) ([f444761](https://github.com/kelsin/sync-roms/commit/f4447611fc123f3354738a9ea2279ff122a4920b))
+* **themes:** combine ToTK themes with outline and original icon variants ([#689](https://github.com/kelsin/sync-roms/issues/689)) ([e24f113](https://github.com/kelsin/sync-roms/commit/e24f11314b3a71f7f8e40759c2ca7cd4a05f1790))
+
 ## [4.16.0](https://github.com/kelsin/sync-roms/compare/v4.15.0...v4.16.0) (2026-11-28)
 
 
