@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.18.0](https://github.com/kelsin/sync-roms/compare/v4.17.0...v4.18.0) (2026-11-28)
+
+
+### :video_game: Features
+
+* **wifi:** pin spruce WiFi networks to 2.4GHz on RTL8821CS devices ([#691](https://github.com/kelsin/sync-roms/issues/691)) ([d9557f2](https://github.com/kelsin/sync-roms/commit/d9557f2973d96904dd34f750f8e21f7e7af69582))
+
 ## [4.17.0](https://github.com/kelsin/sync-roms/compare/v4.16.0...v4.17.0) (2026-11-28)
 
 
