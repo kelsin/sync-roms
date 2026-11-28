@@ -63,6 +63,13 @@ class Build(unittest.TestCase):
             config = json.load(f)
         self.assertEqual((config["name"], config["mainMenuTitle"], config["title"]), ("ToTK - James", "", {"size": 30}))
         self.assertIs(config["collectionsEnabled"], True)
+        self.assertNotIn("systemSelectViewType", config)
+        options = os.path.join(dest, "options")
+        with open(os.path.join(options, "manifest.json")) as f:
+            self.assertEqual([v["id"] for v in json.load(f)["variants"]["list"]], ["grid", "vertical"])
+        for variant, want in (("grid", None), ("vertical", "TEXT_AND_IMAGE")):
+            with open(os.path.join(options, "variants", variant, "config.json")) as f:
+                self.assertEqual(json.load(f).get("systemSelectViewType"), want)
 
     def test_build_replaces_previous_output(self):
         self.config("{}")
