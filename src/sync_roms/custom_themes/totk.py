@@ -2,7 +2,7 @@
 main menu title, carrying as data in options/ (docs/theme-options-format.md) the variants Kelsin or James (the title
 picture: the Triforce and the name), Outline or Original (the system icons: the ToTK theme's own, or the ToTK-style ones
 drawn here) and, for each of those, a Vertical system list (the system's picture beside its text, like Collections), so the
-device switches them without another theme. It has no palette, so it is built once."""
+device switches them without another theme."""
 import json
 import os
 import shutil
@@ -11,7 +11,6 @@ from PIL import Image
 
 STYLE = "Zelda"
 BASE = "ToTK"
-PALETTES = False
 CHARACTERS = ("sidon", "riju", "mineru", "rauru")
 COLLECTIONS = "rauru"  # the character whose cards are the main menu's Collections card
 IGM = {  # the in-game menu's igm.json (spruceOS 4.5.0+), in the ToTK base theme's own colours
@@ -47,7 +46,7 @@ def variants():
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "themes", "totk-james")
 
 
-def build(base_dir, out_dir, palette=None):
+def build(base_dir, out_dir):
     """Write <out_dir>/Zelda/ (replacing it): the base with the art laid over it, the default variant's files
     at the top level and every variant's own files in options/. Returns that path."""
     dest = os.path.join(out_dir, STYLE)

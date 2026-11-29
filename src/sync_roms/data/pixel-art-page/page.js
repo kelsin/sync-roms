@@ -157,7 +157,7 @@
       const list = el("ul");
       for (const file of item.files) {
         const li = el("li", "", file.path + "  ");
-        if (file.theme) li.append(el("span", "dim", "(in the " + file.theme + " theme)  "));
+        if (file.theme) li.append(el("span", "dim", "(in " + file.theme + ")  "));
         li.append(el("span", "dim", file.size ? dims(file.size[0], file.size[1]) : "size unknown"));
         list.append(li);
       }

@@ -1,4 +1,4 @@
-"""Make the art of the "ToTK - James" and "ToTK - Kelsin" spruce themes from the ToTK base theme and Zelda Wiki's character renders.
+"""Make the art of the "Zelda" spruce theme from the ToTK base theme and Zelda Wiki's character renders.
 
 Reads the base theme (never writes to it), downloads the four renders into a cache, and writes
 src/sync_roms/data/themes/totk-james/: cards/<id>-f.png and -n.png (156x328), bg-title.png and bg-title-kelsin.png (196x51).

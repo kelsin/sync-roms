@@ -41,12 +41,12 @@ class PreviewsTests(unittest.TestCase):
         self.assertEqual(previews.card_collection("favorites", {"layout": "spruce", "spruce_theme": "Other"}), box)
         for theme in themeart.ZELDA_THEMES:
             self.assertEqual(previews.card_collection("favorites", {"layout": "spruce", "spruce_theme": theme}), zelda)
-        self.assertEqual(previews.card_collection("favorites", {"layout": "esde", "spruce_theme": "ToTK"}), themeart.art_png("favorites"))
+        self.assertEqual(previews.card_collection("favorites", {"layout": "esde", "spruce_theme": "Zelda"}), themeart.art_png("favorites"))
         self.assertEqual(previews.card_collection("favorites", {}), themeart.art_png("favorites"))
-        self.assertEqual(previews.card_collection("favorites", {"layout": "spruce", "spruce_theme": ["ToTK"]}), box)
+        self.assertEqual(previews.card_collection("favorites", {"layout": "spruce", "spruce_theme": ["Zelda"]}), box)
         for path in (box, zelda):
             self.assertTrue(os.path.isfile(path))
-        self.assertIsNone(previews.card_collection("nope", {"layout": "spruce", "spruce_theme": "ToTK"}))
+        self.assertIsNone(previews.card_collection("nope", {"layout": "spruce", "spruce_theme": "Zelda"}))
         self.assertIsNone(previews.card_collection(None, {"layout": "spruce"}))
 
     def test_game_prefers_covers_then_mix_title_screenshot(self):

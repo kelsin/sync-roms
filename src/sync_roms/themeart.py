@@ -127,12 +127,12 @@ def _reserved(layout_name):
                                          "spinner"}
 
 
-ZELDA_THEMES = ("ToTK", "Zelda", "ToTK - Custom", "ToTK - James", "ToTK - Kelsin")  # the spruce themes whose cards get the ToTK-style collection art
+ZELDA_THEMES = ("Zelda",)  # the spruce themes whose cards get the ToTK-style collection art
 ZELDA_ART = os.path.join(os.path.dirname(THEME_DATA), "totk-james", "collections")
 
 
 def card_art_png(art_id, layout_name, spruce_theme=None):
-    """The art file for art_id that a card with layout_name gets (Spruce: the box art, or the Zelda art for a ToTK
+    """The art file for art_id that a card with layout_name gets (Spruce: the box art, or the Zelda art for the Zelda
     spruce_theme; else the outline art), or None when there is none."""
     png = art_png(art_id, "art-box/Imgs" if layout_name == "spruce" else "art")
     if png and layout_name == "spruce" and spruce_theme in ZELDA_THEMES:
@@ -142,7 +142,7 @@ def card_art_png(art_id, layout_name, spruce_theme=None):
 
 def usable(layout_name, arts, spruce_theme=None):
     """The {collection name: art png} of arts ({name: art id}) that can be installed, warning about the rest.
-    spruce_theme (Spruce only): the card's theme; a ToTK one gets the Zelda art instead of the box art."""
+    spruce_theme (Spruce only): the card's theme; the Zelda theme gets the Zelda art instead of the box art."""
     out, taken = {}, set()
     for name, art_id in sorted(arts.items()):
         png = card_art_png(art_id, layout_name, spruce_theme)

@@ -939,19 +939,19 @@ class Spruce(Card):
     def test_totk_cards_get_the_zelda_art(self):
         for theme in themeart.ZELDA_THEMES:
             self.assertEqual(themeart.install("spruce", self.base, SURPRISE, spruce_theme=theme),
-                             theme == themeart.ZELDA_THEMES[0])  # the second theme's files are already there
+                             theme == themeart.ZELDA_THEMES[0])
             for size in themeart.SPRUCE_SIZES:
                 with open(self.path("Surprise", size), "rb") as f, open(self.zelda("surprise", size), "rb") as g:
                     self.assertEqual(f.read(), g.read())
 
     def test_other_themes_get_the_box_art(self):
-        for theme in (None, "ToTK - James ", "Art Book Next"):
+        for theme in (None, "Pixel", "Art Book Next"):
             themeart.install("spruce", self.base, SURPRISE, spruce_theme=theme)
             with open(self.path("Surprise"), "rb") as f, open(themeart.art_png("surprise", "art-box/Imgs"), "rb") as g:
                 self.assertEqual(f.read(), g.read(), theme)
 
     def test_switching_theme_swaps_the_art(self):
-        themeart.install("spruce", self.base, SURPRISE, spruce_theme="ToTK")
+        themeart.install("spruce", self.base, SURPRISE, spruce_theme="Zelda")
         self.assertTrue(themeart.install("spruce", self.base, SURPRISE))
         self.assertFalse(themeart.install("spruce", self.base, SURPRISE))
 
