@@ -133,8 +133,9 @@ class Build(unittest.TestCase):
             self.assertEqual(read(os.path.join(dest, "icons", sub, "gba.png")), read(os.path.join(self.base, "icons", sub, "gba.png")))
         for variant, *_ in zelda.variants():  # an icon the base lacks is drawn here and in every variant
             for sub in ("", "sel"):
-                self.assertEqual(read(os.path.join(options, "variants", variant, "icons", sub, "pc98.png")),
-                                 read(os.path.join(DATA, "icons", sub, "pc98.png")))
+                for name in zelda.EXTRA_ICONS:
+                    self.assertEqual(read(os.path.join(options, "variants", variant, "icons", sub, f"{name}.png")),
+                                     read(os.path.join(DATA, "icons", sub, f"{name}.png")))
 
     def test_bom_config(self):
         self.config(json.dumps({"name": "ToTK"}), "utf-8-sig")
