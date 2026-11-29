@@ -1,6 +1,5 @@
 """The Zelda system drawings: every module here but names and common holds DRAWINGS, {system id: draw(pen)}."""
 import importlib
-import json
 import os
 import pkgutil
 import sys
@@ -31,14 +30,9 @@ def drawings(strict=False):
     return out
 
 
-def spruce():
-    """The outline ids of the systems a spruce card syncs (systems.json entries with a spruce folder), in that order,
-    then the fallback card."""
-    path = os.path.join(os.path.dirname(__file__), "..", "..", "src", "sync_roms", "data", "systems.json")
-    with open(path, encoding="utf-8") as f:
-        systems = json.load(f)
-    return [names.OUTLINE_IDS.get(s["bucket"], s["bucket"]) for s in systems if s["folders"].get("spruce")] + [
-        names.DEFAULT]
+def cards():
+    """The icon ids that have a card (systems/<icon id>.png), sorted."""
+    return sorted(names.ICON_SYSTEMS)
 
 
 def draw_for(system, found=None):

@@ -144,6 +144,7 @@ NAMES = {
     "plus4": "Commodore Plus/4",
     "pokemini": "Pokémon Mini",
     "ports": "Ports",
+    "ffplay": "FFplay", "search": "Search", "wolf3d": "Wolf 3D", "msu1": "MSU-1", "msumd": "MSU-MD",
     "ps2": "PlayStation 2",
     "ps3": "PlayStation 3",
     "ps4": "PlayStation 4",
@@ -282,11 +283,19 @@ ALIASES = {
     "windows9x": "windows",
 }
 
-# sync-roms system ids (systems.json "bucket") whose outline has another id
-OUTLINE_IDS = {
-    "sg1000": "sg-1000",
-    "3ds": "n3ds",
-    "mark3": "mastersystem",
+# The system icons of the Zelda theme (icons/<id>.png, the names spruce looks up) and the drawing each card is made from.
+# The card is systems/<icon id>.png, so the vertical system list shows it in place of the icon.
+ICON_SYSTEMS = {
+    "32X": "sega32x", "5200": "atari5200", "7800": "atari7800", "amiga": "amiga", "arcade": "arcade", "arduboy": "arduboy", "atomiswave": "atomiswave", "jaguar": "atarijaguar", "saturn": "saturn",
+    "atari": "atari2600", "atari800": "atari800", "atarist": "atarist", "c64": "c64", "chai": "chailove",
+    "col": "colecovision", "cpc": "amstradcpc", "cps1": "cps1", "cps2": "cps2", "cps3": "cps3", "dc": "dreamcast",
+    "doom": "doom", "dos": "dos", "easyrpg": "easyrpg", "fairchild": "channelf", "fc": "nes", "fds": "fds", "gb": "gb",
+    "gba": "gba", "gbc": "gbc", "gg": "gamegear", "gw": "gameandwatch", "itv": "intellivision", "lynx": "atarilynx",
+    "mame": "mame", "md": "genesis", "megaduck": "megaduck", "ms": "mastersystem", "msx": "msx", "n64": "n64",
+    "naomi": "naomi", "nds": "nds", "neocd": "neogeocd", "neogeo": "neogeo", "ngp": "ngp", "ngpc": "ngpc",
+    "ody": "odyssey2", "openbor": "openbor", "pc98": "pc98", "pce": "tg16", "pcecd": "tg-cd", "pico": "pico8",
+    "poke": "pokemini", "ports": "ports", "ps": "psx", "psp": "psp", "quake": "quake", "satella": "satellaview",
+    "scummvm": "scummvm", "segacd": "segacd", "segasgone": "sg-1000", "sfc": "snes", "sgb": "sgb", "sgfx": "supergrafx",
+    "sufami": "sufami", "supervision": "supervision", "tic": "tic80", "vb": "virtualboy", "vdp": "videopac", "ffplay": "ffplay", "search": "search", "wolf": "wolf3d", "msu1": "msu1", "msumd": "msumd",
+    "vectrex": "vectrex", "ws": "wonderswan", "wsc": "wonderswancolor", "x68000": "x68000", "zxs": "zxspectrum",
 }
-
-DEFAULT = "_default"  # the card for a system with no art of its own

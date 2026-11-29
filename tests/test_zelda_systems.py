@@ -9,11 +9,10 @@ import isolate  # noqa: E402,F401
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import gen_theme_art  # noqa: E402
 import zelda_systems  # noqa: E402
-from zelda_systems.names import ALIASES, NAMES  # noqa: E402
+from zelda_systems.names import ALIASES, ICON_SYSTEMS, NAMES  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "sync_roms", "data", "themes", "zelda",
                    "systems")
-SIZES = {"Imgs": (336, 480), "Imgs_med": (210, 300), "Imgs_small": (140, 200)}
 
 
 class ZeldaSystemsTest(unittest.TestCase):
@@ -31,18 +30,21 @@ class ZeldaSystemsTest(unittest.TestCase):
             draw(pen)
             self.assertTrue(pen.strokes, system)
 
-    def test_every_spruce_system_has_an_outline_id(self):
-        self.assertEqual([s for s in zelda_systems.spruce() if s not in NAMES], [])
+    def test_every_card_is_drawn_from_a_named_drawing(self):
+        for icon, drawing in ICON_SYSTEMS.items():
+            self.assertIn(drawing, NAMES, icon)
 
-    def test_every_spruce_system_has_art_in_three_sizes_and_nothing_else(self):
-        spruce = zelda_systems.spruce()
-        for size, dims in SIZES.items():
-            self.assertEqual(sorted(os.listdir(os.path.join(OUT, size))), sorted(f"{s}.png" for s in spruce), size)
-            for system in spruce:
-                with Image.open(os.path.join(OUT, size, f"{system}.png")) as im:
-                    self.assertEqual(im.size, dims, (system, size))
-                    self.assertEqual(im.mode, "P", (system, size))
-                    self.assertEqual(im.convert("RGBA").getpixel((0, 0))[3], 0, (system, size))
+    def test_every_icon_has_a_card(self):
+        icons = {n[:-4] for n in os.listdir(os.path.join(OUT, "..", "icons")) if n.endswith(".png")}
+        self.assertEqual(icons, set(ICON_SYSTEMS))
+
+    def test_cards_are_named_like_the_icons_and_nothing_else_is_there(self):
+        self.assertEqual(sorted(os.listdir(OUT)), sorted(f"{s}.png" for s in zelda_systems.cards()))
+        for system in zelda_systems.cards():
+            with Image.open(os.path.join(OUT, f"{system}.png")) as im:
+                self.assertEqual(im.size, (336, 480), system)
+                self.assertEqual(im.mode, "P", system)
+                self.assertEqual(im.convert("RGBA").getpixel((0, 0))[3], 0, system)
 
 
 if __name__ == "__main__":

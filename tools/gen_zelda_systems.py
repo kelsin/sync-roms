@@ -1,14 +1,14 @@
-"""Make the Zelda-style system art: one card per Art Book Next outline system, drawn whole in the collection art's style.
+"""Make the Zelda-style system cards: one per system icon of the theme, drawn whole in the collection art's style.
 
 Each system's drawing (tools/zelda_systems/) is a gold glowing line drawing on the same card as the Zelda collection art
 (gen_zelda_art.py), with the system's title (zelda_systems/names.py) at the bottom. Writes
-src/sync_roms/data/themes/zelda/systems/Imgs|Imgs_med|Imgs_small/<outline id>.png. With no ids, writes the
-systems spruce cards sync (systems.json entries with a spruce folder, plus the _default card) and removes the other
-cards there; with --all, every outline system (all are drawn); with ids, only those.
+src/sync_roms/data/themes/zelda/systems/<icon id>.png (336x480), named like the icon in icons/ so the theme's vertical
+system list can show the card in its place. With no ids, writes every card (ICON_SYSTEMS) and removes the others there;
+with ids, only those.
 With --sheet, also writes a contact sheet to the cache; with --ref, a sheet of each system's Art Book Next outline next
 to its card (the outline read from the theme archive in storage). Prints the sheets' paths.
 
-uv run python tools/gen_zelda_systems.py [--base DIR] [--sheet] [--ref] [--all | system ...]
+uv run python tools/gen_zelda_systems.py [--base DIR] [--sheet] [--ref] [system ...]
 """
 
 import argparse
@@ -28,7 +28,7 @@ import gen_theme_art as g  # noqa: E402
 import gen_zelda_art as z  # noqa: E402
 import zelda_systems  # noqa: E402
 from sync_roms import store  # noqa: E402
-from zelda_systems.names import NAMES  # noqa: E402
+from zelda_systems.names import ICON_SYSTEMS, NAMES  # noqa: E402
 
 OUT = os.path.join(store.REPO_DATA, "themes", "zelda", "systems")
 ARCHIVE = "/Volumes/roms/os/esde/themes/art-book-next-es-de.tar.gz"
@@ -98,12 +98,13 @@ def outline(system, archive=ARCHIVE):
 
 
 def ref_sheet(systems, found, font_path, path):
-    """Rows of (outline, card) per system."""
+    """Rows of (outline, card) per icon id."""
     pad, cw = 12, 300
     rows = []
     for system in systems:
-        card = render(system, zelda_systems.draw_for(system, found), font_path)
-        ref = outline(system) or Image.new("L", (10, 10))
+        drawing = ICON_SYSTEMS[system]
+        card = render(drawing, zelda_systems.draw_for(drawing, found), font_path)
+        ref = outline(drawing) or Image.new("L", (10, 10))
         ref = ref.resize((cw, round(ref.height * cw / ref.width))) if ref.width > cw else ref
         rows.append((ref, card))
     w = pad * 3 + cw + z.W
@@ -125,36 +126,28 @@ def main():
     ap.add_argument("--base", default=z.BASE, help="the ToTK base theme folder, for its font (read only)")
     ap.add_argument("--sheet", action="store_true", help="also write a contact sheet to the cache")
     ap.add_argument("--ref", action="store_true", help="also write the outline-and-card review sheet to the cache")
-    ap.add_argument("--all", action="store_true", help="every outline system with a drawing, not only spruce's")
-    ap.add_argument("systems", nargs="*", help="outline system ids (default: the systems spruce cards sync)")
+    ap.add_argument("systems", nargs="*", help="icon ids (default: all of them)")
     args = ap.parse_args()
     font_path = os.path.join(args.base, "HYLIA.TTF")
     found = zelda_systems.drawings()
-    unknown = [s for s in args.systems if s not in NAMES]
+    unknown = [s for s in args.systems if s not in ICON_SYSTEMS]
     if unknown:
-        ap.error(f"not an outline system: {', '.join(unknown)}")
-    if args.systems:
-        systems = args.systems
-    elif args.all:
-        systems = [s for s in NAMES if zelda_systems.draw_for(s, found)]
-    else:
-        systems = zelda_systems.spruce()
-        keep = {f"{s}.png" for s in systems}
-        for size in z.SIZES:  # the cards of systems spruce no longer syncs
-            folder = os.path.join(OUT, size)
-            for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-                if name.endswith(".png") and name not in keep:
-                    os.remove(os.path.join(folder, name))
+        ap.error(f"not an icon with a card: {', '.join(unknown)}")
+    systems = args.systems or zelda_systems.cards()
+    if not args.systems:
+        for name in sorted(os.listdir(OUT)) if os.path.isdir(OUT) else []:
+            if name.endswith(".png") and name[:-4] not in ICON_SYSTEMS:
+                os.remove(os.path.join(OUT, name))
     cards = []
     for system in systems:
-        draw = zelda_systems.draw_for(system, found)
+        drawing = ICON_SYSTEMS[system]
+        draw = zelda_systems.draw_for(drawing, found)
         if draw is None:
             print(f"{system}: no drawing yet", file=sys.stderr)
             continue
-        card = render(system, draw, font_path)
-        for size, im in z.sizes(card).items():
-            os.makedirs(os.path.join(OUT, size), exist_ok=True)
-            im.save(os.path.join(OUT, size, f"{system}.png"), optimize=True)
+        card = render(drawing, draw, font_path)
+        os.makedirs(OUT, exist_ok=True)
+        z.sizes(card)["Imgs"].save(os.path.join(OUT, f"{system}.png"), optimize=True)
         cards.append((system, card))
     tag = "-".join(args.systems) if 0 < len(args.systems) <= 3 else f"{zlib.crc32(' '.join(systems).encode()):08x}"
     if args.sheet and cards:

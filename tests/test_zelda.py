@@ -108,13 +108,12 @@ class Build(unittest.TestCase):
         options = os.path.join(dest, "options")
         with open(os.path.join(options, "manifest.json")) as f:
             manifest = json.load(f)
-        self.assertEqual([v["name"] for v in manifest["variants"]["list"]], [
-            "Kelsin - Outline", "James - Outline", "Kelsin - Original", "James - Original", "Kelsin - Outline - Vertical",
-            "James - Outline - Vertical", "Kelsin - Original - Vertical", "James - Original - Vertical"])
-        self.assertEqual(manifest["variants"]["default"], "kelsin-outline")
+        self.assertEqual([v["name"] for v in manifest["variants"]["list"]],
+                         ["Kelsin", "James", "Kelsin - Vertical", "James - Vertical"])
+        self.assertEqual(manifest["variants"]["default"], "kelsin")
         with open(os.path.join(options, "applied.json")) as f:
-            self.assertEqual(json.load(f), {"variant": "kelsin-outline"})
-        for variant, _, person, icons, vertical in zelda.variants():
+            self.assertEqual(json.load(f), {"variant": "kelsin"})
+        for variant, _, person, vertical in zelda.variants():
             folder = os.path.join(options, "variants", variant)
             title = "bg-title-kelsin.png" if person == "kelsin" else "bg-title-james.png"
             self.assertEqual(read(os.path.join(folder, "skin", "bg-title.png")), read(os.path.join(DATA, title)))
@@ -122,20 +121,20 @@ class Build(unittest.TestCase):
                 config = json.load(f)
             self.assertEqual(config.get("systemSelectViewType"), "TEXT_AND_IMAGE" if vertical else None)
             self.assertIs(config["systemSelectShowTextGridMode"], False)
-            for sub in ("", "sel"):
-                gba = read(os.path.join(folder, "icons", sub, "gba.png"))
-                if icons == "original":
-                    self.assertEqual(gba, read(os.path.join(DATA, "icons", sub, "gba.png")))
-                else:
-                    self.assertEqual(gba, read(os.path.join(self.base, "icons", sub, "gba.png")))
-                self.assertFalse(os.path.exists(os.path.join(folder, "icons", sub, "unknown.png")))
-        for sub in ("", "sel"):  # the top level is the default variant: the base's own icons
-            self.assertEqual(read(os.path.join(dest, "icons", sub, "gba.png")), read(os.path.join(self.base, "icons", sub, "gba.png")))
-        for variant, *_ in zelda.variants():  # an icon the base lacks is drawn here and in every variant
-            for sub in ("", "sel"):
-                for name in zelda.EXTRA_ICONS:
-                    self.assertEqual(read(os.path.join(options, "variants", variant, "icons", sub, f"{name}.png")),
-                                     read(os.path.join(DATA, "icons", sub, f"{name}.png")))
+            for sub in ("", "sel"):  # Vertical shows each system's card in place of its icon, Grid keeps the icons
+                for name in sorted(os.listdir(os.path.join(DATA, "systems"))):
+                    path = os.path.join(folder, "icons", sub, name)
+                    if vertical:
+                        self.assertEqual(read(path), read(os.path.join(DATA, "systems", name)))
+                    else:
+                        self.assertFalse(os.path.exists(path))
+        for sub in ("", "sel"):  # every icon drawn here is the theme's, the base's own only where none is drawn
+            for name in sorted(os.listdir(os.path.join(DATA, "icons", sub))):
+                if name.endswith(".png"):
+                    self.assertEqual(read(os.path.join(dest, "icons", sub, name)), read(os.path.join(DATA, "icons", sub, name)))
+            self.assertEqual(read(os.path.join(dest, "icons", sub, "gba.png")), read(os.path.join(DATA, "icons", sub, "gba.png")))
+            self.assertEqual(read(os.path.join(dest, "icons", sub, "unknown.png")),
+                             read(os.path.join(self.base, "icons", sub, "unknown.png")))
 
     def test_bom_config(self):
         self.config(json.dumps({"name": "ToTK"}), "utf-8-sig")
