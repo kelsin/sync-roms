@@ -1,4 +1,4 @@
-"""The "Pixel" spruceOS theme: the consoles variant in Gruvbox, carrying both variants and every palette as data in options/
+"""The "Pixel" spruceOS theme: the consoles variant in SNES, carrying both variants and every palette as data in options/
 (docs/theme-options-format.md), so the device switches them without another theme."""
 import json
 import os
@@ -13,8 +13,7 @@ STYLE = "Pixel"
 BASE = "SPRUCE"
 OPTIONS = True
 DEFAULT_VARIANT = "consoles"
-DEFAULT_PALETTE = "Gruvbox"
-assert "#%02X%02X%02X" % recolor.BAR_GRAY == palettes.get(DEFAULT_PALETTE).bar.upper()  # the bar templates are read from the default build
+DEFAULT_PALETTE = "SNES"
 VARIANTS = {"consoles": ("Consoles", "CONSOLES"), "controllers": ("Controllers", "CONTROLLERS")}
 DESCRIPTION = "Pixel-art consoles or controllers on black, in any palette."
 
@@ -94,7 +93,7 @@ def build(base_dir, out_dir):
         for rel, path in files[DEFAULT_VARIANT].items():
             if (rel.startswith("skin") and "/" in rel and rel.lower().endswith(".png") and rel not in tpls
                     and not _was_drawn(rel, drawn)):
-                data = templates.from_bar_image(path)
+                data = templates.from_bar_image(path, palette.bar)
                 if data is not None:
                     tpls[rel] = data
         for rel, data in sorted(tpls.items()):
