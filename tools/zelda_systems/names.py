@@ -144,6 +144,7 @@ NAMES = {
     "plus4": "Commodore Plus/4",
     "pokemini": "Pokémon Mini",
     "ports": "Ports",
+    "ffplay": "FFplay", "search": "Search", "wolf3d": "Wolf 3D", "msu1": "MSU-1", "msumd": "MSU-MD",
     "ps2": "PlayStation 2",
     "ps3": "PlayStation 3",
     "ps4": "PlayStation 4",
@@ -295,7 +296,6 @@ ICON_SYSTEMS = {
     "ody": "odyssey2", "openbor": "openbor", "pc98": "pc98", "pce": "tg16", "pcecd": "tg-cd", "pico": "pico8",
     "poke": "pokemini", "ports": "ports", "ps": "psx", "psp": "psp", "quake": "quake", "satella": "satellaview",
     "scummvm": "scummvm", "segacd": "segacd", "segasgone": "sg-1000", "sfc": "snes", "sgb": "sgb", "sgfx": "supergrafx",
-    "sufami": "sufami", "supervision": "supervision", "tic": "tic80", "vb": "virtualboy", "vdp": "videopac",
+    "sufami": "sufami", "supervision": "supervision", "tic": "tic80", "vb": "virtualboy", "vdp": "videopac", "ffplay": "ffplay", "search": "search", "wolf": "wolf3d", "msu1": "msu1", "msumd": "msumd",
     "vectrex": "vectrex", "ws": "wonderswan", "wsc": "wonderswancolor", "x68000": "x68000", "zxs": "zxspectrum",
 }
-NO_CARD = ("ffplay", "msu1", "msumd", "search", "wolf")  # icons with no system of their own to draw: the icon stays

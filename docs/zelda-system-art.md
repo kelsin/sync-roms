@@ -13,9 +13,9 @@ Zelda theme's Vertical system list shows the card in the icon's place.
 | `tools/gen_zelda_systems.py` | The renderer: fits a drawing in the card, adds the glow, frame and title, writes `systems/<icon id>.png` |
 | `tools/zelda_systems/<group>.py` | The drawings, one function per system, ending with `DRAWINGS = {"<outline id>": func}` |
 | `tools/zelda_systems/common.py` | Shared helpers: `dpad`, `pill`, `grille`, plus `arc`, `rounded`, `spline`, `mirror`, `turn`, `star` |
-| `tools/zelda_systems/names.py` | `NAMES` (each outline id's card title; `None` for no title), `ALIASES` (ids that reuse another's drawing), `ICON_SYSTEMS` (each icon id and the drawing its card is made from), `NO_CARD` (icons with no card) |
+| `tools/zelda_systems/names.py` | `NAMES` (each outline id's card title; `None` for no title), `ALIASES` (ids that reuse another's drawing), `ICON_SYSTEMS` (each icon id and the drawing its card is made from) |
 | `tools/gen_theme_art.py` | The `Pen` drawing API and the rough-edge inking the renderer uses |
-| `tests/test_zelda_systems.py` | Every outline id has a drawing or alias; every icon has a card (or is in `NO_CARD`) and nothing else is there |
+| `tests/test_zelda_systems.py` | Every outline id has a drawing or alias; every icon has a card and nothing else is there |
 
 The drawings are keyed by Art Book Next's `artwork-outline` ids (ES-DE system names), all 212 of them, and every one is
 drawn. Only the cards for the theme's icons are committed as PNGs, under the icons' names, through `ICON_SYSTEMS`.
@@ -33,7 +33,7 @@ and, for `--ref`, the outlines from the Art Book Next archive in storage's `os/e
 change. Run the tests after: `uv run python tools/run_tests.py`.
 
 A new icon in `icons/` needs a card: add it to `ICON_SYSTEMS` with the drawing to use (or, with no outline, a new `NAMES`
-entry and a drawing), or to `NO_CARD`, then regenerate.
+entry and a drawing), then regenerate.
 
 ## Drawing a system
 
