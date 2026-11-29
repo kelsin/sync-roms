@@ -945,7 +945,7 @@ class Spruce(Card):
                     self.assertEqual(f.read(), g.read())
 
     def test_other_themes_get_the_box_art(self):
-        for theme in (None, "ToTK - James", "Art Book Next"):
+        for theme in (None, "Pixel", "Art Book Next"):
             themeart.install("spruce", self.base, SURPRISE, spruce_theme=theme)
             with open(self.path("Surprise"), "rb") as f, open(themeart.art_png("surprise", "art-box/Imgs"), "rb") as g:
                 self.assertEqual(f.read(), g.read(), theme)
