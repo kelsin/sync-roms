@@ -936,24 +936,40 @@ class Spruce(Card):
     def zelda(self, art_id, size="Imgs"):
         return os.path.join(themeart.ZELDA_ART, size, f"{art_id}.png")
 
-    def test_zelda_cards_get_the_zelda_art(self):
-        for theme in themeart.ZELDA_THEMES:
-            self.assertEqual(themeart.install("spruce", self.base, SURPRISE, spruce_theme=theme),
-                             theme == themeart.ZELDA_THEMES[0])
-            for size in themeart.SPRUCE_SIZES:
-                with open(self.path("Surprise", size), "rb") as f, open(self.zelda("surprise", size), "rb") as g:
-                    self.assertEqual(f.read(), g.read())
+    def zpath(self, name, size="Imgs"):
+        return os.path.join(self.base, "Collections", "Zelda", size, f"{name}.png")
 
-    def test_other_themes_get_the_box_art(self):
-        for theme in (None, "Pixel", "Art Book Next"):
-            themeart.install("spruce", self.base, SURPRISE, spruce_theme=theme)
-            with open(self.path("Surprise"), "rb") as f, open(themeart.art_png("surprise", "art-box/Imgs"), "rb") as g:
-                self.assertEqual(f.read(), g.read(), theme)
+    def zpath(self, name, size="Imgs"):
+        return os.path.join(self.base, "Collections", "Zelda", size, f"{name}.png")
 
-    def test_switching_theme_swaps_the_art(self):
-        themeart.install("spruce", self.base, SURPRISE, spruce_theme="Zelda")
+    def test_both_folders_get_their_art(self):
         self.assertTrue(themeart.install("spruce", self.base, SURPRISE))
+        with open(self.path("Surprise"), "rb") as f, open(themeart.art_png("surprise", "art-box/Imgs"), "rb") as g:
+            self.assertEqual(f.read(), g.read())
+        for size in themeart.SPRUCE_SIZES:
+            with open(self.zpath("Surprise", size), "rb") as f, open(self.zelda("surprise", size), "rb") as g:
+                self.assertEqual(f.read(), g.read())
         self.assertFalse(themeart.install("spruce", self.base, SURPRISE))
+
+    def test_a_collection_without_art_loses_its_zelda_pictures_and_other_files_stay(self):
+        themeart.install("spruce", self.base, {"Surprise": "surprise", "Favs": "rpg"})
+        write(self.zpath("Mine"), "x")
+        self.assertTrue(themeart.install("spruce", self.base, SURPRISE, {"Surprise", "Favs"}))
+        for size in themeart.SPRUCE_SIZES:
+            self.assertFalse(os.path.exists(self.zpath("Favs", size)))
+            self.assertTrue(os.path.exists(self.zpath("Surprise", size)))
+        self.assertTrue(os.path.exists(self.zpath("Mine")))
+
+    def test_keep_leaves_the_zelda_pictures(self):
+        themeart.install("spruce", self.base, SURPRISE, {"Surprise"})
+        self.assertFalse(themeart.install("spruce", self.base, {}, {"Surprise"}, keep=True))
+        self.assertTrue(os.path.exists(self.zpath("Surprise")))
+
+    def test_describe_names_the_zelda_folder(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            themeart.describe("spruce", self.base, SURPRISE)
+        self.assertIn("Collections/Zelda/Imgs/", out.getvalue())
 
     def test_old_square_art_is_replaced(self):
         from PIL import Image
@@ -1002,7 +1018,7 @@ class Spruce(Card):
             themeart.describe("spruce", self.base, SURPRISE, {"Favs"})
         text = out.getvalue()
         self.assertEqual(text.count("would remove"), 1)
-        self.assertIn("would remove the art for Favs from Collections/Imgs/ (and Imgs_med/, Imgs_small/)", text)
+        self.assertIn("would remove the art for Favs from Collections/Imgs/ and Collections/Zelda/Imgs/ (and Imgs_med/, Imgs_small/)", text)
         self.assertIn("would add the art for Surprise", text)
         for size in themeart.SPRUCE_SIZES:
             self.assertFalse(os.path.exists(self.path("Surprise", size)))

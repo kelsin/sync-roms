@@ -127,25 +127,21 @@ def _reserved(layout_name):
                                          "spinner"}
 
 
-ZELDA_THEMES = ("Zelda",)  # the spruce themes whose cards get the Zelda-style collection art
+ZELDA_FOLDER = "Zelda"  # the spruce theme whose folder under Collections/ holds the Zelda-style collection art
 ZELDA_ART = os.path.join(os.path.dirname(THEME_DATA), "zelda", "collections")
 
 
-def card_art_png(art_id, layout_name, spruce_theme=None):
-    """The art file for art_id that a card with layout_name gets (Spruce: the box art, or the Zelda art for the Zelda
-    spruce_theme; else the outline art), or None when there is none."""
-    png = art_png(art_id, "art-box/Imgs" if layout_name == "spruce" else "art")
-    if png and layout_name == "spruce" and spruce_theme in ZELDA_THEMES:
-        png = os.path.join(ZELDA_ART, "Imgs", f"{art_id}.png")
-    return png
+def card_art_png(art_id, layout_name):
+    """The art file for art_id that a card with layout_name gets (Spruce: the box art; else the outline art), or None
+    when there is none."""
+    return art_png(art_id, "art-box/Imgs" if layout_name == "spruce" else "art")
 
 
-def usable(layout_name, arts, spruce_theme=None):
-    """The {collection name: art png} of arts ({name: art id}) that can be installed, warning about the rest.
-    spruce_theme (Spruce only): the card's theme; the Zelda theme gets the Zelda art instead of the box art."""
+def usable(layout_name, arts):
+    """The {collection name: art png} of arts ({name: art id}) that can be installed, warning about the rest."""
     out, taken = {}, set()
     for name, art_id in sorted(arts.items()):
-        png = card_art_png(art_id, layout_name, spruce_theme)
+        png = card_art_png(art_id, layout_name)
         if not png:
             ui.warn(f"{name}: there is no theme art called {art_id!r}; skipped")
         elif layout_name != "spruce" and (name.lower() in _reserved(layout_name) or name.lower().startswith("auto-")):
@@ -605,22 +601,35 @@ SPRUCE_SIZES = ("Imgs", "Imgs_med", "Imgs_small")  # PyUI shows <size>/<collecti
 SPRUCE_DIR = os.path.join("Collections", SPRUCE_SIZES[0])
 
 
+SPRUCE_FOLDERS = ("Collections", os.path.join("Collections", ZELDA_FOLDER))  # the base folder, then the Zelda theme's
+
+
 def _spruce_stale(base, arts, owned, keep=False):
-    """The pictures, in every size, of the collections sync-roms owns (owned) that have no art in arts any more."""
-    paths = (os.path.join(base, "Collections", size, f"{name}.png")
-             for name in dict.fromkeys(owned) if name not in arts and not keep for size in SPRUCE_SIZES)
+    """The pictures, in every size and folder, of the collections sync-roms owns (owned) that have no art in arts any more."""
+    if keep:
+        return []
+    paths = [os.path.join(base, folder, size, f"{name}.png") for folder in SPRUCE_FOLDERS
+             for name in dict.fromkeys(owned) if name not in arts for size in SPRUCE_SIZES]
     return [p for p in paths if os.path.exists(p)]
+
+
+def _spruce_source(png, size, folder):
+    """The picture of the Imgs-size art png in size: the box art's, or the Zelda art of the same id."""
+    art_dir = ZELDA_ART if folder != SPRUCE_FOLDERS[0] else os.path.dirname(os.path.dirname(png))
+    return os.path.join(art_dir, size, os.path.basename(png))
 
 
 def install_spruce(base, arts, owned, keep=False):
     """Put the collections' art ({name: art png of the Imgs size}) in Collections/Imgs/, Imgs_med/ and Imgs_small/
+    and the Zelda art in Collections/Zelda/ the same way (PyUI looks there first while the Zelda theme is in use),
     and remove the pictures of each collection in owned that has none now. Other files there are left alone.
     Returns whether files changed."""
     changed = False
-    for name, png in arts.items():
-        for size in SPRUCE_SIZES:
-            with open(os.path.join(os.path.dirname(os.path.dirname(png)), size, os.path.basename(png)), "rb") as f:
-                changed |= cardfs.write_bytes(os.path.join(base, "Collections", size, f"{name}.png"), f.read())
+    for folder in SPRUCE_FOLDERS:
+        for name, png in arts.items():
+            for size in SPRUCE_SIZES:
+                with open(_spruce_source(png, size, folder), "rb") as f:
+                    changed |= cardfs.write_bytes(os.path.join(base, folder, size, f"{name}.png"), f.read())
     for path in _spruce_stale(base, arts, owned, keep):
         os.remove(path)
         changed = True
@@ -630,19 +639,19 @@ def install_spruce(base, arts, owned, keep=False):
 def describe_spruce(base, arts, owned, keep=False):
     where = SPRUCE_DIR.replace(os.sep, "/")
     if arts:
-        print(ui.dim(f"🎨 would add the art for {', '.join(arts)} to {where}/ (and Imgs_med/, Imgs_small/)"))
+        print(ui.dim(f"🎨 would add the art for {', '.join(arts)} to {where}/ and Collections/{ZELDA_FOLDER}/Imgs/ (and Imgs_med/, Imgs_small/)"))
     stale = list(dict.fromkeys(os.path.basename(p)[:-4] for p in _spruce_stale(base, arts, owned, keep)))
     if stale:
-        print(ui.dim(f"🎨 would remove the art for {', '.join(stale)} from {where}/ (and Imgs_med/, Imgs_small/)"))
+        print(ui.dim(f"🎨 would remove the art for {', '.join(stale)} from {where}/ and Collections/{ZELDA_FOLDER}/Imgs/ (and Imgs_med/, Imgs_small/)"))
 
 
-def install(layout_name, base, arts, owned=(), spruce_theme=None, keep=False):
+def install(layout_name, base, arts, owned=(), keep=False):
     """Give the custom collections in arts ({name: art id}) their art in the frontend's theme. Returns whether files
     changed. NextUI has no theme to put it in. owned (Spruce only): the collections sync-roms writes, whose art is
     removed when they have none. keep (--no-delete): no art is removed."""
     if layout_name == "nextui":
         return False
-    arts = usable(layout_name, arts, spruce_theme)
+    arts = usable(layout_name, arts)
     if layout_name == "spruce":
         return install_spruce(base, arts, owned, keep)
     if layout_name == "muos":
@@ -652,10 +661,10 @@ def install(layout_name, base, arts, owned=(), spruce_theme=None, keep=False):
     return install_esde(layout_name, base, arts, keep) if layout_name in frontend.ESDE_LAYOUTS else install_knulli(base, arts, keep)
 
 
-def describe(layout_name, base, arts, owned=(), spruce_theme=None, keep=False):
+def describe(layout_name, base, arts, owned=(), keep=False):
     if layout_name == "nextui":
         return
-    arts = usable(layout_name, arts, spruce_theme)
+    arts = usable(layout_name, arts)
     if layout_name == "spruce":
         return describe_spruce(base, arts, owned, keep)
     if layout_name == "muos":

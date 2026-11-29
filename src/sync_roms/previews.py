@@ -30,8 +30,7 @@ def card_collection(art_id, entry):
     """A collection's art file as the card with entry (its cards.json entry) gets it, or None when it has none."""
     if not art_id:
         return None
-    layout, theme = entry.get("layout"), entry.get("spruce_theme")
-    return themeart.card_art_png(art_id, layout, theme if layout == "spruce" and isinstance(theme, str) and theme else None)
+    return themeart.card_art_png(art_id, entry.get("layout"))
 
 
 def _index(system):

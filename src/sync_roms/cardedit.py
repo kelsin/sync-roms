@@ -354,9 +354,7 @@ def _card_list(name, setup, to_fetch, card_match, on_guest):
 
         saved = store.load_cards().get(name)
         on = surprise.enabled(saved)
-        one_theme = isinstance(saved, dict) and saved.get("layout") == "spruce" and saved.get("one_theme") is True
         i = picker.filter_list(f"💳 {name} — its systems (⭐ for the device) · 🎁 Surprise {'on' if on else 'off'}"
-                               + (f" · 🎨 {spruce_themes.current(name) or 'one theme: none picked'}" if one_theme else "")
                                + (" · 👤 guest" if guest.is_guest(saved) else ""),
                                labels, extras=extras, cursor=pos, filters=tagui.banner(),
                                hotkeys=(FULL_KEY, OFF_KEY, ALL_KEY, SET_KEY, CLEAR_KEY, COLLECTIONS_KEY, SETTINGS_KEY, GUEST_KEY,
@@ -437,7 +435,7 @@ def card_status(name, setup, systems, to_fetch=None):
 
 def settings_menu(name, systems, playable):
     """S in the system list: turn the card's Surprise, theme, custom collections or RAOfflineProxy on or off (a spruce card's Syncthing too), pick the systems
-    Surprise may use on every card or on this card (playable: the systems the card can play) and, on a spruce card, its one-theme mode, current theme
+    Surprise may use on every card or on this card (playable: the systems the card can play) and, on a spruce card, its current theme
     and the variant and palette of each theme with options."""
     state = lambda on: "on" if on else "off"
     pos = 0
@@ -457,8 +455,7 @@ def settings_menu(name, systems, playable):
             "Systems Surprise may use (this card)",
             "Tags Surprise picks from (every card)",
             "Tags Surprise picks from (this card)",
-            *([f"🎨 One theme only: {state(entry.get('one_theme') is True)}",
-               f"🎨 Spruce theme: {current or 'none'}",
+            *([f"🎨 Spruce theme: {current or 'none'}",
                f"🔄 Syncthing (saves and states sync between devices): {state(spruce_syncthing.enabled(name))}"] if spruce else []),
             *(row for _, row in option_rows)], cursor=pos)
         if i is None:
@@ -477,13 +474,11 @@ def settings_menu(name, systems, playable):
         elif i == 7:
             pick_card_surprise_tags(name)
         elif i == 8 and spruce:
-            toggle_one_theme(name)
-        elif i == 9 and spruce:
             pick_spruce_theme(name, current)
-        elif i == 10 and spruce:
+        elif i == 9 and spruce:
             toggle_syncthing(name)
-        elif i >= 11 and spruce:
-            theme = option_rows[i - 11][0]
+        elif i >= 10 and spruce:
+            theme = option_rows[i - 10][0]
             pick_theme_options(name, theme, manifests.get(theme))
 
 
@@ -547,18 +542,6 @@ def pick_theme_options(name, theme, manifest):
         else:
             cards[name].pop("theme_options_written", None)
         store.write_cards(cards)
-
-
-def toggle_one_theme(name):
-    """Switch a spruce card's one-theme mode (one_theme: true, removed for off)."""
-    cards = store.load_cards()
-    entry = cards.get(name)
-    if not isinstance(entry, dict):
-        return
-    if entry.pop("one_theme", None) is True:
-        store.write_cards(cards)
-    else:
-        store.update_card(name, one_theme=True)
 
 
 def pick_spruce_theme(name, current):
