@@ -127,17 +127,17 @@ def from_canvas(canvas):
     return encode(w, h, grid)
 
 
-def from_bar_image(path):
-    """The template of the PNG at `path` with its bar-gray pixels as the bar role, None when it has none."""
+def from_bar_image(path, bar_hex):
+    """The template of the PNG at `path` with its pixels of the bar colour `bar_hex` (the default palette's) as the bar role, None when it has none."""
     from PIL import Image
     from .pixel.recipe import Recipe
-    from .pixel.recolor import BAR_GRAY
+    bar = tuple(int(bar_hex[i:i + 2], 16) for i in (1, 3, 5))
     with Image.open(path) as im:
         img = im.convert("RGBA")
     raw = img.tobytes()
     pixels, found = [], False
     for r, g, b, a in zip(raw[0::4], raw[1::4], raw[2::4], raw[3::4]):
-        if (r, g, b) == BAR_GRAY:
+        if (r, g, b) == bar:
             found = True
             pixels.append((Recipe("bar"), a))
         else:

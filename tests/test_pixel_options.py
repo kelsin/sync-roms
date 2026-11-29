@@ -34,7 +34,7 @@ def setUpModule():
     base = os.path.join(root, "base")
     make_base(base)
     ROOT.append(pixel_options.build(base, os.path.join(root, "out")))
-    ROOT.append(build_theme(base, os.path.join(root, "legacy"), "Consoles - Gruvbox", "CONSOLES", palettes.get("Gruvbox")))
+    ROOT.append(build_theme(base, os.path.join(root, "legacy"), "Consoles - SNES", "CONSOLES", palettes.get("SNES")))
     ROOT.append(build_theme(base, os.path.join(root, "legacy"), "Controllers - Nord", "CONTROLLERS", palettes.get("Nord")))
 
 
@@ -128,7 +128,7 @@ class PixelOptions(unittest.TestCase):
         self.assertEqual((pixel_options.BASE, pixel_options.OPTIONS), ("SPRUCE", True))
         self.assertEqual(self.built, os.path.join(ROOT[0], "out", "Pixel"))
 
-    def test_top_level_is_the_consoles_gruvbox_theme(self):
+    def test_top_level_is_the_consoles_snes_theme(self):
         self.assertSameTheme(self.built, ROOT[2], skip={"CREDITS.txt"})
         with open(os.path.join(self.built, "config.json")) as f:
             config = json.load(f)
@@ -165,11 +165,11 @@ class PixelOptions(unittest.TestCase):
             apply(theme, "controllers", palettes.get("Nord"))
             self.assertSameTheme(theme, ROOT[3], skip={"CREDITS.txt", "preview.png"}, pixels=True)
 
-    def test_applying_consoles_gruvbox_changes_nothing(self):
+    def test_applying_consoles_snes_changes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             theme = os.path.join(tmp, "Pixel")
             shutil.copytree(self.built, theme)
-            apply(theme, "consoles", palettes.get("Gruvbox"))
+            apply(theme, "consoles", palettes.get("SNES"))
             self.assertSameTheme(theme, self.built, pixels=True)
 
     def test_no_template_on_a_variant_file(self):
@@ -191,15 +191,15 @@ class PixelOptions(unittest.TestCase):
         self.assertEqual(len(colors["roles"]), 6)
         self.assertEqual(colors["configKeys"], recolor.CONFIG_KEYS)
         self.assertEqual(colors["igmKeys"], recolor.IGM_KEYS)
-        self.assertEqual(colors["defaultPalette"], "Gruvbox")
+        self.assertEqual(colors["defaultPalette"], "SNES")
         self.assertEqual(len(colors["palettes"]), 41)
         self.assertEqual([p["name"] for p in colors["palettes"]], palettes.names())
         self.assertEqual(colors["palettes"][0], {"name": "Gruvbox", "colors": {
             "text": "#EBDBB2", "list": "#FBF1C7", "selected": "#FBF1C7", "accent": "#D65D0E", "dim": "#7C6F64",
             "bar": "#504945"}})
         with open(os.path.join(options, "applied.json")) as f:
-            self.assertEqual(json.load(f), {"variant": "consoles", "palette": "Gruvbox",
-                                            "colors": colors["palettes"][0]["colors"]})
+            self.assertEqual(json.load(f), {"variant": "consoles", "palette": "SNES",
+                                            "colors": next(x for x in colors["palettes"] if x["name"] == "SNES")["colors"]})
 
     def test_no_selected_json(self):
         self.assertFalse(os.path.exists(os.path.join(self.built, "options", "selected.json")))

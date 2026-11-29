@@ -128,7 +128,7 @@ class EqualityTests(unittest.TestCase):
                     for file in sorted(files):
                         path = os.path.join(dirpath, file)
                         if folder.startswith("skin") and file.endswith(".png"):
-                            tpl = templates.from_bar_image(path)
+                            tpl = templates.from_bar_image(path, palettes.get("Gruvbox").bar)
                             if tpl is not None:
                                 data[os.path.relpath(path, first)] = tpl
             self.assertTrue(data)

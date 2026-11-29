@@ -146,7 +146,7 @@ class EditorRow(Base):
         with mock.patch.object(picker, "filter_list", side_effect=fake), \
                 mock.patch.object(palette_picker, "pick_one", return_value="Nord") as pick:
             cardedit.settings_menu("card", [], [])
-        self.assertIn("🎨 Theme options (Pixel): consoles · Gruvbox", labels[0])
+        self.assertIn("🎨 Theme options (Pixel): consoles · SNES", labels[0])
         self.assertEqual(pick.call_args.args[1], palettes.names())
         self.assertEqual(self.saved()["theme_options"], {"Pixel": {"variant": "controllers", "palette": "Nord"}})
         self.assertIn("🎨 Theme options (Pixel): controllers · Nord", labels[2])

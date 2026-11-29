@@ -86,13 +86,13 @@ class TemplateTests(unittest.TestCase):
             img = Image.new("RGBA", (2, 1), recolor.BAR_GRAY + (128,))
             img.putpixel((1, 0), (9, 8, 7, 255))
             img.save(path)
-            data = templates.from_bar_image(path)
+            data = templates.from_bar_image(path, "#%02X%02X%02X" % recolor.BAR_GRAY)
             p = palettes.PALETTES["Nord"]
             _, _, out = templates.render(data, colors(p))
             self.assertEqual(tuple(out[:4]), _rgb(p.bar) + (128,))
             self.assertEqual(tuple(out[4:]), (9, 8, 7, 255))
             Image.new("RGBA", (1, 1), (1, 2, 3, 255)).save(path)
-            self.assertIsNone(templates.from_bar_image(path))
+            self.assertIsNone(templates.from_bar_image(path, "#%02X%02X%02X" % recolor.BAR_GRAY))
 
     def test_render_uses_no_pillow(self):
         data = templates.encode(2, 1, [(Recipe("bar", WHITE, .35), 255), (1, 2, 3, 4)])

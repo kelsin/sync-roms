@@ -42,7 +42,7 @@ Every variant folder holds the full set of variant-specific files: a file missin
       "screensaver.widgets[type=battery].color": "accent"
     },
     "igmKeys": {},
-    "defaultPalette": "Gruvbox",
+    "defaultPalette": "SNES",
     "palettes": [ {"name": "Gruvbox", "colors": {"text": "#…", "list": "#…", "selected": "#…",
                                                   "accent": "#…", "dim": "#…", "bar": "#…"}} ]
   }

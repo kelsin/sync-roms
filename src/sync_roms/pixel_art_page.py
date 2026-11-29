@@ -13,7 +13,7 @@ from .custom_themes import palettes, pixel_options
 from .custom_themes.pixel import app_icons, build, frames, ids, menu, ui_settings, ui_status, variants
 from .custom_themes.pixel.sprite import COLORS, INK, render
 
-PALETTE = "Gruvbox"
+PALETTE = "SNES"
 TEMPLATE_DIR = os.path.join(store.REPO_DATA, "pixel-art-page")
 
 
