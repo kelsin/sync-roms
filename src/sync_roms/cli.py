@@ -1508,13 +1508,6 @@ def sync_card(args):
     theme_plan = None
     if layout_name == "spruce" and not guest:
         theme_names = spruce_themes.default_list()
-        if store.saved_card(card).get("one_theme") is True:  # only the card's own theme, not the default list
-            theme_names = []
-            if not spruce_themes.current(card) and interactive and not args.dry_run:
-                with mirroring.storage_reads():
-                    cardedit.pick_spruce_theme(card, None)
-            if not spruce_themes.current(card):
-                print(ui.dim("🎨 One theme only is on and the card has no theme: pick one in the card editor's S menu"))
         with mirroring.storage_reads() if spruce_themes.current(card) != mirrored_theme else contextlib.nullcontext():
             theme_plan = spruce_themes.plan(card, base, theme_names, args.no_delete)
             theme_jobs = downloads.with_sizes(theme_plan["jobs"])
@@ -1714,7 +1707,7 @@ def sync_card(args):
                 frontend.describe_collections(plan, layout_name)
             if layout_name == "spruce":
                 if not plan["unreadable"]:
-                    themeart.describe(layout_name, base, arts, {*owned, *plan["owned"]}, entry.get("spruce_theme"),
+                    themeart.describe(layout_name, base, arts, {*owned, *plan["owned"]},
                                       keep=args.no_delete)
             elif arts or store.card_flag(entry, "theme"):  # with no art to add it still names the art that would go
                 themeart.describe(layout_name, base, arts, keep=args.no_delete)
@@ -1734,7 +1727,7 @@ def sync_card(args):
             store.update_card(card, frontend_collections=plan["owned"])
         if layout_name == "spruce":  # also removes the pictures of collections that lost their art
             art = not plan["unreadable"] and themeart.install(layout_name, base, arts, {*owned, *plan["owned"]},
-                                                              entry.get("spruce_theme"), keep=args.no_delete)
+                                                              keep=args.no_delete)
         else:  # with no art to add it still removes the art sync-roms wrote before
             art = (bool(arts) or store.card_flag(entry, "theme")) and themeart.install(layout_name, base, arts, keep=args.no_delete)
         list_kept(plan.get("kept", []), "retired collection(s) and their art")
