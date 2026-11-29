@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.20.0](https://github.com/kelsin/sync-roms/compare/v4.19.0...v4.20.0) (2026-11-29)
+
+
+### :video_game: Features
+
+* **themes:** add netplay and button reader app icons ([#702](https://github.com/kelsin/sync-roms/issues/702)) ([db1e9cf](https://github.com/kelsin/sync-roms/commit/db1e9cfdbdf4a7589479e588aa0864034bf146cb))
+
+
+### :bug: Bug Fixes
+
+* **themes:** drop the Zelda theme's Vertical variants ([#704](https://github.com/kelsin/sync-roms/issues/704)) ([2c341a4](https://github.com/kelsin/sync-roms/commit/2c341a4587783aa0db624076209353542cf572c1))
+
 ## [4.19.0](https://github.com/kelsin/sync-roms/compare/v4.18.0...v4.19.0) (2026-11-29)
 
 
