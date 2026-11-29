@@ -31,6 +31,7 @@ PEOPLE = (("kelsin", "Kelsin", "bg-title-kelsin.png"), ("james", "James", "bg-ti
 ICONS = (("outline", "Outline"), ("original", "Original"))  # the ToTK theme's own icons, or the ones drawn here
 VERTICAL = {"systemSelectViewType": "TEXT_AND_IMAGE"}  # PyUI's system list view, a GRID_VIEW when unset
 EXTRA_ICONS = ("pc98",)  # system icons the base theme lacks: drawn here and added to every variant, Outline too
+GRID = {"systemSelectShowTextGridMode": False}  # the Grid list's pictures carry the system names, so no text under them
 DEFAULT_VARIANT = "kelsin-outline"  # the top-level files
 DEFAULT_TITLE = "bg-title-kelsin.png"  # its title picture
 
@@ -78,6 +79,7 @@ def build(base_dir, out_dir):
             config["name"] = STYLE
             config["mainMenuTitle"] = ""
             config["collectionsEnabled"] = True  # PyUI's Show Collections, off when the theme doesn't set it
+            config.update(GRID)  # the default variant is a Grid list
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(config, f, indent=4, ensure_ascii=False)
     for folder in ("", "sel"):
@@ -110,8 +112,8 @@ def _icons(dest, source):
 
 
 def _write_options(dest):
-    """Write dest's options/: the manifest and applied.json, and each variant's own files: the config*.json (Vertical's
-    view type), skin/bg-title.png (the person) and the system icons (Outline: the base's, from dest itself; Original: DATA's)
+    """Write dest's options/: the manifest and applied.json, and each variant's own files: the config*.json (the system list's view type and
+    whether Grid shows names), skin/bg-title.png (the person) and the system icons (Outline: the base's, from dest itself; Original: DATA's)
     (docs/theme-options-format.md)."""
     options = os.path.join(dest, "options")
     configs = [n for n in sorted(os.listdir(dest)) if n.startswith("config") and n.endswith(".json")
@@ -123,7 +125,7 @@ def _write_options(dest):
         for name in configs:
             with open(os.path.join(dest, name), encoding="utf-8") as f:
                 config = json.load(f)
-            _put(os.path.join(folder, name), json.dumps({**config, **(VERTICAL if vertical else {})}, indent=4,
+            _put(os.path.join(folder, name), json.dumps({**config, **(VERTICAL if vertical else GRID)}, indent=4,
                                                          ensure_ascii=False).encode("utf-8"))
         with open(os.path.join(DATA, titles[person]), "rb") as f:
             _put(os.path.join(folder, "skin", "bg-title.png"), f.read())

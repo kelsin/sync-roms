@@ -88,6 +88,7 @@ class Build(unittest.TestCase):
         self.assertEqual((config["name"], config["mainMenuTitle"], config["title"]), ("Zelda", "", {"size": 30}))
         self.assertIs(config["collectionsEnabled"], True)
         self.assertNotIn("systemSelectViewType", config)
+        self.assertIs(config["systemSelectShowTextGridMode"], False)
 
     def test_build_replaces_previous_output(self):
         self.config("{}")
@@ -118,7 +119,9 @@ class Build(unittest.TestCase):
             title = "bg-title-kelsin.png" if person == "kelsin" else "bg-title.png"
             self.assertEqual(read(os.path.join(folder, "skin", "bg-title.png")), read(os.path.join(DATA, title)))
             with open(os.path.join(folder, "config.json")) as f:
-                self.assertEqual(json.load(f).get("systemSelectViewType"), "TEXT_AND_IMAGE" if vertical else None)
+                config = json.load(f)
+            self.assertEqual(config.get("systemSelectViewType"), "TEXT_AND_IMAGE" if vertical else None)
+            self.assertIs(config["systemSelectShowTextGridMode"], False)
             for sub in ("", "sel"):
                 gba = read(os.path.join(folder, "icons", sub, "gba.png"))
                 if icons == "original":
