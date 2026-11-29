@@ -51,7 +51,6 @@ h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -.01em; }
 .intro:empty { display: none; }
 .legend { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; max-width: 90ch; font-size: 13px; color: var(--muted); }
 .legend .badge { margin-right: 6px; }
-.legend .badge + .badge { margin-left: 8px; }
 .badge {
   display: inline-block; padding: 1px 8px;
   border-radius: 999px; border: 1px solid transparent;

@@ -20,7 +20,8 @@ def _credit():
     with open(os.path.join(zelda.DATA, "README.md"), encoding="utf-8") as f:
         text = f.read()
     lines = text.split("## Credits", 1)[1].splitlines()
-    return " ".join(re.sub(r"^\s*-\s*", "", ln).strip() for ln in lines if ln.strip() and "http" not in ln)
+    parts = (re.sub(r"^\s*-\s*", "", ln).strip().rstrip(".:") for ln in lines if ln.strip() and "http" not in ln)
+    return ". ".join(parts) + "."
 
 
 def _pngs(*parts):
