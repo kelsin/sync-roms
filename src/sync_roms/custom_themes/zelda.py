@@ -2,6 +2,7 @@
 main menu title, carrying as data in options/ (docs/theme-options-format.md) the variants Kelsin or James (the title
 picture: the Triforce and the name), each with the Grid list or, with the system cards at box art size, a Fullscreen Grid, a Carousel or a Text & Image list, so the device switches them without another theme. The system icons are always the
 Zelda-style ones drawn here (data/themes/zelda/icons/), never the ToTK theme's own."""
+import io
 import json
 import os
 import shutil
@@ -45,7 +46,11 @@ VIEWS = (  # id suffix, name suffix, systemSelectViewType (None: the theme's def
     ("-carousel", " Carousel", "CAROUSEL", True),
     ("-text", " Text & Image", "TEXT_AND_IMAGE", True),
 )
-VIEW_SETTINGS = {"FULLSCREEN_GRID": {"systemSelectFullScreenGridTextOverlay": False}}  # the card carries the system's name
+VIEW_SETTINGS = {
+    "FULLSCREEN_GRID": {"systemSelectFullScreenGridTextOverlay": False,  # the card carries the system's name
+                        "fullScreenGridSystemSelectMenuResizeType": "FIT"},  # PyUI's ZOOM crops the portrait card to a landscape slice
+    "CAROUSEL": {"carouselSystemSelectPrimaryImgWidth": 30},  # PyUI's 40 (% of the screen) makes the selected card tower over its neighbours
+}
 
 
 def variants():
@@ -137,13 +142,23 @@ def _write_options(dest):
             for name in sorted(os.listdir(source)):
                 if name.endswith(".png"):
                     with open(os.path.join(source, name), "rb") as f:
-                        _put(os.path.join(folder, "icons", sub, name), f.read())
+                        data = f.read()
+                    if view == "TEXT_AND_IMAGE" and sub == "sel":
+                        data = _blank()  # PyUI draws a row's selected icon beside its text: the card is the picture on the right only
+                    _put(os.path.join(folder, "icons", sub, name), data)
     manifest = {"formatVersion": 1, "variants": {"default": DEFAULT_VARIANT,
                                                 "list": [{"id": v, "name": n} for v, n, *_ in variants()]}}
     for name, data in (("manifest.json", manifest), ("applied.json", {"variant": DEFAULT_VARIANT})):
         with open(os.path.join(options, name), "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
             f.write("\n")
+
+
+def _blank():
+    """A 1x1 transparent PNG."""
+    out = io.BytesIO()
+    Image.new("RGBA", (1, 1)).save(out, "PNG")
+    return out.getvalue()
 
 
 def _put(path, data):

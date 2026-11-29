@@ -126,12 +126,20 @@ class Build(unittest.TestCase):
             self.assertIs(config["systemSelectShowTextGridMode"], False)
             if view == "FULLSCREEN_GRID":
                 self.assertIs(config["systemSelectFullScreenGridTextOverlay"], False)
+                self.assertEqual(config["fullScreenGridSystemSelectMenuResizeType"], "FIT")
+            if view == "CAROUSEL":
+                self.assertEqual(config["carouselSystemSelectPrimaryImgWidth"], 30)
             for key in ("systemSelectionSetTopBarText", "systemSelectionSetBottomBarText"):
                 self.assertFalse(config.get(key, False))
             self.assertIs(config["systemSelectShowTextGridMode"], False)
             for sub in ("", "sel"):  # a large variant's icons are the 336x480 cards, the others' the small icons
                 source = os.path.join(DATA, "systems" if large else os.path.join("icons", sub), "gba.png")
-                self.assertEqual(read(os.path.join(folder, "icons", sub, "gba.png")), read(source))
+                if view == "TEXT_AND_IMAGE" and sub == "sel":  # a row's icon: blank, the card is drawn on the right only
+                    with Image.open(os.path.join(folder, "icons", sub, "gba.png")) as blank:
+                        self.assertEqual(blank.size, (1, 1))
+                        self.assertEqual(blank.convert("RGBA").getpixel((0, 0))[3], 0)
+                else:
+                    self.assertEqual(read(os.path.join(folder, "icons", sub, "gba.png")), read(source))
         for sub in ("", "sel"):  # every icon drawn here is the theme's, the base's own only where none is drawn
             for name in sorted(os.listdir(os.path.join(DATA, "icons", sub))):
                 if name.endswith(".png"):
