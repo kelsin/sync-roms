@@ -253,17 +253,46 @@ def tree_rows(cols, rows):
     return tree_rows(cols - 2, rows) if cols > 4 else []  # too short for this width: a narrower tree, else none
 
 
-def tree(lit):
-    """Frame `lit` (0 to 4): the trunk, then the bottom, middle and top tiers lit in turn."""
+TREE_COLS = 12  # the tree's grid: the loading and charging canvases are wider (the dots, the sparks)
+TREE_ROWS = 21  # and the rows it is laid out in (it takes 17)
+DOTS = 5  # the loading tree's progress dots
+SPARKS = {0: (), 1: ((2, 13), (13, 15)), 2: ((1, 11), (14, 13), (3, 16)), 3: ((2, 7), (13, 9), (1, 12), (14, 14)),
+          4: ((2, 4), (13, 6), (1, 9), (14, 11), (3, 2))}  # the charging tree's spark cells (x, y) by lit part, off the tree
+
+
+def tree(lit, charging=False):
+    """Frame `lit` (0 to 4): the trunk, then the bottom, middle and top tiers lit in turn, centered on a canvas at least
+    that wide. With `charging`, the first lit row, where the charge has reached, is lighter, a dim glow (the accent
+    darkened) outlines the lit cells and SPARKS[lit] are lighter cells beside it; otherwise five 2x2 progress dots
+    (one more lit each frame) sit centered under the trunk."""
     def draw(canvas, s):
-        layout = tree_rows(canvas.cols, canvas.rows)
-        top = (canvas.rows - len(layout)) // 2
+        dots = not charging and canvas.cols >= 3 * DOTS - 1  # a canvas too narrow for them has none
+        # the same tree on every screen's canvas (a smaller grid gets a narrower one)
+        layout = tree_rows(min(TREE_COLS, canvas.cols), min(TREE_ROWS, canvas.rows - (3 if dots else 0)))
+        height = len(layout) + (3 if dots else 0)  # the dots: a gap row and two rows
+        top = (canvas.rows - height) // 2
+        reached = None
         for y, row in enumerate(layout):
             if row is None:
                 continue
             w, part = row
             on = lit >= (1 if part == 3 else 4 - part)
-            canvas.rect((canvas.cols - w) // 2, top + y, w, 1, s.accent if on else s.bar)
+            if on and reached is None:
+                reached = y
+            canvas.rect((canvas.cols - w) // 2, top + y, w, 1,
+                        _mix(s.accent, WHITE, .65) if charging and y == reached else s.accent if on else s.bar)
+        if dots:
+            left = (canvas.cols - (3 * DOTS - 1)) // 2
+            for i in range(DOTS):
+                canvas.rect(left + 3 * i, top + len(layout) + 1, 2, 2, s.accent if i <= lit else s.bar)
+        elif charging:
+            for (x, y) in [cell for cell, rgb in canvas.cells.items() if rgb != s.bar]:  # the glow, outside the tree
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    if (x + dx, y + dy) not in canvas.cells:
+                        canvas.px(x + dx, y + dy, _mix(s.accent, BLACK, .7))
+            for cell in SPARKS[lit]:
+                canvas.px(*cell, _mix(s.accent, WHITE, .4))
+    draw.loose = True  # a canvas of an odd number of cells can't center it; the sparks and glow don't keep equal margins
     return draw
 
 
@@ -290,7 +319,8 @@ for _word in ("MENU", "SELECT", "START"):  # the word needs small cells
 # the confirm and back icons of the standard bottom bar: transparent and screen-wide in the base, the A and B pills here
 register("skin/icon-A-54.png", hint("A"), flush=ALL, small=True, size=(26, 26))
 register("skin/icon-B-54.png", hint("B"), flush=ALL, small=True, size=(26, 26))
-for _kind in ("app_loading_0", "charging-0"):
-    _group = tuple(f"{_kind}{i}.png" for i in range(1, 6))
-    for _i in range(1, 6):
-        register(f"skin/{_kind}{_i}.png", tree(_i - 1), symmetric=True, group=_group)
+# the loading screen (spruceOS#2084 draws it centered at its own size) and the charging one: the tree twice as big, on
+# a canvas wider than it (the dots, the sparks)
+for _i in range(1, 6):
+    register(f"skin/app_loading_0{_i}.png", tree(_i - 1), size=(128, 192), zoom=2)
+    register(f"skin/charging-0{_i}.png", tree(_i - 1, True), size=(128, 168), zoom=2)

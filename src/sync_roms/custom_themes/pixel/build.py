@@ -46,6 +46,9 @@ FONT_SIZES = {"batteryPercentage": ["size"], "title": ["size"], "hint": ["size"]
               "list": ["size"], "grid": ["grid1x4", "grid3x4"]}
 
 
+LOADING = {"percent": {"x": 0.5, "y": 0.73}}  # spruceOS#2084's loading screen: the percent under the 168px tree centered on a 480px screen
+
+
 def set_font(config):
     """Point every "font" in config at FONT and round the FONT_SIZES the config has down to a multiple of 12 (at least
     12), so each screen's config keeps the base's scale; returns the fonts it replaced."""
@@ -157,6 +160,7 @@ def build_theme(base_dir, out_dir, name, kind, palette, canvases=None, recipes=N
         config.update({"name": name, "author": "sync-roms", "description": spec["description"], "collectionsEnabled": True})
         if "screensaver" in config:
             config["screensaver"]["bgColor"] = "#000000"
+        config["loadingScreens"] = LOADING
         config.setdefault("hint", {})["contextbuttons"] = True  # PyUI's contextual bottom bar, with the hint pills
         recolor.recolor_config(config, palette)
         old_fonts |= set_font(config)

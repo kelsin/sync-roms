@@ -34,6 +34,7 @@ APPS = (  # the apps whose icons (icons/app/<name>.png, 70x70) are drawn here, t
     "recents", "restore", "retroarch", "retroexpert", "rtc", "scraper", "songo", "sftpgo", "syncthing", "themegallery",
     "updater", "usb", "zitch")
 GRID = {"systemSelectShowTextGridMode": False}  # the Grid list's pictures carry the system names, so no text under them
+LOADING = {"percent": {"x": 0.656, "y": 0.88}}  # spruceOS#2084's loading screen: the percent under the sword (ToTK's app_loading art), not on the Z
 DEFAULT_VARIANT = "kelsin"  # the top-level files
 DEFAULT_TITLE = "bg-title-kelsin.png"  # its title picture
 
@@ -89,6 +90,7 @@ def build(base_dir, out_dir):
             config["mainMenuTitle"] = ""
             config["collectionsEnabled"] = True  # PyUI's Show Collections, off when the theme doesn't set it
             config.update(GRID)
+            config["loadingScreens"] = LOADING
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(config, f, indent=4, ensure_ascii=False)
     for folder in ("", "sel"):  # every icon drawn here replaces the base's, and adds the ones it lacks

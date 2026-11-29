@@ -89,6 +89,7 @@ class Build(unittest.TestCase):
         self.assertIs(config["collectionsEnabled"], True)
         self.assertNotIn("systemSelectViewType", config)
         self.assertIs(config["systemSelectShowTextGridMode"], False)
+        self.assertEqual(config["loadingScreens"], zelda.LOADING)
 
     def test_build_replaces_previous_output(self):
         self.config("{}")

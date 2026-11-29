@@ -75,8 +75,8 @@ HINTS = {"context-a.png": (26, 26), "context-b.png": (26, 26), "context-x.png": 
 AB_ICONS = {"icon-A-54.png": "context-a.png", "icon-B-54.png": "context-b.png"}
 AB_ICON_SIZES = {"skin": (640, 54), "skin_1024x768": (1024, 86)}  # the base's transparent files
 for _i in range(1, 6):
-    BASE[f"app_loading_0{_i}.png"] = ((100, 480), (27, 198, 75, 282))
-    BASE[f"charging-0{_i}.png"] = ((100, 480), (27, 198, 75, 282))
+    BASE[f"app_loading_0{_i}.png"] = ((100, 480), (27, 198, 75, 282))  # redrawn on its own 96x168 canvas (FrameSpec.size)
+    BASE[f"charging-0{_i}.png"] = ((100, 480), (27, 198, 75, 282))  # likewise
 KEYS = {"bg-btn-01-f", "bg-btn-01-n", "bg-btn-02-f", "bg-btn-02-n", "bg-btn-nor", "bg-btn-sel", "bg-btn-shift-active",
         "value-frame-f", "value-frame-n", "num-bg", "btn-delete", "btn-empty", "btn-shift", "btn-space",
         "nav-favorite-f", "nav-favorite-n", "nav-file-f", "nav-file-n", "progress-dot", "context-a", "context-b",
@@ -330,7 +330,7 @@ class Frames(unittest.TestCase):
         for side in spec.flush:
             self.assertEqual(inset[side], 0, side)
         for a, b in (("left", "right"), ("top", "bottom")):
-            if a not in spec.flush and b not in spec.flush:
+            if a not in spec.flush and b not in spec.flush and not getattr(spec.draw, "loose", False):
                 self.assertEqual(inset[a], inset[b], (a, b, inset))
         # leftover pixels split evenly: at most one more on the right/bottom
         for lead, total, n in ((canvas.ox - x0, x1 - x0, canvas.cols), (canvas.oy - y0, y1 - y0, canvas.rows)):
@@ -358,6 +358,9 @@ class Frames(unittest.TestCase):
                 size, box = sizes[rel]
                 base_size = BASE[file][0] if file in BASE else HINTS[AB_ICONS.get(file, file)]
                 cell = frames.cell_for(size, base_size, spec.small)
+                if spec.zoom != 1:  # drawn at its own size over the whole file, a bigger cell
+                    size = frames.sized(spec.size, frames.scale(theme, rel.split("/", 1)[0]))
+                    box, cell = None, frames.cell_for(size, spec.size, spec.small) * spec.zoom
                 if spec.height is not None:  # one list row tall, whatever the base's height
                     size = (size[0], spec.height(theme, rel.split("/", 1)[0]))
                     box = None
@@ -515,12 +518,14 @@ class Frames(unittest.TestCase):
         self.assertEqual(hint["size"], 24)  # its other keys kept (the size rounded as every font size is)
         self.assertIn("color", hint)
         with open(os.path.join(dest, "config_1024x768.json")) as f:
-            self.assertIs(json.load(f)["hint"]["contextbuttons"], True)  # made when the config had no hint
+            config = json.load(f)
+        self.assertIs(config["hint"]["contextbuttons"], True)  # made when the config had no hint
+        self.assertEqual(config["loadingScreens"], pixel_build.LOADING)
 
     def test_animation_frames_keep_positions(self):
         theme, written = self.gruvbox
         s = frames.shades(GRUVBOX)
-        for kind in ("app_loading_0", "charging-0"):
+        for kind in ("app_loading_0",):
             for folder in sorted({rel.split("/", 1)[0] for rel in written}):
                 paths = [os.path.join(theme, folder, f"{kind}{i}.png") for i in range(1, 6)]
                 if not all(os.path.exists(p) for p in paths):
@@ -531,24 +536,28 @@ class Frames(unittest.TestCase):
                     for mask in masks[1:]:
                         self.assertEqual(mask, masks[0])  # the same glyph in every frame: only its colors change
                     lit = [sum(px[:3] == s.accent and px[3] > 0 for px in img.get_flattened_data()) for img in imgs]
-                    self.assertEqual(lit[0], 0)
                     self.assertEqual(lit, sorted(set(lit)))  # each frame lights more than the one before
                     self.assertEqual(lit[-1], sum(1 for v in masks[0].get_flattened_data() if v))
 
-    def test_animation_frames_share_a_grid_inside_each_footprint(self):
-        """A frame whose footprint is a pixel taller (a soft pixel over the threshold) still draws on the frames'
-        common grid, so nothing jumps between frames, and each frame stays inside its own footprint."""
-        theme = os.path.join(self.tmp.name, "theme")
-        boxes = {i: (27, 198, 75, 282) for i in range(1, 6)}
-        boxes[5] = (27, 197, 75, 282)
-        make_base(theme, {f"charging-0{i}.png": ((100, 480), box) for i, box in boxes.items()}, {})
-        frames.apply(theme, GRUVBOX)
-        imgs = {i: load(os.path.join(theme, "skin", f"charging-0{i}.png")) for i in boxes}
-        for i, img in imgs.items():
-            bbox = img.getchannel("A").getbbox()
-            x0, y0, x1, y1 = boxes[i]
-            self.assertTrue(x0 <= bbox[0] and y0 <= bbox[1] and bbox[2] <= x1 and bbox[3] <= y1, (i, bbox))
-            self.assertEqual(img.getchannel("A"), imgs[1].getchannel("A"), i)
+    def test_charging_frames_have_the_tree_a_front_row_a_glow_and_sparks(self):
+        theme, written = self.gruvbox
+        s = frames.shades(GRUVBOX)
+        front, spark = (frames._mix(s.accent, (255, 255, 255), t) for t in (.65, .4))
+        glow = frames._mix(s.accent, (0, 0, 0), .7)
+        for folder in sorted({rel.split("/", 1)[0] for rel in written}):
+            paths = [os.path.join(theme, folder, f"charging-0{i}.png") for i in range(1, 6)]
+            if not all(os.path.exists(p) for p in paths):
+                continue
+            with self.subTest(folder=folder):
+                imgs = [load(p) for p in paths]
+                counts = [{c: sum(px[:3] == c and px[3] > 0 for px in img.get_flattened_data())
+                           for c in (s.accent, front, spark, glow)} for img in imgs]
+                self.assertEqual(counts[0][s.accent] + counts[0][front] + counts[0][spark] + counts[0][glow], 0)
+                for count in counts[1:]:
+                    self.assertTrue(all(count[c] > 0 for c in (s.accent, front, spark, glow)), count)
+                for a, b in zip(counts[1:], counts[2:]):
+                    self.assertLess(a[spark], b[spark] + 1)
+                    self.assertLess(a[s.accent], b[s.accent])  # each frame lights more than the one before
 
     def test_trash_lines_evenly_spaced_both_ways(self):
         """The trash can's lines are as far from the lid and the bottom as from each other and the body's sides, at
