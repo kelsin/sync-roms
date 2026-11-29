@@ -434,7 +434,7 @@ def _resized_size(entry):
 
 def _shipped(rels):
     """The lowercase top-level entries of a theme (its storage-relative paths) that its own files make shipped: the
-    top-level ones, and per the options contract (Amendment 7) the sizes of options/templates/skin_<W>x<H>/ and of
+    top-level ones, and per the options contract ("PyUI's resized copies") the sizes of options/templates/skin_<W>x<H>/ and of
     skin_/icons_/config_ files under options/variants/<id>/."""
     result = set()
     for rel in rels:
@@ -451,7 +451,7 @@ def stale_copies(base, todo):
     """[(name, size, [entries])], sorted: for each theme with a file to copy, the card's Themes/<name>/ config, skin and
     icons copies PyUI made for each screen size (it patches a theme only while that size's config is missing) that
     storage's theme doesn't itself hold. In a theme with options/manifest.json a size's config_<W>x<H>.json holds the
-    user's settings, so it goes only when the theme's top-level config.json is among the files to copy (Amendment 8
+    user's settings, so it goes only when the theme's top-level config.json is among the files to copy ("Theme updates and reinstalls"
     of docs/theme-options-format.md)."""
     prefix = runtime.SPRUCE_THEMES_PREFIX
     root = os.path.join(base, "Themes")
