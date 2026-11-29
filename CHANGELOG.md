@@ -1,5 +1,25 @@
 # Changelog
 
+## [4.21.0](https://github.com/kelsin/sync-roms/compare/v4.20.0...v4.21.0) (2026-11-29)
+
+
+### :video_game: Features
+
+* **spruce:** install Zelda collection art in Collections/Zelda ([#711](https://github.com/kelsin/sync-roms/issues/711)) ([f033d0a](https://github.com/kelsin/sync-roms/commit/f033d0aa0c02b50e4ee9033e5607965ba3e1f59e))
+* **sync:** list themes to remove and show removal progress ([#705](https://github.com/kelsin/sync-roms/issues/705)) ([477799b](https://github.com/kelsin/sync-roms/commit/477799b4c30835a3bdc8cbbd1e6cd69cc427f190))
+* **themes:** add Fullscreen Grid, Carousel and Text & Image variants to the Zelda theme ([#707](https://github.com/kelsin/sync-roms/issues/707)) ([77d6175](https://github.com/kelsin/sync-roms/commit/77d6175a8789595bf00dea688b4c746f368b1fba))
+* **themes:** make SNES the default Pixel palette ([#710](https://github.com/kelsin/sync-roms/issues/710)) ([de733a2](https://github.com/kelsin/sync-roms/commit/de733a2aa4e2af7ed6ec4a5381869722aee23f4b))
+
+
+### :bug: Bug Fixes
+
+* **themes:** keep PyUI's resized configs unless a changed config.json replaces them ([#708](https://github.com/kelsin/sync-roms/issues/708)) ([cbdf6d1](https://github.com/kelsin/sync-roms/commit/cbdf6d1cb76fecb2b75015f07dd42bdd641dabdf))
+
+
+### :book: Documentation
+
+* **themes:** replace the options contract with its current-state text ([#709](https://github.com/kelsin/sync-roms/issues/709)) ([ad3dd72](https://github.com/kelsin/sync-roms/commit/ad3dd72cc5fbf87598f86afd523ee1289127b4c0))
+
 ## [4.20.0](https://github.com/kelsin/sync-roms/compare/v4.19.0...v4.20.0) (2026-11-29)
 
 
