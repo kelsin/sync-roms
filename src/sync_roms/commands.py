@@ -1466,43 +1466,12 @@ def style_args(args):
     return list(dict.fromkeys(args.names)) or None
 
 
-def palette_args(args):
-    """The palettes to build: every one with --all-palettes; else the --palette names (duplicates dropped, first order
-    kept; an unknown one exits 2 naming the palettes); else, with a terminal and without --yes, the picker, starting
-    from the saved selection, which a confirmed choice replaces (Esc exits 0, nothing on exits 2); else the saved
-    selection, and none saved exits 2 naming the palettes. Flags never change the saved selection."""
-    from .custom_themes import palette_picker, palettes
-    known = ", ".join(palettes.names())
-    if args.all_palettes:
-        return list(palettes.PALETTES.values())
-    chosen = list(dict.fromkeys(args.palette or []))
-    if chosen:
-        unknown = [n for n in chosen if n not in palettes.PALETTES]
-        if unknown:
-            ui.fail(f"Unknown palette {', '.join(unknown)}; the palettes are: {known}", 2)
-    elif ui.has_terminal() and not ui.ASSUME_YES:
-        chosen = palette_picker.pick("🎨 Palettes to build the custom themes in", palette_picker.saved())
-        if chosen is None:
-            print("Cancelled: nothing built")
-            sys.exit(0)
-        if not chosen:
-            ui.fail("No palette chosen: nothing built", 2)
-        palette_picker.save(chosen)
-    else:
-        chosen = palette_picker.saved()
-        if not chosen:
-            ui.fail("No palettes saved: choose them with --palette NAME (repeatable) or --all-palettes, or in the "
-                    f"picker (run it in a terminal without --yes); the palettes are: {known}", 2)
-    return [palettes.get(n) for n in chosen]
-
-
 def themes_build(args):
     from . import custom_themes
     usersettings.ensure_bucket()
     styles = style_args(args)
-    chosen = palette_args(args) if custom_themes.needs_palettes(styles) else []
     try:
-        built = custom_themes.build(styles, chosen, args.out)
+        built = custom_themes.build(styles, args.out)
     except custom_themes.BaseMissing as e:
         ui.fail(f"{e}: run `sync-roms themes update` first (or `sync-roms cache update` if another machine put it there)", 1)
     except s3.ERRORS as e:
@@ -1516,9 +1485,8 @@ def themes_publish(args):
     from . import custom_themes
     usersettings.ensure_bucket()
     styles = style_args(args)
-    chosen = palette_args(args) if custom_themes.needs_palettes(styles) else []
     try:
-        return custom_themes.publish(styles, chosen, args.dry_run)
+        return custom_themes.publish(styles, args.dry_run)
     except custom_themes.BaseMissing as e:
         ui.fail(f"{e}: run `sync-roms themes update` first (or `sync-roms cache update` if another machine put it there)", 1)
     except custom_themes.DownloadFailed as e:
@@ -1876,8 +1844,6 @@ def build_parser():
     p = tsub.add_parser("update", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=themes_update)
     for action, fn in (("build", themes_build), ("publish", themes_publish)):
         p = tsub.add_parser(action, allow_abbrev=False); common(p, card=False); p.add_argument("names", nargs="*")
-        group = p.add_mutually_exclusive_group()
-        group.add_argument("--palette", action="append", metavar="NAME"); group.add_argument("--all-palettes", action="store_true")
         if action == "build":
             p.add_argument("--out", metavar="DIR")
         p.set_defaults(fn=fn)

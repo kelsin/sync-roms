@@ -1,4 +1,4 @@
-"""The custom themes' color palettes: each built theme is one style in one palette, named `<style> - <palette>`."""
+"""The custom themes' color palettes: the Pixel theme's palettes, carried in its options/."""
 from dataclasses import dataclass
 
 

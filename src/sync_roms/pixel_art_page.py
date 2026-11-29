@@ -9,7 +9,7 @@ import tempfile
 from PIL import Image
 
 from . import collections_page, custom_themes, store, ui
-from .custom_themes import palettes, pixel_consoles, theme_name
+from .custom_themes import palettes, pixel_options
 from .custom_themes.pixel import app_icons, build, frames, ids, menu, ui_settings, ui_status, variants
 from .custom_themes.pixel.sprite import COLORS, INK, render
 
@@ -90,7 +90,7 @@ def _menu(img_dir, theme_dir):
     return _section("menu", "Menu icons", items)
 
 
-THEME_OF_PART = {"console": "Pixel Consoles", "pad": "Pixel Controllers"}
+THEME_OF_PART = {"console": "Pixel - Consoles", "pad": "Pixel - Controllers"}  # the Pixel theme's variants
 
 
 def _system_files(theme_dir, icon, theme=None):
@@ -182,7 +182,7 @@ ICON_FRAMES = tuple(f"context-{name}" for name in ("a", "b", "x", "y", "menu", "
 def build_frames_theme(base_dir, out_dir):
     """Build the Consoles theme in the page's palette from base_dir; returns (theme_dir, {"skin/<file>": Canvas})."""
     canvases = {}
-    theme = build.build_theme(base_dir, out_dir, theme_name("Pixel Consoles", PALETTE), "CONSOLES",
+    theme = build.build_theme(base_dir, out_dir, pixel_options.STYLE, "CONSOLES",
                               palettes.get(PALETTE), canvases=canvases)
     return theme, {k: v for k, v in canvases.items() if k.startswith("skin/")}
 
@@ -220,7 +220,7 @@ def write(out_dir, base_dir=None):
     base_dir defaults to the Consoles theme's base from storage (custom_themes.fetch_base raises BaseMissing or
     DownloadFailed)."""
     if base_dir is None:
-        base_dir = custom_themes.fetch_base(pixel_consoles.BASE)
+        base_dir = custom_themes.fetch_base(pixel_options.BASE)
     shutil.rmtree(out_dir, ignore_errors=True)
     img_dir = os.path.join(out_dir, "img")
     os.makedirs(img_dir)

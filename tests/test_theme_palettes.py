@@ -1,9 +1,7 @@
 import contextlib
-import copy
 import io
 import json
 import os
-import re
 import sys
 import tempfile
 import unittest
@@ -14,9 +12,10 @@ import helpers  # noqa: E402,F401  (imports isolate first)
 from PIL import Image  # noqa: E402
 from test_custom_themes import make_base  # noqa: E402
 
-from sync_roms import commands, custom_themes, runtime, ui, upload, usersettings  # noqa: E402
+from sync_roms import commands, custom_themes, ui, usersettings  # noqa: E402
 from sync_roms.custom_themes import palettes  # noqa: E402
 from sync_roms.custom_themes.pixel import recolor  # noqa: E402
+from sync_roms.custom_themes.pixel.build import build_theme  # noqa: E402
 
 GRAY = (80, 73, 69)
 NAMES = ["Gruvbox", "Arcade", "Candy", "Mint", "Game Boy", "Pocket",
@@ -83,15 +82,6 @@ class Palettes(unittest.TestCase):
         with self.assertRaises(KeyError):
             palettes.get("Nope")
 
-    def test_theme_name(self):
-        self.assertEqual(custom_themes.theme_name("Pixel Consoles", "Gruvbox"), "Pixel Consoles - Gruvbox")
-
-    def test_styles(self):
-        self.assertEqual(custom_themes.styles(), ["Pixel", "Pixel Consoles", "Pixel Controllers", "Zelda"])
-        for style, module in custom_themes.STYLES.items():
-            self.assertEqual((module.STYLE, module.BASE), (style, "ToTK" if style.startswith("Zelda") else "SPRUCE"))
-
-
 class Recolor(unittest.TestCase):
     def test_recolor_config(self):
         p = palettes.get("Arcade")
@@ -146,23 +136,24 @@ class Build(helpers.StorageDir):
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         palette_base(os.path.join(self.root, "os", "spruceos", "themes", "SPRUCE"))
 
+    def theme(self, palette, kind="CONSOLES", name="T"):
+        base = os.path.join(self.root, "os", "spruceos", "themes", "SPRUCE")
+        return build_theme(base, os.path.join(self.tmp.name, "out"), name, kind, palettes.get(palette))
+
     def test_build_two_palettes(self):
-        out = os.path.join(self.tmp.name, "out")
-        built = custom_themes.build(["Pixel Consoles"], [palettes.get("Gruvbox"), palettes.get("Candy")], out)
-        self.assertEqual(list(built), ["Pixel Consoles - Gruvbox", "Pixel Consoles - Candy"])
         configs, icons = [], []
-        for name, folder in built.items():
-            self.assertEqual(folder, os.path.join(out, name))
+        for name in ("Gruvbox", "Candy"):
+            folder = self.theme(name, name=f"T - {name}")
             with open(os.path.join(folder, "config.json")) as f:
                 config = json.load(f)
-            self.assertEqual(config["name"], name)
+            self.assertEqual(config["name"], f"T - {name}")
             configs.append(config["title"]["color"])
             with open(os.path.join(folder, "config_720x480.json")) as f:
-                self.assertEqual(json.load(f)["list"]["selectedcolor"], palettes.get(name.split(" - ")[1]).selected)
+                self.assertEqual(json.load(f)["list"]["selectedcolor"], palettes.get(name).selected)
             with open(os.path.join(folder, "icons", "sel", "gba.png"), "rb") as f:
                 icons.append(f.read())
-            bar = rgb(palettes.get(name.split(" - ")[1]).bar)
-            self.assertEqual(pixels(os.path.join(folder, "skin_720x480", "div-line-h.png"))[5, 2], bar + (255,))
+            self.assertEqual(pixels(os.path.join(folder, "skin_720x480", "div-line-h.png"))[5, 2],
+                             rgb(palettes.get(name).bar) + (255,))
         self.assertNotEqual(configs[0], configs[1])
         self.assertEqual(icons[0], icons[1])
 
@@ -170,8 +161,7 @@ class Build(helpers.StorageDir):
         base = os.path.join(self.root, "os", "spruceos", "themes", "SPRUCE")
         with open(os.path.join(base, "nunwen.ttf"), "wb") as f:
             f.write(b"font")
-        folder = custom_themes.build(["Pixel Consoles"], [palettes.get("Gruvbox")], os.path.join(self.tmp.name, "out"))[
-            "Pixel Consoles - Gruvbox"]
+        folder = self.theme("Gruvbox")
         font = "fusion-pixel-12px-proportional-ja.ttf"
         self.assertTrue(os.path.isfile(os.path.join(folder, font)))
         self.assertTrue(os.path.isfile(os.path.join(folder, "FONT-LICENSE.txt")))
@@ -202,158 +192,7 @@ class Build(helpers.StorageDir):
 
     def test_unknown_style_raises_keyerror(self):
         with self.assertRaises(KeyError):
-            custom_themes.build(["Nope"], [palettes.get("Gruvbox")], os.path.join(self.tmp.name, "out"))
-
-    def test_empty_palettes_raises_valueerror(self):
-        with self.assertRaises(ValueError):
-            custom_themes.build(None, [], os.path.join(self.tmp.name, "out"))
-
-
-class Command(helpers.StorageDir):
-    def setUp(self):
-        super().setUp()
-        self.enterContext(mock.patch.object(usersettings, "apply_settings"))
-        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
-        make_base(os.path.join(self.root, "os", "spruceos", "themes", "SPRUCE"))
-        make_base(os.path.join(self.root, "os", "spruceos", "themes", "ToTK"))
-        self.out = os.path.join(self.tmp.name, "out")
-
-    def test_duplicate_palette_flags_collapse(self):
-        self.assertEqual(commands.run(["themes", "build", "--palette", "Arcade", "--palette", "Arcade", "--out", self.out]), 0)
-        self.assertEqual(sorted(os.listdir(self.out)), ["Pixel", "Pixel Consoles - Arcade", "Pixel Controllers - Arcade", "Zelda"])
-
-    def test_palette_order_kept(self):
-        with mock.patch.object(custom_themes, "build", return_value={}) as build:
-            commands.run(["themes", "build", "--palette", "NES", "--palette", "Arcade", "--palette", "NES"])
-        self.assertEqual([p.name for p in build.call_args.args[1]], ["NES", "Arcade"])
-
-    def test_all_palettes(self):
-        with mock.patch.object(custom_themes, "build", return_value={}) as build:
-            self.assertEqual(commands.run(["themes", "build", "Pixel Consoles", "--all-palettes"]), 0)
-        self.assertEqual(build.call_args.args[0], ["Pixel Consoles"])
-        self.assertEqual([p.name for p in build.call_args.args[1]], NAMES)
-
-    def test_publish_all_palettes(self):
-        with mock.patch.object(custom_themes, "publish", return_value=0) as publish:
-            self.assertEqual(commands.run(["themes", "publish", "--all-palettes", "--dry-run"]), 0)
-        self.assertIsNone(publish.call_args.args[0])
-        self.assertEqual(len(publish.call_args.args[1]), 41)
-        self.assertTrue(publish.call_args.args[2])
-
-    def fails(self, argv):
-        with self.assertRaises(SystemExit) as raised, mock.patch("sys.stderr") as err, \
-                mock.patch.object(custom_themes, "build") as build, mock.patch.object(custom_themes, "publish") as publish:
-            commands.run(argv)
-        build.assert_not_called()
-        publish.assert_not_called()
-        return raised.exception.code, "".join(c.args[0] for c in err.write.call_args_list)
-
-    def test_no_palette_exits_2(self):
-        for command in ("build", "publish"):
-            code, text = self.fails(["themes", command])
-            self.assertEqual(code, 2)
-            for word in ("--palette", "--all-palettes", "Gruvbox", "Monochrome"):
-                self.assertIn(word, text)
-
-    def test_unknown_palette_exits_2(self):
-        code, text = self.fails(["themes", "build", "--palette", "Nope"])
-        self.assertEqual(code, 2)
-        self.assertIn("Nope", text)
-        self.assertIn("Gruvbox", text)
-
-    def test_palette_and_all_palettes_exclusive(self):
-        for command in ("build", "publish"):
-            code, text = self.fails(["themes", command, "--palette", "Arcade", "--all-palettes"])
-            self.assertEqual(code, 2)
-            self.assertIn("not allowed with", text)
-
-    def test_duplicate_styles_collapse(self):
-        import argparse
-        args = argparse.Namespace(names=["Pixel Consoles", "Pixel Controllers", "Pixel Consoles"])
-        self.assertEqual(commands.style_args(args), ["Pixel Consoles", "Pixel Controllers"])
-        self.assertIsNone(commands.style_args(argparse.Namespace(names=[])))
-
-    def test_unknown_style_lists_styles(self):
-        code, text = self.fails(["themes", "publish", "Nope", "--palette", "Gruvbox"])
-        self.assertEqual(code, 2)
-        self.assertIn("Pixel Controllers", text)
-
-
-T = "os/spruceos/themes/"
-
-
-class Publish(helpers.StorageDir):
-    def setUp(self):
-        super().setUp()
-        self.enterContext(mock.patch.object(usersettings, "apply_settings"))
-        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
-        self.enterContext(mock.patch.object(ui, "ASSUME_YES", True))
-        make_base(os.path.join(self.root, "os", "spruceos", "themes", "SPRUCE"))
-        make_base(os.path.join(self.root, "os", "spruceos", "themes", "ToTK"))
-
-    def test_publish_two_palettes(self):
-        mint = self.put(T + "Pixel Consoles - Mint/config.json", b"mint")
-        custom_themes.manifest.update(lambda d: d.update({"Pixel Consoles - Mint": {"files": {"config.json": ["h" * 64, 4]}}}))
-        chosen = [palettes.get("Gruvbox"), palettes.get("Candy")]
-        self.assertEqual(custom_themes.publish(["Pixel Consoles"], chosen), 0)
-        state = self.read_json(runtime.CUSTOM_THEMES_STATE)
-        build = os.path.join(self.data, "cache", "themes", "build")
-        for name in ("Pixel Consoles - Gruvbox", "Pixel Consoles - Candy"):
-            tree = custom_themes.manifest.hash_tree(os.path.join(build, name))
-            self.assertEqual(state[name]["files"], {rel: list(v) for rel, v in tree.items()})
-            self.assertTrue(os.path.exists(os.path.join(self.root, T, name, "config.json")))
-        self.assertEqual(state["Pixel Consoles - Mint"], {"files": {"config.json": ["h" * 64, 4]}})
-        with open(mint, "rb") as f:
-            self.assertEqual(f.read(), b"mint")
-        self.assertEqual(os.listdir(os.path.dirname(mint)), ["config.json"])
-        self.assertFalse(os.path.exists(os.path.join(self.root, T, "Pixel Controllers - Gruvbox")))
-        before = copy.deepcopy(state)
-        with mock.patch.object(upload, "run_uploads") as run:
-            self.assertEqual(custom_themes.publish(["Pixel Consoles"], chosen), 0)
-        run.assert_not_called()
-        self.assertEqual(self.read_json(runtime.CUSTOM_THEMES_STATE), before)
-
-
-    def test_old_single_palette_folder_left_alone(self):
-        old = self.put(T + "Pixel Consoles/config.json", b"old")
-        entry = {"files": {"config.json": ["a" * 64, 3]}}
-        custom_themes.manifest.update(lambda d: d.update({"Pixel Consoles": copy.deepcopy(entry)}))
-        chosen = [palettes.get("Gruvbox"), palettes.get("Candy")]
-        self.assertEqual(custom_themes.publish(["Pixel Consoles"], chosen), 0)
-        with open(old, "rb") as f:
-            self.assertEqual(f.read(), b"old")
-        self.assertEqual(os.listdir(os.path.dirname(old)), ["config.json"])
-        state = self.read_json(runtime.CUSTOM_THEMES_STATE)
-        self.assertEqual(state["Pixel Consoles"], entry)
-        self.assertIn("Pixel Consoles - Gruvbox", state)
-
-    def test_many_themes_one_line_each(self):
-        stale = self.put(T + "Pixel Consoles - Gruvbox/old.png", b"x")
-        custom_themes.manifest.update(lambda d: d.update({"Pixel Consoles - Gruvbox": {"files": {"old.png": ["b" * 64, 1]}}}))
-        chosen = [palettes.get(n) for n in ("Gruvbox", "Candy", "Mint")]
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            custom_themes.publish(None, chosen, dry_run=True)
-        lines = out.getvalue().splitlines()
-        names = [custom_themes.theme_name(s, p.name) for s in ("Pixel Consoles", "Pixel Controllers") for p in chosen]
-        self.assertGreater(len(names), custom_themes.COMPACT_OVER)
-        themed = [line for line in lines if line.startswith("🎨 Pixel ")]
-        self.assertEqual(sorted(line.split(":")[0][2:] for line in themed), sorted(names))
-        for line in themed:
-            self.assertRegex(line, r"new \d+ \(.+\) · changed \d+ \(.+\) · same \d+ · stale \d+$")
-        self.assertFalse([line for line in lines if "New:" in line])
-        self.assertEqual(sum("old.png" in line for line in lines), 1)
-        self.assertTrue(os.path.exists(stale))
-        at = next(i for i, line in enumerate(lines) if line.startswith("🎨 Pixel Consoles - Gruvbox:"))
-        self.assertIn("old.png", lines[at + 1])
-
-
-class Names(unittest.TestCase):
-    def test_theme_names_never_collide_with_old_folders(self):
-        names = {custom_themes.theme_name(s, p) for s in ("Pixel Consoles", "Pixel Controllers") for p in palettes.names()}
-        self.assertEqual(len(names), 82)
-        self.assertFalse(names & set(custom_themes.styles()))
-        self.assertTrue(all(re.fullmatch(r"Pixel (Consoles|Controllers) - .+", n) for n in names))
+            custom_themes.build(["Nope"], os.path.join(self.tmp.name, "out"))
 
 
 def hexrgb(h):
@@ -453,138 +292,24 @@ class Picker(helpers.StorageDir):
             self.assertEqual(text, "  ")
             self.assertEqual(style, f"{color} on {color}")
 
-    def test_pick_passes_rows_and_returns_names(self):
+    def test_pick_one_passes_rows_and_returns_the_name(self):
         calls = []
 
         def fake(title, labels, **kw):
             calls.append((title, labels, kw))
-            return [n in ("Candy", "Gruvbox", "Monochrome") for n in labels]
+            return 2
+        pals = {n: palettes.get(n) for n in ("Gruvbox", "Nord", "Candy")}
         with mock.patch.object(self.pp.picker, "filter_list", side_effect=fake):
-            got = self.pp.pick("Palettes", ["Monochrome", "Candy"])
-        self.assertEqual(got, ["Gruvbox", "Candy", "Monochrome"])
+            got = self.pp.pick_one("Palette", ["Gruvbox", "Nord", "Candy"], pals, "Nord")
+        self.assertEqual(got, "Candy")
         title, labels, kw = calls[0]
-        self.assertEqual(title, "Palettes")
-        self.assertEqual(labels, NAMES)
-        self.assertTrue(kw["multi"])
-        self.assertEqual(kw["initial"], [n in ("Candy", "Monochrome") for n in NAMES])
-        self.assertEqual(kw["extras"], [self.pp.swatches(palettes.get(n)) for n in NAMES])
+        self.assertEqual((title, labels, kw["cursor"]), ("Palette", ["Gruvbox", "Nord", "Candy"], 1))
+        self.assertEqual(kw["extras"], [self.pp.swatches(pals[n]) for n in labels])
         self.assertTrue(kw["hint"])
-        self.assertIs(kw["esc_asks"], False)
         path = kw["preview"](0)
         self.assertEqual(path, os.path.join(self.data, "cache", "themes", "palette-previews", "Gruvbox.png"))
         with Image.open(path) as img:
             self.assertEqual((img.format, img.size), ("PNG", (320, 240)))
-        with mock.patch.object(self.pp.picker, "filter_list", return_value=None):
-            self.assertIsNone(self.pp.pick("Palettes", []))
-
-    def test_saved_drops_unknown_names(self):
-        self.assertEqual(self.pp.saved(), [])
-        usersettings.save_settings({"custom_theme_palettes": ["Nope", "Candy", 3, "Arcade"]})
-        self.assertEqual(self.pp.saved(), ["Arcade", "Candy"])
-        usersettings.save_settings({"custom_theme_palettes": "Candy"})
-        self.assertEqual(self.pp.saved(), [])
-
-    def test_save_roundtrip_sorted(self):
-        usersettings.save_settings({"bucket": "b"})
-        self.pp.save(["Monochrome", "Gruvbox", "Candy"])
-        self.assertEqual(usersettings.load_settings()["custom_theme_palettes"], ["Gruvbox", "Candy", "Monochrome"])
-        self.assertEqual(usersettings.load_settings()["bucket"], "b")
-        self.assertEqual(self.pp.saved(), ["Gruvbox", "Candy", "Monochrome"])
-
-
-from sync_roms import picker  # noqa: E402
-from sync_roms.custom_themes import palette_picker as _palette_picker  # noqa: E402
-
-real_pick = _palette_picker.pick
-
-
-class PaletteArgs(helpers.StorageDir):
-    def setUp(self):
-        super().setUp()
-        from sync_roms.custom_themes import palette_picker
-        self.pp = palette_picker
-        self.enterContext(mock.patch.object(ui, "ASSUME_YES", False))
-        self.terminal = self.enterContext(mock.patch.object(ui, "has_terminal", return_value=False))
-        self.picked = self.enterContext(mock.patch.object(palette_picker, "pick"))
-
-    def args(self, palette=None, all_palettes=False):
-        import argparse
-        return argparse.Namespace(palette=palette, all_palettes=all_palettes)
-
-    def names(self, chosen):
-        return [p.name for p in chosen]
-
-    def exits(self, args):
-        with self.assertRaises(SystemExit) as raised, mock.patch("sys.stderr") as err, \
-                contextlib.redirect_stdout(io.StringIO()) as out:
-            commands.palette_args(args)
-        return raised.exception.code, "".join(c.args[0] for c in err.write.call_args_list) + out.getvalue()
-
-    def test_palette_args_prefers_flags_over_saved(self):
-        self.pp.save(["Candy"])
-        self.terminal.return_value = True
-        self.assertEqual(self.names(commands.palette_args(self.args(["NES"]))), ["NES"])
-        self.assertEqual(len(commands.palette_args(self.args(all_palettes=True))), 41)
-        self.picked.assert_not_called()
-        self.assertEqual(self.pp.saved(), ["Candy"])
-
-    def test_palette_args_uses_saved_without_terminal_or_yes(self):
-        self.pp.save(["Mint", "Arcade"])
-        self.assertEqual(self.names(commands.palette_args(self.args())), ["Arcade", "Mint"])
-        self.terminal.return_value = True
-        with mock.patch.object(ui, "ASSUME_YES", True):
-            self.assertEqual(self.names(commands.palette_args(self.args())), ["Arcade", "Mint"])
-        self.picked.assert_not_called()
-
-    def test_palette_args_none_saved_exits_2(self):
-        code, text = self.exits(self.args())
-        self.assertEqual(code, 2)
-        for word in ("--palette", "--all-palettes", "Gruvbox", "Monochrome"):
-            self.assertIn(word, text)
-
-    def test_palette_args_runs_picker_with_terminal_and_saves(self):
-        self.pp.save(["Candy"])
-        self.terminal.return_value = True
-        self.picked.return_value = ["Arcade", "Sakura"]
-        chosen = commands.palette_args(self.args())
-        self.assertEqual(chosen, [palettes.get("Arcade"), palettes.get("Sakura")])
-        self.assertEqual(self.picked.call_args.args[1], ["Candy"])
-        self.assertEqual(self.pp.saved(), ["Arcade", "Sakura"])
-
-    def test_palette_args_cancel_does_not_save(self):
-        self.pp.save(["Candy"])
-        self.terminal.return_value = True
-        self.picked.return_value = None
-        code, text = self.exits(self.args())
-        self.assertEqual(code, 0)
-        self.assertIn("cancel", text.lower())
-        self.assertEqual(self.pp.saved(), ["Candy"])
-
-    def test_esc_in_the_real_list_cancels_without_saving(self):
-        self.pp.save(["Candy"])
-        self.terminal.return_value = True
-
-        def run(model):  # the list's own model: toggle a row, then Esc
-            for k in ("space", "escape"):
-                got = model.key(k)
-                if got is not picker.KEEP:
-                    return got
-            raise AssertionError("the list is still open after Esc")
-        with mock.patch.object(self.pp, "pick", real_pick), mock.patch.object(picker, "_run", run), \
-                mock.patch.object(picker, "_draws_images", return_value=False):
-            code, text = self.exits(self.args())
-        self.assertEqual(code, 0)
-        self.assertIn("cancel", text.lower())
-        self.assertEqual(self.pp.saved(), ["Candy"])
-
-    def test_palette_args_nothing_chosen_exits_2(self):
-        self.pp.save(["Candy"])
-        self.terminal.return_value = True
-        self.picked.return_value = []
-        code, text = self.exits(self.args())
-        self.assertEqual(code, 2)
-        self.assertIn("no palette chosen", text.lower())
-        self.assertEqual(self.pp.saved(), ["Candy"])
 
 
 def visible_backgrounds(app, row):

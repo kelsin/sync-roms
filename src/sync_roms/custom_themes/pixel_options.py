@@ -1,4 +1,4 @@
-"""The "Pixel" spruceOS theme: Pixel Consoles in Gruvbox, carrying both variants and every palette as data in options/
+"""The "Pixel" spruceOS theme: the consoles variant in Gruvbox, carrying both variants and every palette as data in options/
 (docs/theme-options-format.md), so the device switches them without another theme."""
 import json
 import os
@@ -11,7 +11,6 @@ from .pixel.build import build_theme
 
 STYLE = "Pixel"
 BASE = "SPRUCE"
-PALETTES = False
 OPTIONS = True
 DEFAULT_VARIANT = "consoles"
 DEFAULT_PALETTE = "Gruvbox"

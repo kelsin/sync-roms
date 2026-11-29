@@ -15,6 +15,7 @@ from test_frames import synthetic  # noqa: E402
 from sync_roms import custom_themes  # noqa: E402
 from sync_roms.custom_themes import palettes, pixel_options, templates  # noqa: E402
 from sync_roms.custom_themes.pixel import recipe, recolor  # noqa: E402
+from sync_roms.custom_themes.pixel.build import build_theme  # noqa: E402
 
 ROOT = []
 
@@ -33,8 +34,8 @@ def setUpModule():
     base = os.path.join(root, "base")
     make_base(base)
     ROOT.append(pixel_options.build(base, os.path.join(root, "out")))
-    ROOT.append(custom_themes.pixel_consoles.build(base, os.path.join(root, "legacy"), palettes.get("Gruvbox")))
-    ROOT.append(custom_themes.pixel_controllers.build(base, os.path.join(root, "legacy"), palettes.get("Nord")))
+    ROOT.append(build_theme(base, os.path.join(root, "legacy"), "Consoles - Gruvbox", "CONSOLES", palettes.get("Gruvbox")))
+    ROOT.append(build_theme(base, os.path.join(root, "legacy"), "Controllers - Nord", "CONTROLLERS", palettes.get("Nord")))
 
 
 def tearDownModule():
@@ -124,8 +125,7 @@ class PixelOptions(unittest.TestCase):
 
     def test_registered_built_once(self):
         self.assertIs(custom_themes.STYLES["Pixel"], pixel_options)
-        self.assertFalse(custom_themes.needs_palettes(["Pixel"]))
-        self.assertEqual((pixel_options.BASE, pixel_options.PALETTES, pixel_options.OPTIONS), ("SPRUCE", False, True))
+        self.assertEqual((pixel_options.BASE, pixel_options.OPTIONS), ("SPRUCE", True))
         self.assertEqual(self.built, os.path.join(ROOT[0], "out", "Pixel"))
 
     def test_top_level_is_the_consoles_gruvbox_theme(self):

@@ -1,4 +1,4 @@
-"""Make the ToTK-style system icons of the ToTK - James and ToTK - Kelsin spruce themes.
+"""Make the ToTK-style system icons of the Zelda spruce theme.
 
 Each icon is a 132x143 card like the collection cards of gen_zelda_art.py: a dark Zonai-swirl background with a cream
 frame, the system as a gold glowing line drawing (hand-drawn here, from clean shapes), a divider with a small Triforce

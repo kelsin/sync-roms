@@ -13,7 +13,7 @@ from test_frames import HINTS, transparent_icons
 from test_frames import make_base as make_frames_base
 
 from sync_roms import pixel_art_page, store
-from sync_roms.custom_themes import palettes, theme_name
+from sync_roms.custom_themes import palettes
 from sync_roms.custom_themes.esde import systems as esde_systems
 from sync_roms.custom_themes.pixel import app_icons, build, frames, menu, ui_settings, ui_status, variants
 from sync_roms.custom_themes.pixel.sprite import COLORS, INK
@@ -68,7 +68,7 @@ class SpriteSectionsTest(unittest.TestCase):
         self.assertEqual(item["files"], [{"path": "icons/gb.png", "size": [120, 130]},
                                          {"path": "icons/sel/gb.png", "size": [120, 130]}])
         used = next(i for i in self.by_id["regions"]["items"] if i["note"] == "used by the themes" and i["files"])
-        self.assertTrue(all(f["theme"] in ("Pixel Consoles", "Pixel Controllers") for f in used["files"]))
+        self.assertTrue(all(f["theme"] in ("Pixel - Consoles", "Pixel - Controllers") for f in used["files"]))
         unused = [i for i in self.by_id["regions"]["items"] if i["note"] == "not used by the themes"]
         self.assertTrue(unused)
         self.assertTrue(all(not i["files"] for i in unused))
