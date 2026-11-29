@@ -46,7 +46,7 @@ def _art(art_id, art_dir=None):
     box = themeart.art_png(art_id, "art-box/Imgs_med")
     found = {"band": (band, BAND_WIDTH, BAND_CROP) if band else None,
              "box": (box, None, None) if box else None,
-             "totk": (os.path.join(themeart.ZELDA_ART, "Imgs_med", f"{art_id}.png"), None, None)}
+             "zelda": (os.path.join(themeart.ZELDA_ART, "Imgs_med", f"{art_id}.png"), None, None)}
     out = {}
     for kind, spec in found.items():
         data = webp_bytes(*spec) if spec else None

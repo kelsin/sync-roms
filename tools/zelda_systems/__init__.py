@@ -1,4 +1,4 @@
-"""The ToTK system drawings: every module here but names and common holds DRAWINGS, {system id: draw(pen)}."""
+"""The Zelda system drawings: every module here but names and common holds DRAWINGS, {system id: draw(pen)}."""
 import importlib
 import json
 import os

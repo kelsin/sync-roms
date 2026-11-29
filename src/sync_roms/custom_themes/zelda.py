@@ -1,6 +1,6 @@
 """The "Zelda" spruceOS theme: the ToTK theme with a Collections card for the main menu, collections shown and no
 main menu title, carrying as data in options/ (docs/theme-options-format.md) the variants Kelsin or James (the title
-picture: the Triforce and the name), Outline or Original (the system icons: the ToTK theme's own, or the ToTK-style ones
+picture: the Triforce and the name), Outline or Original (the system icons: the ToTK theme's own, or the Zelda-style ones
 drawn here) and, for each of those, a Vertical system list (the system's picture beside its text, like Collections), so the
 device switches them without another theme."""
 import json
@@ -27,7 +27,7 @@ IGM = {  # the in-game menu's igm.json (spruceOS 4.5.0+), in the ToTK base theme
     },
 }
 IGM_FONT = "HYLIA.TTF"  # at the base theme's root, its title and grid font
-PEOPLE = (("kelsin", "Kelsin", "bg-title-kelsin.png"), ("james", "James", "bg-title.png"))  # id, name, title picture
+PEOPLE = (("kelsin", "Kelsin", "bg-title-kelsin.png"), ("james", "James", "bg-title-james.png"))  # id, name, title picture
 ICONS = (("outline", "Outline"), ("original", "Original"))  # the ToTK theme's own icons, or the ones drawn here
 VERTICAL = {"systemSelectViewType": "TEXT_AND_IMAGE"}  # PyUI's system list view, a GRID_VIEW when unset
 EXTRA_ICONS = ("pc98",)  # system icons the base theme lacks: drawn here and added to every variant, Outline too
@@ -45,7 +45,7 @@ def variants():
                 out.append((f"{person}-{icons}" + ("-vertical" if vertical else ""),
                             f"{person_name} - {icons_name}" + (" - Vertical" if vertical else ""), person, icons, vertical))
     return out
-DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "themes", "totk-james")
+DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "themes", "zelda")
 
 
 def build(base_dir, out_dir):

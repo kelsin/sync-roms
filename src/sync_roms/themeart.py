@@ -127,8 +127,8 @@ def _reserved(layout_name):
                                          "spinner"}
 
 
-ZELDA_THEMES = ("Zelda",)  # the spruce themes whose cards get the ToTK-style collection art
-ZELDA_ART = os.path.join(os.path.dirname(THEME_DATA), "totk-james", "collections")
+ZELDA_THEMES = ("Zelda",)  # the spruce themes whose cards get the Zelda-style collection art
+ZELDA_ART = os.path.join(os.path.dirname(THEME_DATA), "zelda", "collections")
 
 
 def card_art_png(art_id, layout_name, spruce_theme=None):

@@ -1,13 +1,13 @@
-"""Make the ToTK-style system icons of the Zelda spruce theme.
+"""Make the Zelda-style system icons of the Zelda spruce theme.
 
 Each icon is a 132x143 card like the collection cards of gen_zelda_art.py: a dark Zonai-swirl background with a cream
 frame, the system as a gold glowing line drawing (hand-drawn here, from clean shapes), a divider with a small Triforce
 and the system's name in the ToTK theme's HYLIA font. `sel/` holds the selected look: a gold frame and a brighter glow.
 Reads the icon names and the font from the base theme (never writes to it) and writes
-src/sync_roms/data/themes/totk-james/icons/<id>.png and icons/sel/<id>.png.
+src/sync_roms/data/themes/zelda/icons/<id>.png and icons/sel/<id>.png.
 With --sheet, also writes contact sheets to the cache (never the repo) and prints their paths.
 
-uv run python tools/gen_totk_icons.py [--base DIR] [--sheet] [id ...]
+uv run python tools/gen_zelda_icons.py [--base DIR] [--sheet] [id ...]
 """
 
 import argparse
@@ -23,11 +23,11 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(TOOLS, "..", "src"))
 sys.path.insert(0, TOOLS)
 import gen_zelda_art as z  # noqa: E402
-from sync_roms.custom_themes.totk import EXTRA_ICONS  # noqa: E402
+from sync_roms.custom_themes.zelda import EXTRA_ICONS  # noqa: E402
 from sync_roms import store  # noqa: E402
 
 BASE = z.BASE
-OUT = os.path.join(store.REPO_DATA, "themes", "totk-james", "icons")
+OUT = os.path.join(store.REPO_DATA, "themes", "zelda", "icons")
 W, H = 132, 143
 SS = 4  # supersampling of the drawing
 CX, CY = W / 2, 55  # where the drawing's (0, 0) goes: centred between the frame's top and the divider
@@ -762,7 +762,7 @@ def main():
             z.palette_image(im).save(os.path.join(folder, f"{name}.png"), optimize=True)
             bucket.append(im)
     if args.sheet:
-        cache = os.path.join(store.cache_dir(), "theme-art", "totk-icons")
+        cache = os.path.join(store.cache_dir(), "theme-art", "zelda-icons")
         contact_sheet(normal, os.path.join(cache, "sheet.png"))
         contact_sheet(selected, os.path.join(cache, "sheet-sel.png"))
         print(os.path.join(cache, "sheet.png"))

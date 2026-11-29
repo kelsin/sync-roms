@@ -79,7 +79,7 @@ class Page(PageSetup):
     def test_art_uris(self):
         self.save(art="mario")
         art = collections_page.page_data()["collections"][0]["art"]
-        self.assertEqual(set(art), {"band", "box", "totk"})
+        self.assertEqual(set(art), {"band", "box", "zelda"})
         for uri in art.values():
             self.assertTrue(uri.startswith("data:image/webp;base64,"))
         self.save(art="nope")

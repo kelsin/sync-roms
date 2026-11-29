@@ -1,7 +1,7 @@
-# Drawing ToTK system art
+# Drawing Zelda system art
 
-For whoever adds, redraws or regenerates the ToTK system cards in `src/sync_roms/data/themes/totk-james/systems/`.
-Each card is a gold glowing line drawing of a system on the ToTK collection card (swirl background, cream frame,
+For whoever adds, redraws or regenerates the Zelda system cards in `src/sync_roms/data/themes/zelda/systems/`.
+Each card is a gold glowing line drawing of a system on the Zelda collection card (swirl background, cream frame,
 Triforce divider), with the system's title in the theme's HYLIA font at the bottom: the same card as the collection
 art (`tools/gen_zelda_art.py`), at the same sizes (336x480, 210x300, 140x200).
 
@@ -9,12 +9,12 @@ art (`tools/gen_zelda_art.py`), at the same sizes (336x480, 210x300, 140x200).
 
 | Path | Holds |
 |---|---|
-| `tools/gen_totk_systems.py` | The renderer: fits a drawing in the card, adds the glow, frame and title, writes the three sizes |
-| `tools/totk_systems/<group>.py` | The drawings, one function per system, ending with `DRAWINGS = {"<outline id>": func}` |
-| `tools/totk_systems/common.py` | Shared helpers: `dpad`, `pill`, `grille`, plus `arc`, `rounded`, `spline`, `mirror`, `turn`, `star` |
-| `tools/totk_systems/names.py` | `NAMES` (each outline id's card title; `None` for no title), `ALIASES` (ids that reuse another's drawing), `OUTLINE_IDS` (sync-roms ids whose outline id differs), `DEFAULT` |
+| `tools/gen_zelda_systems.py` | The renderer: fits a drawing in the card, adds the glow, frame and title, writes the three sizes |
+| `tools/zelda_systems/<group>.py` | The drawings, one function per system, ending with `DRAWINGS = {"<outline id>": func}` |
+| `tools/zelda_systems/common.py` | Shared helpers: `dpad`, `pill`, `grille`, plus `arc`, `rounded`, `spline`, `mirror`, `turn`, `star` |
+| `tools/zelda_systems/names.py` | `NAMES` (each outline id's card title; `None` for no title), `ALIASES` (ids that reuse another's drawing), `OUTLINE_IDS` (sync-roms ids whose outline id differs), `DEFAULT` |
 | `tools/gen_theme_art.py` | The `Pen` drawing API and the rough-edge inking the renderer uses |
-| `tests/test_totk_systems.py` | Every outline id has a drawing or alias; every spruce system has its three sizes and nothing else is there |
+| `tests/test_zelda_systems.py` | Every outline id has a drawing or alias; every spruce system has its three sizes and nothing else is there |
 
 The ids are Art Book Next's `artwork-outline` ids (ES-DE system names), all 212 of them. Every one is drawn, but
 only the systems spruce cards sync (`systems.json` entries with a `spruce` folder, through `OUTLINE_IDS`) plus
@@ -23,9 +23,9 @@ only the systems spruce cards sync (`systems.json` entries with a `spruce` folde
 ## Regenerating
 
 ```bash
-uv run python tools/gen_totk_systems.py                # the spruce set; removes any other card in the folder
-uv run python tools/gen_totk_systems.py --all          # every outline system, for another frontend
-uv run python tools/gen_totk_systems.py --ref gb gbc   # those ids only, plus a review sheet in the cache
+uv run python tools/gen_zelda_systems.py                # the spruce set; removes any other card in the folder
+uv run python tools/gen_zelda_systems.py --all          # every outline system, for another frontend
+uv run python tools/gen_zelda_systems.py --ref gb gbc   # those ids only, plus a review sheet in the cache
 ```
 
 It reads the HYLIA font from the ToTK theme in storage (`os/spruceos/themes/ToTK/`, `--base` for another folder)
@@ -47,7 +47,7 @@ A new spruce system in `systems.json` needs a card: if its bucket isn't an outli
    function named after the id (`-` → `_`; a leading digit or underscore gets a word, e.g. `three_do`, `default`)
    with a `# what it is` comment, added to that module's `DRAWINGS`. A system whose outline is another's drawing
    goes in `ALIASES` instead.
-4. **Check it.** `uv run python tools/gen_totk_systems.py --ref <id>` (up to 3 ids per sheet) prints a sheet path
+4. **Check it.** `uv run python tools/gen_zelda_systems.py --ref <id>` (up to 3 ids per sheet) prints a sheet path
    with the original next to the new card. Read it, then crop and enlarge the drawing 2x to check every join, line
    end and overlap. Compare with the cards around it. Review sheets stay out of the repo.
 

@@ -347,7 +347,7 @@
     if (tagLine.childNodes.length) text.appendChild(tagLine);
     head.appendChild(text);
     var pics = el("div", "pics");
-    [["box", "box"], ["band", "band"], ["totk", "ToTK"]].forEach(function (kind) {
+    [["box", "box"], ["band", "band"], ["zelda", "Zelda"]].forEach(function (kind) {
       if (!art[kind[0]]) return;
       var img = document.createElement("img");
       img.loading = "lazy";

@@ -1,4 +1,4 @@
-"""Each Art Book Next outline system's title on its ToTK card, and the systems whose outline is another's drawing."""
+"""Each Art Book Next outline system's title on its Zelda card, and the systems whose outline is another's drawing."""
 
 NAMES = {
     "3do": "3DO",
