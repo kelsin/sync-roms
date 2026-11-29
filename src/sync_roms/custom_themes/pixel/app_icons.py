@@ -82,6 +82,32 @@ def bootlogo():
     return s
 
 
+def buttonreader():
+    """Button Reader, the gamepad tester: a pad with its d-pad and four face buttons."""
+    s = Sprite(20, 16)
+    s.rrect(0, 2, 20, 13, "dgray", 5)
+    s.rrect(1, 3, 18, 11, "gray", 4)
+    s.mirror()
+    s.rect(3, 8, 5, 2, "dark")
+    s.rect(5, 6, 2, 6, "dark")
+    for x, y, c in ((13, 5, "green"), (11, 7, "blue"), (15, 7, "red"), (13, 9, "yellow")):
+        s.rect(x, y, 2, 2, c)
+    return s
+
+
+def netplay():
+    """Netplay: two handhelds joined by a link with signal arcs above it."""
+    s = Sprite(20, 16)
+    s.rrect(0, 3, 7, 12, "blue", 1)
+    s.rect(2, 5, 3, 4, "screen")
+    s.rect(2, 11, 3, 2, "white")
+    s.rect(7, 9, 3, 2, "yellow")
+    s.rect(7, 3, 3, 1, "cyan")
+    s.rect(8, 5, 2, 1, "cyan")
+    s.mirror()
+    return s
+
+
 def cheevos():
     s = Sprite(20, 16)
     s.art(0, 0, [
@@ -457,6 +483,6 @@ def zitch():
 
 
 ICONS = {f"icons/app/{fn.__name__.upper() if fn is ssh else fn.__name__}.png": fn for fn in (
-    ssh, backup, bootlogo, cheevos, emufresh, ereader, expertappswitch, file, firmwareupdate, fnkey, gallery,
-    gamelist, iconfresh, led, menuswitch, moonlight, pico8, portmaster, ppsspp, random, recents, restore,
+    ssh, backup, bootlogo, buttonreader, cheevos, emufresh, ereader, expertappswitch, file, firmwareupdate, fnkey, gallery,
+    gamelist, iconfresh, led, menuswitch, moonlight, netplay, pico8, portmaster, ppsspp, random, recents, restore,
     retroarch, retroexpert, rtc, scraper, songo, sftpgo, syncthing, themegallery, updater, usb, zitch)}
