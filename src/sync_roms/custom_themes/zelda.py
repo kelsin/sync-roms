@@ -31,6 +31,11 @@ IGM_FONT = "HYLIA.TTF"  # at the base theme's root, its title and grid font
 PEOPLE = (("kelsin", "Kelsin", "bg-title-kelsin.png"), ("james", "James", "bg-title-james.png"))  # id, name, title picture
 VERTICAL = {"systemSelectViewType": "TEXT_AND_IMAGE"}  # PyUI's system list view, a GRID_VIEW when unset
 EXTRA_ICONS = ("atomiswave", "jaguar", "pc98", "saturn")  # system icons the base theme lacks: drawn here like the others, and added to the theme
+APPS = (  # the apps whose icons (icons/app/<name>.png, 70x70) are drawn here, the ones the Pixel theme draws
+    "SSH", "backup", "bootlogo", "cheevos", "emufresh", "ereader", "expertappswitch", "file", "firmwareupdate", "fnkey",
+    "gallery", "gamelist", "iconfresh", "led", "menuswitch", "moonlight", "pico8", "portmaster", "ppsspp", "random",
+    "recents", "restore", "retroarch", "retroexpert", "rtc", "scraper", "songo", "sftpgo", "syncthing", "themegallery",
+    "updater", "usb", "zitch")
 GRID = {"systemSelectShowTextGridMode": False}  # the Grid list's pictures carry the system names, so no text under them
 DEFAULT_VARIANT = "kelsin"  # the top-level files
 DEFAULT_TITLE = "bg-title-kelsin.png"  # its title picture
@@ -86,6 +91,10 @@ def build(base_dir, out_dir):
         for name in sorted(os.listdir(os.path.join(DATA, "icons", folder))):
             if name.endswith(".png"):
                 shutil.copyfile(os.path.join(DATA, "icons", folder, name), os.path.join(icons, name))
+    apps = os.path.join(dest, "icons", "app")
+    os.makedirs(apps, exist_ok=True)
+    for name in APPS:
+        shutil.copyfile(os.path.join(DATA, "apps", f"{name}.png"), os.path.join(apps, f"{name}.png"))
     _write_options(dest)
     igm = {"name": STYLE, **IGM}
     if os.path.isfile(os.path.join(dest, IGM_FONT)):  # a missing font would only fall back to stock
