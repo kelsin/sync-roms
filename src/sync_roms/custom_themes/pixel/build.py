@@ -3,6 +3,7 @@ system icons (icons/<id>.png and icons/sel/<id>.png), app and UI icons, and the 
 import json
 import os
 import posixpath
+import re
 import shutil
 
 from PIL import Image, ImageChops
@@ -93,6 +94,16 @@ def blacken_all(path):
     with Image.open(path) as im:
         size = im.size
     Image.new("RGBA", size, BLACK).save(path)
+
+
+def make_variants(dest, rel, size):
+    """A new skin/ file's placeholders in the skin_<W>x<H>/ copies, at the size the base scales its art there; the
+    build draws them (resize_variants)."""
+    for folder in sorted(os.listdir(dest)):
+        if re.fullmatch(r"skin_\d+x\d+", folder):
+            scale = frames.scale(dest, folder)
+            Image.new("RGBA", (int(size[0] * scale), int(size[1] * scale))).save(
+                os.path.join(dest, folder, posixpath.basename(rel)))
 
 
 def resize_variants(dest, drawn, native=()):
@@ -197,6 +208,9 @@ def build_theme(base_dir, out_dir, name, kind, palette, canvases=None, recipes=N
             elif rel.startswith("icons/app/"):  # an app the base theme has no icon for
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 size = app_icons.APP_SIZE
+            elif rel in getattr(module, "CREATE", {}):  # an icon the base theme has no file for
+                size = module.CREATE[rel]
+                make_variants(dest, rel, size)
             else:
                 continue
             sprite = draw()
