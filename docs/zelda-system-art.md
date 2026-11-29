@@ -3,29 +3,28 @@
 For whoever adds, redraws or regenerates the Zelda system cards in `src/sync_roms/data/themes/zelda/systems/`.
 Each card is a gold glowing line drawing of a system on the Zelda collection card (swirl background, cream frame,
 Triforce divider), with the system's title in the theme's HYLIA font at the bottom: the same card as the collection
-art (`tools/gen_zelda_art.py`), at the same sizes (336x480, 210x300, 140x200).
+art (`tools/gen_zelda_art.py`), 336x480. A card is `systems/<icon id>.png`, named exactly like the system's icon in `icons/`: the
+Zelda theme's Vertical system list shows the card in the icon's place.
 
 ## Where things are
 
 | Path | Holds |
 |---|---|
-| `tools/gen_zelda_systems.py` | The renderer: fits a drawing in the card, adds the glow, frame and title, writes the three sizes |
+| `tools/gen_zelda_systems.py` | The renderer: fits a drawing in the card, adds the glow, frame and title, writes `systems/<icon id>.png` |
 | `tools/zelda_systems/<group>.py` | The drawings, one function per system, ending with `DRAWINGS = {"<outline id>": func}` |
 | `tools/zelda_systems/common.py` | Shared helpers: `dpad`, `pill`, `grille`, plus `arc`, `rounded`, `spline`, `mirror`, `turn`, `star` |
-| `tools/zelda_systems/names.py` | `NAMES` (each outline id's card title; `None` for no title), `ALIASES` (ids that reuse another's drawing), `OUTLINE_IDS` (sync-roms ids whose outline id differs), `DEFAULT` |
+| `tools/zelda_systems/names.py` | `NAMES` (each outline id's card title; `None` for no title), `ALIASES` (ids that reuse another's drawing), `ICON_SYSTEMS` (each icon id and the drawing its card is made from), `NO_CARD` (icons with no card) |
 | `tools/gen_theme_art.py` | The `Pen` drawing API and the rough-edge inking the renderer uses |
-| `tests/test_zelda_systems.py` | Every outline id has a drawing or alias; every spruce system has its three sizes and nothing else is there |
+| `tests/test_zelda_systems.py` | Every outline id has a drawing or alias; every icon has a card (or is in `NO_CARD`) and nothing else is there |
 
-The ids are Art Book Next's `artwork-outline` ids (ES-DE system names), all 212 of them. Every one is drawn, but
-only the systems spruce cards sync (`systems.json` entries with a `spruce` folder, through `OUTLINE_IDS`) plus
-`_default` are committed as PNGs.
+The drawings are keyed by Art Book Next's `artwork-outline` ids (ES-DE system names), all 212 of them, and every one is
+drawn. Only the cards for the theme's icons are committed as PNGs, under the icons' names, through `ICON_SYSTEMS`.
 
 ## Regenerating
 
 ```bash
-uv run python tools/gen_zelda_systems.py                # the spruce set; removes any other card in the folder
-uv run python tools/gen_zelda_systems.py --all          # every outline system, for another frontend
-uv run python tools/gen_zelda_systems.py --ref gb gbc   # those ids only, plus a review sheet in the cache
+uv run python tools/gen_zelda_systems.py                # every icon's card; removes any other card in the folder
+uv run python tools/gen_zelda_systems.py --ref gb gbc   # those icon ids only, plus a review sheet in the cache
 ```
 
 It reads the HYLIA font from the ToTK theme in storage (`os/spruceos/themes/ToTK/`, `--base` for another folder)
@@ -33,8 +32,8 @@ and, for `--ref`, the outlines from the Art Book Next archive in storage's `os/e
 `~/.sync-roms/cache/theme-art/outline/<id>.png`). It never writes to storage. Commit the PNGs with the drawing
 change. Run the tests after: `uv run python tools/run_tests.py`.
 
-A new spruce system in `systems.json` needs a card: if its bucket isn't an outline id, add it to `OUTLINE_IDS`
-(or, with no outline, a new `NAMES` entry and a drawing), then regenerate.
+A new icon in `icons/` needs a card: add it to `ICON_SYSTEMS` with the drawing to use (or, with no outline, a new `NAMES`
+entry and a drawing), or to `NO_CARD`, then regenerate.
 
 ## Drawing a system
 
