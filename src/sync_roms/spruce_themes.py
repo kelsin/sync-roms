@@ -16,7 +16,7 @@ REPO = "spruceUI/PyUI-Themes"
 TAG = "1"
 MEMBER_ROOT = ("mnt", "SDCARD", "Themes")  # where each archive keeps its one theme folder
 # what PyUI makes when it patches a theme for a screen: config_<W>x<H>.json, skin_<W>x<H>/ and icons_<W>x<H>/
-RESIZED = re.compile(r"^(?:config_(\d+)x(\d+)\.json|(?:skin|icons)_(\d+)x(\d+))$")
+RESIZED = re.compile(r"^(?:config_(\d+)x(\d+)\.json|(?:skin|icons)_(\d+)x(\d+))$", re.I)
 
 
 def _junk(name):
@@ -429,13 +429,31 @@ def _resized_size(entry):
     return match and "x".join(g for g in match.groups() if g)
 
 
+def _shipped(rels):
+    """The lowercase top-level entries of a theme (its storage-relative paths) that its own files make shipped: the
+    top-level ones, and per the options contract (Amendment 7) the sizes of options/templates/skin_<W>x<H>/ and of
+    skin_/icons_/config_ files under options/variants/<id>/."""
+    result = set()
+    for rel in rels:
+        parts = rel.lower().split("/")
+        result.add(parts[0])
+        if parts[0] == "options" and len(parts) > 3 and parts[1] in ("templates", "variants"):
+            size = _resized_size(parts[2 if parts[1] == "templates" else 3])
+            if size:  # the size is shipped whole, whichever of its three entries the theme holds
+                result |= {f"config_{size}.json", f"skin_{size}", f"icons_{size}"}
+    return result
+
+
 def stale_copies(base, todo):
     """[(name, size, [entries])], sorted: for each theme with a file to copy, the card's Themes/<name>/ config, skin and
     icons copies PyUI made for each screen size (it patches a theme only while that size's config is missing) that
-    storage's theme doesn't itself hold."""
+    storage's theme doesn't itself hold. A size's config_<W>x<H>.json holds the user's settings, so it goes only
+    when the theme's top-level config.json is among the files to copy (Amendment 8 of docs/theme-options-format.md)."""
     prefix = runtime.SPRUCE_THEMES_PREFIX
     root = os.path.join(base, "Themes")
-    themes = {os.path.relpath(path, root).split(os.sep)[0] for _, path, _ in todo}
+    themes = {}
+    for key, path, _ in todo:
+        themes.setdefault(os.path.relpath(path, root).split(os.sep)[0], set()).add(_theme_rel(key)[1])
     result = []
     for name in sorted(filter(_plain, themes)):
         folder = os.path.join(base, "Themes", name)
@@ -443,12 +461,16 @@ def stale_copies(base, todo):
             found = os.listdir(folder)
         except OSError:
             continue
-        shipped = {key[len(prefix) + len(name) + 1:].split("/")[0] for key in inventory.files(f"{prefix}{name}/")}
+        shipped = _shipped(key[len(prefix) + len(name) + 1:] for key in inventory.files(f"{prefix}{name}/"))
+        new_config = "config.json" in themes[name]
         sizes = {}
         for entry in sorted(found):
             size = _resized_size(entry)
-            if size and entry not in shipped and os.path.isdir(os.path.join(folder, entry)) == (not entry.endswith(".json")):
-                sizes.setdefault(size, []).append(entry)
+            if not size or entry.lower() in shipped or os.path.isdir(os.path.join(folder, entry)) != (not entry.lower().endswith(".json")):
+                continue
+            if entry.lower().endswith(".json") and not new_config:
+                continue
+            sizes.setdefault(size, []).append(entry)
         result += [(name, size, sizes[size]) for size in sorted(sizes)]
     return result
 

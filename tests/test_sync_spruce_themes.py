@@ -229,6 +229,28 @@ class SyncThemes(helpers.StorageDir):
             self.assertFalse(os.path.exists(path), path)
         self.assertIn("Cleared the 720x480 copy PyUI made of the Spruce theme A", self.out.getvalue())
 
+    def test_config_copies_follow_the_top_level_config(self):
+        self.assertEqual(self.sync(), 0, self.err.getvalue())
+        config = self.resized_config("A", "config_800x600.json")
+        self.put(f"{PREFIX}A/icons/a.png", b"png2")  # a file changes, config.json doesn't
+        self.assertEqual(self.sync(), 0, self.err.getvalue())
+        self.assertTrue(os.path.isfile(config))
+        self.put(f"{PREFIX}A/config.json", b'{"name": "new"}')
+        self.assertEqual(self.sync(), 0, self.err.getvalue())
+        self.assertFalse(os.path.exists(config))
+
+    def test_shipped_sizes_of_options_keep_their_config(self):
+        self.put(f"{PREFIX}A/options/manifest.json", b"{}")
+        self.put(f"{PREFIX}A/options/templates/skin_800x600/a.png.tpl", b"x")
+        self.put(f"{PREFIX}A/options/variants/v/config_720x480.json", b"{}")
+        inventory.reset()
+        shipped = [self.resized_config("A", "config_800x600.json"), self.resized_config("A", "Config_720x480.JSON")]
+        other = self.resized_config("A", "config_640x480.json")
+        self.assertEqual(self.sync(), 0, self.err.getvalue())
+        for path in shipped:
+            self.assertTrue(os.path.exists(path), path)
+        self.assertFalse(os.path.exists(other))
+
     def test_unchanged_theme_keeps_pyui_resized_copy(self):
         self.assertEqual(self.sync(), 0, self.err.getvalue())
         icons, config = self.resized("A"), self.resized_config("A")
