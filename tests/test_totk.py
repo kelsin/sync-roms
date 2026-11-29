@@ -128,6 +128,10 @@ class Build(unittest.TestCase):
                 self.assertFalse(os.path.exists(os.path.join(folder, "icons", sub, "unknown.png")))
         for sub in ("", "sel"):  # the top level is the default variant: the base's own icons
             self.assertEqual(read(os.path.join(dest, "icons", sub, "gba.png")), read(os.path.join(self.base, "icons", sub, "gba.png")))
+        for variant, *_ in totk.variants():  # an icon the base lacks is drawn here and in every variant
+            for sub in ("", "sel"):
+                self.assertEqual(read(os.path.join(options, "variants", variant, "icons", sub, "pc98.png")),
+                                 read(os.path.join(DATA, "icons", sub, "pc98.png")))
 
     def test_bom_config(self):
         self.config(json.dumps({"name": "ToTK"}), "utf-8-sig")

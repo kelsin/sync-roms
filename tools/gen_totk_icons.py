@@ -23,6 +23,7 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(TOOLS, "..", "src"))
 sys.path.insert(0, TOOLS)
 import gen_zelda_art as z  # noqa: E402
+from sync_roms.custom_themes.totk import EXTRA_ICONS  # noqa: E402
 from sync_roms import store  # noqa: E402
 
 BASE = z.BASE
@@ -43,7 +44,7 @@ LABELS = {  # names where systems.json's short name is missing or too long for t
     "32x": "32X", "5200": "Atari 5200", "7800": "Atari 7800", "amiga": "Amiga", "atari800": "Atari 800",
     "c64": "C64", "col": "ColecoVision", "cpc": "Amstrad CPC", "dos": "DOS", "ffplay": "FFplay",
     "gw": "Game & Watch", "itv": "Intellivision", "mame": "MAME", "msu1": "MSU-1", "msumd": "MSU-MD",
-    "ody": "Odyssey 2", "pico": "PICO-8", "satella": "Satellaview", "search": "Search", "vdp": "Videopac",
+    "ody": "Odyssey 2", "pc98": "PC-98", "pico": "PICO-8", "satella": "Satellaview", "search": "Search", "vdp": "Videopac",
     "wolf": "Wolf 3D", "x68000": "X68000", "zxs": "ZX Spectrum", "ports": "Ports",
     "gba": "GBA", "gbc": "GB Color", "fds": "FDS", "ngp": "NGP", "ngpc": "NGP Color", "wsc": "WS Color",
     "pce": "TG-16", "pcecd": "TG-CD", "sgb": "Super GB", "sufami": "SuFami", "poke": "Pokemon Mini",
@@ -550,6 +551,14 @@ def d_x68000(a):
           circ(-14, 22, 3), circ(14, 22, 3))
 
 
+def d_pc98(a):
+    kb_body(a, 36, 17)
+    a.det(line((-32, -9), (8, -9)), line((12, -9), (32, -9)))
+    a.keys(-32, 8, -5, 3)
+    a.det(dpad(21, 3, 4.5))
+    a.det(rr(-32, 8, 8, 12, 1))
+
+
 def d_dos(a):
     a.out(rr(-30, -27, 30, 19, 5), rr(-13, 19, 13, 29, 2))
     a.det(rr(-24, -21, 24, 13, 2.5), line((-17, -12), (-11, -8), (-17, -4)), line((-6, -4), (4, -4)))
@@ -717,7 +726,7 @@ def labels():
 
 def icon_names(base):
     """The icon file names (without .png) of the base theme's icons/."""
-    return sorted(f[:-4] for f in os.listdir(os.path.join(base, "icons")) if f.endswith(".png"))
+    return sorted({f[:-4] for f in os.listdir(os.path.join(base, "icons")) if f.endswith(".png")} | set(EXTRA_ICONS))
 
 
 def contact_sheet(icons, path, cols=9, pad=10):
