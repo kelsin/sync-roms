@@ -1,4 +1,4 @@
-"""The "ToTK - Custom" spruceOS theme: the ToTK theme with a Collections card for the main menu, collections shown and no
+"""The "Zelda" spruceOS theme: the ToTK theme with a Collections card for the main menu, collections shown and no
 main menu title, carrying as data in options/ (docs/theme-options-format.md) the variants Kelsin or James (the title
 picture: the Triforce and the name), Outline or Original (the system icons: the ToTK theme's own, or the ToTK-style ones
 drawn here) and, for each of those, a Vertical system list (the system's picture beside its text, like Collections), so the
@@ -9,7 +9,7 @@ import shutil
 
 from PIL import Image
 
-STYLE = "ToTK - Custom"
+STYLE = "Zelda"
 BASE = "ToTK"
 PALETTES = False
 CHARACTERS = ("sidon", "riju", "mineru", "rauru")
@@ -48,7 +48,7 @@ DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 
 
 def build(base_dir, out_dir, palette=None):
-    """Write <out_dir>/ToTK - Custom/ (replacing it): the base with the art laid over it, the default variant's files
+    """Write <out_dir>/Zelda/ (replacing it): the base with the art laid over it, the default variant's files
     at the top level and every variant's own files in options/. Returns that path."""
     dest = os.path.join(out_dir, STYLE)
     if os.path.lexists(dest):

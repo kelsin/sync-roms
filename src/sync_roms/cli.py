@@ -225,7 +225,7 @@ TOPICS = {
   sync-roms themes build [STYLE...] [--palette NAME (repeatable) | --all-palettes] [--out DIR]
       build custom spruce themes
 
-  Builds each named custom theme style (Pixel Consoles, Pixel Controllers, Pixel, ToTK - Custom;
+  Builds each named custom theme style (Pixel Consoles, Pixel Controllers, Pixel, Zelda;
   all of them without names). Pixel Consoles and Pixel Controllers are built in each
   chosen palette: --palette NAME, repeatable, or --all-palettes for all 41 (Gruvbox, Arcade,
   Candy, ..., Monochrome). Without either, a terminal shows the palette picker (each palette's six
@@ -235,8 +235,8 @@ TOPICS = {
   never change the saved palettes. Each theme is named "<style> - <palette>", e.g. "Pixel Consoles
   - Gruvbox", and goes into the cache's themes/build/ folder, or into DIR/<theme> with --out
   (replaced); the folders are printed. The base theme is read from os/spruceos/themes/SPRUCE/ in
-  storage, so run `sync-roms themes update` first (Pixel and ToTK - Custom have no palette: each
-  is built once, under its own name, with its variants as data, ToTK - Custom from
+  storage, so run `sync-roms themes update` first (Pixel and Zelda have no palette: each
+  is built once, under its own name, with its variants as data, Zelda from
   os/spruceos/themes/ToTK/; naming only them asks for no palette). Nothing is written to storage.
 
   sync-roms themes palettes                   write the overview image of all the palettes and open

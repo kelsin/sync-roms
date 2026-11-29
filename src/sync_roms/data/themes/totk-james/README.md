@@ -1,4 +1,4 @@
-# ToTK - Custom theme art
+# Zelda theme art
 
 - `cards/<id>-f.png` and `cards/<id>-n.png` (`sidon`, `riju`, `mineru`, `rauru`): focused and normal main menu cards, 156x328.
 - `bg-title.png` and `bg-title-kelsin.png`: the Triforce and "James" (the `James` variants) or "Kelsin" (`Kelsin`, the default) in the ToTK theme's own font, 196x51.
