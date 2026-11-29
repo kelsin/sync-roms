@@ -109,19 +109,28 @@ class Build(unittest.TestCase):
         with open(os.path.join(options, "manifest.json")) as f:
             manifest = json.load(f)
         self.assertEqual([v["name"] for v in manifest["variants"]["list"]],
-                         ["Kelsin", "James"])
+                         ["Kelsin", "James", "Kelsin Fullscreen Grid", "James Fullscreen Grid", "Kelsin Carousel",
+                          "James Carousel", "Kelsin Text & Image", "James Text & Image"])
         self.assertEqual(manifest["variants"]["default"], "kelsin")
         with open(os.path.join(options, "applied.json")) as f:
             self.assertEqual(json.load(f), {"variant": "kelsin"})
-        for variant, _, person in zelda.variants():
+        for variant, _, person, view, large in zelda.variants():
             folder = os.path.join(options, "variants", variant)
             title = "bg-title-kelsin.png" if person == "kelsin" else "bg-title-james.png"
             self.assertEqual(read(os.path.join(folder, "skin", "bg-title.png")), read(os.path.join(DATA, title)))
             with open(os.path.join(folder, "config.json")) as f:
                 config = json.load(f)
-            self.assertNotIn("systemSelectViewType", config)
+            self.assertEqual(config.get("systemSelectViewType"), view)
+            # the art carries each system's name: PyUI draws no name under a Grid, Fullscreen Grid or Carousel picture
             self.assertIs(config["systemSelectShowTextGridMode"], False)
-            self.assertFalse(os.path.exists(os.path.join(folder, "icons")))
+            if view == "FULLSCREEN_GRID":
+                self.assertIs(config["systemSelectFullScreenGridTextOverlay"], False)
+            for key in ("systemSelectionSetTopBarText", "systemSelectionSetBottomBarText"):
+                self.assertFalse(config.get(key, False))
+            self.assertIs(config["systemSelectShowTextGridMode"], False)
+            for sub in ("", "sel"):  # a large variant's icons are the 336x480 cards, the others' the small icons
+                source = os.path.join(DATA, "systems" if large else os.path.join("icons", sub), "gba.png")
+                self.assertEqual(read(os.path.join(folder, "icons", sub, "gba.png")), read(source))
         for sub in ("", "sel"):  # every icon drawn here is the theme's, the base's own only where none is drawn
             for name in sorted(os.listdir(os.path.join(DATA, "icons", sub))):
                 if name.endswith(".png"):

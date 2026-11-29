@@ -1,6 +1,6 @@
 """The "Zelda" spruceOS theme: the ToTK theme with a Collections card for the main menu, collections shown and no
 main menu title, carrying as data in options/ (docs/theme-options-format.md) the variants Kelsin or James (the title
-picture: the Triforce and the name), so the device switches them without another theme. The system icons are always the
+picture: the Triforce and the name), each with the Grid list or, with the system cards at box art size, a Fullscreen Grid, a Carousel or a Text & Image list, so the device switches them without another theme. The system icons are always the
 Zelda-style ones drawn here (data/themes/zelda/icons/), never the ToTK theme's own."""
 import json
 import os
@@ -38,9 +38,19 @@ DEFAULT_VARIANT = "kelsin"  # the top-level files
 DEFAULT_TITLE = "bg-title-kelsin.png"  # its title picture
 
 
+VIEWS = (  # id suffix, name suffix, systemSelectViewType (None: the theme's default Grid list), box art cards instead of icons
+    ("", "", None, False),
+    ("-grid", " Fullscreen Grid", "FULLSCREEN_GRID", True),
+    ("-carousel", " Carousel", "CAROUSEL", True),
+    ("-text", " Text & Image", "TEXT_AND_IMAGE", True),
+)
+VIEW_SETTINGS = {"FULLSCREEN_GRID": {"systemSelectFullScreenGridTextOverlay": False}}  # the card carries the system's name
+
+
 def variants():
-    """[(id, name, person id)], the default first."""
-    return [(person, person_name, person) for person, person_name, _ in PEOPLE]
+    """[(id, name, person id, view type, large)], the standard Kelsin and James first, then each view's."""
+    return [(person + suffix, person_name + name, person, view, large)
+            for suffix, name, view, large in VIEWS for person, person_name, _ in PEOPLE]
 
 
 
@@ -102,20 +112,30 @@ def build(base_dir, out_dir):
 
 
 def _write_options(dest):
-    """Write dest's options/: the manifest and applied.json, and each variant's own files: the config*.json and
-    skin/bg-title.png (the person) (docs/theme-options-format.md)."""
+    """Write dest's options/: the manifest and applied.json, and each variant's own files: the config*.json (with its
+    system select view), skin/bg-title.png (the person) and the system icons (the small ones, or for a large variant the
+    336x480 box art cards of systems/, which the view has room for) (docs/theme-options-format.md)."""
     options = os.path.join(dest, "options")
     configs = [n for n in sorted(os.listdir(dest)) if n.startswith("config") and n.endswith(".json")
                and os.path.isfile(os.path.join(dest, n))]
     titles = {person: title for person, _, title in PEOPLE}
-    for variant, _, person in variants():
+    for variant, _, person, view, large in variants():
         folder = os.path.join(options, "variants", variant)
         for name in configs:
             with open(os.path.join(dest, name), encoding="utf-8") as f:
                 config = json.load(f)
+            if view:
+                config["systemSelectViewType"] = view
+                config.update(VIEW_SETTINGS.get(view, {}))
             _put(os.path.join(folder, name), json.dumps(config, indent=4, ensure_ascii=False).encode("utf-8"))
         with open(os.path.join(DATA, titles[person]), "rb") as f:
             _put(os.path.join(folder, "skin", "bg-title.png"), f.read())
+        for sub in ("", "sel"):  # a card is both the icon and its selected one
+            source = os.path.join(DATA, "systems") if large else os.path.join(DATA, "icons", sub)
+            for name in sorted(os.listdir(source)):
+                if name.endswith(".png"):
+                    with open(os.path.join(source, name), "rb") as f:
+                        _put(os.path.join(folder, "icons", sub, name), f.read())
     manifest = {"formatVersion": 1, "variants": {"default": DEFAULT_VARIANT,
                                                 "list": [{"id": v, "name": n} for v, n, *_ in variants()]}}
     for name, data in (("manifest.json", manifest), ("applied.json", {"variant": DEFAULT_VARIANT})):
