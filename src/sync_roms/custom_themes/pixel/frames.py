@@ -158,19 +158,19 @@ class FrameSpec:
     symmetric: bool = False
     flush: tuple = field(default=())
     background: tuple = None  # painted over the whole footprint first (full-screen backgrounds stay opaque)
-    group: tuple = field(default=())  # files (in the same folder) whose footprints are intersected: one shared grid
     small: bool = False  # the small-file cell rule whatever the width (see cell_for)
     height: object = None  # height(theme_dir, skin folder): the file's height there, its footprint the whole file
     size: tuple = None  # the file's 640x480 size, whatever the base's (scaled by `scale`); its footprint the whole file
     create: bool = False  # with `size`: made in skin/ and every skin_<W>x<H>/ folder, whether the base has it or not
+    zoom: int = 1  # the cell size is this many times the rule's
 
 
 FRAMES = {}  # "skin/<file>.png": FrameSpec, drawn in every skin*/ folder that has the file (and see `create`)
 
 
-def register(name, draw, symmetric=False, flush=(), background=None, group=(), small=False, height=None, size=None,
-             create=False):
-    FRAMES[name] = FrameSpec(draw, symmetric, tuple(flush), background, tuple(group), small, height, size, create)
+def register(name, draw, symmetric=False, flush=(), background=None, small=False, height=None, size=None,
+             create=False, zoom=1):
+    FRAMES[name] = FrameSpec(draw, symmetric, tuple(flush), background, small, height, size, create, zoom)
 
 
 def screen(folder):
@@ -214,7 +214,7 @@ def apply(theme_dir, palette, canvases=None, recipes=None):
     scales = {folder: scale(theme_dir, folder) for folder in folders}  # before any bar is redrawn
     written = []
     for folder in folders:
-        found = {}  # every frame's size and footprint, read before any is drawn over (a group reads the others')
+        found = {}  # every frame's size and footprint, read before any is drawn over
         for name in sorted(FRAMES):
             file = name.split("/", 1)[1]
             path = os.path.join(theme_dir, folder, file)
@@ -235,15 +235,11 @@ def apply(theme_dir, palette, canvases=None, recipes=None):
                 size, box = found[file]
                 if box is None:  # nothing shows in the base: keep it that way
                     continue
-                for other in spec.group:  # animation frames: draw on the grid of the box every frame covers
-                    other_box = found.get(other, (None, None))[1]
-                    if other_box is not None:
-                        box = (max(box[0], other_box[0]), max(box[1], other_box[1]), min(box[2], other_box[2]),
-                               min(box[3], other_box[3]))
                 cell = cell_for(size, base_sizes[name], spec.small)
                 if spec.height is not None:
                     height = spec.height(theme_dir, folder)
                     size, box = (size[0], height), (box[0], 0, box[2], height)
+            cell *= spec.zoom
             canvas = Canvas(size, cell, box, spec.background)
             spec.draw(canvas, colors)
             canvas.image().save(os.path.join(theme_dir, folder, file))
