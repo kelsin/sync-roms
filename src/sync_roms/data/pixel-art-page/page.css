@@ -44,9 +44,18 @@ header { padding: 28px 0 8px; }
 .home:hover, .home:focus-visible { text-decoration: underline; color: var(--text); }
 h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -.01em; }
 .intro { margin: 0 0 6px; max-width: 70ch; color: var(--muted); }
-.jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 4px; }
+/* One row that scrolls sideways and stays at the top; page.js marks the section in view and sets --nav-h, --h2-h. */
+.jump {
+  position: sticky; top: 0; z-index: 3;
+  display: flex; gap: 6px;
+  margin: 10px -16px 0; padding: 8px 16px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: none;
+}
+.jump::-webkit-scrollbar { display: none; }
 .jump a {
-  display: inline-flex; align-items: baseline; gap: 6px;
+  display: inline-flex; flex: none; align-items: baseline; gap: 6px;
   padding: 4px 10px;
   background: var(--chip-bg);
   border: 1px solid var(--border);
@@ -55,12 +64,16 @@ h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -.01em; }
   font-size: 13px;
   text-decoration: none;
 }
-.jump a:hover, .jump a:focus-visible { border-color: var(--accent); background: var(--accent-soft); outline: none; }
+.jump a:hover, .jump a:focus-visible, .jump a.active { border-color: var(--accent); background: var(--accent-soft); outline: none; }
+.jump a.active { font-weight: 600; }
 .count { font-family: var(--mono); font-size: 12px; color: var(--muted); }
-section { padding-top: 28px; scroll-margin-top: 8px; }
+section { padding-top: 20px; scroll-margin-top: var(--nav-h, 48px); }
+/* Locked under the nav while its section is on screen. */
 h2 {
+  position: sticky; top: var(--nav-h, 48px); z-index: 2;
   display: flex; align-items: baseline; gap: 10px;
-  margin: 0 0 12px; padding-bottom: 8px;
+  margin: 0 0 12px; padding: 8px 0;
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
   font-size: 18px;
 }
@@ -105,7 +118,7 @@ h2 {
   font: inherit;
   text-align: center;
   text-decoration: none;
-  scroll-margin-top: 12px;
+  scroll-margin-top: calc(var(--nav-h, 48px) + var(--h2-h, 44px) + 12px);
 }
 .tile:hover { background: var(--tile-hover); border-color: var(--accent); }
 /* A ring drawn outside the border, in the grid's gap: selecting moves nothing. */

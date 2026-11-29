@@ -233,6 +233,37 @@
     }, () => {});
   }
 
+  // The height of what stays at the top: the nav and the section's heading.
+  const root = document.documentElement;
+  const nav = jump;
+  const firstH2 = main.querySelector("h2");
+  function measure() {
+    root.style.setProperty("--nav-h", nav.offsetHeight + "px");
+    if (firstH2) root.style.setProperty("--h2-h", firstH2.offsetHeight + "px");
+  }
+  function stuck() { return nav.offsetHeight + (firstH2 ? firstH2.offsetHeight : 0); }
+  measure();
+  window.addEventListener("resize", measure);
+
+  // Mark the nav entry of the section at the top of the page, keeping it in view in the nav.
+  const spy = [...jump.querySelectorAll("a")].map((a) => ({ a, target: document.getElementById(a.hash.slice(1)) }));
+  let spyFrame = 0;
+  function updateSpy() {
+    spyFrame = 0;
+    const line = stuck() + 8;
+    let current = null;
+    for (const s of spy) if (s.target && s.target.getBoundingClientRect().top <= line) current = s;
+    for (const s of spy) s.a.classList.toggle("active", s === current);
+    if (current) {
+      const a = current.a;
+      if (a.offsetLeft < nav.scrollLeft || a.offsetLeft + a.offsetWidth > nav.scrollLeft + nav.clientWidth) {
+        nav.scrollTo({ left: a.offsetLeft - 16, behavior: "smooth" });
+      }
+    }
+  }
+  window.addEventListener("scroll", () => { if (!spyFrame) spyFrame = requestAnimationFrame(updateSpy); }, { passive: true });
+  updateSpy();
+
   // scroll: "start" brings the tile to the top (a link opened), "nearest" only what it takes to show the panel.
   function select(entry, scroll) {
     if (selected) selected.tile.classList.remove("selected");
@@ -252,7 +283,8 @@
         const r = entry.tile.getBoundingClientRect(), d = detail.getBoundingClientRect();
         const vh = document.documentElement.clientHeight;
         // Show the panel's bottom without pushing its tile off the top.
-        const by = Math.min(d.bottom - vh + 12, r.top - 12);
+        const top = stuck() + 12;
+        const by = Math.min(d.bottom - vh + 12, r.top - top);
         if (by > 0) window.scrollBy({ top: by, behavior: "smooth" });
       }
     });
