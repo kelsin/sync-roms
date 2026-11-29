@@ -30,6 +30,7 @@ IGM_FONT = "HYLIA.TTF"  # at the base theme's root, its title and grid font
 PEOPLE = (("kelsin", "Kelsin", "bg-title-kelsin.png"), ("james", "James", "bg-title.png"))  # id, name, title picture
 ICONS = (("outline", "Outline"), ("original", "Original"))  # the ToTK theme's own icons, or the ones drawn here
 VERTICAL = {"systemSelectViewType": "TEXT_AND_IMAGE"}  # PyUI's system list view, a GRID_VIEW when unset
+EXTRA_ICONS = ("pc98",)  # system icons the base theme lacks: drawn here and added to every variant, Outline too
 DEFAULT_VARIANT = "kelsin-outline"  # the top-level files
 DEFAULT_TITLE = "bg-title-kelsin.png"  # its title picture
 
@@ -79,6 +80,11 @@ def build(base_dir, out_dir):
             config["collectionsEnabled"] = True  # PyUI's Show Collections, off when the theme doesn't set it
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(config, f, indent=4, ensure_ascii=False)
+    for folder in ("", "sel"):
+        for name in EXTRA_ICONS:
+            icons = os.path.join(dest, "icons", folder)
+            os.makedirs(icons, exist_ok=True)
+            shutil.copyfile(os.path.join(DATA, "icons", folder, f"{name}.png"), os.path.join(icons, f"{name}.png"))
     _write_options(dest)
     igm = {"name": STYLE, **IGM}
     if os.path.isfile(os.path.join(dest, IGM_FONT)):  # a missing font would only fall back to stock
