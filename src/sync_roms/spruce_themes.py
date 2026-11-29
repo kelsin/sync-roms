@@ -407,12 +407,15 @@ def todo(jobs):
 def remove(base, names, dry_run):
     """Delete the card's Themes/<name>/ folders. Returns the number that failed."""
     failed = 0
-    for name in filter(_plain, names):
+    names = list(filter(_plain, names))
+    for i, name in enumerate(names, 1):
         path = os.path.join(base, "Themes", name)
         if dry_run:
             print(ui.dim(f"🧪 Dry run: would remove the Spruce theme {name}"))
             continue
         try:
+            if os.path.isdir(path):  # removing a big theme off a card can take a while
+                print(ui.dim(f"🗑️  Removing the Spruce theme {name} ({i}/{len(names)})…"), flush=True)
             shutil.rmtree(path)
             print(f"🗑️  Removed the Spruce theme {name}")
         except FileNotFoundError:
