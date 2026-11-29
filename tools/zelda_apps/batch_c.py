@@ -103,5 +103,23 @@ def zitch(a):
     a.dot(32.5, 4, 1.4)
 
 
-DRAWINGS = {f.__name__: f for f in (retroarch, retroexpert, rtc, scraper, songo, sftpgo, syncthing, themegallery,
+def buttonreader(a):
+    """A game pad: d-pad, four face buttons, one lit."""
+    a.out(rr(-34, -14, 34, 24, 10))
+    a.det(line((-22, 2), (-10, 2)), line((-16, -4), (-16, 8)))
+    for x, y in ((18, -6), (11, 2), (25, 2), (18, 10)):
+        a.det(circ(x, y, 3.5))
+    a.dot(18, -6, 1.4)
+
+
+def netplay(a):
+    """Two handhelds joined by a link, signal arcs above it."""
+    a.out(rr(-34, -12, -12, 28, 4), rr(12, -12, 34, 28, 4))
+    a.det(rr(-29, -7, -17, 8, 1), rr(17, -7, 29, 8, 1), line((-12, 10), (12, 10)))
+    a.dot(-23, 18, 2.2)
+    a.dot(23, 18, 2.2)
+    a.det(arc(0, 10, 9, 200, 340), arc(0, 10, 15, 210, 330), arc(0, 10, 21, 220, 320))
+
+
+DRAWINGS = {f.__name__: f for f in (buttonreader, netplay, retroarch, retroexpert, rtc, scraper, songo, sftpgo, syncthing, themegallery,
                                     updater, usb, zitch)}
