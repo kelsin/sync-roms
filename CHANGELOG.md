@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.22.0](https://github.com/kelsin/sync-roms/compare/v4.21.0...v4.22.0) (2026-11-29)
+
+
+### :video_game: Features
+
+* **pixel-art:** keep the section nav and headings stuck while scrolling ([#712](https://github.com/kelsin/sync-roms/issues/712)) ([d15b68e](https://github.com/kelsin/sync-roms/commit/d15b68e543d9b505be128d1915725c5b880e8090))
+* **themes:** add Accent Color app icon to Pixel and Zelda ([#716](https://github.com/kelsin/sync-roms/issues/716)) ([5dd1657](https://github.com/kelsin/sync-roms/commit/5dd1657b382e32da9c5c8155086ee91b59ae134b))
+* **themes:** add pixel icons for a, b, L1, R1, L3, R3, select, home and back ([#715](https://github.com/kelsin/sync-roms/issues/715)) ([cdf0ecd](https://github.com/kelsin/sync-roms/commit/cdf0ecd9d33b98f0474b73bdf751120a2e5a8fad))
+* **themes:** add spruceOS[#2084](https://github.com/kelsin/sync-roms/issues/2084) loading screens to Pixel and Zelda ([#714](https://github.com/kelsin/sync-roms/issues/714)) ([bb56823](https://github.com/kelsin/sync-roms/commit/bb568232b65aff9aaf7d8d2eee36c762ad834b68))
+
+
+### :bug: Bug Fixes
+
+* **themes:** size Zelda carousel, text and fullscreen grid art ([#717](https://github.com/kelsin/sync-roms/issues/717)) ([ca021da](https://github.com/kelsin/sync-roms/commit/ca021da4d00b8589e9470e2f6a7f1c24f03db044))
+
 ## [4.21.0](https://github.com/kelsin/sync-roms/compare/v4.20.0...v4.21.0) (2026-11-29)
 
 
