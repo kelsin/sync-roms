@@ -74,7 +74,7 @@ class Build(unittest.TestCase):
     def test_build_lays_art_over_base(self):
         self.config(json.dumps({"name": "ToTK", "title": {"size": 30}}))
         dest = totk.build(self.base, self.out)
-        self.assertEqual(dest, os.path.join(self.out, "ToTK - Custom"))
+        self.assertEqual(dest, os.path.join(self.out, "Zelda"))
         skin = os.path.join(dest, "skin")
         self.assertEqual(read(os.path.join(skin, "bg-title.png")), read(os.path.join(DATA, "bg-title-kelsin.png")))
         for state in ("f", "n"):
@@ -85,13 +85,13 @@ class Build(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(skin, "ic-game-f.png")))
         with open(os.path.join(dest, "config.json"), encoding="utf-8") as f:
             config = json.load(f)
-        self.assertEqual((config["name"], config["mainMenuTitle"], config["title"]), ("ToTK - Custom", "", {"size": 30}))
+        self.assertEqual((config["name"], config["mainMenuTitle"], config["title"]), ("Zelda", "", {"size": 30}))
         self.assertIs(config["collectionsEnabled"], True)
         self.assertNotIn("systemSelectViewType", config)
 
     def test_build_replaces_previous_output(self):
         self.config("{}")
-        stray = os.path.join(self.out, "ToTK - Custom", "stray.txt")
+        stray = os.path.join(self.out, "Zelda", "stray.txt")
         os.makedirs(os.path.dirname(stray))
         open(stray, "w").close()
         totk.build(self.base, self.out)

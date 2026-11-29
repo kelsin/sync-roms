@@ -114,9 +114,9 @@ class Build(unittest.TestCase):
         self.base = os.path.join(self.tmp.name, "base")
 
     def test_registry_styles(self):
-        self.assertEqual(custom_themes.styles(), ["Pixel", "Pixel Consoles", "Pixel Controllers", "ToTK - Custom"])
+        self.assertEqual(custom_themes.styles(), ["Pixel", "Pixel Consoles", "Pixel Controllers", "Zelda"])
         for style, module in custom_themes.STYLES.items():
-            self.assertEqual(module.BASE, "ToTK" if style.startswith("ToTK") else "SPRUCE")
+            self.assertEqual(module.BASE, "ToTK" if style.startswith("Zelda") else "SPRUCE")
 
     def test_build_overlays_base(self):
         make_base(self.base)
@@ -605,13 +605,13 @@ class PaletteFree(CachedBuilds, helpers.StorageDir):
         self.out = os.path.join(self.tmp.name, "out")
 
     def test_needs_palettes(self):
-        self.assertFalse(custom_themes.needs_palettes(["ToTK - Custom"]))
+        self.assertFalse(custom_themes.needs_palettes(["Zelda"]))
         self.assertTrue(custom_themes.needs_palettes(None))
         self.assertTrue(custom_themes.needs_palettes(["Pixel Consoles"]))
 
     def test_build_without_palettes(self):
-        built = custom_themes.build(["ToTK - Custom"], [], self.out)
-        self.assertEqual(built, {"ToTK - Custom": os.path.join(self.out, "ToTK - Custom")})
+        built = custom_themes.build(["Zelda"], [], self.out)
+        self.assertEqual(built, {"Zelda": os.path.join(self.out, "Zelda")})
         with self.assertRaises(ValueError):
             custom_themes.build(["Pixel Consoles"], [], self.out)
 
@@ -621,23 +621,23 @@ class PaletteFree(CachedBuilds, helpers.StorageDir):
             built = custom_themes.build(None, [GRUVBOX, palettes.get("Candy")], self.out)
         self.assertEqual(sorted(built), [
             "Pixel", "Pixel Consoles - Candy", "Pixel Consoles - Gruvbox",
-            "Pixel Controllers - Candy", "Pixel Controllers - Gruvbox", "ToTK - Custom"])
+            "Pixel Controllers - Candy", "Pixel Controllers - Gruvbox", "Zelda"])
         build.assert_called_once()
 
     def test_palette_flag_ignored_for_totk(self):
-        self.assertEqual(commands.run(["themes", "build", "--palette", "Gruvbox", "ToTK - Custom", "--out", self.out]), 0)
-        self.assertEqual(os.listdir(self.out), ["ToTK - Custom"])
+        self.assertEqual(commands.run(["themes", "build", "--palette", "Gruvbox", "Zelda", "--out", self.out]), 0)
+        self.assertEqual(os.listdir(self.out), ["Zelda"])
 
     def test_command_without_saved_palettes_builds(self):
         with mock.patch.object(ui, "ASSUME_YES", True), mock.patch.object(ui, "has_terminal", return_value=False):
-            self.assertEqual(commands.run(["themes", "build", "ToTK - Custom", "--out", self.out]), 0)
-        self.assertEqual(os.listdir(self.out), ["ToTK - Custom"])
+            self.assertEqual(commands.run(["themes", "build", "Zelda", "--out", self.out]), 0)
+        self.assertEqual(os.listdir(self.out), ["Zelda"])
 
     def test_command_with_terminal_skips_picker(self):
         from sync_roms.custom_themes import palette_picker
         with mock.patch.object(ui, "ASSUME_YES", False), mock.patch.object(ui, "has_terminal", return_value=True), \
                 mock.patch.object(palette_picker, "pick") as pick:
-            self.assertEqual(commands.run(["themes", "build", "ToTK - Custom", "--out", self.out]), 0)
+            self.assertEqual(commands.run(["themes", "build", "Zelda", "--out", self.out]), 0)
         pick.assert_not_called()
 
 
