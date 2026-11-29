@@ -82,6 +82,14 @@ def themegallery(a):
         a.dot(x, y, 1.2)
 
 
+def accentcolor(a):
+    """A colour wheel: a ring cut into six wedges round a hub."""
+    a.out(circ(0, 0, 34), circ(0, 0, 11))
+    a.det(*(line((11 * math.cos(math.radians(k * 60)), 11 * math.sin(math.radians(k * 60))),
+                 (34 * math.cos(math.radians(k * 60)), 34 * math.sin(math.radians(k * 60)))) for k in range(6)))
+    a.dot(0, 0, 2.2)
+
+
 def updater(a):
     """An up arrow in a ring."""
     a.out(circ(0, 0, 34), rpoly([(0, -22), (-14, -6), (-6, -6), (-6, 20), (6, 20), (6, -6), (14, -6)], 1.5))
@@ -121,5 +129,5 @@ def netplay(a):
     a.det(arc(0, 10, 9, 200, 340), arc(0, 10, 15, 210, 330), arc(0, 10, 21, 220, 320))
 
 
-DRAWINGS = {f.__name__: f for f in (buttonreader, netplay, retroarch, retroexpert, rtc, scraper, songo, sftpgo, syncthing, themegallery,
+DRAWINGS = {f.__name__: f for f in (accentcolor, buttonreader, netplay, retroarch, retroexpert, rtc, scraper, songo, sftpgo, syncthing, themegallery,
                                     updater, usb, zitch)}

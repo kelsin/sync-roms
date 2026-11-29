@@ -29,7 +29,7 @@ IGM_FONT = "HYLIA.TTF"  # at the base theme's root, its title and grid font
 PEOPLE = (("kelsin", "Kelsin", "bg-title-kelsin.png"), ("james", "James", "bg-title-james.png"))  # id, name, title picture
 EXTRA_ICONS = ("atomiswave", "jaguar", "pc98", "saturn")  # system icons the base theme lacks: drawn here like the others, and added to the theme
 APPS = (  # the apps whose icons (icons/app/<name>.png, 70x70) are drawn here, the ones the Pixel theme draws
-    "SSH", "backup", "bootlogo", "buttonreader", "cheevos", "emufresh", "ereader", "expertappswitch", "file", "firmwareupdate", "fnkey",
+    "SSH", "accentcolor", "backup", "bootlogo", "buttonreader", "cheevos", "emufresh", "ereader", "expertappswitch", "file", "firmwareupdate", "fnkey",
     "gallery", "gamelist", "iconfresh", "led", "menuswitch", "moonlight", "netplay", "pico8", "portmaster", "ppsspp", "random",
     "recents", "restore", "retroarch", "retroexpert", "rtc", "scraper", "songo", "sftpgo", "syncthing", "themegallery",
     "updater", "usb", "zitch")
