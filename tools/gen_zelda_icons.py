@@ -44,7 +44,7 @@ LABELS = {  # names where systems.json's short name is missing or too long for t
     "32x": "32X", "5200": "Atari 5200", "7800": "Atari 7800", "amiga": "Amiga", "atari800": "Atari 800",
     "c64": "C64", "col": "ColecoVision", "cpc": "Amstrad CPC", "dos": "DOS", "ffplay": "FFplay",
     "gw": "Game & Watch", "itv": "Intellivision", "mame": "MAME", "msu1": "MSU-1", "msumd": "MSU-MD",
-    "ody": "Odyssey 2", "pc98": "PC-98", "pico": "PICO-8", "satella": "Satellaview", "search": "Search", "vdp": "Videopac",
+    "ody": "Odyssey 2", "jaguar": "Jaguar", "pc98": "PC-98", "pico": "PICO-8", "satella": "Satellaview", "search": "Search", "vdp": "Videopac",
     "wolf": "Wolf 3D", "x68000": "X68000", "zxs": "ZX Spectrum", "ports": "Ports",
     "gba": "GBA", "gbc": "GB Color", "fds": "FDS", "ngp": "NGP", "ngpc": "NGP Color", "wsc": "WS Color",
     "pce": "TG-16", "pcecd": "TG-CD", "sgb": "Super GB", "sufami": "SuFami", "poke": "Pokemon Mini",
@@ -557,6 +557,26 @@ def d_pc98(a):
     a.keys(-32, 8, -5, 3)
     a.det(dpad(21, 3, 4.5))
     a.det(rr(-32, 8, 8, 12, 1))
+
+
+def d_saturn(a):
+    half = [(0, -16), (20, -17), (30, -14), (35, -4), (36, 12), (32, 22), (26, 24), (21, 14), (14, 10), (0, 10)]
+    a.out(sym(half, 5))
+    a.det(dpad(-22, -3, 5), circ(15, -7, 2.6), circ(23, -7, 2.6), circ(31, -7, 2.6), circ(15, 1, 2.6), circ(23, 1, 2.6),
+          circ(31, 1, 2.6), line((-4, -5), (4, -5)))
+
+
+def d_atomiswave(a):
+    cart(a, 32, 24, label=False)
+    a.det(rr(-26, -17, 26, 4, 2), ell(0, -6.5, 14, 4.5))
+    a.dot(0, -6.5, 1.4)
+
+
+def d_jaguar(a):
+    half = [(0, -17), (18, -18), (32, -15), (37, -4), (36, 14), (31, 24), (24, 24), (19, 13), (0, 13)]
+    a.out(sym(half, 5))
+    a.det(dpad(-25, -3, 5), circ(18, 3, 2.8), circ(24, -1.5, 2.8), circ(30, -6, 2.8))
+    a.keys(-9, 9, -11, 4, 4.6, 3.2, 1.4)
 
 
 def d_dos(a):
