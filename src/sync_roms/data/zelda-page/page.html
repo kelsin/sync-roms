@@ -1,7 +1,29 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zelda art</title>
-<link rel="stylesheet" href="page.css"></head>
-<body><div id="app"></div>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="home" id="home" hidden>← sync-roms.games</a>
+    <h1>Zelda art</h1>
+    <p class="intro">Every picture of the Zelda spruceOS theme: gold line art on a Zonai-swirl card, each with the theme file it goes in. Pick a picture to see it larger below its row, with its files and sizes; the address then links straight to it.</p>
+    <p class="intro" id="variants"></p>
+    <ul class="legend" aria-label="Legend">
+      <li><span class="badge added">Added</span> a picture the base theme doesn't have</li>
+      <li><span class="badge replaces">Replaces</span> a picture of the base theme that this one takes the place of</li>
+      <li><span class="badge either">Adds or replaces</span> takes the place of the base theme's picture where it has one, and is added where it doesn't</li>
+    </ul>
+  </header>
+  <nav class="jump" id="jump" aria-label="Sections"></nav>
+  <main id="sections"></main>
+  <footer id="credit"></footer>
+</div>
 <script type="application/json" id="page-data">{}</script>
-<script src="page.js"></script></body></html>
+<script src="page.js"></script>
+</body>
+</html>
