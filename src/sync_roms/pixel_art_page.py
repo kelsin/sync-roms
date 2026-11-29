@@ -158,7 +158,7 @@ def _ui(img_dir, theme_dir, sid, title, module, always=False):
     w = _Writer(img_dir, sid)
     items = []
     for rel, draw in module.ICONS.items():
-        size = _size(theme_dir, rel, app_icons.APP_SIZE if always else None)
+        size = _size(theme_dir, rel, app_icons.APP_SIZE if always else getattr(module, "CREATE", {}).get(rel))
         items.append(w.item(_file_stem(rel), _file_stem(rel), draw, [{"path": rel, "size": size}], dim=False,
                             note="not in the SPRUCE base" if size is None else None))
     return _section(sid, title, items)

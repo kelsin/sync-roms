@@ -2,6 +2,7 @@
 from .sprite import Sprite
 
 ICONS = {}
+CREATE = {}  # {path: size} of the icons the base theme has no file for: build makes them at this size (and per skin folder)
 
 # 3x5 pixel font
 FONT = {
@@ -20,7 +21,9 @@ FONT = {
     "X": ("X.X", "X.X", ".X.", "X.X", "X.X"),
     "Y": ("X.X", "X.X", ".X.", ".X.", ".X."),
     "C": ("XXX", "X..", "X..", "X..", "XXX"),
+    "1": (".X.", "XX.", ".X.", ".X.", "XXX"),
     "2": ("XXX", "..X", "XXX", "X..", "XXX"),
+    "3": ("XXX", "..X", "XXX", "..X", "XXX"),
 }
 
 
@@ -37,8 +40,10 @@ def text_width(word):
     return len(word) * 4 - 1
 
 
-def add(name, fn):
+def add(name, fn, size=None):
     ICONS[f"skin/{name}.png"] = fn
+    if size:
+        CREATE[f"skin/{name}.png"] = size
 
 
 # ---- battery: 12x16, terminal on top, 4 bars of 2 rows inside ----
@@ -216,6 +221,8 @@ def face(letter):
 
 for letter in "XY":  # context-a/b/x/y and the context pills are frames (frames_keys.py), drawn at each size
     add(f"icon-{letter.lower()}", face(letter))
+for letter in "AB":  # the base has no icon-a or icon-b: made at icon-x's size
+    add(f"icon-{letter.lower()}", face(letter), (26, 26))
 
 
 def pill(word, w, h=9, body="yellow", ink="dark"):
@@ -231,6 +238,24 @@ add("icon-L2", pill("L2", 11))
 add("icon-R2", pill("R2", 11))
 add("icon-OK", pill("OK", 11, body="green", ink="white"))
 add("icon-START", pill("START", 21))
+# the base has none of these: made at its icon-L2 (28x26) and icon-START (48x26) sizes, wider for SELECT
+for _name in ("L1", "R1", "L3", "R3"):
+    add(f"icon-{_name}", pill(_name, 11), (28, 26))
+add("icon-select", pill("SELECT", 25), (54, 26))
+
+
+def glyph_pill(rows, w=11, h=9):
+    """A yellow pill with a dark picture (`rows`, X = ink) centered in it."""
+    def draw():
+        s = pill("", w, h)()
+        s.art((w - len(rows[0])) // 2, (h - len(rows)) // 2, rows, {"X": "dark"})
+        return s
+    return draw
+
+
+# Android's home (a house) and back (a left-pointing triangle), at icon-L2's size
+add("icon-home", glyph_pill(["...X...", "..XXX..", ".XXXXX.", ".XXXXX.", ".XX.XX."]), (28, 26))
+add("icon-back", glyph_pill(["...X", "..XX", ".XXX", "XXXX", ".XXX", "..XX", "...X"]), (28, 26))
 
 
 # ---- keyboard keys and arrows ----
