@@ -54,7 +54,7 @@ class Assets(unittest.TestCase):
 
     def test_every_art_has_zelda_art_in_three_sizes(self):
         from PIL import Image
-        folder = os.path.join(store.REPO_DATA, "themes", "totk-james", "collections")
+        folder = os.path.join(store.REPO_DATA, "themes", "zelda", "collections")
         for art_id in [*themeart.art_choices(), themeart.SURPRISE_ART]:
             for size, dims in (("Imgs", (336, 480)), ("Imgs_med", (210, 300)), ("Imgs_small", (140, 200))):
                 with Image.open(os.path.join(folder, size, f"{art_id}.png")) as im:
@@ -936,7 +936,7 @@ class Spruce(Card):
     def zelda(self, art_id, size="Imgs"):
         return os.path.join(themeart.ZELDA_ART, size, f"{art_id}.png")
 
-    def test_totk_cards_get_the_zelda_art(self):
+    def test_zelda_cards_get_the_zelda_art(self):
         for theme in themeart.ZELDA_THEMES:
             self.assertEqual(themeart.install("spruce", self.base, SURPRISE, spruce_theme=theme),
                              theme == themeart.ZELDA_THEMES[0])

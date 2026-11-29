@@ -1,10 +1,10 @@
 """Make the art of the "Zelda" spruce theme from the ToTK base theme and Zelda Wiki's character renders.
 
 Reads the base theme (never writes to it), downloads the four renders into a cache, and writes
-src/sync_roms/data/themes/totk-james/: cards/<id>-f.png and -n.png (156x328), bg-title.png and bg-title-kelsin.png (196x51).
+src/sync_roms/data/themes/zelda/: cards/<id>-f.png and -n.png (156x328), bg-title-james.png and bg-title-kelsin.png (196x51).
 Also writes a review sheet to the cache (never the repo) and prints its path.
 
-uv run python tools/gen_totk_james.py [--base DIR] [--cache DIR]
+uv run python tools/gen_zelda_theme.py [--base DIR] [--cache DIR]
 """
 
 import argparse
@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from sync_roms import store  # noqa: E402
 
 BASE = "/Volumes/roms/os/spruceos/themes/ToTK"
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "sync_roms", "data", "themes", "totk-james")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "sync_roms", "data", "themes", "zelda")
 WIKI = "https://cdn.wikimg.net/en/zeldawiki/images/"
 # id: (url, top, height fraction, centre x fraction) of the crop, as fractions of the render's visible bounds
 CHARS = {
@@ -33,7 +33,7 @@ W, H = 156, 328
 WIN_X, WIN_Y, WIN_W, WIN_H = 7, 24, 142, 252
 CREAM = (250, 247, 221)
 TEXT_COLOR = (255, 229, 153)
-TITLES = {"bg-title.png": "James", "bg-title-kelsin.png": "Kelsin"}  # title picture: the name drawn after the Triforce
+TITLES = {"bg-title-james.png": "James", "bg-title-kelsin.png": "Kelsin"}  # title picture: the name drawn after the Triforce
 
 
 def lum(c):
@@ -175,7 +175,7 @@ def review_sheet(base, out, path):
     for k, (n, f) in enumerate(cards):
         sheet.alpha_composite(Image.open(n).convert("RGBA"), (2 * k * W, 0))
         sheet.alpha_composite(Image.open(f).convert("RGBA"), ((2 * k + 1) * W, 0))
-    sheet.alpha_composite(Image.open(os.path.join(out, "bg-title.png")).convert("RGBA"), (0, H + 5))
+    sheet.alpha_composite(Image.open(os.path.join(out, "bg-title-james.png")).convert("RGBA"), (0, H + 5))
     sheet.alpha_composite(Image.open(os.path.join(base, "skin", "bg-title.png")).convert("RGBA"), (200, H + 5))
     sheet.resize((sheet.width * 2, sheet.height * 2), Image.LANCZOS).save(path)
 
@@ -183,7 +183,7 @@ def review_sheet(base, out, path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base", default=BASE, help="the ToTK base theme folder (read only)")
-    ap.add_argument("--cache", default=os.path.join(store.cache_dir(), "theme-art", "totk-james"))
+    ap.add_argument("--cache", default=os.path.join(store.cache_dir(), "theme-art", "zelda"))
     args = ap.parse_args()
     out = os.path.normpath(OUT)
     focused = [Image.open(os.path.join(args.base, "skin", f"ic-{n}-f.png")).convert("RGBA") for n in FOCUSED]

@@ -5,9 +5,9 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from .. import downloads, inventory, runtime, s3, store
-from . import manifest, pixel_options, totk
+from . import manifest, pixel_options, zelda
 
-STYLES = {module.STYLE: module for module in (pixel_options, totk)}
+STYLES = {module.STYLE: module for module in (pixel_options, zelda)}
 
 
 def styles():

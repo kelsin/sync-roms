@@ -1,9 +1,9 @@
-"""Make the ToTK-style collection art for spruce cards from the outline drawings of gen_theme_art.py.
+"""Make the Zelda-style collection art for spruce cards from the outline drawings of gen_theme_art.py.
 
 Each card is a gold glowing line drawing on a dark Zonai-swirl background with a cream frame,
 a divider with a small Triforce and the art's title in the ToTK theme's HYLIA font. Reads the
 font from the base theme (never writes to it) and writes
-src/sync_roms/data/themes/totk-james/collections/Imgs|Imgs_med|Imgs_small/<id>.png.
+src/sync_roms/data/themes/zelda/collections/Imgs|Imgs_med|Imgs_small/<id>.png.
 With --sheet, also writes a contact sheet to the cache (never the repo) and prints its path.
 
 uv run python tools/gen_zelda_art.py [--base DIR] [--sheet] [id ...]
@@ -26,7 +26,7 @@ import gen_theme_art as g  # noqa: E402
 from sync_roms import store  # noqa: E402
 
 BASE = "/Volumes/roms/os/spruceos/themes/ToTK"
-OUT = os.path.join(store.REPO_DATA, "themes", "totk-james", "collections")
+OUT = os.path.join(store.REPO_DATA, "themes", "zelda", "collections")
 with open(os.path.join(store.REPO_DATA, "themes", "art-book-next", "art.json"), encoding="utf-8") as f:
     NAMES = {**json.load(f), "surprise": "Surprise"}
 W, H = 336, 480

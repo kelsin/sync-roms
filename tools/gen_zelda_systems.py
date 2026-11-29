@@ -1,14 +1,14 @@
-"""Make the ToTK-style system art: one card per Art Book Next outline system, drawn whole in the collection art's style.
+"""Make the Zelda-style system art: one card per Art Book Next outline system, drawn whole in the collection art's style.
 
-Each system's drawing (tools/totk_systems/) is a gold glowing line drawing on the same card as the ToTK collection art
-(gen_zelda_art.py), with the system's title (totk_systems/names.py) at the bottom. Writes
-src/sync_roms/data/themes/totk-james/systems/Imgs|Imgs_med|Imgs_small/<outline id>.png. With no ids, writes the
+Each system's drawing (tools/zelda_systems/) is a gold glowing line drawing on the same card as the Zelda collection art
+(gen_zelda_art.py), with the system's title (zelda_systems/names.py) at the bottom. Writes
+src/sync_roms/data/themes/zelda/systems/Imgs|Imgs_med|Imgs_small/<outline id>.png. With no ids, writes the
 systems spruce cards sync (systems.json entries with a spruce folder, plus the _default card) and removes the other
 cards there; with --all, every outline system (all are drawn); with ids, only those.
 With --sheet, also writes a contact sheet to the cache; with --ref, a sheet of each system's Art Book Next outline next
 to its card (the outline read from the theme archive in storage). Prints the sheets' paths.
 
-uv run python tools/gen_totk_systems.py [--base DIR] [--sheet] [--ref] [--all | system ...]
+uv run python tools/gen_zelda_systems.py [--base DIR] [--sheet] [--ref] [--all | system ...]
 """
 
 import argparse
@@ -26,11 +26,11 @@ sys.path.insert(0, os.path.join(TOOLS, "..", "src"))
 sys.path.insert(0, TOOLS)
 import gen_theme_art as g  # noqa: E402
 import gen_zelda_art as z  # noqa: E402
-import totk_systems  # noqa: E402
+import zelda_systems  # noqa: E402
 from sync_roms import store  # noqa: E402
-from totk_systems.names import NAMES  # noqa: E402
+from zelda_systems.names import NAMES  # noqa: E402
 
-OUT = os.path.join(store.REPO_DATA, "themes", "totk-james", "systems")
+OUT = os.path.join(store.REPO_DATA, "themes", "zelda", "systems")
 ARCHIVE = "/Volumes/roms/os/esde/themes/art-book-next-es-de.tar.gz"
 BOX = (268, 280)  # px the drawing is fitted in
 CENTRE_Y = 200
@@ -102,7 +102,7 @@ def ref_sheet(systems, found, font_path, path):
     pad, cw = 12, 300
     rows = []
     for system in systems:
-        card = render(system, totk_systems.draw_for(system, found), font_path)
+        card = render(system, zelda_systems.draw_for(system, found), font_path)
         ref = outline(system) or Image.new("L", (10, 10))
         ref = ref.resize((cw, round(ref.height * cw / ref.width))) if ref.width > cw else ref
         rows.append((ref, card))
@@ -129,16 +129,16 @@ def main():
     ap.add_argument("systems", nargs="*", help="outline system ids (default: the systems spruce cards sync)")
     args = ap.parse_args()
     font_path = os.path.join(args.base, "HYLIA.TTF")
-    found = totk_systems.drawings()
+    found = zelda_systems.drawings()
     unknown = [s for s in args.systems if s not in NAMES]
     if unknown:
         ap.error(f"not an outline system: {', '.join(unknown)}")
     if args.systems:
         systems = args.systems
     elif args.all:
-        systems = [s for s in NAMES if totk_systems.draw_for(s, found)]
+        systems = [s for s in NAMES if zelda_systems.draw_for(s, found)]
     else:
-        systems = totk_systems.spruce()
+        systems = zelda_systems.spruce()
         keep = {f"{s}.png" for s in systems}
         for size in z.SIZES:  # the cards of systems spruce no longer syncs
             folder = os.path.join(OUT, size)
@@ -147,7 +147,7 @@ def main():
                     os.remove(os.path.join(folder, name))
     cards = []
     for system in systems:
-        draw = totk_systems.draw_for(system, found)
+        draw = zelda_systems.draw_for(system, found)
         if draw is None:
             print(f"{system}: no drawing yet", file=sys.stderr)
             continue
@@ -158,11 +158,11 @@ def main():
         cards.append((system, card))
     tag = "-".join(args.systems) if 0 < len(args.systems) <= 3 else f"{zlib.crc32(' '.join(systems).encode()):08x}"
     if args.sheet and cards:
-        path = os.path.join(store.cache_dir(), "theme-art", "totk-systems", f"sheet-{tag}.png")
+        path = os.path.join(store.cache_dir(), "theme-art", "zelda-systems", f"sheet-{tag}.png")
         z.contact_sheet([c for _, c in cards], path)
         print(path)
     if args.ref and cards:
-        path = os.path.join(store.cache_dir(), "theme-art", "totk-systems", f"ref-{tag}.png")
+        path = os.path.join(store.cache_dir(), "theme-art", "zelda-systems", f"ref-{tag}.png")
         ref_sheet([s for s, _ in cards], found, font_path, path)
         print(path)
 

@@ -9,9 +9,9 @@ import helpers  # noqa: E402,F401  (imports isolate first)
 from PIL import Image  # noqa: E402
 
 import sync_roms  # noqa: E402
-from sync_roms.custom_themes import totk  # noqa: E402
+from sync_roms.custom_themes import zelda  # noqa: E402
 
-DATA = os.path.join(os.path.dirname(sync_roms.__file__), "data", "themes", "totk-james")
+DATA = os.path.join(os.path.dirname(sync_roms.__file__), "data", "themes", "zelda")
 
 
 class ArtData(unittest.TestCase):
@@ -23,7 +23,7 @@ class ArtData(unittest.TestCase):
                     self.assertEqual(im.mode, "RGBA")
 
     def test_title_size(self):
-        for name in ("bg-title.png", "bg-title-kelsin.png"):
+        for name in ("bg-title-james.png", "bg-title-kelsin.png"):
             with Image.open(os.path.join(DATA, name)) as im:
                 self.assertEqual(im.size, (196, 51))
 
@@ -43,7 +43,7 @@ class SystemIcons(unittest.TestCase):
 
     def test_every_icon_has_a_drawing_and_a_title(self):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
-        import gen_totk_icons as gen
+        import gen_zelda_icons as gen
         names = [n[:-4] for n in os.listdir(os.path.join(DATA, "icons")) if n.endswith(".png")]
         titles = gen.labels()
         self.assertEqual(sorted(n.lower() for n in names), sorted(gen.DRAW))
@@ -73,14 +73,14 @@ class Build(unittest.TestCase):
 
     def test_build_lays_art_over_base(self):
         self.config(json.dumps({"name": "ToTK", "title": {"size": 30}}))
-        dest = totk.build(self.base, self.out)
+        dest = zelda.build(self.base, self.out)
         self.assertEqual(dest, os.path.join(self.out, "Zelda"))
         skin = os.path.join(dest, "skin")
         self.assertEqual(read(os.path.join(skin, "bg-title.png")), read(os.path.join(DATA, "bg-title-kelsin.png")))
         for state in ("f", "n"):
             self.assertEqual(read(os.path.join(skin, f"ic-collection-{state}.png")),
                              read(os.path.join(DATA, "cards", f"rauru-{state}.png")))
-            for cid in totk.CHARACTERS:
+            for cid in zelda.CHARACTERS:
                 self.assertTrue(os.path.exists(os.path.join(skin, f"ic-collection-{cid}-{state}.png")))
         self.assertTrue(os.path.exists(os.path.join(skin, "ic-game-f.png")))
         with open(os.path.join(dest, "config.json"), encoding="utf-8") as f:
@@ -95,7 +95,7 @@ class Build(unittest.TestCase):
         stray = os.path.join(self.out, "Zelda", "stray.txt")
         os.makedirs(os.path.dirname(stray))
         open(stray, "w").close()
-        totk.build(self.base, self.out)
+        zelda.build(self.base, self.out)
         self.assertFalse(os.path.exists(stray))
 
     def test_variants_carry_their_own_files(self):
@@ -104,7 +104,7 @@ class Build(unittest.TestCase):
             os.makedirs(os.path.join(self.base, "icons", sub), exist_ok=True)
             for name in ("gba", "unknown"):
                 Image.new("RGBA", (132, 143), (1, 2, 3, 255)).save(os.path.join(self.base, "icons", sub, f"{name}.png"))
-        dest = totk.build(self.base, self.out)
+        dest = zelda.build(self.base, self.out)
         options = os.path.join(dest, "options")
         with open(os.path.join(options, "manifest.json")) as f:
             manifest = json.load(f)
@@ -114,9 +114,9 @@ class Build(unittest.TestCase):
         self.assertEqual(manifest["variants"]["default"], "kelsin-outline")
         with open(os.path.join(options, "applied.json")) as f:
             self.assertEqual(json.load(f), {"variant": "kelsin-outline"})
-        for variant, _, person, icons, vertical in totk.variants():
+        for variant, _, person, icons, vertical in zelda.variants():
             folder = os.path.join(options, "variants", variant)
-            title = "bg-title-kelsin.png" if person == "kelsin" else "bg-title.png"
+            title = "bg-title-kelsin.png" if person == "kelsin" else "bg-title-james.png"
             self.assertEqual(read(os.path.join(folder, "skin", "bg-title.png")), read(os.path.join(DATA, title)))
             with open(os.path.join(folder, "config.json")) as f:
                 config = json.load(f)
@@ -131,21 +131,21 @@ class Build(unittest.TestCase):
                 self.assertFalse(os.path.exists(os.path.join(folder, "icons", sub, "unknown.png")))
         for sub in ("", "sel"):  # the top level is the default variant: the base's own icons
             self.assertEqual(read(os.path.join(dest, "icons", sub, "gba.png")), read(os.path.join(self.base, "icons", sub, "gba.png")))
-        for variant, *_ in totk.variants():  # an icon the base lacks is drawn here and in every variant
+        for variant, *_ in zelda.variants():  # an icon the base lacks is drawn here and in every variant
             for sub in ("", "sel"):
                 self.assertEqual(read(os.path.join(options, "variants", variant, "icons", sub, "pc98.png")),
                                  read(os.path.join(DATA, "icons", sub, "pc98.png")))
 
     def test_bom_config(self):
         self.config(json.dumps({"name": "ToTK"}), "utf-8-sig")
-        dest = totk.build(self.base, self.out)
+        dest = zelda.build(self.base, self.out)
         with open(os.path.join(dest, "config.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["mainMenuTitle"], "")
 
     def test_preview_gets_the_title(self):
         self.config("{}")
         Image.new("RGB", (640, 480), (9, 80, 7)).save(os.path.join(self.base, "preview.png"))
-        dest = totk.build(self.base, self.out)
+        dest = zelda.build(self.base, self.out)
         with Image.open(os.path.join(dest, "preview.png")) as preview, \
                 Image.open(os.path.join(DATA, "bg-title-kelsin.png")) as title:
             self.assertEqual(preview.size, (640, 480))
@@ -165,18 +165,18 @@ class Build(unittest.TestCase):
     def test_igm_json_with_hylia(self):
         self.config("{}")
         open(os.path.join(self.base, "HYLIA.TTF"), "wb").close()
-        for module in (totk,):
+        for module in (zelda,):
             igm = self.igm(module.build(self.base, self.out), module.STYLE)
             self.assertEqual(igm["font"], {"path": "HYLIA.TTF"})
 
     def test_igm_json_without_hylia(self):
         self.config("{}")
-        for module in (totk,):
+        for module in (zelda,):
             self.assertNotIn("font", self.igm(module.build(self.base, self.out), module.STYLE))
 
     def test_no_preview_in_base(self):
         self.config("{}")
-        dest = totk.build(self.base, self.out)
+        dest = zelda.build(self.base, self.out)
         self.assertFalse(os.path.exists(os.path.join(dest, "preview.png")))
 
 
