@@ -3,8 +3,7 @@
 For whoever adds, redraws or regenerates the Zelda system cards in `src/sync_roms/data/themes/zelda/systems/`.
 Each card is a gold glowing line drawing of a system on the Zelda collection card (swirl background, cream frame,
 Triforce divider), with the system's title in the theme's HYLIA font at the bottom: the same card as the collection
-art (`tools/gen_zelda_art.py`), 336x480. A card is `systems/<icon id>.png`, named exactly like the system's icon in `icons/`: the
-Zelda theme's Vertical system list shows the card in the icon's place.
+art (`tools/gen_zelda_art.py`), 336x480. A card is `systems/<icon id>.png`, named exactly like the system's icon in `icons/`.
 
 ## Where things are
 
