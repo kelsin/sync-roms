@@ -2,6 +2,8 @@
 
 The Apps menu icons (`icons/app/<name>.png`, 70x70 in the base theme): sprites of at most 20x20 cells. An app's icon
 is the `icon` in its spruceOS `App/<app>/config.json`; one the base theme lacks is drawn at APP_SIZE."""
+import math
+
 from .sprite import Sprite
 
 APP_SIZE = (70, 70)
@@ -55,6 +57,19 @@ def ssh():
         s.px(x, 2, "white")
     s.art(3, 7, ["XX..", ".XX.", "..XX", ".XX.", "XX.."], {"X": "green"})
     s.rect(9, 11, 6, 2, "green")
+    return s
+
+
+def accentcolor():
+    """A colour wheel: six wedges round a dark hub."""
+    s = Sprite(20, 20)
+    cols = ("red", "orange", "yellow", "green", "blue", "purple")
+    for y in range(20):
+        for x in range(20):
+            dx, dy = x - 9.5, y - 9.5
+            d = (dx * dx + dy * dy) ** 0.5
+            if 3.2 <= d <= 9.4:
+                s.px(x, y, cols[int(((math.atan2(dy, dx) + math.pi) / (2 * math.pi) * 6) % 6)])
     return s
 
 
@@ -483,6 +498,6 @@ def zitch():
 
 
 ICONS = {f"icons/app/{fn.__name__.upper() if fn is ssh else fn.__name__}.png": fn for fn in (
-    ssh, backup, bootlogo, buttonreader, cheevos, emufresh, ereader, expertappswitch, file, firmwareupdate, fnkey, gallery,
+    ssh, accentcolor, backup, bootlogo, buttonreader, cheevos, emufresh, ereader, expertappswitch, file, firmwareupdate, fnkey, gallery,
     gamelist, iconfresh, led, menuswitch, moonlight, netplay, pico8, portmaster, ppsspp, random, recents, restore,
     retroarch, retroexpert, rtc, scraper, songo, sftpgo, syncthing, themegallery, updater, usb, zitch)}
