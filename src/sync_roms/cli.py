@@ -1639,6 +1639,7 @@ def sync_card(args):
         print(f"🗑️  Local ROMs no longer in the selection: {ui.bold(str(len(extras)))}")
     if theme_plan and theme_plan["remove"]:
         print(f"🗑️  Themes to remove: {ui.bold(str(len(theme_plan['remove'])))}")
+        ui.print_head(theme_plan["remove"], len(theme_plan["remove"]))
     list_kept(kept_extras, "local ROM(s) no longer in the selection")
     if renames or card_moves:
         print(f"📦 Card files to rename or move instead of downloading: {ui.bold(str(len(renames) + len(card_moves)))}")
