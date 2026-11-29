@@ -109,25 +109,19 @@ class Build(unittest.TestCase):
         with open(os.path.join(options, "manifest.json")) as f:
             manifest = json.load(f)
         self.assertEqual([v["name"] for v in manifest["variants"]["list"]],
-                         ["Kelsin", "James", "Kelsin - Vertical", "James - Vertical"])
+                         ["Kelsin", "James"])
         self.assertEqual(manifest["variants"]["default"], "kelsin")
         with open(os.path.join(options, "applied.json")) as f:
             self.assertEqual(json.load(f), {"variant": "kelsin"})
-        for variant, _, person, vertical in zelda.variants():
+        for variant, _, person in zelda.variants():
             folder = os.path.join(options, "variants", variant)
             title = "bg-title-kelsin.png" if person == "kelsin" else "bg-title-james.png"
             self.assertEqual(read(os.path.join(folder, "skin", "bg-title.png")), read(os.path.join(DATA, title)))
             with open(os.path.join(folder, "config.json")) as f:
                 config = json.load(f)
-            self.assertEqual(config.get("systemSelectViewType"), "TEXT_AND_IMAGE" if vertical else None)
+            self.assertNotIn("systemSelectViewType", config)
             self.assertIs(config["systemSelectShowTextGridMode"], False)
-            for sub in ("", "sel"):  # Vertical shows each system's card in place of its icon, Grid keeps the icons
-                for name in sorted(os.listdir(os.path.join(DATA, "systems"))):
-                    path = os.path.join(folder, "icons", sub, name)
-                    if vertical:
-                        self.assertEqual(read(path), read(os.path.join(DATA, "systems", name)))
-                    else:
-                        self.assertFalse(os.path.exists(path))
+            self.assertFalse(os.path.exists(os.path.join(folder, "icons")))
         for sub in ("", "sel"):  # every icon drawn here is the theme's, the base's own only where none is drawn
             for name in sorted(os.listdir(os.path.join(DATA, "icons", sub))):
                 if name.endswith(".png"):
