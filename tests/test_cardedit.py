@@ -732,7 +732,7 @@ class Flow(DataDir):
 
     def test_collections_list_previews_each_collection_art(self):
         favs = {"id": "favs", "name": "Favs", "art": "surprise", "games": []}
-        self.card(layout="spruce", spruce_theme="ToTK")
+        self.card(layout="spruce", spruce_theme="Zelda")
         calls = []
 
         def look(labels, kw):
@@ -742,7 +742,7 @@ class Flow(DataDir):
                 mock.patch.object(picker, "filter_list", Script(look)), contextlib.redirect_stdout(io.StringIO()):
             cardedit.pick_collections("c", {"gba"})
         with mock.patch.object(previews, "card_collection", side_effect=lambda a, e: f"art-{a}-{e['layout']}-{e['spruce_theme']}"):
-            self.assertEqual([calls[0](0), calls[0](1)], ["art-surprise-spruce-ToTK", None])
+            self.assertEqual([calls[0](0), calls[0](1)], ["art-surprise-spruce-Zelda", None])
 
     def test_games_list_previews_each_game_by_key_with_and_without_a_tag_filter(self):
         self.card()
