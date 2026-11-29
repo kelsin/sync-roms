@@ -1,5 +1,23 @@
 # Changelog
 
+## [4.19.0](https://github.com/kelsin/sync-roms/compare/v4.18.0...v4.19.0) (2026-11-29)
+
+
+### :video_game: Features
+
+* **themes:** add a PC-98 icon to the Zelda theme ([#696](https://github.com/kelsin/sync-roms/issues/696)) ([d72c3d0](https://github.com/kelsin/sync-roms/commit/d72c3d01c06fb145e906be3ae7d75db272c189de))
+* **themes:** add Saturn, Atomiswave and Jaguar icons to the Zelda theme ([#699](https://github.com/kelsin/sync-roms/issues/699)) ([08f12d3](https://github.com/kelsin/sync-roms/commit/08f12d30bc576b28722bcea6ee736dd93d1c8340))
+* **themes:** add Zelda-style app icons to the Zelda theme ([#701](https://github.com/kelsin/sync-roms/issues/701)) ([2468b21](https://github.com/kelsin/sync-roms/commit/2468b21792d0c241c677ecb35cb353071b85a9fd))
+* **themes:** always use Zelda icons and show system cards in the vertical list ([#700](https://github.com/kelsin/sync-roms/issues/700)) ([02ae4f3](https://github.com/kelsin/sync-roms/commit/02ae4f3f4ddbe2de9591c9460f0985199fe00879))
+* **themes:** hide system names in the Zelda grid list ([#697](https://github.com/kelsin/sync-roms/issues/697)) ([9bad2f8](https://github.com/kelsin/sync-roms/commit/9bad2f89dd44fee294016b2762609679f58cd255))
+
+
+### :hammer_and_wrench: Code Refactoring
+
+* **themes:** publish only the Zelda and Pixel themes ([#695](https://github.com/kelsin/sync-roms/issues/695)) ([ea78ec3](https://github.com/kelsin/sync-roms/commit/ea78ec3051d5a376f5a917b32e8b0614b21742f4))
+* **themes:** rename the ToTK custom theme to Zelda ([#693](https://github.com/kelsin/sync-roms/issues/693)) ([f94df93](https://github.com/kelsin/sync-roms/commit/f94df9329d91c4dead8c7fbd76bd3aef26005d67))
+* **themes:** rename the Zelda theme art, tools and tests off totk-james ([#698](https://github.com/kelsin/sync-roms/issues/698)) ([2062959](https://github.com/kelsin/sync-roms/commit/2062959117b6cdec12a8a99cff12d90d0d381dd8))
+
 ## [4.18.0](https://github.com/kelsin/sync-roms/compare/v4.17.0...v4.18.0) (2026-11-28)
 
 
