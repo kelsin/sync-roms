@@ -9,7 +9,7 @@ import subprocess
 import time
 import urllib.request
 
-from . import collections_page, custom_themes, pixel_art_page, s3, store, ui, usersettings
+from . import collections_page, custom_themes, pixel_art_page, s3, store, ui, usersettings, zelda_art_page
 
 DOMAIN = "sync-roms.games"
 DEFAULT_REPO = "git@github.com:kelsin/sync-roms.games.git"
@@ -40,7 +40,7 @@ def _template(name):
 
 
 def build(site_dir, user):
-    """Write user's public page into site_dir/collections/<user>/, the pixel art page into site_dir/pixel-art/ and the
+    """Write user's public page into site_dir/collections/<user>/, the pixel art page into site_dir/pixel-art/, the Zelda art page into site_dir/zelda/ and the
     site's shared files: CNAME, .nojekyll, the `collections/` redirect to the root, and the root list of every user
     with a page. ValueError for an invalid user."""
     if not valid_user(user):
@@ -48,6 +48,7 @@ def build(site_dir, user):
     collections_dir = os.path.join(site_dir, "collections")
     collections_page.write_public(os.path.join(collections_dir, user), home="/")
     pixel_art_page.write(os.path.join(site_dir, "pixel-art"))
+    zelda_art_page.write(os.path.join(site_dir, "zelda"))
     store.write_text(os.path.join(site_dir, "CNAME"), DOMAIN + "\n")
     store.write_text(os.path.join(site_dir, ".nojekyll"), "")
     store.write_text(os.path.join(collections_dir, "index.html"), _template("redirect.html"))

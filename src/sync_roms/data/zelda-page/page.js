@@ -130,7 +130,7 @@
       for (const row of fileRows(item.files)) {
         const li = el("li", "", row.path);
         const extra = (row.size ? dims(row.size) : "size unknown") +
-          (row.ids.length ? " · in " + row.ids.length + " variants: " + row.ids.join(", ") : "");
+          (row.ids.length ? " · in " + row.ids.length + (row.ids.length === 1 ? " variant: " : " variants: ") + row.ids.join(", ") : "");
         li.append(el("span", "dim", extra));
         list.append(li);
       }
@@ -229,7 +229,9 @@
   }
 
   function fromHash(scroll) {
-    const entry = byId.get(decodeURIComponent(location.hash.slice(1)));
+    let id = "";
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { /* a malformed hash selects nothing */ }
+    const entry = byId.get(id);
     if (entry) { if (entry !== selected) select(entry, scroll); }
     else if (!location.hash && selected) select(null);
   }

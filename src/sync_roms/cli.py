@@ -193,15 +193,16 @@ TOPICS = {
   page to refresh the served page. The server stops with unshare, which also turns off just that
   path, or a restart: run share again after a restart.
 
-  collections publish puts a public copy of the page (no storage paths, but your game lists; a game
-  with no scraped name or saved title shows its file name) in a clone of the Pages repo (the
-  pages_repo setting, default git@github.com:kelsin/sync-roms.games.git; kept in
+  collections publish puts a public copy of the page (no storage paths, but your game lists; a
+  game with no scraped name or saved title shows its file name) in a clone of the Pages repo
+  (the pages_repo setting, default git@github.com:kelsin/sync-roms.games.git; kept in
   ~/.sync-roms/cache/pages/), in collections/<user>/ (your login name, or --user NAME: lowercase
   letters, digits, - and _), with the site's list of users at its root and the pixel art page
-  (every picture of the pixel themes) in pixel-art/, then commits and pushes when anything
-  changed, then waits until GitHub Pages has the page live (watching the deploy run with gh when
-  it is installed and logged in; --no-wait doesn't wait). Only your own folder and pixel-art/ are
-  replaced. When storage can't be reached, or has no SPRUCE base theme, it publishes nothing.
+  (every picture of the pixel themes) in pixel-art/ and the Zelda art page in zelda/, then
+  commits and pushes when anything changed, then waits until GitHub Pages has the page live
+  (watching the deploy run with gh when it is installed and logged in; --no-wait doesn't wait).
+  Only your own folder, pixel-art/ and zelda/ are replaced. When storage can't be reached, or
+  has no SPRUCE base theme, it publishes nothing.
   --dry-run lists what would change and pushes nothing.
   Setting up the repo and domain: docs/github-pages.md.
 
