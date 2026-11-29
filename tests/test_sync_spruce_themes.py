@@ -230,14 +230,26 @@ class SyncThemes(helpers.StorageDir):
         self.assertIn("Cleared the 720x480 copy PyUI made of the Spruce theme A", self.out.getvalue())
 
     def test_config_copies_follow_the_top_level_config(self):
+        self.put(f"{PREFIX}A/options/manifest.json", b"{}")
+        inventory.reset()
         self.assertEqual(self.sync(), 0, self.err.getvalue())
         config = self.resized_config("A", "config_800x600.json")
         self.put(f"{PREFIX}A/icons/a.png", b"png2")  # a file changes, config.json doesn't
         self.assertEqual(self.sync(), 0, self.err.getvalue())
         self.assertTrue(os.path.isfile(config))
         self.put(f"{PREFIX}A/config.json", b'{"name": "new"}')
+        self.put(f"{PREFIX}A/options/manifest.json", b'{"v": 2}')  # out of date options make the device's files copy
+        inventory.reset()
         self.assertEqual(self.sync(), 0, self.err.getvalue())
         self.assertFalse(os.path.exists(config))
+
+    def test_theme_without_manifest_loses_config_copy_with_any_change(self):
+        self.assertEqual(self.sync(), 0, self.err.getvalue())
+        config, skin = self.resized_config("A", "config_800x600.json"), self.resized("A", "skin_800x600")
+        self.put(f"{PREFIX}A/icons/a.png", b"png2")
+        self.assertEqual(self.sync(), 0, self.err.getvalue())
+        self.assertFalse(os.path.exists(config))
+        self.assertFalse(os.path.exists(skin))
 
     def test_shipped_sizes_of_options_keep_their_config(self):
         self.put(f"{PREFIX}A/options/manifest.json", b"{}")

@@ -447,8 +447,9 @@ def _shipped(rels):
 def stale_copies(base, todo):
     """[(name, size, [entries])], sorted: for each theme with a file to copy, the card's Themes/<name>/ config, skin and
     icons copies PyUI made for each screen size (it patches a theme only while that size's config is missing) that
-    storage's theme doesn't itself hold. A size's config_<W>x<H>.json holds the user's settings, so it goes only
-    when the theme's top-level config.json is among the files to copy (Amendment 8 of docs/theme-options-format.md)."""
+    storage's theme doesn't itself hold. In a theme with options/manifest.json a size's config_<W>x<H>.json holds the
+    user's settings, so it goes only when the theme's top-level config.json is among the files to copy (Amendment 8
+    of docs/theme-options-format.md)."""
     prefix = runtime.SPRUCE_THEMES_PREFIX
     root = os.path.join(base, "Themes")
     themes = {}
@@ -461,14 +462,17 @@ def stale_copies(base, todo):
             found = os.listdir(folder)
         except OSError:
             continue
-        shipped = _shipped(key[len(prefix) + len(name) + 1:] for key in inventory.files(f"{prefix}{name}/"))
-        new_config = "config.json" in themes[name]
+        rels = [key[len(prefix) + len(name) + 1:] for key in inventory.files(f"{prefix}{name}/")]
+        shipped = _shipped(rels)
+        # PyUI rescales only the images of a theme with options/manifest.json, keeping its config; without one it
+        # rescales only when the config is missing, so the config goes with the images
+        keep_config = OPTIONS_MANIFEST in rels and "config.json" not in themes[name]
         sizes = {}
         for entry in sorted(found):
             size = _resized_size(entry)
             if not size or entry.lower() in shipped or os.path.isdir(os.path.join(folder, entry)) != (not entry.lower().endswith(".json")):
                 continue
-            if entry.lower().endswith(".json") and not new_config:
+            if entry.lower().endswith(".json") and keep_config:
                 continue
             sizes.setdefault(size, []).append(entry)
         result += [(name, size, sizes[size]) for size in sorted(sizes)]
