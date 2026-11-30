@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.27.0](https://github.com/kelsin/sync-roms/compare/v4.26.0...v4.27.0) (2026-11-30)
+
+
+### :video_game: Features
+
+* **collections:** serve local share at /roms and public games at /games/&lt;user&gt; ([#733](https://github.com/kelsin/sync-roms/issues/733)) ([5291fb5](https://github.com/kelsin/sync-roms/commit/5291fb557fbfdf7751f6215ca4a09e6bfb386496))
+* **collections:** upload CDN pictures in parallel with a progress bar ([#732](https://github.com/kelsin/sync-roms/issues/732)) ([7c557b1](https://github.com/kelsin/sync-roms/commit/7c557b16dcd0b52aafebbc85a8895eb76a4bf7da))
+
+
+### :bug: Bug Fixes
+
+* **collections:** drop the copy column when games link to their files ([#730](https://github.com/kelsin/sync-roms/issues/730)) ([111d9ad](https://github.com/kelsin/sync-roms/commit/111d9adf3d5d5f0c39532902d348e542cf5b89e4))
+
 ## [4.26.0](https://github.com/kelsin/sync-roms/compare/v4.25.0...v4.26.0) (2026-11-30)
 
 
