@@ -1,6 +1,8 @@
 import contextlib
 import io
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -9,7 +11,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
-from sync_roms import collections, collections_page, custom_themes, inventory, pages_site, pixel_art_page, runtime, scrape_plan, tags, usersettings, zelda_art_page  # noqa: E402
+from test_cdn import FakeClient  # noqa: E402
+from sync_roms import cdn, collections, collections_page, custom_themes, inventory, pages_site, pixel_art_page, runtime, scrape_plan, tags, usersettings, zelda_art_page  # noqa: E402
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
            "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com"}
@@ -37,6 +40,18 @@ def stub_zelda_art(out_dir):
         f.write("zelda art")
 
 
+def stub_pixel_art_with_images(out_dir, base_dir=None):
+    """The shape of the real writer's output: items with `img`, `dim` and a section's `sel` picture under img/<section>/."""
+    folder = os.path.join(out_dir, "img", "sprites")
+    os.makedirs(folder, exist_ok=True)
+    for name, data in (("a.png", b"png a"), ("a-n.png", b"png b"), ("a-sel.png", b"png c")):
+        with open(os.path.join(folder, name), "wb") as f:
+            f.write(data)
+    data = {"items": [{"img": "img/sprites/a.png", "dim": "img/sprites/a-n.png", "sel": "img/sprites/a-sel.png"}]}
+    with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
+        f.write('<script id="page-data">' + json.dumps(data) + "</script>")
+
+
 def git_ls_tree(repo, ref):
     """The files at ref in repo; [] when ref doesn't exist (or the repo is gone)."""
     result = subprocess.run(["git", "-C", repo, "ls-tree", "-r", "--name-only", ref], capture_output=True, text=True)
@@ -52,11 +67,21 @@ class SiteCase(helpers.Cmd):
         self.enterContext(mock.patch.object(scrape_plan, "load_metadata", lambda system, fresh=False: {}))
         self.enterContext(mock.patch.object(pixel_art_page, "write", stub_pixel_art))
         self.enterContext(mock.patch.object(zelda_art_page, "write", stub_zelda_art))
+        self.client = FakeClient()
+        self.cdn = cdn.Cdn("bkt", "https://art.example/", "https://r2.example", "roms-cdn")
+        self.cdn._client = self.client
+        self.enterContext(mock.patch.object(cdn.Cdn, "from_settings", return_value=self.cdn))
         self.wait_live = self.enterContext(mock.patch.object(pages_site, "wait_live"))
         self.bare = os.path.join(self.tmpdir(), "site.git")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.bare], check=True)
         usersettings.save_settings({"pages_repo": self.bare})
         self.save_collection("Mario")
+
+    def thumb_png(self):
+        from PIL import Image
+        path = os.path.join(self.tmpdir(), "t.png")
+        Image.new("RGB", (400, 200), "red").save(path)
+        return path
 
     def tmpdir(self):
         return self.enterContext(tempfile.TemporaryDirectory())
@@ -99,6 +124,77 @@ class Site(SiteCase):
         pages_site.build(site, "kelsin")
         for name in ("index.html", "page.css", "page.js"):
             self.assertTrue(os.path.isfile(os.path.join(site, "zelda", name)), name)
+
+    def walk_files(self, site):
+        return [os.path.join(r, f) for r, _, fs in os.walk(site) for f in fs]
+
+    def test_build_with_cdn_leaves_no_images_in_site_dir(self):
+        self.enterContext(mock.patch.object(zelda_art_page, "write", REAL_ZELDA_ART_WRITE))
+        self.enterContext(mock.patch.object(pixel_art_page, "write", stub_pixel_art_with_images))
+        self.enterContext(mock.patch.object(collections_page.previews, "game_thumb", return_value=self.thumb_png()))
+        collections.save_collection({"id": "mario", "name": "Mario", "description": "d", "art": "mario",
+                                     "games": [{"system": "snes", "bucket": "snes/Super Mario World (USA).zip", "title": "SMW"}]})
+        site = self.tmpdir()
+        pages_site.build(site, "kelsin", self.cdn)
+        files = self.walk_files(site)
+        self.assertEqual([f for f in files if f.lower().endswith((".png", ".webp"))], [])
+        self.assertTrue(self.client.objects)
+        for page in ("collections/kelsin", "pixel", "zelda"):
+            text = read(site, *page.split("/"), "index.html")
+            self.assertNotRegex(text, r'"(?:art|img)/[^"]*\.(?:png|webp)"', page)
+            self.assertIn("https://art.example/", text, page)
+        data = json.loads(re.search(r'id="page-data">(.*?)</script>', read(site, "collections", "kelsin", "index.html"), re.S).group(1))
+        collection = data["collections"][0]
+        urls = list(collection["art"].values()) + list(collection["games"][0]["img"].values())
+        self.assertEqual(len(urls), 5)  # box, band and zelda art; the game's small and large pictures
+        self.assertTrue(all(u.startswith("https://art.example/") for u in urls), urls)
+
+    def test_build_with_cdn_pages_reference_cdn_urls(self):
+        self.enterContext(mock.patch.object(pixel_art_page, "write", stub_pixel_art_with_images))
+        site = self.tmpdir()
+        pages_site.build(site, "kelsin", self.cdn)
+        text = read(site, "pixel", "index.html")
+        found = set(re.findall(r'"(https://art\.example/[^"]+)"', text))
+        self.assertEqual({u.rsplit("/", 1)[1] for u in found}, {"a.png", "a-n.png", "a-sel.png"})  # img, dim and sel
+        self.assertTrue(found <= {self.cdn.url(k) for k in self.client.objects})
+
+    def test_build_without_cdn_keeps_images(self):
+        self.enterContext(mock.patch.object(pixel_art_page, "write", stub_pixel_art_with_images))
+        site = self.tmpdir()
+        pages_site.build(site, "kelsin")
+        self.assertTrue(os.path.isfile(os.path.join(site, "pixel", "img", "sprites", "a.png")))
+        self.assertEqual(self.client.objects, {})
+
+    def test_publish_requires_cdn_settings(self):
+        with mock.patch.object(cdn.Cdn, "from_settings", return_value=None), \
+                contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as raised:
+            pages_site.publish("kelsin")
+        self.assertEqual(raised.exception.code, 1)
+        for word in ("cdn_bucket", "cdn_url", "cdn_endpoint", "docs/github-pages.md"):
+            self.assertIn(word, err.getvalue())
+        self.assertEqual(git_ls_tree(self.bare, "main"), [])
+
+    def test_publish_upload_failure_pushes_nothing(self):
+        self.enterContext(mock.patch.object(pixel_art_page, "write", stub_pixel_art_with_images))
+        self.client.fail = True
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as raised:
+            pages_site.publish("kelsin")
+        self.assertEqual(raised.exception.code, 1)
+        self.assertIn("nothing was published", err.getvalue())
+        self.assertEqual(git_ls_tree(self.bare, "main"), [])
+
+    def test_publish_dry_run_uploads_nothing(self):
+        self.enterContext(mock.patch.object(pixel_art_page, "write", stub_pixel_art_with_images))
+        pages_site.publish("kelsin", dry_run=True)
+        self.assertEqual(self.client.puts, [])
+        self.assertEqual(git_ls_tree(self.bare, "main"), [])
+
+    def test_publish_pushes_no_images(self):
+        self.enterContext(mock.patch.object(pixel_art_page, "write", stub_pixel_art_with_images))
+        pages_site.publish("kelsin")
+        files = git_ls_tree(self.bare, "main")
+        self.assertEqual([f for f in files if f.endswith((".png", ".webp"))], [])
+        self.assertTrue(self.client.puts)
 
     def test_publish_fails_without_base(self):
         self.enterContext(mock.patch.object(pixel_art_page, "write", REAL_PIXEL_ART_WRITE))
