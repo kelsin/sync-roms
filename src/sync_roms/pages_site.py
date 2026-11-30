@@ -9,7 +9,7 @@ import subprocess
 import time
 import urllib.request
 
-from . import collections_page, custom_themes, pixel_art_page, s3, store, ui, usersettings, zelda_art_page
+from . import cdn as cdn_mod, collections_page, custom_themes, pixel_art_page, s3, store, ui, usersettings, zelda_art_page
 
 DOMAIN = "sync-roms.games"
 DEFAULT_REPO = "git@github.com:kelsin/sync-roms.games.git"
@@ -39,20 +39,38 @@ def _template(name):
         return f.read()
 
 
-def build(site_dir, user):
+class UploadFailed(Exception):
+    """A picture couldn't be uploaded to the CDN."""
+
+
+def _offload(cdn, page_dir, subdir, dry_run):
+    try:
+        cdn.offload(page_dir, (subdir,), dry_run)
+    except (ValueError, *s3.ERRORS) as e:  # ValueError: a malformed cdn_endpoint, raised when the client is made
+        raise UploadFailed(e) from e
+
+
+def build(site_dir, user, cdn=None, dry_run=False):
     """Write user's public page into site_dir/collections/<user>/, the pixel art page into site_dir/pixel/, the Zelda art page into site_dir/zelda/ and the
     site's shared files: CNAME, .nojekyll, the `collections/` redirect to the root, the old `pixel-art/` redirect to
     `pixel/` (anything an earlier publish left in `pixel-art/` is removed), and the root list of every user
-    with a page. ValueError for an invalid user."""
+    with a page. With a cdn (cdn.Cdn), each page's pictures are uploaded to it, taken out of site_dir and its page pointed at
+    them (a dry run uploads nothing); UploadFailed when one can't be. ValueError for an invalid user."""
     if not valid_user(user):
         raise ValueError(f"invalid user name: {user!r}")
     collections_dir = os.path.join(site_dir, "collections")
     collections_page.write_public(os.path.join(collections_dir, user), home="/")
+    if cdn:
+        _offload(cdn, os.path.join(collections_dir, user), "art", dry_run)
     pixel_art_page.write(os.path.join(site_dir, "pixel"))
+    if cdn:
+        _offload(cdn, os.path.join(site_dir, "pixel"), "img", dry_run)
     shutil.rmtree(os.path.join(site_dir, "pixel-art"), ignore_errors=True)
     os.makedirs(os.path.join(site_dir, "pixel-art"))
     store.write_text(os.path.join(site_dir, "pixel-art", "index.html"), _template("pixel-art-redirect.html"))
     zelda_art_page.write(os.path.join(site_dir, "zelda"))
+    if cdn:
+        _offload(cdn, os.path.join(site_dir, "zelda"), "img", dry_run)
     store.write_text(os.path.join(site_dir, "CNAME"), DOMAIN + "\n")
     store.write_text(os.path.join(site_dir, ".nojekyll"), "")
     store.write_text(os.path.join(collections_dir, "index.html"), _template("redirect.html"))
@@ -82,9 +100,17 @@ def changes():
     return git("status", "--porcelain", cwd=CLONE_DIR()).splitlines()
 
 
-def publish(user, dry_run=False):
-    """Bring the clone to the repo's main (made when the repo is empty), rebuild user's page in it and, unless dry_run,
-    commit and push when anything changed. (changed, url); after a dry run, `changes()` lists what would change."""
+def _require_cdn():
+    art = cdn_mod.Cdn.from_settings()
+    if art is None:
+        ui.fail("The pictures go to a CDN, which isn't set up: set cdn_bucket, cdn_url and cdn_endpoint "
+                "(see docs/github-pages.md)", 1)
+    return art
+
+
+def _reset_clone(start_empty):
+    """Clone the Pages repo when needed and bring the clone to the repo's main, with nothing untracked. A repo with no
+    main yet: main is started afresh (start_empty) or the command exits 1. The clone's path."""
     repo = usersettings.load_settings().get("pages_repo") or DEFAULT_REPO
     clone = CLONE_DIR()
     if not os.path.isdir(os.path.join(clone, ".git")):
@@ -96,13 +122,25 @@ def publish(user, dry_run=False):
     if has_main:
         git("checkout", "-q", "-B", "main", "origin/main", cwd=clone)
         git("reset", "-q", "--hard", "origin/main", cwd=clone)
-    else:  # an empty repo: start main afresh, dropping a local commit an earlier failed push left
+    elif start_empty:  # an empty repo: start main afresh, dropping a local commit an earlier failed push left
         git("symbolic-ref", "HEAD", "refs/heads/main", cwd=clone)
         git("update-ref", "-d", "refs/heads/main", cwd=clone)
         git("read-tree", "--empty", cwd=clone)
+    else:
+        ui.fail("The Pages repo has no main branch yet, so no page references any picture: nothing to prune", 1)
     git("clean", "-q", "-fdx", cwd=clone)
+    return clone
+
+
+def publish(user, dry_run=False):
+    """Bring the clone to the repo's main (made when the repo is empty), rebuild user's page in it and, unless dry_run,
+    commit and push when anything changed. (changed, url); after a dry run, `changes()` lists what would change."""
+    art = _require_cdn()
+    clone = _reset_clone(start_empty=True)
     try:
-        build(clone, user)
+        build(clone, user, art, dry_run)
+    except UploadFailed as e:  # nothing is committed: the clone is reset at the next publish
+        ui.fail(f"The pictures couldn't be uploaded to the CDN, so nothing was published: {e}", 1)
     except custom_themes.BaseMissing as e:  # the clone is reset at the next publish
         ui.fail(f"The base theme {e.base} isn't in storage, so nothing was published (the pixel art page needs it)", 1)
     except (SystemExit, custom_themes.DownloadFailed, *s3.ERRORS) as e:
@@ -115,6 +153,25 @@ def publish(user, dry_run=False):
         git("commit", "-q", "-m", f"publish collections for {user}", cwd=clone)
         git("push", "-q", "origin", "main", cwd=clone)
     return True, url(user)
+
+
+def prune_art(dry_run, confirm=None):
+    """Delete the CDN pictures no page on the Pages repo's main references. The clone is reset to origin/main first, so
+    other users' pages count. The stale keys are found with a dry run; confirm(keys), when given, is asked before
+    anything is deleted and nothing is when it returns False. Exactly the keys confirm was given are deleted. (keys, deleted); exits 1 without a CDN, a main branch or a
+    page that names the CDN (nothing is deleted), and when the CDN can't be reached."""
+    art = _require_cdn()
+    clone = _reset_clone(start_empty=False)
+    try:
+        stale = art.prune(clone, True)
+        if dry_run or not stale or (confirm and not confirm(stale)):
+            return stale, False
+        art.delete(stale)
+    except ValueError as e:
+        ui.fail(f"Nothing was deleted: {e}", 1)
+    except (OSError, *s3.ERRORS) as e:
+        ui.fail(f"The CDN couldn't be pruned: {e}", 1)
+    return stale, True
 
 
 def github_repo(repo):

@@ -18,27 +18,54 @@ sync-roms config set pages_repo git@github.com:<you>/sync-roms.games.git
 
 Pushing uses your own git and SSH setup, so `git push` to that URL must work from this machine.
 
-## 3. Publish once
+## 3. Set up the art CDN
+
+The site's pictures are served from a Cloudflare R2 bucket rather than the Pages repo. Its settings are `cdn_bucket`, `cdn_url`, `cdn_endpoint` and `cdn_profile`.
+
+1. In Cloudflare, create an R2 bucket named `sync-roms-art`.
+2. In the bucket's **Settings → Custom Domains**, add `art.sync-roms.games`.
+3. Create an R2 API token with **Object Read & Write** on that bucket. Store its access key id and secret as the AWS profile `roms-cdn` in `~/.aws/credentials` (never in `settings.json`).
+4. Save the settings:
+
+```bash
+sync-roms config set cdn_bucket sync-roms-art
+sync-roms config set cdn_url https://art.sync-roms.games
+sync-roms config set cdn_endpoint https://<account id>.r2.cloudflarestorage.com
+sync-roms config set cdn_profile roms-cdn   # the default, only needed for another profile
+```
+
+Pictures in other users' pages already in the Pages repo stay there until each user republishes: a publish moves that user's pictures (and the shared `pixel/` and `zelda/` ones) to the CDN. The CDN only grows, since a changed picture gets a new key, so clear what no page uses any more with:
+
+```bash
+sync-roms collections prune-art --dry-run   # list the unused pictures, delete nothing
+sync-roms collections prune-art             # list them, ask Yes/No, then delete (--yes skips the question)
+```
+
+Don't run `prune-art` while anyone is publishing: a picture uploaded after the bucket was listed is safe, but one uploaded before its page is pushed looks unused (the publisher's next publish uploads missing pictures again). Everyone who publishes to one bucket must use the same `cdn_url`, because `prune-art` only counts URLs under its own `cdn_url` as referenced.
+
+It resets the clone to the repo's `main` first and keeps every picture any page there references, other users' too, so run it after they have republished: a page still pointing at a deleted picture would show it broken. It deletes nothing, and exits 1, when `main` doesn't exist or no page on it names the CDN.
+
+## 4. Publish once
 
 ```bash
 sync-roms collections publish            # your login name as the folder
 sync-roms collections publish --user NAME  # or another name: lowercase letters, digits, - and _
 ```
 
-This creates the `main` branch, which GitHub needs before you can turn Pages on. `--dry-run` lists what would change and pushes nothing.
+The CDN settings from step 3 must be set first: a publish without them stops. This creates the `main` branch, which GitHub needs before you can turn Pages on. `--dry-run` lists what would change and pushes nothing.
 
-## 4. Turn on Pages
+## 5. Turn on Pages
 
 In the repo's **Settings → Pages**:
 
 1. Set **Source** to **Deploy from a branch**, branch `main`, folder `/ (root)`, and save.
 2. Set **Custom domain** to `sync-roms.games` and save. The `CNAME` file `collections publish` writes keeps it set.
 
-## 5. Verify the domain
+## 6. Verify the domain
 
 In your account's **Settings → Pages** (not the repo's), add `sync-roms.games` as a verified domain. GitHub shows a `TXT` record: add it at your registrar, then click **Verify**.
 
-## 6. DNS at the registrar
+## 7. DNS at the registrar
 
 For the apex `sync-roms.games`:
 
@@ -55,11 +82,11 @@ For the apex `sync-roms.games`:
 
 And for `www`: a `CNAME` to `<you>.github.io`.
 
-## 7. HTTPS
+## 8. HTTPS
 
 Wait for GitHub to issue the certificate (the repo's Settings → Pages says when; it can take up to a day after DNS is right), then tick **Enforce HTTPS**.
 
-## 8. Check
+## 9. Check
 
 - `https://sync-roms.games/` lists the users.
 - `https://sync-roms.games/collections` goes back to that list.

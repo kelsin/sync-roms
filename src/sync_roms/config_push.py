@@ -9,7 +9,8 @@ import tarfile
 
 from . import collections, ui, usersettings
 
-NEVER_SENT = ("bucket", "root", "endpoint", "profile", "write_profile", "mirror", "eject", "storage_cache_declined")
+NEVER_SENT = ("bucket", "root", "endpoint", "profile", "write_profile", "mirror", "eject", "storage_cache_declined",
+              "cdn_bucket", "cdn_url", "cdn_endpoint", "cdn_profile")
 SSH = ("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10")
 
 

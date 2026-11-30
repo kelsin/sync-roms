@@ -64,8 +64,8 @@ def _art(art_id, art_dir=None):
 
 
 def _game_art(bucket, art_dir):
-    """The game's picture name `art/games/<hash>` (files `<hash>-s.webp` and `-l.webp` written in art_dir/games), or
-    None when it has no scraped picture. The name is a hash of the bucket key, so it tells nothing of the ROM."""
+    """The game's picture paths `{"s": "art/games/<hash>-s.webp", "l": "art/games/<hash>-l.webp"}` (files written in
+    art_dir/games), or None when it has no scraped picture. The name is a hash of the bucket key, so it tells nothing of the ROM."""
     path = previews.game_thumb(bucket)
     if not path:
         return None
@@ -81,7 +81,7 @@ def _game_art(bucket, art_dir):
     for suffix, data in datas:
         with open(os.path.join(folder, f"{name}-{suffix}.webp"), "wb") as f:
             f.write(data)
-    return f"art/games/{name}"
+    return {suffix: f"art/games/{name}-{suffix}.webp" for suffix, _ in GAME_WIDTHS}
 
 
 def _game_arts(buckets, art_dir):
