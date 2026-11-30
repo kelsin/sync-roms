@@ -95,6 +95,7 @@ NAMES = {
     "macintosh": "Macintosh",
     "mame": "MAME",
     "mame-advmame": "AdvanceMAME",
+    "mark3": "Mark III",
     "mastersystem": "Master System",
     "megacd": "Mega CD",
     "megacdjp": "Mega-CD",
@@ -210,6 +211,7 @@ NAMES = {
     "x68000": "X68000",
     "xbox": "Xbox",
     "xbox360": "Xbox 360",
+    "xboxone": "Xbox One",
     "zmachine": "Z-machine",
     "zx81": "ZX81",
     "zxnext": "ZX Spectrum Next",
@@ -301,7 +303,7 @@ ICON_SYSTEMS = {
 }
 
 # The ES-DE systems the theme has no icon (so no card in systems/) for, and the drawing each card in esde-systems/ is made
-# from: ES-DE name -> drawing id (`mark3` and `xboxone` are drawn in their own modules).
+# from: ES-DE name -> drawing id (`mark3` is drawn in sega.py, `xboxone` in western_consoles.py).
 ESDE_SYSTEMS = {name: name for name in (
     "pcfx daphne lowresnx lutro n64dd 3do uzebox atarijaguarcd cdimono1 gc mark3 model2 model3 n3ds ps2 ps3 ps4 psvita "
     "stv switch triforce type-x wii wiiu xbox xbox360 xboxone arcadia gamate gamecom").split()}

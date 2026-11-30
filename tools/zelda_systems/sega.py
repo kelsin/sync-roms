@@ -134,6 +134,18 @@ def atomiswave(p):  # Atomiswave unit with a cartridge, top
     grille(p, -24, 30, 24, 38, 9)
 
 
+def mark3(p):  # Mark III console, front, seen a little from above
+    body = [(-50, 22), (50, 22), (50, 0), (44, -22), (-44, -22), (-50, 0)]
+    p.path(body, True)
+    p.l([(-50, 0), (50, 0)])  # front edge of the top
+    p.rr(-26, -18, 14, -12, 1.5)  # cartridge slot
+    p.rr(23, -11, 31, -5, 1)  # Power
+    p.rr(35, -11, 43, -5, 1)  # Hold
+    p.rr(-42, 9, -6, 14, 1.5)  # My Card slot
+    for x in (10, 30):  # controller ports
+        p.pg([(x, 6), (x + 12, 6), (x + 10, 15), (x + 2, 15)], 1.5)
+
+
 DRAWINGS = {
     "megadrive": megadrive,
     "mastersystem": mastersystem,
@@ -144,4 +156,5 @@ DRAWINGS = {
     "sg-1000": sg_1000,
     "naomi": naomi,
     "atomiswave": atomiswave,
+    "mark3": mark3,
 }

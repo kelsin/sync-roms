@@ -55,10 +55,7 @@ class ZeldaSystemsTest(unittest.TestCase):
 
     def test_esde_systems_have_drawings(self):
         found = zelda_systems.drawings(strict=True)
-        UNDRAWN = ("mark3", "xboxone")  # Task 2 draws these and removes this tuple
         for name, drawing in ESDE_SYSTEMS.items():
-            if name in UNDRAWN:
-                continue
             self.assertTrue(drawing in found or drawing in ALIASES, name)
             self.assertIn(drawing, NAMES, name)
 
