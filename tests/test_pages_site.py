@@ -86,8 +86,10 @@ class Site(SiteCase):
         self.assertIn('url=/', read(site, "collections", "index.html"))
         self.assertTrue(os.path.isfile(os.path.join(site, "collections", "kelsin", "page.js")))
         self.assertNotIn("Super Mario World (USA).zip", read(site, "collections", "kelsin", "index.html"))
-        self.assertTrue(os.path.isfile(os.path.join(site, "pixel-art", "index.html")))
-        self.assertIn('href="pixel-art/"', root)
+        self.assertTrue(os.path.isfile(os.path.join(site, "pixel", "index.html")))
+        self.assertIn('href="pixel/"', root)
+        self.assertIn('url=/pixel/', read(site, "pixel-art", "index.html"))
+        self.assertFalse(os.path.exists(os.path.join(site, "pixel-art", "img")))
         self.assertTrue(os.path.isfile(os.path.join(site, "zelda", "index.html")))
         self.assertIn('href="zelda/"', root)
 
