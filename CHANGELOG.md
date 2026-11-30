@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.28.0](https://github.com/kelsin/sync-roms/compare/v4.27.0...v4.28.0) (2026-11-30)
+
+
+### :video_game: Features
+
+* **pages:** add a shared nav bar to every public page ([#736](https://github.com/kelsin/sync-roms/issues/736)) ([7850054](https://github.com/kelsin/sync-roms/commit/7850054372c0af20a402f075cb44363ceab2a90b))
+
+
+### :zap: Performance Improvements
+
+* **cdn:** rewrite page picture paths in one regex pass ([#734](https://github.com/kelsin/sync-roms/issues/734)) ([d0a06e2](https://github.com/kelsin/sync-roms/commit/d0a06e2027682952fed026467f7701d38af8839c))
+
 ## [4.27.0](https://github.com/kelsin/sync-roms/compare/v4.26.0...v4.27.0) (2026-11-30)
 
 
