@@ -34,6 +34,17 @@ change. Run the tests after: `uv run python tools/run_tests.py`.
 A new icon in `icons/` needs a card: add it to `ICON_SYSTEMS` with the drawing to use (or, with no outline, a new `NAMES`
 entry and a drawing), then regenerate.
 
+## ES-DE-only cards
+
+Systems that only ES-DE has (`ESDE_SYSTEMS` in `tools/zelda_systems/names.py`) have no icon in `icons/`, so their cards
+live apart, in `src/sync_roms/data/themes/zelda/esde-systems/<ES-DE name>.png` (336x480, same look). `systems/` is for
+the theme's icons only; never put these cards there.
+
+```bash
+uv run python tools/gen_zelda_systems.py --esde                  # all of them; removes any other card in the folder
+uv run python tools/gen_zelda_systems.py --esde --ref gc wii     # those ES-DE names only, plus a review sheet
+```
+
 ## Drawing a system
 
 1. **Look at the original.** Read `~/.sync-roms/cache/theme-art/outline/<id>.png` (run any `--ref` once to unpack

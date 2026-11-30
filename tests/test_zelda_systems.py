@@ -60,8 +60,6 @@ class ZeldaSystemsTest(unittest.TestCase):
             self.assertIn(drawing, NAMES, name)
 
     def test_esde_cards_folder_matches(self):
-        if not os.path.isdir(ESDE_OUT):
-            self.skipTest("Task 3 creates esde-systems/")
         self.assertEqual(sorted(os.listdir(ESDE_OUT)), sorted(f"{s}.png" for s in ESDE_SYSTEMS))
         for name in ESDE_SYSTEMS:
             with Image.open(os.path.join(ESDE_OUT, f"{name}.png")) as im:
