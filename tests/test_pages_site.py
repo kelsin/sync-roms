@@ -383,21 +383,28 @@ class PruneArt(SiteCase):
         pages_site.publish("kelsin")
         self.client.objects["dead0000dead0000/old.png"] = b"old"
 
-    def referenced_by_alice(self):
-        page = subprocess.run(["git", "-C", self.bare, "show", "main:collections/alice/index.html"], capture_output=True, text=True).stdout
+    def page_keys(self, user):
+        page = subprocess.run(["git", "-C", self.bare, "show", f"main:collections/{user}/index.html"], capture_output=True, text=True).stdout
         return {urllib.parse.unquote(u[len("https://art.example/"):]) for u in re.findall(r'"(https://art\.example/[^"]*)"', page)}
 
     def test_keeps_keys_another_users_page_references(self):
-        alice_only = self.referenced_by_alice() - set(
-            urllib.parse.unquote(u[len("https://art.example/"):])
-            for u in re.findall(r'"(https://art\.example/[^"]*)"',
-                                subprocess.run(["git", "-C", self.bare, "show", "main:collections/kelsin/index.html"], capture_output=True, text=True).stdout))
+        alice_only = self.page_keys("alice") - self.page_keys("kelsin")
         self.assertTrue(alice_only)
         code, out, _ = self.run_cmd("collections", "prune-art", "--yes")
         self.assertEqual(code, 0)
         self.assertEqual(self.client.deleted, ["dead0000dead0000/old.png"])
         self.assertTrue(alice_only <= set(self.client.objects))
         self.assertIn("Deleted 1 picture(s)", out)
+
+    def test_deletes_only_the_confirmed_keys(self):
+        def confirm(keys):
+            self.client.objects["beef0000beef0000/new.png"] = b"new"  # a concurrent publish uploads before it pushes
+            return True
+        keys, deleted = pages_site.prune_art(False, confirm)
+        self.assertEqual(keys, ["dead0000dead0000/old.png"])
+        self.assertTrue(deleted)
+        self.assertEqual(self.client.deleted, ["dead0000dead0000/old.png"])
+        self.assertIn("beef0000beef0000/new.png", self.client.objects)
 
     def test_dry_run_deletes_nothing(self):
         code, out, _ = self.run_cmd("collections", "prune-art", "--dry-run")

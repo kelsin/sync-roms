@@ -118,12 +118,17 @@ class Cdn:
             raise ValueError(f"no index.html under {site_dir} mentions {prefix}: refusing to treat every picture as unreferenced")
         return out
 
+    def delete(self, keys):
+        """Delete exactly these keys from the bucket; OSError naming the ones it couldn't."""
+        keys = list(keys)
+        for i in range(0, len(keys), 1000):
+            done = self.client().delete_objects(Bucket=self.bucket, Delete={"Objects": [{"Key": k} for k in keys[i:i + 1000]]})
+            if done and done.get("Errors"):
+                raise OSError("couldn't delete " + ", ".join(e.get("Key", "?") for e in done["Errors"]))
+
     def prune(self, site_dir, dry_run):
         """Delete (unless dry_run) the bucket's keys no index.html under site_dir references; the sorted keys."""
         stale = sorted(self.keys() - self.referenced_keys(site_dir))
         if not dry_run:
-            for i in range(0, len(stale), 1000):
-                done = self.client().delete_objects(Bucket=self.bucket, Delete={"Objects": [{"Key": k} for k in stale[i:i + 1000]]})
-                if done and done.get("Errors"):
-                    raise OSError("couldn't delete " + ", ".join(e.get("Key", "?") for e in done["Errors"]))
+            self.delete(stale)
         return stale

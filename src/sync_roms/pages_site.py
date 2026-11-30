@@ -158,7 +158,8 @@ def publish(user, dry_run=False):
 def prune_art(dry_run, confirm=None):
     """Delete the CDN pictures no page on the Pages repo's main references. The clone is reset to origin/main first, so
     other users' pages count. The stale keys are found with a dry run; confirm(keys), when given, is asked before
-    anything is deleted and nothing is when it returns False. (keys, deleted); exits 1 without a CDN, a main branch or a
+    anything is deleted and nothing is when it returns False. Exactly the keys confirm was given are deleted (a picture
+    uploaded since is never touched). (keys, deleted); exits 1 without a CDN, a main branch or a
     page that names the CDN (nothing is deleted), and when the CDN can't be reached."""
     art = _require_cdn()
     clone = _reset_clone(start_empty=False)
@@ -166,7 +167,7 @@ def prune_art(dry_run, confirm=None):
         stale = art.prune(clone, True)
         if dry_run or not stale or (confirm and not confirm(stale)):
             return stale, False
-        art.prune(clone, False)
+        art.delete(stale)
     except ValueError as e:
         ui.fail(f"Nothing was deleted: {e}", 1)
     except (OSError, *s3.ERRORS) as e:
