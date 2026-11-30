@@ -319,12 +319,6 @@
       .sort(byName);
   }
 
-  if (typeof data.home === "string") {
-    var home = el("a", "home", "\u2190 All users");
-    home.href = data.home;
-    var header = document.querySelector("header");
-    header.insertBefore(home, header.firstChild);
-  }
   if (typeof data.games === "string") {
     var games = el("a", "games-link", "All games \u2192");
     games.href = data.games;

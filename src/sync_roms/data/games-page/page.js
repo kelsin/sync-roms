@@ -119,12 +119,7 @@
   });
 
   var home = document.getElementById("home");
-  if (typeof data.home === "string") {
-    var homeLink = el("a", "", "← All users");
-    homeLink.href = data.home;
-    home.appendChild(homeLink);
-  }
-  if (typeof data.collections_page === "string") {
+  if (typeof data.collections_page === "string" && !document.getElementById("site-nav")) {
     var collLink = el("a", "", "← Collections");
     collLink.href = data.collections_page;
     home.appendChild(collLink);

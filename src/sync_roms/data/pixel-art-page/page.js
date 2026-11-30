@@ -13,11 +13,6 @@
   }
   function dims(w, h) { return w + "×" + h; }
 
-  if (data.home) {
-    const home = document.getElementById("home");
-    home.href = data.home;
-    home.hidden = false;
-  }
   if (data.palette) {
     document.getElementById("palette").textContent = "Palette icons are shown in the " + data.palette + " palette.";
   }

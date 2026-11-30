@@ -32,13 +32,13 @@ REAL_WAIT_LIVE = pages_site.wait_live
 def stub_pixel_art(out_dir, base_dir=None):
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
-        f.write("pixel art")
+        f.write("<html><head></head><body><h1>pixel art</h1></body></html>")
 
 
 def stub_zelda_art(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
-        f.write("zelda art")
+        f.write("<html><head></head><body><h1>zelda art</h1></body></html>")
 
 
 def stub_pixel_art_with_images(out_dir, base_dir=None):
@@ -94,6 +94,24 @@ class SiteCase(helpers.Cmd):
 
 
 class Site(SiteCase):
+    def test_nav_bar_on_every_public_page(self):
+        site = self.tmpdir()
+        pages_site.build(site, "kelsin")
+        for area, user, parts in (("collections", "kelsin", ("collections", "kelsin")), ("games", "kelsin", ("games", "kelsin")),
+                                  ("pixel", "", ("pixel",)), ("zelda", "", ("zelda",)), ("", "", ())):
+            page = read(site, *parts, "index.html")
+            self.assertIn('<link rel="stylesheet" href="/nav.css">', page, parts)
+            self.assertIn(f'<script src="/nav.js" data-area="{area}" data-user="{user}"></script>', page, parts)
+            self.assertLess(page.index("/nav.js"), page.index("<h1"), parts)
+        self.assertEqual(page.count("/nav.js"), 1)
+        for name in ("nav.js", "nav.css"):
+            self.assertEqual(read(site, name), pages_site._template(name))
+
+    def test_local_pages_have_no_nav_bar(self):
+        out = self.tmpdir()
+        collections_page.write_page(os.path.join(out, "collections", "index.html"))
+        self.assertNotIn("nav.js", read(out, "collections", "index.html"))
+
     def test_build_layout(self):
         site = self.tmpdir()
         os.makedirs(os.path.join(site, "collections", "alice"))
@@ -114,15 +132,15 @@ class Site(SiteCase):
         self.assertTrue(os.path.isfile(os.path.join(site, "games", "kelsin", "index.html")))
         self.assertFalse(os.path.exists(os.path.join(site, "collections", "kelsin", "games")))
         self.assertIn('url=/', read(site, "games", "index.html"))
-        self.assertIn('"games": "/games/kelsin/"', read(site, "collections", "kelsin", "index.html"))
+        self.assertNotIn('"games": "/games', read(site, "collections", "kelsin", "index.html"))
         self.assertIn('"collections_page": "/collections/kelsin/"', read(site, "games", "kelsin", "index.html"))
         self.assertNotIn("Super Mario World (USA).zip", read(site, "collections", "kelsin", "index.html"))
         self.assertTrue(os.path.isfile(os.path.join(site, "pixel", "index.html")))
-        self.assertIn('href="pixel/"', root)
+        self.assertNotIn('href="pixel/"', root)  # the nav bar replaces the root's links to the art pages
         self.assertIn('url=/pixel/', read(site, "pixel-art", "index.html"))
         self.assertFalse(os.path.exists(os.path.join(site, "pixel-art", "img")))
         self.assertTrue(os.path.isfile(os.path.join(site, "zelda", "index.html")))
-        self.assertIn('href="zelda/"', root)
+        self.assertNotIn('href="zelda/"', root)
 
     def test_build_writes_the_real_zelda_page(self):
         self.enterContext(mock.patch.object(zelda_art_page, "write", REAL_ZELDA_ART_WRITE))

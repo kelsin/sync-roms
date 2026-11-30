@@ -321,16 +321,14 @@ def update_page(path, games="games/"):
     return True
 
 
-def write_public(out_dir, home="/", games="games/"):
+def write_public(out_dir):
     """Build the public page in out_dir, emptied first: index.html (the template's page with its data, no game paths
-    a link to home and one to the games page at games), page.css, page.js and art/*.webp. Raises (see page_data's strict) when storage can't be
+    and no links elsewhere: the site's nav bar, see pages_site, has them), page.css, page.js and art/*.webp. Raises (see page_data's strict) when storage can't be
     reached, rather than writing a page with its tags, sizes or scraped names missing."""
     shutil.rmtree(out_dir, ignore_errors=True)
     os.makedirs(out_dir)
     files = template_files()
     data = page_data(public=True, art_dir=os.path.join(out_dir, "art"), strict=True)
-    data["home"] = home
-    data["games"] = games
     data["credit"] = {"text": CREDIT_TEXT, "url": CREDIT_URL}
     store.write_text(os.path.join(out_dir, "index.html"), fill(files["page.html"], data))
     for name in ("page.css", "page.js"):
