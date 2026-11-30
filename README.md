@@ -208,7 +208,7 @@ Every mode is a command (plain `sync-roms [CARD]` syncs a card). A command's ali
 | `mirror [DIR]` / `mirror use DIR` / `mirror clear` | [local mirror](#local-mirror-mirror) | |
 | `cache [update [--full]]` | show the [storage cache](#storage-cache-cache), or read all of storage into it | |
 | `config show\|path` / `config set NAME VALUE` / `config unset NAME` / `config apply [CARD]` / `config push USER@HOST` | effective [settings](#settings-config) and where each came from, or the data folder's path; change or remove a setting; apply the saved settings to a spruce, Knulli or EmuDeck card or an Android device; copy the settings and collections to a SteamOS device over SSH | |
-| `refresh` | run `cache update`, `scrape --all --yes`, `scrape clean --yes`, `collections retitle` and `scrape art --for both` in order, stopping at the first failure | |
+| `refresh` | run `cache update`, `scrape --all --yes`, `scrape clean --yes`, `collections retitle` and `scrape art --for both` and `collections update` in order, stopping at the first failure | |
 | `guide` | open the device setup guide in a browser | |
 | `doctor [--fix]` | check AWS profile, storage, tools and data files; `--fix` runs `install` when tools are missing | |
 | `check` | validate your JSON data files (`cards.json`, `surprises.json`, the device overlay, storage's tags and your collections) | |

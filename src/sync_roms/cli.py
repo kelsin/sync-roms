@@ -45,7 +45,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "upload": ("[DIR]", "upload ROMs to the storage folder of a system you pick"),
     "diff": ("[DIR]", "list the ROMs in only DIR or only storage, ignoring renames"),
     "scrape": ("[SYSTEM | match SYSTEM ROM GAME | review [SYSTEM] | missing [SYSTEM] | art [SYSTEM] | clean]", "scrape the ROMs that have no metadata from ScreenScraper into storage's scrapes/ folder"),
-    "refresh": ("", "after changing storage: update the cache, scrape every missing ROM, clean the scrapes, retitle your collections, make the box art"),
+    "refresh": ("", "after changing storage: update the cache, scrape every missing ROM, clean the scrapes, retitle your collections, make the box art, share and publish your collections"),
     "playlist": ("[DIR]", "create or fix the .m3u playlist of every multi-disc game"),
     "prepare": ("[DIR]", "unzip archives and convert disc images to verified .chd"),
     "install": ("", "brew install the 7z, unar and chdman that `prepare` needs"),
@@ -700,6 +700,7 @@ TOPICS = {
     sync-roms scrape clean --yes
     sync-roms collections retitle
     sync-roms scrape art --for both
+    sync-roms collections update
 """,
     "doctor": """
   sync-roms doctor
