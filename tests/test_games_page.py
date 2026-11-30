@@ -60,6 +60,22 @@ class GamesPage(helpers.DataDir):
         self.listing(["fbneo/neogeo.zip", "fbneo/mslug.zip", "fbneo/sub/"])
         self.assertEqual([g["t"] for g in self.rows()], ["mslug"])
 
+    def test_malformed_metadata_keeps_the_page(self):
+        self.listing([SEIKEN, "psx/Other (USA).chd"])
+        real = {"psx": {"Other (USA).chd": {"name": "Other Scraped"}}}
+
+        def load(system, fresh=False):
+            if system == "snes":
+                raise ValueError("snes/metadata.json is not a JSON object")
+            return real.get(system, {})
+
+        self.enterContext(mock.patch.object(scrape_plan, "load_metadata", load))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            data = games_page.page_data()
+        self.assertEqual(sorted(g["t"] for g in data["games"]), ["Other Scraped", "Seiken Densetsu 3 (Japan) [T-En by X]"])
+        self.assertIn("snes: metadata.json is malformed", err.getvalue())
+
     def test_fields(self):
         self.listing([SEIKEN, "psx/Other (USA).chd"])
         self.metadata = {"snes": {SEIKEN.partition("/")[2]: {

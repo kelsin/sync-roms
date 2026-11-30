@@ -63,7 +63,7 @@ def build(site_dir, user, cdn=None, dry_run=False):
     if cdn:
         _offload(cdn, os.path.join(collections_dir, user), "art", dry_run)
     games_dir = os.path.join(collections_dir, user, "games")
-    games_page.write_public(games_dir, home="/", collections="../")
+    games_page.write_public(games_dir, home="/", collections_url="../")
     if cdn:
         _offload(cdn, games_dir, "art", dry_run)
     pixel_art_page.write(os.path.join(site_dir, "pixel"))

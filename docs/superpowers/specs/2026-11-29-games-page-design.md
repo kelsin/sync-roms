@@ -32,7 +32,7 @@
 
 - Never put a storage path, file name or ROM hash on the page. Titles come from the scraped name, then the saved title, then `names.title` (as now). Art names are the existing SHA-1 of the bucket key.
 - The page must stay smooth with tens of thousands of rows. A table that puts every row in the DOM and stalls typing is a failure, even if it is correct.
-- The site must stay well under GitHub Pages' 1 GB published-site limit.
+- The pictures stay out of the Pages repo: they go to the art CDN (see Art).
 
 ## Data per game
 
@@ -65,8 +65,8 @@ The site's pictures are on the art CDN (Cloudflare R2), not in the Pages repo. T
 
 ## Code
 
-- `games_page.py`: `page_data(art_dir=None)` builds the block above from `inventory`, `listedit.system_rows`, `scrape_plan.load_metadata` (title, year, genre), `tags` and `collections.load_collections`. It is strict like the public collections page: it raises when storage can't be reached. `write_public(out_dir, home, collections)` writes `index.html`, `page.css`, `page.js` and `art/games/`.
-- `collections_page.write_public` returns, or lets `pages_site.build` reach, what the games page needs. `pages_site.build` calls `games_page.write_public(<user dir>/games)` after `collections_page.write_public` and its offload, then offloads the games page's `art/`.
+- `games_page.py`: `page_data(art_dir=None)` builds the block above from `inventory`, `listedit.system_rows`, `scrape_plan.load_metadata` (title, year, genre), `tags` and `collections.load_collections`. It is strict like the public collections page: it raises when storage can't be reached. `write_public(out_dir, home, collections_url)` writes `index.html`, `page.css`, `page.js` and `art/games/`.
+- `collections_page` supplies the pieces the games page reuses (`_game_arts`, `fill`, the credit). `pages_site.build` calls `games_page.write_public(<user dir>/games)` after `collections_page.write_public` and its offload, then offloads the games page's `art/`.
 - `pages_site.build` gains that one call. The commit message stays the same.
 - Tests: `tests/test_games_page.py` covers which rows are included (discs folded, Vita extras out, ignored out, BIOS zips out, ports out), the fields, language codes, collection indexes, the empty template data block and the strict failure. `tests/test_pages_site.py` checks that the page and its link are built. Add `languages.codes` tests to the languages tests.
 - Docs: `docs/github-pages.md` (the page, its URL, what it exposes: the whole library), the CLAUDE.md Data files entry for `games-page/`, and the README if it lists the site's pages.
@@ -80,7 +80,7 @@ The site's pictures are on the art CDN (Cloudflare R2), not in the Pages repo. T
 ## Calls made without asking (check these)
 
 - The URL is `/collections/<user>/games/` (per user, next to that user's collections), not a site-wide `/games/`.
-- 300 px hover art only for collection games. Everything else gets the 96 px thumbnail.
+- Every game with a scraped picture gets both sizes: the 96 px thumbnail and the 300 px hover picture.
 - Extra filters: year range, genre, the in/not-in-a-collection toggle. No developer or publisher filters.
 - Languages come from the file name's language group, else from its region, shown dimmed. The title carries no flag.
 - Tags require all picked tags. Systems, collections, languages and genres match any.

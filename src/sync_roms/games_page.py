@@ -4,7 +4,7 @@ import posixpath
 import shutil
 import tempfile
 
-from . import collections, collections_page, inventory, languages, listedit, metafilter, names, s3, scrape_plan, store, tags
+from . import collections, collections_page, inventory, languages, listedit, metafilter, names, s3, scrape_plan, store, tags, ui
 
 
 def _rows(system):
@@ -21,6 +21,15 @@ def _indexes(items):
     return {item: i for i, item in enumerate(items)}
 
 
+def _system_metadata(bucket):
+    """A system's scraped metadata; {} with a warning when its metadata.json is malformed (storage errors propagate)."""
+    try:
+        return scrape_plan.load_metadata(bucket)
+    except ValueError as e:
+        ui.warn(f"{bucket}: metadata.json is malformed ({e}), so its games have no scraped names or genres.")
+        return {}
+
+
 def page_data(art_dir=None):
     """The games page's data block (see docs/superpowers/specs/2026-11-29-games-page-design.md): the systems, tags,
     collections and genres as lists (systems and tags only those a game has), and a row per game that refers to them
@@ -35,7 +44,7 @@ def page_data(art_dir=None):
             continue
         rows, groups = _rows(system)
         if rows:
-            found[system["bucket"]] = (system, rows, groups, scrape_plan.load_metadata(system["bucket"]))
+            found[system["bucket"]] = (system, rows, groups, _system_metadata(system["bucket"]))
     metadata = {bucket: meta for bucket, (_, _, _, meta) in found.items()}
 
     all_keys = [key for _, rows, _, _ in found.values() for key, _ in rows]
@@ -104,7 +113,7 @@ TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", 
 TEMPLATE_FILES = ("page.html", "page.css", "page.js")
 
 
-def write_public(out_dir, home="/", collections="../"):
+def write_public(out_dir, home="/", collections_url="../"):
     """Build the public games page in out_dir, emptied first: index.html (the template with page_data, the links to
     home and to the collections page and the ScreenScraper credit), page.css, page.js and every game's pictures in
     art/games/. Raises, as page_data does, when storage can't be reached, leaving out_dir as it was."""
@@ -122,7 +131,7 @@ def write_public(out_dir, home="/", collections="../"):
         if os.path.isdir(art_dir):
             os.rename(art_dir, os.path.join(out_dir, "art"))
     data["home"] = home
-    data["collections_page"] = collections
+    data["collections_page"] = collections_url
     data["credit"] = {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL}
     store.write_text(os.path.join(out_dir, "index.html"), collections_page.fill(files["page.html"], data))
     for name in ("page.css", "page.js"):
