@@ -672,7 +672,8 @@ CONFIG_KINDS = {"bucket": str, "root": str, "endpoint": str, "profile": str, "wr
                 "eject": bool, "storage_cache_declined": bool, "surprise_ttl_days": int, "surprise_excluded_systems": list,
                 "screenscraper_user": str, "screenscraper_password": str, "ra_mode": str, "ra_username": str,
                 "ra_password": str, "ra_api_key": str, "ra_offline_proxy": bool,
-                "ra_proxy_stats": bool, "syncthing": bool, "pages_repo": str}  # the settings `config set` and `config unset` take
+                "ra_proxy_stats": bool, "syncthing": bool, "pages_repo": str,
+                "cdn_bucket": str, "cdn_url": str, "cdn_endpoint": str, "cdn_profile": str}  # the settings `config set` and `config unset` take
 HIDDEN = {"screenscraper_password", "ra_password", "ra_api_key"}  # set, never printed
 ACCOUNTS = {"screenscraper_user", "ra_username"}  # `config show` says only that they are set
 
@@ -1436,6 +1437,36 @@ def collections_publish_cmd(args):
     return 0
 
 
+def collections_prune_art_cmd(args):
+    shown = 10
+
+    def show(keys):
+        print(f"{len(keys)} unused picture(s) on the CDN:")
+        for key in keys[:shown]:
+            print(ui.dim(f"  {key}"))
+        if len(keys) > shown:
+            print(ui.dim(f"  ... and {len(keys) - shown} more"))
+
+    def ask(keys):
+        show(keys)
+        if args.yes:
+            return True
+        if not ui.has_terminal():
+            print("No terminal to ask on: pass --yes to delete them")
+            return False
+        return ui.choose_required("Delete them?", "yn") == "y"
+
+    keys, deleted = pages_site.prune_art(args.dry_run, ask)
+    if not keys:
+        print("No unused pictures on the CDN")
+    elif args.dry_run:
+        show(keys)
+        print("Dry run: nothing deleted")
+    else:
+        print(f"Deleted {len(keys)} picture(s)" if deleted else "Nothing deleted")
+    return 0
+
+
 def collections_update_cmd(args):
     """Share the page on the tailnet, then publish it, stopping at the first step that fails."""
     for step in (["collections", "share"], ["collections", "publish", *(["--user", args.user] if args.user else [])]):
@@ -1833,6 +1864,7 @@ def build_parser():
     p = colsub.add_parser("publish", allow_abbrev=False); common(p, card=False); p.add_argument("--user", metavar="NAME")
     p.add_argument("--no-wait", action="store_true")
     p.set_defaults(fn=collections_publish_cmd)
+    p = colsub.add_parser("prune-art", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=collections_prune_art_cmd)
     p = colsub.add_parser("retitle", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=collections_retitle_cmd)
     p = colsub.add_parser("share", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=collections_share_cmd)
     p = colsub.add_parser("unshare", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=collections_unshare_cmd)
