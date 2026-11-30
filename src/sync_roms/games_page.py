@@ -109,14 +109,14 @@ TEMPLATE_FILES = ("page.html", "page.css", "page.js")
 def write_public(out_dir, art_dir, home="/", collections="../"):
     """Build the public games page in out_dir, emptied first: index.html (the template with page_data(art_dir), the
     links to home and to the collections page, the art folder relative to out_dir and the ScreenScraper credit),
-    page.css and page.js. Raises, as page_data does, when storage can't be reached."""
-    shutil.rmtree(out_dir, ignore_errors=True)
-    os.makedirs(out_dir)
+    page.css and page.js. Raises, as page_data does, when storage can't be reached, leaving out_dir as it was."""
     files = {}
     for name in TEMPLATE_FILES:
         with open(os.path.join(TEMPLATE_DIR, name), encoding="utf-8") as f:
             files[name] = f.read()
-    data = page_data(art_dir)
+    data = page_data(art_dir)  # before out_dir is emptied, so storage that can't be reached leaves the old page
+    shutil.rmtree(out_dir, ignore_errors=True)
+    os.makedirs(out_dir)
     data["home"] = home
     data["collections_page"] = collections
     data["art"] = os.path.relpath(art_dir, out_dir).replace(os.sep, "/")

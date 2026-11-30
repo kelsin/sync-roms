@@ -17,7 +17,7 @@
     return node;
   }
   function plain(text) {
-    return String(text).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    return String(text).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   }
   function has(list, value) { return (list || []).indexOf(value) !== -1; }
   function dash() { return el("span", "dash", "—"); }
@@ -37,7 +37,7 @@
     tags: tagDefs.map(function (t, i) { return {id: t[0], value: i, name: t[1], label: t[2] + " " + t[1]}; }),
     coll: collections.map(function (c, i) { return {id: c[0], value: i, name: c[1], label: c[1]}; }),
     lang: languages.map(function (code, i) {
-      return {id: String(i), value: code, name: code, label: flags[code] ? flags[code] + " " + code : code};
+      return {id: code, value: code, name: code, label: flags[code] ? flags[code] + " " + code : code};
     }),
     genre: genres.map(function (name, i) { return {id: String(i), value: i, name: name, label: name}; })
   };
@@ -71,13 +71,18 @@
         chips.appendChild(chip);
       });
     }
-    function add(typed, prefix) {
+    // typing: the text as typed so far, where an exact name is picked only when no other option starts with it
+    // (System "PlayStation" while typing "PlayStation 2"); a datalist pick or Enter picks it at once.
+    function add(typed, prefix, typing) {
       var text = typed.trim().toLowerCase();
       if (!text) return false;
       var free = options[kind].filter(function (o) { return !has(picked[kind], o); });
       var hits = free.filter(function (o) {
         return o.name.toLowerCase() === text || o.label.toLowerCase() === text;
       });
+      if (typing && hits.length === 1 && free.some(function (o) {
+        return o !== hits[0] && (o.name.toLowerCase().indexOf(text) === 0 || o.label.toLowerCase().indexOf(text) === 0);
+      })) return false;
       if (!hits.length && prefix) {
         hits = free.filter(function (o) { return o.name.toLowerCase().indexOf(text) !== -1; });
         if (hits.length !== 1) hits = [];
@@ -89,7 +94,9 @@
       update();
       return true;
     }
-    input.addEventListener("input", function () { add(input.value, false); });
+    input.addEventListener("input", function (event) {
+      add(input.value, false, Boolean(event.inputType) && event.inputType !== "insertReplacementText");
+    });
     input.addEventListener("keydown", function (event) {
       if (event.key === "Enter") { event.preventDefault(); add(input.value, true); }
     });

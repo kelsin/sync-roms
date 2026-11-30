@@ -190,6 +190,15 @@ class Template(GamesPage):
         self.assertEqual(data["credit"], {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL})
         self.assertEqual([g["t"] for g in data["games"]], ["Game"])
 
+    def test_unreachable_keeps_old_page(self):
+        out = pathlib.Path(self.tmp.name) / "games"
+        out.mkdir()
+        (out / "index.html").write_text("old")
+        self.enterContext(mock.patch.object(inventory, "files", side_effect=SystemExit(3)))
+        with self.assertRaises(SystemExit):
+            games_page.write_public(str(out), str(pathlib.Path(self.tmp.name) / "art"))
+        self.assertEqual((out / "index.html").read_text(), "old")
+
     def test_script_escaped(self):
         self.metadata = {"snes": {"Game.zip": {"name": "A </script> B"}}}
         html = (self.build() / "index.html").read_text(encoding="utf-8")

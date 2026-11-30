@@ -143,6 +143,7 @@ table.games { width: 100%; border-collapse: collapse; }
 .credit a { color: inherit; }
 .nomatch td { color: var(--muted); text-align: center; padding: 28px; }
 @media (max-width: 700px) {
+  .bar { position: static; }  /* the stacked filters would cover most of a phone's screen */
   #search { grid-column: auto; }
   .games th, .games td { padding: 6px 8px; }
   .games .col-system, .games .col-year { display: none; }
