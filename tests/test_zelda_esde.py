@@ -146,6 +146,17 @@ class Font(unittest.TestCase):
             with open(os.path.join(dest, "theme.xml"), encoding="utf-8") as f:
                 self.assertIn("./font/HYLIA.TTF", f.read())
 
+    def test_hylia_credits_from_the_totk_readme(self):
+        """The ToTK theme ships no license file: its README.md credits HYLIA's author, so it goes with the font."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fonts = os.path.join(tmp, "totk")
+            os.makedirs(fonts)
+            for file in ("HYLIA.TTF", "README.md", "config.json", "nunwen.ttf"):
+                with open(os.path.join(fonts, file), "w") as f:
+                    f.write(file)
+            dest = zelda_build.build(os.path.join(tmp, "out"), font_dir=fonts)
+            self.assertEqual(set(os.listdir(os.path.join(dest, "font"))), {"HYLIA.TTF", "README.md", "FONT"})
+
     def test_build_replaces_the_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest = zelda_build.build(tmp)

@@ -196,13 +196,13 @@ def layout(ratio):
 
 
 def _copy_font(font_dest, font_dir):
-    """Copy HYLIA and its license files from font_dir (any file whose name has "license" or starts with "ofl"),
-    or without font_dir the bundled Fusion Pixel and its OFL; record which in font/FONT. Returns the font file."""
+    """Copy HYLIA and its license files from font_dir (any file whose name has "license" or starts with "ofl" or
+    "readme": the ToTK theme ships no license, its README.md credits the font's author), or without font_dir the bundled Fusion Pixel and its OFL; record which in font/FONT. Returns the font file."""
     os.makedirs(font_dest)
     if font_dir:
         kind, font = "hylia", zelda.IGM_FONT
         files = [font] + sorted(f for f in os.listdir(font_dir)
-                                if "license" in f.lower() or f.lower().startswith("ofl"))
+                                if "license" in f.lower() or f.lower().startswith(("ofl", "readme")))
     else:
         kind, font, font_dir = "fusion-pixel", pixel_build.FONT, pixel_build.FONT_DIR
         files = [font, "OFL.txt"]
