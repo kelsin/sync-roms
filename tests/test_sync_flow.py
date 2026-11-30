@@ -14,7 +14,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 
-from sync_roms import budget, cli, clean, downloads, esde_pixel, frontend, ignore, inventory, mirroring, runtime, s3, scrape_plan, store, ui, usersettings  # noqa: E402
+from sync_roms import budget, cli, clean, downloads, esde_pixel, esde_zelda, frontend, ignore, inventory, mirroring, runtime, s3, scrape_plan, store, ui, usersettings  # noqa: E402
 from sync_roms import collections as collections_mod  # noqa: E402
 from helpers import MANIFEST, list_sizes  # noqa: E402
 
@@ -740,7 +740,8 @@ class SyncFlowTest(unittest.TestCase):
                                  extra=[(ui, "warn", self.warned.append)] + scraping, **kw)
 
     @staticmethod
-    def skipped(reason, what="the card's gamelists and collections, and the Pixel ES-DE theme were", them="them"):
+    def skipped(reason, what="the card's gamelists and collections, the Pixel ES-DE theme and the Zelda ES-DE theme were",
+                them="them"):
         return f"{reason}, so {what} skipped; sync on the Steam Machine or Steam Deck to get {them}"
 
     def test_emudeck_card_writes_its_collection_into_es_de_on_this_computer(self):
@@ -753,7 +754,7 @@ class SyncFlowTest(unittest.TestCase):
         self.assertEqual(self.after, ["Emulation"])
         self.assertIn({"frontend_collections": ["Favs"]}, updates)
         self.assertIsNone(root)  # nothing was written on the card
-        self.assertFalse(self.warned)
+        self.assertEqual(self.warned, [esde_zelda.FALLBACK_NOTE])  # the themes were installed, ToTK isn't in storage
 
     def test_emudeck_card_without_es_de_on_this_computer_warns_and_writes_nothing(self):
         for dry_run in (False, True):
@@ -789,7 +790,7 @@ class SyncFlowTest(unittest.TestCase):
         self.assertIn("<path>./Game.zip</path>", gamelist)
         self.assertIn("<name>The Game</name>", gamelist)
         self.assertIsNone(root)  # the gamelist isn't on the card
-        self.assertFalse(self.warned)
+        self.assertEqual(self.warned, [esde_zelda.FALLBACK_NOTE])
 
     def test_emudeck_card_skips_its_gamelist_with_one_warning_when_es_de_does_not_serve_it(self):
         for colls in (False, True):
@@ -826,28 +827,32 @@ class SyncFlowTest(unittest.TestCase):
                 appdata = os.path.join(tmp, "ES-DE")
                 _, out, _, _, _ = self.run_emudeck(appdata, rom_dir=None, colls=False, dry_run=dry_run)
                 self.assertEqual(self.warned, [self.skipped(f"ES-DE isn't set up on this computer (no {appdata})",
-                                                            "the Pixel ES-DE theme was", "it")])
+                                                            "the Pixel ES-DE theme and the Zelda ES-DE theme were", "them")])
                 self.assertFalse(os.path.exists(appdata))
                 self.assertNotIn("Pixel", out)
 
     def test_an_esde_sync_installs_pixel_and_a_dry_run_names_it(self):
         _, out, _, _, _ = self.run_sync(dry_run=True, after=lambda d: os.path.exists(esde_pixel.dest("esde", d)))
         self.assertIn("would install Pixel for ES-DE into ES-DE/themes/pixel-sync-roms", out)
+        self.assertIn("would install Zelda for ES-DE into ES-DE/themes/zelda-sync-roms", out)
         self.assertFalse(self.after)
         _, out, _, root, _ = self.run_sync(plan=[], after=lambda d: os.path.exists(os.path.join(esde_pixel.dest("esde", d),
                                                                                                  esde_pixel.MARKER)))
         self.assertIn("Installed Pixel for ES-DE", out)
+        self.assertIn("Installed Zelda for ES-DE", out)
         self.assertTrue(self.after)
         self.assertIsNotNone(root)  # a card write: the card is cleaned
         _, out, _, _, _ = self.run_sync(cards={"theme": False}, plan=[],
                                         after=lambda d: os.path.exists(esde_pixel.dest("esde", d)))
         self.assertNotIn("Pixel", out)
+        self.assertNotIn("Zelda", out)
         self.assertFalse(self.after)
 
     def put_pixel(self, card_dir):
-        """The card with Pixel already current, as an earlier sync left it."""
+        """The card with the ES-DE themes already current, as an earlier sync left it."""
         with contextlib.redirect_stdout(io.StringIO()):
             esde_pixel.install("esde", card_dir)
+            esde_zelda.install("esde", card_dir)
 
     def test_dry_run_describes_and_writes_nothing(self):
         _, out, updates, _, _ = self.run_sync(cards={"collections": ["favs"]}, colls=[FAVS], dry_run=True,

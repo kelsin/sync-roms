@@ -12,8 +12,9 @@ import tempfile
 import time
 from xml.sax import saxutils
 import zlib
+from collections import namedtuple
 
-from . import cardfs, downloads, esde_pixel, frontend, github, rocknix_collections, runtime, s3, store, ui
+from . import cardfs, downloads, esde_pixel, esde_zelda, frontend, github, rocknix_collections, runtime, s3, store, ui
 from .custom_themes.esde import systems as pixel_systems
 
 THEME_DATA = os.path.join(store.REPO_DATA, "themes", "art-book-next")
@@ -161,40 +162,64 @@ def _esde_theme(layout_name, base):
 
 
 def esde_wanted(layout_name, base):
-    """Whether the card's ES-DE uses Art Book Next (the downloaded theme or the card's copy of it) or Pixel, or hasn't
-    picked a theme yet, so a new card has Art Book Next before ES-DE is first set up."""
+    """Whether the card's ES-DE uses Art Book Next (the downloaded theme or the card's copy of it), Pixel or Zelda, or
+    hasn't picked a theme yet, so a new card has Art Book Next before ES-DE is first set up."""
     theme = _esde_theme(layout_name, base)
-    return not theme or theme in (ESDE_THEME, ESDE_COPY, esde_pixel.THEME)
+    return not theme or theme in (ESDE_THEME, ESDE_COPY, *BUILT)
 
 
-def _pixel_stale(dest, keep):
-    """The names on Pixel's collection list at dest that aren't in keep (lower-case names): their art is removed."""
-    return [n for n in _read(os.path.join(dest, esde_pixel.OWNED)).splitlines()
+def _box_art(png):
+    """The box art (336x480) of an outline art png."""
+    return os.path.join(THEME_DATA, "art-box", "Imgs", os.path.basename(png))
+
+
+def _zelda_art(png):
+    """The Zelda collection art (336x480) of an outline art png, else its box art."""
+    path = os.path.join(ZELDA_ART, "Imgs", os.path.basename(png))
+    return path if os.path.isfile(path) else _box_art(png)
+
+
+# An ES-DE theme sync-roms builds (esde_theme.py) that collections get art in: module (dest, shown, OWNED,
+# ART_FOLDERS), title (in messages) and art(outline png) -> the picture's path.
+Built = namedtuple("Built", "module title art")
+BUILT = {esde_pixel.THEME: Built(esde_pixel, "Pixel", _box_art), esde_zelda.THEME: Built(esde_zelda, "Zelda", _zelda_art)}
+
+
+def _built_stale(theme, dest, keep):
+    """The names on the theme's collection list at dest that aren't in keep (lower-case names): their art is removed."""
+    return [n for n in _read(os.path.join(dest, theme.module.OWNED)).splitlines()
             if n not in keep and n and frontend.safe_name(n) == n]
 
 
-def _pixel_usable(arts):
-    """arts without the names Pixel draws a system sprite for (EmuDeck's folder names aren't all ES-DE's), warning
+def _built_cards():
+    """The lower-case names the built themes draw a system picture for (both build every ES-DE system)."""
+    return {n.lower() for n in pixel_systems.esde_names()}
+
+
+def _built_usable(theme, arts):
+    """arts without the names the theme draws a system picture for (EmuDeck's folder names aren't all ES-DE's), warning
     about them."""
-    sprites = {n.lower() for n in pixel_systems.esde_names()}
-    for name in [n for n in arts if n.lower() in sprites]:
-        ui.warn(f"{name}: Pixel already has art of its own for that name; skipped")
-    return {n: png for n, png in arts.items() if n.lower() not in sprites}
+    cards = _built_cards()
+    for name in [n for n in arts if n.lower() in cards]:
+        ui.warn(f"{name}: {theme.title} already has art of its own for that name; skipped")
+    return {n: png for n, png in arts.items() if n.lower() not in cards}
 
 
-def install_pixel(layout_name, base, arts, keep=False):
-    """Give each collection in arts ({name: outline art png}) its box art in Pixel's variants and its theme folder, under
-    the name ES-DE themes it by (lower case), list the names in Pixel's own collection list, and (unless keep) remove the art of names
-    on the list no longer in arts. ES-DE's Theme is never changed. Returns whether anything changed."""
-    arts = _pixel_usable(arts)
-    dest = esde_pixel.dest(layout_name, base)
+def install_built(theme, layout_name, base, arts, keep=False):
+    """Give each collection in arts ({name: outline art png}) the theme's picture of it in the theme's art folders and
+    its theme folder, under the name ES-DE themes it by (lower case), list the names in the theme's own collection list,
+    and (unless keep) remove the art of names on the list no longer in arts. ES-DE's Theme is never changed. Returns
+    whether anything changed."""
+    module = theme.module
+    arts = _built_usable(theme, arts)
+    dest = module.dest(layout_name, base)
     keep_names = {n.lower() for n in arts}
-    owned = _read(os.path.join(dest, esde_pixel.OWNED)).splitlines()
+    owned = _read(os.path.join(dest, module.OWNED)).splitlines()
     changed = False
     if not keep:
-        sprites = {n.lower() for n in pixel_systems.esde_names()}
-        for name in _pixel_stale(dest, keep_names):
-            for folder in () if name in sprites else esde_pixel.ART_FOLDERS:  # the build's own sprite now
+        cards = _built_cards()
+        for name in _built_stale(theme, dest, keep_names):
+            for folder in () if name in cards else module.ART_FOLDERS:  # the build's own picture now
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(os.path.join(dest, "systems", folder, f"{name}.png"))
                     changed = True
@@ -205,12 +230,12 @@ def install_pixel(layout_name, base, arts, keep=False):
                 os.rmdir(os.path.join(dest, name))  # only when that emptied it
         owned = [n for n in owned if n in keep_names]
     names = sorted(set(n for n in owned if n) | keep_names)
-    if names or os.path.exists(os.path.join(dest, esde_pixel.OWNED)):
-        changed |= cardfs.write_bytes(os.path.join(dest, esde_pixel.OWNED), "".join(f"{n}\n" for n in names).encode())
+    if names or os.path.exists(os.path.join(dest, module.OWNED)):
+        changed |= cardfs.write_bytes(os.path.join(dest, module.OWNED), "".join(f"{n}\n" for n in names).encode())
     for name, png in arts.items():
-        with open(os.path.join(THEME_DATA, "art-box", "Imgs", os.path.basename(png)), "rb") as f:
+        with open(theme.art(png), "rb") as f:
             data = f.read()
-        for folder in esde_pixel.ART_FOLDERS:
+        for folder in module.ART_FOLDERS:
             changed |= cardfs.write_bytes(os.path.join(dest, "systems", folder, f"{name.lower()}.png"), data)
         # ES-DE shows a custom collection as a system of its own only when the theme has a folder for it
         changed |= cardfs.write_bytes(os.path.join(dest, name.lower(), "theme.xml"), ESDE_INCLUDE)
@@ -219,10 +244,11 @@ def install_pixel(layout_name, base, arts, keep=False):
     return changed
 
 
-def describe_pixel(layout_name, base, arts, keep=False):
-    arts = _pixel_usable(arts)
-    where = esde_pixel.shown(layout_name, base)
-    stale = [] if keep else _pixel_stale(esde_pixel.dest(layout_name, base), {n.lower() for n in arts})
+def describe_built(theme, layout_name, base, arts, keep=False):
+    module = theme.module
+    arts = _built_usable(theme, arts)
+    where = module.shown(layout_name, base)
+    stale = [] if keep else _built_stale(theme, module.dest(layout_name, base), {n.lower() for n in arts})
     if stale:
         print(ui.dim(f"🎨 would remove the art for {', '.join(stale)} from {where}"))
     if arts:
@@ -359,12 +385,12 @@ def _esde_remove(dest, keep):
 
 def install_esde(layout_name, base, arts, keep=False):
     """Put Art Book Next with the collections' art in the card's ES-DE and select it, and remove the art sync-roms gave
-    collections no longer in arts; when ES-DE uses Pixel, the art goes there instead (`install_pixel`). Returns whether
+    collections no longer in arts; when ES-DE uses Pixel or Zelda, the art goes there instead (`install_built`). Returns whether
     anything changed."""
     if not esde_wanted(layout_name, base):
         return False
-    if _esde_theme(layout_name, base) == esde_pixel.THEME:
-        return install_pixel(layout_name, base, arts, keep)
+    if _esde_theme(layout_name, base) in BUILT:
+        return install_built(BUILT[_esde_theme(layout_name, base)], layout_name, base, arts, keep)
     dest = _esde_dir(layout_name, base)
     if not arts:  # nothing to add, so the theme is neither copied nor selected
         return False if keep else _esde_remove(dest, ())
@@ -401,8 +427,8 @@ def install_esde(layout_name, base, arts, keep=False):
 def describe_esde(layout_name, base, arts, keep=False):
     if not esde_wanted(layout_name, base):
         return
-    if _esde_theme(layout_name, base) == esde_pixel.THEME:
-        return describe_pixel(layout_name, base, arts, keep)
+    if _esde_theme(layout_name, base) in BUILT:
+        return describe_built(BUILT[_esde_theme(layout_name, base)], layout_name, base, arts, keep)
     stale = [] if keep else _esde_stale(_esde_dir(layout_name, base), {n.lower() for n in arts})
     if stale:
         print(ui.dim(f"🎨 would remove the art for {', '.join(stale)} from {_shown(layout_name, base).replace(os.sep, '/')}"))

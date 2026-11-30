@@ -9,10 +9,12 @@ import isolate  # noqa: E402,F401
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import gen_theme_art  # noqa: E402
 import zelda_systems  # noqa: E402
-from zelda_systems.names import ALIASES, ICON_SYSTEMS, NAMES  # noqa: E402
+from zelda_systems.names import ALIASES, ESDE_SYSTEMS, ICON_SYSTEMS, NAMES  # noqa: E402
+from sync_roms.custom_themes.esde import systems as esde_systems  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "sync_roms", "data", "themes", "zelda",
                    "systems")
+ESDE_OUT = os.path.join(OUT, "..", "esde-systems")
 
 
 class ZeldaSystemsTest(unittest.TestCase):
@@ -45,6 +47,23 @@ class ZeldaSystemsTest(unittest.TestCase):
                 self.assertEqual(im.size, (336, 480), system)
                 self.assertEqual(im.mode, "P", system)
                 self.assertEqual(im.convert("RGBA").getpixel((0, 0))[3], 0, system)
+
+    def test_esde_systems_cover_every_card_less_system(self):
+        cards = {n[:-4].lower() for n in os.listdir(OUT) if n.endswith(".png")}
+        lacking = {n for n in esde_systems.esde_names() if esde_systems.ICONS.get(n, "").lower() not in cards}
+        self.assertEqual(lacking, set(ESDE_SYSTEMS))
+
+    def test_esde_systems_have_drawings(self):
+        found = zelda_systems.drawings(strict=True)
+        for name, drawing in ESDE_SYSTEMS.items():
+            self.assertTrue(drawing in found or drawing in ALIASES, name)
+            self.assertIn(drawing, NAMES, name)
+
+    def test_esde_cards_folder_matches(self):
+        self.assertEqual(sorted(os.listdir(ESDE_OUT)), sorted(f"{s}.png" for s in ESDE_SYSTEMS))
+        for name in ESDE_SYSTEMS:
+            with Image.open(os.path.join(ESDE_OUT, f"{name}.png")) as im:
+                self.assertEqual(im.size, (336, 480), name)
 
 
 if __name__ == "__main__":

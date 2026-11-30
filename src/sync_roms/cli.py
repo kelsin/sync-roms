@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
-from . import __version__, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, frontend, install, inventory, m3u, mirroring, picker, runtime, s3, scrape_plan, store
+from . import __version__, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, mirroring, picker, runtime, s3, scrape_plan, store
 from . import knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
@@ -1560,13 +1560,14 @@ def sync_card(args):
     warned = []
 
     def skipped(what="the card's gamelists and collections"):
-        """Say (once) what was skipped on ES-DE, and why: what, and the Pixel theme when sync puts it on this card."""
+        """Say (once) what was skipped on ES-DE, and why: what, and the ES-DE themes when sync puts them on this card."""
         if not warned:
             warned.append(esde_problem)
-            items = [what] + ([esde_pixel.LABEL] if what != esde_pixel.LABEL
-                              and esde_pixel.wanted(layout_name, store.saved_card(card)) else [])
-            verb, them = ("was", "it") if items == [esde_pixel.LABEL] else ("were", "them")
-            ui.warn(f"{esde_problem}, so {', and '.join(items)} {verb} skipped; "
+            themes = [m.LABEL for m in (esde_pixel, esde_zelda) if m.wanted(layout_name, store.saved_card(card))]
+            items = list(dict.fromkeys([what] + themes))
+            verb, them = ("was", "it") if len(items) == 1 else ("were", "them")
+            listed = items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+            ui.warn(f"{esde_problem}, so {listed} {verb} skipped; "
                     f"sync on the Steam Machine or Steam Deck to get {them}")
     scrapes = layout_name in scrape_plan.SCRAPE_LAYOUTS
     scraped = {}
@@ -1756,10 +1757,11 @@ def sync_card(args):
             print(f"💖 Run {os.path.basename(rocknix_collections.SCRIPT)[:-3]} from Ports on the device to install them")
 
     def pixel_step(dry_run):
-        """On esde and emudeck: install or update the Pixel ES-DE theme (outside frontend_step, which stops early when
-        the card has no collections)."""
-        if (esde_pixel.step(layout_name, base, store.saved_card(card), dry_run, esde_problem, skipped)
-                and clean_card and layout_name != "emudeck"):  # EmuDeck's ES-DE is on this computer
+        """On esde and emudeck: install or update the Pixel and Zelda ES-DE themes (outside frontend_step, which stops
+        early when the card has no collections)."""
+        changed = [m.step(layout_name, base, store.saved_card(card), dry_run, esde_problem, skipped)
+                   for m in (esde_pixel, esde_zelda)]
+        if any(changed) and clean_card and layout_name != "emudeck":  # EmuDeck's ES-DE is on this computer
             clean._clean_root = base
 
     def spruce_emu_step(dry_run):

@@ -138,6 +138,23 @@ def xbox360(p):  # Xbox 360 controller, top
         p.o(x, y, 3.6)
 
 
+def xboxone(p):  # Xbox One console, front, seen a little from above
+    body = [(-50, 20), (50, 20), (50, 0), (44, -24), (-44, -24), (-50, 0)]
+    p.path(body, True)
+    p.l([(-50, 0), (50, 0)])  # front edge of the top
+    with p.inside(rounded(body, 0.1)):
+        for i in range(8):  # vents over the left of the top, running front to back
+            x = -42 + i * 7.5
+            p.l([(x, 0), (x * 0.88, -24)])
+    p.rr(-42, 8, -6, 12, 1.5)  # disc slot
+    guide = arc(38, 10, 6.5, 6.5, 0, 354)  # power button, the Xbox logo
+    p.path(guide, True)
+    with p.inside(guide):
+        p.l([(32, 4), (44, 16)], 0)
+        p.l([(44, 4), (32, 16)], 0)
+    p.o(24, 10, 1.6)  # eject
+
+
 def three_do(p):  # 3DO controller (Panasonic FZ-1), top
     for s in (1, -1):  # L, R shoulders
         p.rr(s * 32 - 10, -26, s * 32 + 10, -18, 3)
@@ -215,6 +232,7 @@ DRAWINGS = {
     "atarist": atarist,
     "xbox": xbox,
     "xbox360": xbox360,
+    "xboxone": xboxone,
     "3do": three_do,
     "cdimono1": cdimono1,
     "intellivision": intellivision,

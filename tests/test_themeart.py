@@ -10,7 +10,7 @@ from xml.dom import minidom
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import esde_pixel, frontend, github, runtime, store, themeart, ui  # noqa: E402
+from sync_roms import esde_pixel, esde_zelda, frontend, github, runtime, store, themeart, ui  # noqa: E402
 
 def archive(files):
     """A .tar.gz stream like GitHub's, its files under one top folder."""
@@ -543,6 +543,99 @@ class PixelArt(Card):
         self.assertTrue(self.install(SURPRISE))
         self.assertIn(f'value="{themeart.ESDE_COPY}"', read(frontend.settings_path("esde", self.base)))
         self.assertFalse(os.path.exists(self.pixel()))
+
+
+class ZeldaArt(Card):
+    """An ES-DE card whose selected theme is Zelda: collection art goes into the Zelda copy's systems/ folder."""
+    def setUp(self):
+        super().setUp()
+        self.storage = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(mock.patch.object(runtime, "ROOT", self.storage))
+        self.settings_text = f'<?xml version="1.0"?>\n<string name="Theme" value="{esde_zelda.THEME}" />\n'
+        write(frontend.settings_path("esde", self.base), self.settings_text)
+
+    def zelda(self, *rel):
+        return os.path.join(esde_zelda.dest("esde", self.base), *rel)
+
+    def install(self, arts, keep=False):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return themeart.install("esde", self.base, arts, keep=keep)
+
+    def art(self, *rel):
+        with open(os.path.join(*rel), "rb") as f:
+            return f.read()
+
+    def test_zelda_selected_gets_the_zelda_art_and_theme_folders(self):
+        self.assertTrue(self.install({**SURPRISE, "My Shmups": "shmups"}))
+        for name, art_id in (("my shmups", "shmups"), ("surprise", "surprise")):
+            self.assertEqual(self.art(self.zelda("systems", f"{name}.png")),
+                             self.art(themeart.ZELDA_ART, "Imgs", f"{art_id}.png"))
+            self.assertEqual(read(self.zelda(name, "theme.xml")), themeart.ESDE_INCLUDE.decode())
+        self.assertEqual(read(self.zelda(esde_zelda.OWNED)), "my shmups\nsurprise\n")
+        self.assertFalse(os.path.exists(esde_pixel.dest("esde", self.base)))
+        self.assertFalse(os.path.exists(os.path.join(self.base, "ES-DE", "themes", themeart.ESDE_COPY)))
+        self.assertEqual(read(frontend.settings_path("esde", self.base)), self.settings_text)
+        self.assertFalse(self.install({**SURPRISE, "My Shmups": "shmups"}))  # nothing new the second time
+
+    def test_an_art_id_without_a_zelda_picture_gets_the_box_art(self):
+        empty = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(mock.patch.object(themeart, "ZELDA_ART", empty))
+        self.install({"My Shmups": "shmups"})
+        self.assertEqual(self.art(self.zelda("systems", "my shmups.png")),
+                         self.art(themeart.THEME_DATA, "art-box", "Imgs", "shmups.png"))
+
+    def test_a_name_the_zelda_theme_has_a_card_for_is_skipped(self):
+        appdata = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(mock.patch.dict(os.environ, {"ESDE_APPDATA_DIR": appdata}))
+        write(os.path.join(appdata, "settings", "es_settings.xml"), self.settings_text)
+        with contextlib.redirect_stdout(io.StringIO()):  # ps4 has no emudeck folder, so usable lets it through
+            themeart.install("emudeck", self.base, {"PS4": "shmups", "My Shmups": "shmups"})
+        zelda = esde_zelda.dest("emudeck", self.base)
+        self.assertFalse(os.path.exists(os.path.join(zelda, "systems", "ps4.png")))
+        self.assertTrue(os.path.exists(os.path.join(zelda, "systems", "my shmups.png")))
+        self.assertIn("PS4", self.warned[0])
+        self.assertIn("Zelda", self.warned[0])
+
+    def test_a_listed_name_the_zelda_theme_now_has_a_card_for_keeps_the_card(self):
+        write(self.zelda(esde_zelda.OWNED), "snes\n")
+        os.makedirs(self.zelda("systems"), exist_ok=True)
+        with open(self.zelda("systems", "snes.png"), "wb") as f:
+            f.write(b"the build's card")
+        self.install(SURPRISE)
+        self.assertEqual(self.art(self.zelda("systems", "snes.png")), b"the build's card")
+        self.assertEqual(read(self.zelda(esde_zelda.OWNED)), "surprise\n")
+
+    def test_removes_only_the_gone_collections_art(self):
+        self.install({**SURPRISE, "My Shmups": "shmups"})
+        self.assertTrue(self.install(SURPRISE))
+        self.assertFalse(os.path.exists(self.zelda("systems", "my shmups.png")))
+        self.assertFalse(os.path.exists(self.zelda("my shmups")))
+        self.assertTrue(os.path.exists(self.zelda("systems", "surprise.png")))
+        self.assertTrue(os.path.exists(self.zelda("surprise", "theme.xml")))
+        self.assertEqual(read(self.zelda(esde_zelda.OWNED)), "surprise\n")
+
+    def test_keep_leaves_gone_collection_art(self):
+        self.install({**SURPRISE, "My Shmups": "shmups"})
+        self.install(SURPRISE, keep=True)
+        self.assertTrue(os.path.exists(self.zelda("systems", "my shmups.png")))
+        self.assertTrue(os.path.exists(self.zelda("my shmups", "theme.xml")))
+        self.assertIn("my shmups", read(self.zelda(esde_zelda.OWNED)))
+
+    def test_the_dry_run_names_the_zelda_copy_and_writes_nothing(self):
+        self.install({"My Shmups": "shmups"})
+        before = sorted(os.walk(self.zelda()))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            themeart.describe("esde", self.base, SURPRISE)
+        self.assertIn("would add art for Surprise to", out.getvalue())
+        self.assertIn(esde_zelda.THEME, out.getvalue())
+        self.assertIn("would remove the art for my shmups", out.getvalue())
+        self.assertNotIn("select", out.getvalue())
+        self.assertEqual(sorted(os.walk(self.zelda())), before)
+
+    def test_another_theme_gets_no_zelda_art(self):
+        write(frontend.settings_path("esde", self.base), '<?xml version="1.0"?>\n<string name="Theme" value="linear-es-de" />\n')
+        self.assertFalse(self.install(SURPRISE))
+        self.assertFalse(os.path.exists(self.zelda()))
 
 
 class Emudeck(Esde):

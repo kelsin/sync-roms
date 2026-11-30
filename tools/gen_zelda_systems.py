@@ -8,7 +8,10 @@ with ids, only those.
 With --sheet, also writes a contact sheet to the cache; with --ref, a sheet of each system's Art Book Next outline next
 to its card (the outline read from the theme archive in storage). Prints the sheets' paths.
 
-uv run python tools/gen_zelda_systems.py [--base DIR] [--sheet] [--ref] [system ...]
+With --esde, makes the cards of the systems only ES-DE has (ESDE_SYSTEMS) instead, into
+src/sync_roms/data/themes/zelda/esde-systems/<ES-DE name>.png, removing the others there when no names are given.
+
+uv run python tools/gen_zelda_systems.py [--base DIR] [--esde] [--sheet] [--ref] [system ...]
 """
 
 import argparse
@@ -28,12 +31,13 @@ import gen_theme_art as g  # noqa: E402
 import gen_zelda_art as z  # noqa: E402
 import zelda_systems  # noqa: E402
 from sync_roms import store  # noqa: E402
-from zelda_systems.names import ICON_SYSTEMS, NAMES  # noqa: E402
+from zelda_systems.names import ESDE_SYSTEMS, ICON_SYSTEMS, NAMES  # noqa: E402
 
 OUT = os.path.join(store.REPO_DATA, "themes", "zelda", "systems")
 ARCHIVE = "/Volumes/roms/os/esde/themes/art-book-next-es-de.tar.gz"
 BOX = (268, 280)  # px the drawing is fitted in
 CENTRE_Y = 200
+ESDE_OUT = os.path.join(store.REPO_DATA, "themes", "zelda", "esde-systems")
 STROKE = 7.0
 
 
@@ -97,12 +101,12 @@ def outline(system, archive=ARCHIVE):
     return ink.crop(box) if box else ink
 
 
-def ref_sheet(systems, found, font_path, path):
+def ref_sheet(systems, found, font_path, path, ids=ICON_SYSTEMS):
     """Rows of (outline, card) per icon id."""
     pad, cw = 12, 300
     rows = []
     for system in systems:
-        drawing = ICON_SYSTEMS[system]
+        drawing = ids[system]
         card = render(drawing, zelda_systems.draw_for(drawing, found), font_path)
         ref = outline(drawing) or Image.new("L", (10, 10))
         ref = ref.resize((cw, round(ref.height * cw / ref.width))) if ref.width > cw else ref
@@ -124,30 +128,32 @@ def ref_sheet(systems, found, font_path, path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base", default=z.BASE, help="the ToTK base theme folder, for its font (read only)")
+    ap.add_argument("--esde", action="store_true", help="the cards of the systems only ES-DE has (ESDE_SYSTEMS)")
     ap.add_argument("--sheet", action="store_true", help="also write a contact sheet to the cache")
     ap.add_argument("--ref", action="store_true", help="also write the outline-and-card review sheet to the cache")
-    ap.add_argument("systems", nargs="*", help="icon ids (default: all of them)")
+    ap.add_argument("systems", nargs="*", help="icon ids, or with --esde ES-DE names (default: all of them)")
     args = ap.parse_args()
     font_path = os.path.join(args.base, "HYLIA.TTF")
     found = zelda_systems.drawings()
-    unknown = [s for s in args.systems if s not in ICON_SYSTEMS]
+    out, ids = (ESDE_OUT, ESDE_SYSTEMS) if args.esde else (OUT, ICON_SYSTEMS)
+    unknown = [s for s in args.systems if s not in ids]
     if unknown:
-        ap.error(f"not an icon with a card: {', '.join(unknown)}")
-    systems = args.systems or zelda_systems.cards()
+        ap.error(f"not {'an ES-DE system' if args.esde else 'an icon'} with a card: {', '.join(unknown)}")
+    systems = args.systems or sorted(ids)
     if not args.systems:
-        for name in sorted(os.listdir(OUT)) if os.path.isdir(OUT) else []:
-            if name.endswith(".png") and name[:-4] not in ICON_SYSTEMS:
-                os.remove(os.path.join(OUT, name))
+        for name in sorted(os.listdir(out)) if os.path.isdir(out) else []:
+            if name.endswith(".png") and name[:-4] not in ids:
+                os.remove(os.path.join(out, name))
     cards = []
     for system in systems:
-        drawing = ICON_SYSTEMS[system]
+        drawing = ids[system]
         draw = zelda_systems.draw_for(drawing, found)
         if draw is None:
             print(f"{system}: no drawing yet", file=sys.stderr)
             continue
         card = render(drawing, draw, font_path)
-        os.makedirs(OUT, exist_ok=True)
-        z.sizes(card)["Imgs"].save(os.path.join(OUT, f"{system}.png"), optimize=True)
+        os.makedirs(out, exist_ok=True)
+        z.sizes(card)["Imgs"].save(os.path.join(out, f"{system}.png"), optimize=True)
         cards.append((system, card))
     tag = "-".join(args.systems) if 0 < len(args.systems) <= 3 else f"{zlib.crc32(' '.join(systems).encode()):08x}"
     if args.sheet and cards:
@@ -156,7 +162,7 @@ def main():
         print(path)
     if args.ref and cards:
         path = os.path.join(store.cache_dir(), "theme-art", "zelda-systems", f"ref-{tag}.png")
-        ref_sheet([s for s, _ in cards], found, font_path, path)
+        ref_sheet([s for s, _ in cards], found, font_path, path, ids)
         print(path)
 
 
