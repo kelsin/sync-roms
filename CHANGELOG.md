@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.25.0](https://github.com/kelsin/sync-roms/compare/v4.24.0...v4.25.0) (2026-11-30)
+
+
+### :video_game: Features
+
+* **collections:** link local pages' games to NAS files over WebDAV ([#725](https://github.com/kelsin/sync-roms/issues/725)) ([0ed9972](https://github.com/kelsin/sync-roms/commit/0ed9972644bf4a1ec7500ca99638d306f93e478a))
+* **refresh:** run collections update as the last step ([#726](https://github.com/kelsin/sync-roms/issues/726)) ([e991f56](https://github.com/kelsin/sync-roms/commit/e991f569ebeb4d9ea30bd7bebbba29f6aa5873a3))
+
 ## [4.24.0](https://github.com/kelsin/sync-roms/compare/v4.23.0...v4.24.0) (2026-11-30)
 
 
