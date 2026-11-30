@@ -60,9 +60,12 @@ def build(site_dir, user, cdn=None, dry_run=False):
         raise ValueError(f"invalid user name: {user!r}")
     collections_dir = os.path.join(site_dir, "collections")
     collections_page.write_public(os.path.join(collections_dir, user), home="/")
-    games_page.write_public(os.path.join(collections_dir, user, "games"), os.path.join(collections_dir, user, "art"), home="/", collections="../")
     if cdn:
         _offload(cdn, os.path.join(collections_dir, user), "art", dry_run)
+    games_dir = os.path.join(collections_dir, user, "games")
+    games_page.write_public(games_dir, home="/", collections="../")
+    if cdn:
+        _offload(cdn, games_dir, "art", dry_run)
     pixel_art_page.write(os.path.join(site_dir, "pixel"))
     if cdn:
         _offload(cdn, os.path.join(site_dir, "pixel"), "img", dry_run)

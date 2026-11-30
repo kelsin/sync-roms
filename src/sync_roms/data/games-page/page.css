@@ -136,9 +136,7 @@ table.games { width: 100%; border-collapse: collapse; }
   border-radius: 10px; box-shadow: var(--shadow); padding: 8px;
 }
 .art-pop img { display: block; width: 300px; height: auto; border-radius: 6px; }
-.art-pop.small img { width: 192px; }
 .art-pop .cap { font-size: 12px; color: var(--muted); padding: 6px 2px 0; max-width: 300px; }
-.art-pop.small .cap { max-width: 192px; }
 .credit { margin-top: 28px; text-align: center; font-size: 13px; color: var(--muted); }
 .credit a { color: inherit; }
 .nomatch td { color: var(--muted); text-align: center; padding: 28px; }

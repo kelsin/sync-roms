@@ -40,7 +40,7 @@ Each row is kept compact in the page's `page-data` block. Systems, tags, collect
 
 ```
 {"t": title, "s": system index, "y": "1994"?, "g": [tag indexes]?, "c": [collection indexes]?,
- "l": ["En", "Fr"]?, "lr": 1?, "tr": 1?, "n": genre index?, "img": "<hash>"?, "big": 1?}
+ "l": ["En", "Fr"]?, "lr": 1?, "tr": 1?, "n": genre index?, "img": {"s": "art/games/<hash>-s.webp", "l": "art/games/<hash>-l.webp"}?}
 ```
 
 - `l`: the game's languages, from a new `languages.codes(key)`. It returns the codes of the file name's language group (`(En,Fr,De)`) when `_deciding` finds one. Otherwise it derives them from the region group: English regions give `En`, and other regions give their language (Japan `Ja`, France `Fr`, Brazil `Pt`, and so on, through a new `REGION_LANGUAGES` map; a region with no clear language gives none). A `[T-En` translation always includes `En`. `lr` marks codes that came from the region, which the page shows dimmed. The Language filter uses both kinds, so picking `En` finds `(USA)` releases too.
@@ -50,13 +50,10 @@ Each row is kept compact in the page's `page-data` block. Systems, tags, collect
 
 ## Art
 
-The games page shares the collections page's art folder, `collections/<user>/art/games/`. Pictures are named by the hash of the bucket key, so a game that is in a collection already has both files, and nothing is written twice.
+The site's pictures are on the art CDN (Cloudflare R2), not in the Pages repo. The games page writes its own pictures, `collections_page._game_arts`' 96 px thumbnail (`-s.webp`) and 300 px hover picture (`-l.webp`) for every game with a scraped picture, into `collections/<user>/games/art/games/`, and `img` names both, relative to the page. `pages_site.build` then uploads them (`cdn.offload`) and points the page at their URLs, as it does for the collections page.
 
-- Every game with a scraped picture gets the 96 px thumbnail (`<hash>-s.webp`).
-- The 300 px hover picture (`-l.webp`) is made only for games in a collection, as it is now. For other games the hover shows the thumbnail at 2x (`big` is absent). Making the 300 px picture for every game would almost fill the 1 GB limit by itself.
-- `collections_page._game_art` gets a way to write only the small size. `_game_arts` runs once for the union of collection games and storage games, so the files are written once.
-- History: the Pages repo's history keeps every picture ever published. Pillow's WebP output is byte-identical from run to run, and past publishes rewrote only new or rescraped art, so after the first big commit the history grows only with new or rescraped games. A test checks that encoding the same picture twice gives the same bytes.
-- The first publish is slow. Every cover has to be read from storage once to fill `preview-cache/`, and later runs read from that cache.
+- CDN keys come from the picture's content, so a game in a collection and on the games page is stored once.
+- The first publish is slow. Every cover is read from storage once to fill `preview-cache/`, encoded and uploaded; later publishes upload only new or changed pictures.
 
 ## Page
 
@@ -68,8 +65,8 @@ The games page shares the collections page's art folder, `collections/<user>/art
 
 ## Code
 
-- `games_page.py`: `page_data(art_dir, collection_art)` builds the block above from `inventory`, `listedit.system_rows`, `scrape_plan.load_metadata` (title, year, genre), `tags` and `collections.load_collections`. It is strict like the public collections page: it raises when storage can't be reached. `write_public(out_dir, art_dir)` writes `index.html`, `page.css` and `page.js`.
-- `collections_page.write_public` returns, or lets `pages_site.build` reach, what the games page needs. The simplest version: `pages_site.build` calls `games_page.write_public(<user dir>/games, <user dir>/art)` right after `collections_page.write_public`, and the art step skips files that already exist.
+- `games_page.py`: `page_data(art_dir=None)` builds the block above from `inventory`, `listedit.system_rows`, `scrape_plan.load_metadata` (title, year, genre), `tags` and `collections.load_collections`. It is strict like the public collections page: it raises when storage can't be reached. `write_public(out_dir, home, collections)` writes `index.html`, `page.css`, `page.js` and `art/games/`.
+- `collections_page.write_public` returns, or lets `pages_site.build` reach, what the games page needs. `pages_site.build` calls `games_page.write_public(<user dir>/games)` after `collections_page.write_public` and its offload, then offloads the games page's `art/`.
 - `pages_site.build` gains that one call. The commit message stays the same.
 - Tests: `tests/test_games_page.py` covers which rows are included (discs folded, Vita extras out, ignored out, BIOS zips out, ports out), the fields, language codes, collection indexes, the empty template data block and the strict failure. `tests/test_pages_site.py` checks that the page and its link are built. Add `languages.codes` tests to the languages tests.
 - Docs: `docs/github-pages.md` (the page, its URL, what it exposes: the whole library), the CLAUDE.md Data files entry for `games-page/`, and the README if it lists the site's pages.

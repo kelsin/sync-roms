@@ -127,25 +127,20 @@ class GamesPage(helpers.DataDir):
             games_page.page_data()
         self.assertEqual(raised.exception.code, 3)
 
-    def test_art_small_and_big(self):
-        self.listing(["snes/A.zip", "snes/B.zip", "snes/C.zip"])
-        art_dir = pathlib.Path(self.tmp.name) / "art"
-        (art_dir / "games").mkdir(parents=True)
-        (art_dir / "games" / "hash-A-l.webp").write_bytes(b"x")
+    def test_art_both_sizes(self):
+        self.listing(["snes/A.zip", "snes/B.zip"])
+        art_dir = str(pathlib.Path(self.tmp.name) / "art")
         seen = {}
 
-        def arts(buckets, folder, suffixes=("s", "l")):
-            seen.update(buckets=sorted(buckets), folder=folder, suffixes=suffixes)
-            return {b: None if b == "snes/C.zip" else f"art/games/hash-{b[5]}" for b in buckets}
+        def arts(buckets, folder):
+            seen.update(buckets=sorted(buckets), folder=folder)
+            return {b: None if b == "snes/B.zip" else {"s": "art/games/h-s.webp", "l": "art/games/h-l.webp"} for b in buckets}
 
         self.enterContext(mock.patch.object(collections_page, "_game_arts", arts))
-        with contextlib.redirect_stdout(io.StringIO()):
-            rows = {g["t"]: g for g in self.rows(art_dir=str(art_dir))}
-        self.assertEqual(seen, {"buckets": ["snes/A.zip", "snes/B.zip", "snes/C.zip"], "folder": str(art_dir),
-                                "suffixes": ("s",)})
-        self.assertEqual(rows["A"], {"t": "A", "s": 0, "img": "hash-A", "big": 1})
-        self.assertEqual(rows["B"], {"t": "B", "s": 0, "img": "hash-B"})
-        self.assertEqual(rows["C"], {"t": "C", "s": 0})
+        rows = {g["t"]: g for g in self.rows(art_dir=art_dir)}
+        self.assertEqual(seen, {"buckets": ["snes/A.zip", "snes/B.zip"], "folder": art_dir})
+        self.assertEqual(rows["A"], {"t": "A", "s": 0, "img": {"s": "art/games/h-s.webp", "l": "art/games/h-l.webp"}})
+        self.assertEqual(rows["B"], {"t": "B", "s": 0})
 
     def test_without_art_dir_no_img(self):
         self.listing(["snes/A.zip"])
@@ -168,12 +163,11 @@ class Template(GamesPage):
 
     def build(self, keys=("snes/Game.zip",)):
         self.listing(list(keys))
-        self.enterContext(mock.patch.object(collections_page, "_game_arts", lambda buckets, folder, suffixes: {}))
-        root = pathlib.Path(self.tmp.name) / "site"
-        out, art = root / "games", root / "art"
+        out = pathlib.Path(self.tmp.name) / "site" / "games"
         out.mkdir(parents=True)
         (out / "stale.txt").write_text("old")
-        games_page.write_public(str(out), str(art))
+        with contextlib.redirect_stdout(io.StringIO()):
+            games_page.write_public(str(out))
         return out
 
     def test_template_data_block_empty(self):
@@ -184,7 +178,7 @@ class Template(GamesPage):
         out = self.build()
         self.assertEqual(sorted(os.listdir(out)), ["index.html", "page.css", "page.js"])
         data = json.loads(DATA_BLOCK.search((out / "index.html").read_text(encoding="utf-8")).group(1))
-        self.assertEqual(data["art"], "../art")
+        self.assertNotIn("art", data)
         self.assertEqual(data["home"], "/")
         self.assertEqual(data["collections_page"], "../")
         self.assertEqual(data["credit"], {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL})
@@ -194,10 +188,25 @@ class Template(GamesPage):
         out = pathlib.Path(self.tmp.name) / "games"
         out.mkdir()
         (out / "index.html").write_text("old")
+        before = sorted(os.listdir(self.tmp.name))
         self.enterContext(mock.patch.object(inventory, "files", side_effect=SystemExit(3)))
         with self.assertRaises(SystemExit):
-            games_page.write_public(str(out), str(pathlib.Path(self.tmp.name) / "art"))
+            games_page.write_public(str(out))
         self.assertEqual((out / "index.html").read_text(), "old")
+        self.assertEqual(sorted(os.listdir(self.tmp.name)), before)  # no staging folder left
+
+    def test_write_public_writes_art_beside_the_page(self):
+        from PIL import Image
+        thumb = pathlib.Path(self.tmp.name) / "t.png"
+        Image.new("RGB", (400, 200), "red").save(thumb)
+        self.enterContext(mock.patch.object(collections_page.previews, "game_thumb", return_value=str(thumb)))
+        out = self.build()
+        game = json.loads(DATA_BLOCK.search((out / "index.html").read_text(encoding="utf-8")).group(1))["games"][0]
+        self.assertEqual(set(game["img"]), {"s", "l"})
+        for path in game["img"].values():
+            self.assertRegex(path, r"^art/games/[0-9a-f]{16}-[sl]\.webp$")
+            self.assertTrue((out / path).is_file(), path)
+        self.assertEqual(sorted(os.listdir(out.parent)), ["games"])  # no staging folder left beside it
 
     def test_script_escaped(self):
         self.metadata = {"snes": {"Game.zip": {"name": "A </script> B"}}}

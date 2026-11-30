@@ -6,7 +6,6 @@
   var collections = data.collections || [];
   var genres = data.genres || [];
   var flags = data.flags || {};
-  var art = typeof data.art === "string" ? data.art : "art";
   var collectionsPage = typeof data.collections_page === "string" ? data.collections_page : "../";
   var ROW = 69, BUFFER = 20, COLUMNS = 7;
 
@@ -168,9 +167,8 @@
   });
   function showArt(target, game) {
     artFor = target;
-    artPop.classList.toggle("small", !game.big);
     artImg.style.visibility = "hidden";
-    artImg.src = art + "/games/" + game.img + (game.big ? "-l.webp" : "-s.webp");
+    artImg.src = game.img.l;
     artCap.textContent = game.t;
     artPop.hidden = false;
     placeArt();
@@ -185,7 +183,7 @@
       var small = document.createElement("img");
       small.loading = "lazy";
       small.alt = "";
-      small.src = art + "/games/" + game.img + "-s.webp";
+      small.src = game.img.s;
       thumb.appendChild(small);
       thumb.tabIndex = 0;
       thumb.setAttribute("aria-label", "Box art of " + game.t);

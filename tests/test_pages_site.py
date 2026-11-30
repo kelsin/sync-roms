@@ -151,6 +151,21 @@ class Site(SiteCase):
         self.assertEqual(len(urls), 5)  # box, band and zelda art; the game's small and large pictures
         self.assertTrue(all(u.startswith("https://art.example/") for u in urls), urls)
 
+    def test_build_with_cdn_offloads_the_games_page_pictures(self):
+        self.enterContext(mock.patch.object(inventory, "files", lambda prefix, sizes=True: {
+            k: 1 for k in ("snes/Super Mario World (USA).zip", "snes/Other (USA).zip") if k.startswith(prefix)}))
+        self.enterContext(mock.patch.object(collections_page.previews, "game_thumb", return_value=self.thumb_png()))
+        site = self.tmpdir()
+        pages_site.build(site, "kelsin", self.cdn)
+        games_dir = os.path.join(site, "collections", "kelsin", "games")
+        self.assertEqual(sorted(os.listdir(games_dir)), ["index.html", "page.css", "page.js"])
+        text = read(games_dir, "index.html")
+        self.assertNotIn("art/games/", text)
+        data = json.loads(re.search(r'id="page-data">(.*?)</script>', text, re.S).group(1))
+        urls = [u for game in data["games"] for u in game["img"].values()]
+        self.assertEqual(len(urls), 4)  # both games, small and large
+        self.assertTrue(set(urls) <= {self.cdn.url(k) for k in self.client.objects}, urls)
+
     def test_build_with_cdn_pages_reference_cdn_urls(self):
         self.enterContext(mock.patch.object(pixel_art_page, "write", stub_pixel_art_with_images))
         site = self.tmpdir()

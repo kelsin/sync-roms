@@ -2,6 +2,7 @@
 import os
 import posixpath
 import shutil
+import tempfile
 
 from . import collections, collections_page, inventory, languages, listedit, metafilter, names, s3, scrape_plan, store, tags
 
@@ -23,8 +24,8 @@ def _indexes(items):
 def page_data(art_dir=None):
     """The games page's data block (see docs/superpowers/specs/2026-11-29-games-page-design.md): the systems, tags,
     collections and genres as lists (systems and tags only those a game has), and a row per game that refers to them
-    by index. With art_dir, each game's 96 px picture is written there (collections_page._game_arts) and named in
-    `img`; `big` marks a game that also has the 300 px one. Raises (SystemExit or one of s3.ERRORS) when storage can't be reached."""
+    by index. With art_dir, each game's pictures (96 and 300 px) are written in its `games/` (collections_page._game_arts)
+    and named in `img` as `{"s": "art/games/<hash>-s.webp", "l": ...-l.webp}`, so art_dir is the page's `art/`. Raises (SystemExit or one of s3.ERRORS) when storage can't be reached."""
     s3.check_root()
     defined = tags.all_tags()
     loaded = collections.load_collections()
@@ -60,7 +61,7 @@ def page_data(art_dir=None):
     genres = [g for g, _ in metafilter.counts(values, list(values), "genre")]
     genre_index = {g.casefold(): i for i, g in enumerate(genres)}
 
-    art = collections_page._game_arts(all_keys, art_dir, ("s",)) if art_dir else {}
+    art = collections_page._game_arts(all_keys, art_dir) if art_dir else {}
 
     games = []
     for bucket, (_, rows, groups, _) in found.items():
@@ -87,10 +88,7 @@ def page_data(art_dir=None):
             if vals.get("genre"):
                 game["n"] = genre_index[next(iter(vals["genre"])).casefold()]
             if art.get(key):
-                name = posixpath.basename(art[key])
-                game["img"] = name
-                if os.path.exists(os.path.join(art_dir, "games", f"{name}-l.webp")):
-                    game["big"] = 1
+                game["img"] = art[key]
             games.append((store.sort_key(game["t"]), key, game))
     games.sort(key=lambda g: g[:2])
 
@@ -106,20 +104,25 @@ TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", 
 TEMPLATE_FILES = ("page.html", "page.css", "page.js")
 
 
-def write_public(out_dir, art_dir, home="/", collections="../"):
-    """Build the public games page in out_dir, emptied first: index.html (the template with page_data(art_dir), the
-    links to home and to the collections page, the art folder relative to out_dir and the ScreenScraper credit),
-    page.css and page.js. Raises, as page_data does, when storage can't be reached, leaving out_dir as it was."""
+def write_public(out_dir, home="/", collections="../"):
+    """Build the public games page in out_dir, emptied first: index.html (the template with page_data, the links to
+    home and to the collections page and the ScreenScraper credit), page.css, page.js and every game's pictures in
+    art/games/. Raises, as page_data does, when storage can't be reached, leaving out_dir as it was."""
     files = {}
     for name in TEMPLATE_FILES:
         with open(os.path.join(TEMPLATE_DIR, name), encoding="utf-8") as f:
             files[name] = f.read()
-    data = page_data(art_dir)  # before out_dir is emptied, so storage that can't be reached leaves the old page
-    shutil.rmtree(out_dir, ignore_errors=True)
-    os.makedirs(out_dir)
+    parent = os.path.dirname(os.path.abspath(out_dir))
+    os.makedirs(parent, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=parent) as staging:
+        art_dir = os.path.join(staging, "art")
+        data = page_data(art_dir)  # before out_dir is emptied, so storage that can't be reached leaves the old page
+        shutil.rmtree(out_dir, ignore_errors=True)
+        os.makedirs(out_dir)
+        if os.path.isdir(art_dir):
+            os.rename(art_dir, os.path.join(out_dir, "art"))
     data["home"] = home
     data["collections_page"] = collections
-    data["art"] = os.path.relpath(art_dir, out_dir).replace(os.sep, "/")
     data["credit"] = {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL}
     store.write_text(os.path.join(out_dir, "index.html"), collections_page.fill(files["page.html"], data))
     for name in ("page.css", "page.js"):
