@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.24.0](https://github.com/kelsin/sync-roms/compare/v4.23.0...v4.24.0) (2026-11-30)
+
+
+### :video_game: Features
+
+* **esde:** add a zelda es-de theme ([#721](https://github.com/kelsin/sync-roms/issues/721)) ([127ff3e](https://github.com/kelsin/sync-roms/commit/127ff3ec0b7ea4c002f0e5d2958acebb53a71535))
+* **games:** add a public games page to the collections site ([#724](https://github.com/kelsin/sync-roms/issues/724)) ([6ee67c8](https://github.com/kelsin/sync-roms/commit/6ee67c889d2605a1df93ca00b793c695ea23ee55))
+* **pages:** serve site pictures from a Cloudflare R2 CDN ([#722](https://github.com/kelsin/sync-roms/issues/722)) ([bbc5d4c](https://github.com/kelsin/sync-roms/commit/bbc5d4c1399cb5720a5ce037ad6e7fbbd8ddbf0f))
+
 ## [4.23.0](https://github.com/kelsin/sync-roms/compare/v4.22.0...v4.23.0) (2026-11-30)
 
 
