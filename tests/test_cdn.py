@@ -162,6 +162,36 @@ class CdnTest(unittest.TestCase):
         self.assertEqual(self.client.deleted, [])
         self.assertEqual(len(self.client.objects), 3)
 
+    def test_prune_refuses_without_index_html(self):
+        site, _, _ = self._site()
+        empty = os.path.join(self._tmp.name, "empty")
+        os.makedirs(empty)
+        with self.assertRaises(ValueError):
+            self.cdn.prune(empty, False)
+        self.assertEqual(self.client.deleted, [])
+
+    def test_prune_refuses_when_no_page_mentions_the_cdn(self):
+        site, _, _ = self._site()
+        with open(os.path.join(site, "u1", "index.html"), "w") as f:
+            f.write("[]")
+        with self.assertRaises(ValueError):
+            self.cdn.prune(site, False)
+        self.assertEqual(self.client.deleted, [])
+
+    def test_prune_raises_when_a_delete_fails(self):
+        site, _, gone = self._site()
+        self.client.delete_objects = lambda Bucket, Delete: {"Errors": [{"Key": gone, "Code": "AccessDenied"}]}
+        with self.assertRaises(OSError):
+            self.cdn.prune(site, False)
+
+    def test_offload_non_ascii_name(self):
+        self.write("img/a/Zelda é.png")
+        self.html(json.dumps("img/a/Zelda é.png") + json.dumps("img/a/Zelda é.png", ensure_ascii=False))
+        urls = self.cdn.offload(self.page, ("img",))
+        url = urls["img/a/Zelda é.png"]
+        self.assertTrue(url.endswith("/Zelda%20%C3%A9.png"))
+        self.assertEqual(self.html(), json.dumps(url) * 2)
+
 
 if __name__ == "__main__":
     unittest.main()

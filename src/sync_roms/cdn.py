@@ -3,7 +3,6 @@ keys and points the page's `index.html` at them, so the GitHub Pages repo holds 
 its credentials live in the AWS profile `cdn_profile`, never in settings.json."""
 import hashlib
 import json
-import mimetypes
 import os
 import re
 import urllib.parse
@@ -61,7 +60,8 @@ class Cdn:
 
     def offload(self, page_dir, subdirs, dry_run=False):
         """Upload the images under page_dir/<subdir>, delete them locally and rewrite page_dir/index.html's quoted paths to their URLs.
-        Returns {path relative to page_dir (posix): url}. Raises on a failed upload before anything is deleted or rewritten."""
+        Returns {path relative to page_dir (posix): url}. Raises on a failed upload before anything is deleted or rewritten.
+        A dry run still removes the local images and rewrites the HTML, so call it on a throwaway build folder."""
         files = {}  # relative posix path -> (absolute path, key)
         for sub in subdirs:
             for root, _, names in os.walk(os.path.join(page_dir, sub)):
@@ -81,7 +81,7 @@ class Cdn:
                     body = f.read()
                 ext = os.path.splitext(path)[1].lower()
                 self.client().put_object(Bucket=self.bucket, Key=key, Body=body, CacheControl=CACHE_CONTROL,
-                                         ContentType=TYPES.get(ext) or mimetypes.guess_type(path)[0] or "application/octet-stream")
+                                         ContentType=TYPES[ext])
                 have.add(key)
         for path, _ in files.values():
             os.remove(path)
@@ -104,11 +104,18 @@ class Cdn:
         """Keys of this CDN that any index.html under site_dir points at."""
         prefix = self.base_url.rstrip("/") + "/"
         found = re.compile(r'"(' + re.escape(prefix) + r'[^"]*)"')
-        out = set()
+        out, pages, mentions = set(), 0, 0
         for root, _, names in os.walk(site_dir):
             if "index.html" in names:
+                pages += 1
                 with open(os.path.join(root, "index.html"), encoding="utf-8") as f:
-                    out.update(urllib.parse.unquote(u[len(prefix):]) for u in found.findall(f.read()))
+                    text = f.read()
+                mentions += prefix in text
+                out.update(urllib.parse.unquote(u[len(prefix):]) for u in found.findall(text))
+        if not pages:
+            raise ValueError(f"no index.html under {site_dir}: refusing to treat every picture as unreferenced")
+        if not mentions:
+            raise ValueError(f"no index.html under {site_dir} mentions {prefix}: refusing to treat every picture as unreferenced")
         return out
 
     def prune(self, site_dir, dry_run):
@@ -116,5 +123,7 @@ class Cdn:
         stale = sorted(self.keys() - self.referenced_keys(site_dir))
         if not dry_run:
             for i in range(0, len(stale), 1000):
-                self.client().delete_objects(Bucket=self.bucket, Delete={"Objects": [{"Key": k} for k in stale[i:i + 1000]]})
+                done = self.client().delete_objects(Bucket=self.bucket, Delete={"Objects": [{"Key": k} for k in stale[i:i + 1000]]})
+                if done and done.get("Errors"):
+                    raise OSError("couldn't delete " + ", ".join(e.get("Key", "?") for e in done["Errors"]))
         return stale
