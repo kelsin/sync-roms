@@ -190,7 +190,7 @@ TOPICS = {
   nothing. `refresh` runs it. The page already shows scraped names first.
 
   collections share builds the page when it isn't there yet, runs a small local server for only its
-  folder, and has tailscale serve forward https://<machine>.<tailnet>.ts.net/collections/ to it
+  folder, and has tailscale serve forward https://<machine>.<tailnet>.ts.net/roms/ to it
   (Serve and HTTPS must be on for your tailnet), then prints and copies the link. Run collections
   page to refresh the served page. The server stops with unshare, which also turns off just that
   path, or a restart: run share again after a restart.
@@ -198,12 +198,13 @@ TOPICS = {
   collections publish puts a public copy of the page (no storage paths, but your game lists; a
   game with no scraped name or saved title shows its file name) in a clone of the Pages repo
   (the pages_repo setting, default git@github.com:kelsin/sync-roms.games.git; kept in
-  ~/.sync-roms/cache/pages/), in collections/<user>/ (your login name, or --user NAME: lowercase
-  letters, digits, - and _), with the site's list of users at its root and the pixel art page
-  (every picture of the pixel themes) in pixel/ and the Zelda art page in zelda/, then
-  commits and pushes when anything changed, then waits until GitHub Pages has the page live
+  ~/.sync-roms/cache/pages/), in collections/<user>/ and games/<user>/ (your login name, or
+  --user NAME: lowercase letters, digits, - and _), with the site's list of users at its root
+  and the pixel art page (every picture of the pixel themes) in pixel/ and the Zelda art page
+  in zelda/, then commits and pushes when anything changed, then waits until GitHub Pages has
+  the page live
   (watching the deploy run with gh when it is installed and logged in; --no-wait doesn't wait).
-  Only your own folder, pixel/ and zelda/ are replaced. When storage can't be reached, or
+  Only your own folders, pixel/ and zelda/ are replaced. When storage can't be reached, or
   has no SPRUCE base theme, it publishes nothing.
   --dry-run lists what would change and pushes nothing.
   Setting up the repo and domain: docs/github-pages.md.

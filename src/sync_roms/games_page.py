@@ -122,14 +122,12 @@ def write_public(out_dir, home="/", collections_url="../"):
     _write(out_dir, home, collections_url, None)
 
 
-def write_local(page_path):
-    """With `rom_base` set, build the local games page in `games/` next to the collections page at page_path, each game
-    linking to its files there (see write_public; no credit, home is the collections page). False when it isn't set."""
-    base = collections_page.rom_base()
-    if not base:
-        return False
-    _write(os.path.join(os.path.dirname(os.path.abspath(page_path)), "games"), "../", "../", base)
-    return True
+def write_local(page_path, games_dir=None, collections_url="../"):
+    """Build the local games page in games_dir (default `games/` next to the collections page at page_path), linking to
+    the collections page at collections_url; with `rom_base` set each game links to its files there (see write_public; no
+    credit and no link home). Raises, as page_data does, when storage can't be reached."""
+    _write(games_dir or os.path.join(os.path.dirname(os.path.abspath(page_path)), "games"), None, collections_url,
+           collections_page.rom_base() or None)
 
 
 def _write(out_dir, home, collections_url, base):
@@ -146,7 +144,8 @@ def _write(out_dir, home, collections_url, base):
         os.makedirs(out_dir)
         if os.path.isdir(art_dir):
             os.rename(art_dir, os.path.join(out_dir, "art"))
-    data["home"] = home
+    if home is not None:
+        data["home"] = home
     data["collections_page"] = collections_url
     if not base:
         data["credit"] = {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL}

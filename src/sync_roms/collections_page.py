@@ -249,8 +249,28 @@ TEMPLATE_FILES = ("page.html", "page.css", "page.js")
 
 
 def DEFAULT_PATH():
-    """The page `collections page` writes without --out (the folder `collections share` serves)."""
-    return os.path.join(store.data_dir(), "share", "collections", "index.html")
+    """The page `collections page` writes without --out: `collections/` of the site `collections share` serves (SITE_GAMES is
+    its games page, next to it, and the site's own index.html redirects to the games page)."""
+    return os.path.join(store.data_dir(), "share", "collections", "collections", "index.html")
+
+
+SITE_GAMES = "../games/"
+REDIRECT = ('<!doctype html>\n<meta charset="utf-8">\n<title>Collections</title>\n'
+            '<meta http-equiv="refresh" content="0; url={url}">\n<a href="{url}">Continue</a>\n')
+
+
+def write_redirect(site):
+    """The site's index.html, sending to games/, unless it already does."""
+    html = REDIRECT.format(url="games/")
+    path = os.path.join(site, "index.html")
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == html:
+                return
+    except (OSError, ValueError):
+        pass
+    os.makedirs(site, exist_ok=True)
+    store.write_text(path, html)
 
 
 def template_files():
@@ -268,7 +288,7 @@ def fill(html, data):
     return html.replace('id="page-data">{}<', f'id="page-data">{block}<', 1)
 
 
-def render(data=None):
+def render(data=None, games="games/"):
     """The self-contained page: the template with its style and script inlined and data (default page_data()) in its data block."""
     files = template_files()
     html = files["page.html"]
@@ -276,21 +296,20 @@ def render(data=None):
     html = html.replace('<script src="page.js"></script>', f"<script>\n{files['page.js']}</script>", 1)
     if data is None:
         data = page_data()
-        if rom_base():
-            data["games"] = "games/"  # the local games page next to it (games_page.write_local)
+        data["games"] = games  # the local games page next to it (games_page.write_local)
     return fill(html, data)
 
 
-def write_page(path):
-    """Write the page to path (folders made, atomically)."""
-    html = render()
+def write_page(path, games="games/"):
+    """Write the page to path (folders made, atomically); games is its link to the local games page."""
+    html = render(games=games)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     store.write_text(path, html)
 
 
-def update_page(path):
+def update_page(path, games="games/"):
     """Write the page unless path already holds exactly it. True when written (missing or out of date)."""
-    html = render()
+    html = render(games=games)
     try:
         with open(path, encoding="utf-8") as f:
             if f.read() == html:
@@ -302,16 +321,16 @@ def update_page(path):
     return True
 
 
-def write_public(out_dir, home="/"):
+def write_public(out_dir, home="/", games="games/"):
     """Build the public page in out_dir, emptied first: index.html (the template's page with its data, no game paths
-    and a link to home), page.css, page.js and art/*.webp. Raises (see page_data's strict) when storage can't be
+    a link to home and one to the games page at games), page.css, page.js and art/*.webp. Raises (see page_data's strict) when storage can't be
     reached, rather than writing a page with its tags, sizes or scraped names missing."""
     shutil.rmtree(out_dir, ignore_errors=True)
     os.makedirs(out_dir)
     files = template_files()
     data = page_data(public=True, art_dir=os.path.join(out_dir, "art"), strict=True)
     data["home"] = home
-    data["games"] = "games/"
+    data["games"] = games
     data["credit"] = {"text": CREDIT_TEXT, "url": CREDIT_URL}
     store.write_text(os.path.join(out_dir, "index.html"), fill(files["page.html"], data))
     for name in ("page.css", "page.js"):

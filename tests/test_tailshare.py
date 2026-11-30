@@ -11,16 +11,16 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
-from sync_roms import cli, collections_page, commands, store, tailshare  # noqa: E402
+from sync_roms import cli, collections_page, commands, games_page, store, tailshare  # noqa: E402
 
-LINK = "https://box.tail1.ts.net/collections/"
+LINK = "https://box.tail1.ts.net/roms/"
 STATUS = {"Self": {"DNSName": "box.tail1.ts.net."}}
 PORT = tailshare.DEFAULT_PORT
 TARGET = f"http://127.0.0.1:{PORT}"
-SERVE = ["tailscale", "serve", "--bg", "--yes", "--https=443", "--set-path", "/collections", TARGET]
+SERVE = ["tailscale", "serve", "--bg", "--yes", "--https=443", "--set-path", "/roms", TARGET]
 
 
-def serving(mount="/collections", port=PORT, key="box.tail1.ts.net:443"):
+def serving(mount="/roms", port=PORT, key="box.tail1.ts.net:443"):
     return {"Web": {key: {"Handlers": {mount: {"Proxy": f"http://127.0.0.1:{port}"}}}}}
 
 
@@ -39,16 +39,22 @@ class Tailscale(helpers.DataDir):
         self.enterContext(mock.patch.object(tailshare.shutil, "which", lambda n: "/bin/" + n))
         self.enterContext(mock.patch.object(tailshare.subprocess, "run", self.run_cmd))
         self.html = "page"
-        self.enterContext(mock.patch.object(collections_page, "render", lambda: self.html))
+        def write_local(page, games_dir=None, collections_url="../"):
+            games_dir = games_dir or os.path.join(os.path.dirname(page), "games")
+            os.makedirs(games_dir, exist_ok=True)
+            with open(os.path.join(games_dir, "index.html"), "w") as f:
+                f.write(collections_url)
+        self.enterContext(mock.patch.object(games_page, "write_local", write_local))
+        self.enterContext(mock.patch.object(collections_page, "render", lambda games="games/": self.html))
         self.writes = []
         real_write = collections_page.store.write_text
 
         def write_text(path, text, **kw):
-            if path.endswith("index.html"):
+            if path == collections_page.DEFAULT_PATH():
                 self.writes.append(path)
             return real_write(path, text, **kw)
         self.enterContext(mock.patch.object(collections_page.store, "write_text", write_text))
-        self.page = os.path.join(tailshare.SHARE_DIR(), "index.html")
+        self.page = collections_page.DEFAULT_PATH()
         self.alive, self.listening, self.killed, self.popens = set(), set(), [], []
         self.enterContext(mock.patch.object(tailshare.subprocess, "Popen", self.popen))
         self.enterContext(mock.patch.object(tailshare.os, "kill", self.kill))
@@ -90,7 +96,7 @@ class Share(Tailscale):
     def test_share_writes_and_serves(self):
         self.assertEqual(tailshare.share(), (LINK, True, True))
         self.assertEqual(self.writes, [self.page])
-        self.assertEqual(self.page, os.path.join(self.tmp.name, "share", "collections", "index.html"))
+        self.assertEqual(self.page, os.path.join(self.tmp.name, "share", "collections", "collections", "index.html"))
         self.assertIn(SERVE, self.argvs())
         [(argv, kw)] = self.popens
         self.assertEqual(argv, [sys.executable, "-I", "-m", "http.server", "--bind", "127.0.0.1", "--directory",
@@ -101,7 +107,7 @@ class Share(Tailscale):
         self.assertEqual(self.read("share-server.json"), {"pid": 4321, "port": PORT})
 
     def test_share_rebuilds_an_out_of_date_page_even_when_already_shared(self):
-        os.makedirs(tailshare.SHARE_DIR())
+        os.makedirs(os.path.dirname(self.page))
         with open(self.page, "w") as f:
             f.write("old")
         self.running()
@@ -110,9 +116,12 @@ class Share(Tailscale):
         self.assertEqual(self.writes, [self.page])
 
     def test_share_keeps_existing_page_server_and_serve(self):
-        os.makedirs(tailshare.SHARE_DIR())
+        os.makedirs(os.path.dirname(self.page))
         with open(self.page, "w") as f:
             f.write("page")
+        os.makedirs(os.path.join(tailshare.SHARE_DIR(), "games"))
+        with open(os.path.join(tailshare.SHARE_DIR(), "games", "index.html"), "w") as f:
+            f.write("games")
         self.running()
         self.serve_status = SERVING
         self.assertEqual(tailshare.share(), (LINK, False, False))
@@ -120,9 +129,14 @@ class Share(Tailscale):
         self.assertEqual(self.popens, [])
         self.assertFalse([a for a in self.argvs() if "--bg" in a or "off" in a])
 
+    def test_share_writes_the_redirect_to_the_games_page(self):
+        tailshare.share()
+        with open(os.path.join(tailshare.SHARE_DIR(), "index.html"), encoding="utf-8") as f:
+            self.assertIn('url=games/"', f.read())
+
     def test_trailing_slash_mount_counts(self):
         self.running()
-        self.serve_status = serving("/collections/")
+        self.serve_status = serving("/roms/")
         self.assertEqual(tailshare.share()[2], False)
         self.assertFalse([a for a in self.argvs() if "--bg" in a])
 
@@ -163,10 +177,10 @@ class Share(Tailscale):
         self.assertEqual(self.read("share-server.json")["port"], 50123)
 
     def test_old_port_turned_off_then_served(self):
-        self.serve_status = serving("/collections/", port=9001)
+        self.serve_status = serving("/roms/", port=9001)
         tailshare.share()
         argvs = [a for a in self.argvs() if a[:3] != ["tailscale", "serve", "status"] and a[1] == "serve"]
-        self.assertEqual(argvs, [["tailscale", "serve", "--https=443", "--set-path", "/collections/", "off"], SERVE])
+        self.assertEqual(argvs, [["tailscale", "serve", "--https=443", "--set-path", "/roms/", "off"], SERVE])
 
     def test_server_that_never_listens_fails(self):
         def popen(argv, **kw):
@@ -274,8 +288,8 @@ class Robust(Tailscale):
                 self.assertIsNone(tailshare.serving())
 
     def test_serving_finds_handler(self):
-        with mock.patch.object(tailshare.subprocess, "run", self.with_serve(json.dumps(serving("/collections/")))):
-            self.assertEqual(tailshare.serving(), ("box.tail1.ts.net:443", "/collections/", TARGET))
+        with mock.patch.object(tailshare.subprocess, "run", self.with_serve(json.dumps(serving("/roms/")))):
+            self.assertEqual(tailshare.serving(), ("box.tail1.ts.net:443", "/roms/", TARGET))
 
     def test_status_bad_json_fails_cleanly(self):
         for out in ("not json", "[]", '{"Self": null}', '{"Self": 5}', '{"Self": {}}'):
@@ -298,9 +312,9 @@ class Unshare(Tailscale):
 
     def test_unshare_turns_off_found_mount_and_stops_server(self):
         self.running()
-        self.serve_status = serving("/collections/")
+        self.serve_status = serving("/roms/")
         self.assertTrue(tailshare.unshare())
-        self.assertIn(["tailscale", "serve", "--https=443", "--set-path", "/collections/", "off"], self.argvs())
+        self.assertIn(["tailscale", "serve", "--https=443", "--set-path", "/roms/", "off"], self.argvs())
         self.assertFalse([a for a in self.argvs() if "reset" in a])
         self.assertEqual(self.killed, [(99, signal.SIGTERM)])
         self.assertFalse(os.path.exists(tailshare.STATE_FILE()))

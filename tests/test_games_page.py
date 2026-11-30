@@ -198,15 +198,29 @@ class RomLinks(GamesPage):
     def test_write_local_next_to_the_collections_page(self):
         self.listing(["snes/Game (USA).sfc"])
         page = pathlib.Path(self.tmp.name) / "share" / "collections" / "index.html"
-        self.assertFalse(games_page.write_local(str(page)))
-        self.assertFalse((page.parent / "games").exists())
+        with contextlib.redirect_stdout(io.StringIO()):
+            games_page.write_local(str(page))
+        data = json.loads(DATA_BLOCK.search((page.parent / "games" / "index.html").read_text(encoding="utf-8")).group(1))
+        self.assertNotIn("u", data["games"][0])  # no rom_base: no links to the files
         usersettings.save_settings({"rom_base": self.BASE + "/"})
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertTrue(games_page.write_local(str(page)))
+            games_page.write_local(str(page))
         data = json.loads(DATA_BLOCK.search((page.parent / "games" / "index.html").read_text(encoding="utf-8")).group(1))
         self.assertEqual(data["games"][0]["u"], [f"{self.BASE}/snes/Game%20(USA).sfc"])
         self.assertEqual(data["collections_page"], "../")
         self.assertNotIn("credit", data)
+        self.assertNotIn("home", data)  # the local page has no list of users to go back to
+
+    def test_write_local_in_the_share_site(self):
+        self.listing(["snes/Game (USA).sfc"])
+        usersettings.save_settings({"rom_base": self.BASE + "/"})
+        site = pathlib.Path(self.tmp.name) / "site"
+        page = site / "collections" / "index.html"
+        with contextlib.redirect_stdout(io.StringIO()):
+            games_page.write_local(str(page), str(site / "games"), "../collections/")
+        data = json.loads(DATA_BLOCK.search((site / "games" / "index.html").read_text(encoding="utf-8")).group(1))
+        self.assertEqual(data["collections_page"], "../collections/")
+        self.assertNotIn("home", data)
 
 
 class Template(GamesPage):

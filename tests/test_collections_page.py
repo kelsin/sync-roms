@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
-from sync_roms import collections, collections_page, inventory, names, previews, scrape_plan, store, tags, usersettings  # noqa: E402
+from sync_roms import collections, collections_page, games_page, inventory, names, previews, scrape_plan, store, tags, usersettings  # noqa: E402
 
 SMW = "snes/Super Mario World (USA).zip"
 TAGS = {"mario": {"name": "Mario", "emoji": "🍄"}, "platformers": {"name": "Platformers", "emoji": "🏃"}}
@@ -214,12 +214,11 @@ class RomLinks(PageSetup):
         self.assertEqual(game["paths"], ["psx/G.m3u", "psx/G (Disc 1).chd"])
         self.assertEqual(game["urls"], ["http://nas:5005/roms/psx/G.m3u", "http://nas:5005/roms/psx/G%20(Disc%201).chd"])
 
-    def test_render_links_to_the_local_games_page_only_with_rom_base(self):
+    def test_render_links_to_the_local_games_page(self):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
         usersettings.save_settings({})
-        self.assertNotIn('"games": "games/"', collections_page.render())
-        usersettings.save_settings({"rom_base": "https://nas/roms"})
         self.assertIn('"games": "games/"', collections_page.render())
+        self.assertIn('"games": "../games/"', collections_page.render(games="../games/"))
 
     def test_public_data_has_no_urls(self):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
@@ -444,6 +443,13 @@ class CommandTest(helpers.Cmd):
         self.enterContext(mock.patch.object(tags, "load", tag_data))
         self.opened = self.enterContext(mock.patch("webbrowser.open", return_value=True))
 
+        def write_local(page, games_dir=None, collections_url="../"):
+            games_dir = games_dir or os.path.join(os.path.dirname(page), "games")
+            os.makedirs(games_dir, exist_ok=True)
+            with open(os.path.join(games_dir, "index.html"), "w") as f:
+                f.write("games")
+        self.enterContext(mock.patch.object(games_page, "write_local", write_local))
+
     def save(self, name):
         collections.save_collection({"id": "mario", "name": name, "description": "d", "games": []})
 
@@ -454,12 +460,16 @@ class CommandTest(helpers.Cmd):
         self.save("Plumber Picks")
         self.assertEqual(self.page(), 0)
         path = collections_page.DEFAULT_PATH()
-        self.assertEqual(path, os.path.join(store.data_dir(), "share", "collections", "index.html"))
+        self.assertEqual(path, os.path.join(store.data_dir(), "share", "collections", "collections", "index.html"))
+        site = os.path.dirname(os.path.dirname(path))
+        with open(os.path.join(site, "index.html"), encoding="utf-8") as f:
+            self.assertIn('url=games/"', f.read())
+        self.assertTrue(os.path.exists(os.path.join(site, "games", "index.html")))
         with open(path, encoding="utf-8") as f:
             html = f.read()
         self.assertIn("Plumber Picks", html)
         self.assertNotIn('id="page-data">{}<', html)
-        self.opened.assert_called_once_with(pathlib.Path(path).as_uri())
+        self.opened.assert_called_once_with(pathlib.Path(os.path.join(site, "index.html")).as_uri())
 
     def test_out_writes_elsewhere(self):
         self.save("Plumber Picks")

@@ -1395,11 +1395,20 @@ def collections_import_cmd(args):
 
 
 def collections_page_cmd(args):
-    path = os.path.abspath(os.path.expanduser(args.out)) if args.out else collections_page.DEFAULT_PATH()
-    collections_page.write_page(path)
-    games_page.write_local(path)
+    if args.out:
+        path = os.path.abspath(os.path.expanduser(args.out))
+        collections_page.write_page(path)
+        games_page.write_local(path)
+        target = path
+    else:  # the site `collections share` serves: collections/, games/ and an index.html sending to games/
+        path = collections_page.DEFAULT_PATH()
+        site = os.path.dirname(os.path.dirname(path))
+        collections_page.write_page(path, collections_page.SITE_GAMES)
+        games_page.write_local(path, os.path.join(site, "games"), "../collections/")
+        collections_page.write_redirect(site)
+        target = os.path.join(site, "index.html")
     print(path)
-    if not webbrowser.open(pathlib.Path(path).as_uri()):
+    if not webbrowser.open(pathlib.Path(target).as_uri()):
         ui.fail("Couldn't open a browser: open the file above yourself", 1)
     return 0
 

@@ -51,19 +51,20 @@ def _offload(cdn, page_dir, subdir, dry_run):
 
 
 def build(site_dir, user, cdn=None, dry_run=False):
-    """Write user's public page into site_dir/collections/<user>/ and its games page into `games/` there, the pixel art page into site_dir/pixel/, the Zelda art page into site_dir/zelda/ and the
-    site's shared files: CNAME, .nojekyll, the `collections/` redirect to the root, the old `pixel-art/` redirect to
+    """Write user's public page into site_dir/collections/<user>/ and its games page into site_dir/games/<user>/, the pixel art page into site_dir/pixel/, the Zelda art page into site_dir/zelda/ and the
+    site's shared files: CNAME, .nojekyll, the `collections/` and `games/` redirects to the root, the old `pixel-art/` redirect to
     `pixel/` (anything an earlier publish left in `pixel-art/` is removed), and the root list of every user
     with a page. With a cdn (cdn.Cdn), each page's pictures are uploaded to it, taken out of site_dir and its page pointed at
     them (a dry run uploads nothing); UploadFailed when one can't be. ValueError for an invalid user."""
     if not valid_user(user):
         raise ValueError(f"invalid user name: {user!r}")
     collections_dir = os.path.join(site_dir, "collections")
-    collections_page.write_public(os.path.join(collections_dir, user), home="/")
+    games_root = os.path.join(site_dir, "games")
+    collections_page.write_public(os.path.join(collections_dir, user), home="/", games=f"/games/{user}/")
     if cdn:
         _offload(cdn, os.path.join(collections_dir, user), "art", dry_run)
-    games_dir = os.path.join(collections_dir, user, "games")
-    games_page.write_public(games_dir, home="/", collections_url="../")
+    games_dir = os.path.join(games_root, user)
+    games_page.write_public(games_dir, home="/", collections_url=f"/collections/{user}/")
     if cdn:
         _offload(cdn, games_dir, "art", dry_run)
     pixel_art_page.write(os.path.join(site_dir, "pixel"))
@@ -77,7 +78,8 @@ def build(site_dir, user, cdn=None, dry_run=False):
         _offload(cdn, os.path.join(site_dir, "zelda"), "img", dry_run)
     store.write_text(os.path.join(site_dir, "CNAME"), DOMAIN + "\n")
     store.write_text(os.path.join(site_dir, ".nojekyll"), "")
-    store.write_text(os.path.join(collections_dir, "index.html"), _template("redirect.html"))
+    for folder in (collections_dir, games_root):
+        store.write_text(os.path.join(folder, "index.html"), _template("redirect.html"))
     users = sorted(name for name in os.listdir(collections_dir)
                    if os.path.isfile(os.path.join(collections_dir, name, "index.html")))
     items = "\n".join(f'    <li><a href="collections/{html.escape(name)}/">{html.escape(name)}</a></li>' for name in users)

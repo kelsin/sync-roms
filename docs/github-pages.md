@@ -1,8 +1,8 @@
 # Publishing your collections to GitHub Pages
 
-`sync-roms collections publish` puts a public copy of your collections page at `https://sync-roms.games/collections/<user>/` and a games page at `https://sync-roms.games/collections/<user>/games/`, with a list of every user's page at `https://sync-roms.games/`, and rebuilds the pixel art page at `https://sync-roms.games/pixel/` (every picture of the spruceOS and ES-DE pixel themes, with its theme files and sizes) and the Zelda art page at `https://sync-roms.games/zelda/` (every picture of the Zelda theme). Building it needs the `SPRUCE` base theme in storage: without it nothing is published. The site is a GitHub repo served by GitHub Pages. These are the one-time steps to set it up.
+`sync-roms collections publish` puts a public copy of your collections page at `https://sync-roms.games/collections/<user>/` and a games page at `https://sync-roms.games/games/<user>/`, with a list of every user's page at `https://sync-roms.games/`, and rebuilds the pixel art page at `https://sync-roms.games/pixel/` (every picture of the spruceOS and ES-DE pixel themes, with its theme files and sizes) and the Zelda art page at `https://sync-roms.games/zelda/` (every picture of the Zelda theme). Building it needs the `SPRUCE` base theme in storage: without it nothing is published. The site is a GitHub repo served by GitHub Pages. These are the one-time steps to set it up.
 
-The games page lists every game in storage, not only the ones in your collections: its title, system, year, tags, languages and collections, with a small and a large cover for each game, on the CDN like the collections page's (a game in both shares one copy, since keys come from the picture's content). Publishing it makes your whole library public. The first publish takes long, because every cover is read once (kept in `cache/preview-cache/` for the next ones), encoded and uploaded; later ones upload only new or changed pictures. The collections page has no storage paths, but it does list your games; a game with no scraped name or saved title shows its file name (without the extension). The Pages repo is public and its history keeps every earlier publish, so games you remove stay readable there, and each commit carries your git author name and email. Each publish replaces only your own `collections/<user>/` folder and the `games/` inside it and the shared `pixel/` and `zelda/` pages; other users' folders stay as they are.
+The games page lists every game in storage, not only the ones in your collections: its title, system, year, tags, languages and collections, with a small and a large cover for each game, on the CDN like the collections page's (a game in both shares one copy, since keys come from the picture's content). Publishing it makes your whole library public. The first publish takes long, because every cover is read once (kept in `cache/preview-cache/` for the next ones), encoded and uploaded; later ones upload only new or changed pictures. The collections page has no storage paths, but it does list your games; a game with no scraped name or saved title shows its file name (without the extension). The Pages repo is public and its history keeps every earlier publish, so games you remove stay readable there, and each commit carries your git author name and email. Each publish replaces only your own `collections/<user>/` and `games/<user>/` folders and the shared `pixel/` and `zelda/` pages; other users' folders stay as they are.
 
 ## 1. Create the repo
 
@@ -89,9 +89,9 @@ Wait for GitHub to issue the certificate (the repo's Settings → Pages says whe
 ## 9. Check
 
 - `https://sync-roms.games/` lists the users.
-- `https://sync-roms.games/collections` goes back to that list.
+- `https://sync-roms.games/collections` and `/games` go back to that list.
 - `https://sync-roms.games/collections/kelsin/` shows the page, with **← All users** back to the list and **All games →** to the games page.
-- `https://sync-roms.games/collections/kelsin/games/` shows every game, with links back to the list and to the collections page.
+- `https://sync-roms.games/games/kelsin/` shows every game, with links back to the list and to the collections page.
 - `https://sync-roms.games/pixel/` shows the pixel art page, linked from the list; `https://sync-roms.games/pixel-art/` redirects to it.
 - `https://sync-roms.games/zelda/` shows the Zelda art page, linked from the list.
 
