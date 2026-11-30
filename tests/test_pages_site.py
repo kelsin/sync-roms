@@ -184,6 +184,15 @@ class Site(SiteCase):
         self.assertIn("nothing was published", err.getvalue())
         self.assertEqual(git_ls_tree(self.bare, "main"), [])
 
+    def test_publish_bad_cdn_endpoint_pushes_nothing(self):
+        self.enterContext(mock.patch.object(pixel_art_page, "write", stub_pixel_art_with_images))
+        with mock.patch.object(self.cdn, "client", side_effect=ValueError("Invalid endpoint: no-scheme")), \
+                contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as raised:
+            pages_site.publish("kelsin")
+        self.assertEqual(raised.exception.code, 1)
+        self.assertIn("couldn't be uploaded to the CDN", err.getvalue())
+        self.assertEqual(git_ls_tree(self.bare, "main"), [])
+
     def test_publish_dry_run_uploads_nothing(self):
         self.enterContext(mock.patch.object(pixel_art_page, "write", stub_pixel_art_with_images))
         pages_site.publish("kelsin", dry_run=True)

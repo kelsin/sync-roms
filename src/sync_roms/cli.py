@@ -629,7 +629,8 @@ TOPICS = {
   from the card.
 
   config push USER@HOST copies settings.json, without bucket, root, endpoint, profile,
-  write_profile, mirror, eject and storage_cache_declined (the device keeps its own), and every
+  write_profile, mirror, eject, storage_cache_declined and the cdn_* settings (the device keeps
+  its own), and every
   collection to the device's data folder over ssh (BatchMode, so an SSH key must already work);
   the device's other settings and collections are made to match this machine's (its previous
   settings.json is kept as settings.json.bak). It lists the settings and collections it adds,

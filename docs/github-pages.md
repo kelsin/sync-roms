@@ -18,16 +18,7 @@ sync-roms config set pages_repo git@github.com:<you>/sync-roms.games.git
 
 Pushing uses your own git and SSH setup, so `git push` to that URL must work from this machine.
 
-## 3. Publish once
-
-```bash
-sync-roms collections publish            # your login name as the folder
-sync-roms collections publish --user NAME  # or another name: lowercase letters, digits, - and _
-```
-
-This creates the `main` branch, which GitHub needs before you can turn Pages on. `--dry-run` lists what would change and pushes nothing.
-
-## 4. Set up the art CDN
+## 3. Set up the art CDN
 
 The site's pictures are served from a Cloudflare R2 bucket rather than the Pages repo. Its settings are `cdn_bucket`, `cdn_url`, `cdn_endpoint` and `cdn_profile`.
 
@@ -50,7 +41,18 @@ sync-roms collections prune-art --dry-run   # list the unused pictures, delete n
 sync-roms collections prune-art             # list them, ask Yes/No, then delete (--yes skips the question)
 ```
 
+Don't run `prune-art` while anyone is publishing: a picture uploaded after the bucket was listed is safe, but one uploaded before its page is pushed looks unused (the publisher's next publish uploads missing pictures again). Everyone who publishes to one bucket must use the same `cdn_url`, because `prune-art` only counts URLs under its own `cdn_url` as referenced.
+
 It resets the clone to the repo's `main` first and keeps every picture any page there references, other users' too, so run it after they have republished: a page still pointing at a deleted picture would show it broken. It deletes nothing, and exits 1, when `main` doesn't exist or no page on it names the CDN.
+
+## 4. Publish once
+
+```bash
+sync-roms collections publish            # your login name as the folder
+sync-roms collections publish --user NAME  # or another name: lowercase letters, digits, - and _
+```
+
+The CDN settings from step 3 must be set first: a publish without them stops. This creates the `main` branch, which GitHub needs before you can turn Pages on. `--dry-run` lists what would change and pushes nothing.
 
 ## 5. Turn on Pages
 
