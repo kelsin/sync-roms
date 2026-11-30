@@ -609,6 +609,9 @@ TOPICS = {
   ids, e.g. gba,snes). root and mirror must be absolute paths (~ is expanded). The password is saved
   but never printed; `scrape --set-credentials` asks for it without echoing it. pages_repo (text) is
   the git URL `collections publish` pushes to (default git@github.com:kelsin/sync-roms.games.git).
+  cdn_bucket, cdn_url, cdn_endpoint and cdn_profile (text) name the R2 bucket that holds the site's
+  pictures: its name, its public base URL, its S3 endpoint and the AWS profile with its keys
+  (default roms-cdn).
 
   ra_mode (Manual, Disabled, Casual, Softcore or Hardcore), ra_username, ra_password and ra_api_key
   (text, the last two never printed), ra_offline_proxy and ra_proxy_stats (true or false): the

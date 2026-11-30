@@ -672,7 +672,8 @@ CONFIG_KINDS = {"bucket": str, "root": str, "endpoint": str, "profile": str, "wr
                 "eject": bool, "storage_cache_declined": bool, "surprise_ttl_days": int, "surprise_excluded_systems": list,
                 "screenscraper_user": str, "screenscraper_password": str, "ra_mode": str, "ra_username": str,
                 "ra_password": str, "ra_api_key": str, "ra_offline_proxy": bool,
-                "ra_proxy_stats": bool, "syncthing": bool, "pages_repo": str}  # the settings `config set` and `config unset` take
+                "ra_proxy_stats": bool, "syncthing": bool, "pages_repo": str,
+                "cdn_bucket": str, "cdn_url": str, "cdn_endpoint": str, "cdn_profile": str}  # the settings `config set` and `config unset` take
 HIDDEN = {"screenscraper_password", "ra_password", "ra_api_key"}  # set, never printed
 ACCOUNTS = {"screenscraper_user", "ra_username"}  # `config show` says only that they are set
 
