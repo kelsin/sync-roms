@@ -4,7 +4,7 @@
   var tagDefs = data.tags || {};
   var systems = data.systems || {};
   var list = data.collections || [];
-  var hasPaths = list.some(function (c) { return (c.games || []).some(function (g) { return (g.paths || []).length; }); });
+  var hasPaths = list.some(function (c) { return (c.games || []).some(function (g) { return (g.paths || []).length && !(g.urls || []).length; }); });
   var hasArt = list.some(function (c) { return (c.games || []).some(function (g) { return g.img; }); });
   var pressed = new Set();
   var cards = [];
@@ -298,7 +298,7 @@
     });
     row.appendChild(tagCell);
     if (hasPaths) {
-      var paths = (urls.length ? urls : (game.paths || [])).join("\n");
+      var paths = (game.paths || []).join("\n");
       var button = el("button", "copy", "Copy");
       button.type = "button";
       button.title = paths;
