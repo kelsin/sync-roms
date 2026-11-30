@@ -1,5 +1,5 @@
 """Share the collections page on the tailnet (`sync-roms collections share`): a local http.server for its own folder
-only, which tailscale serve proxies to at /collections."""
+only, which tailscale serve proxies to at /roms."""
 import json
 import os
 import re
@@ -12,7 +12,7 @@ import time
 
 from . import collections_page, games_page, store, ui
 
-PATH = "/collections"
+PATH = "/roms"
 MOUNTS = (PATH, PATH + "/")
 DEFAULT_PORT = 8737
 SERVE_TIMEOUT = 30
@@ -22,7 +22,7 @@ CLIPBOARD = (["pbcopy"], ["clip"], ["wl-copy"], ["xclip", "-selection", "clipboa
 
 def SHARE_DIR():
     """The only folder the local server serves: the folder of the page, never the data folder."""
-    return os.path.dirname(collections_page.DEFAULT_PATH())
+    return os.path.dirname(os.path.dirname(collections_page.DEFAULT_PATH()))
 
 
 def STATE_FILE():
@@ -58,7 +58,7 @@ def _tailscale(*args, timeout=60):
 
 
 def serving():
-    """(host:443 key, mount, proxy) of tailscale serve's handler at /collections or /collections/, else None
+    """(host:443 key, mount, proxy) of tailscale serve's handler at /roms or /roms/, else None
     (unreadable or unexpected output: not serving)."""
     out = _tailscale("serve", "status", "--json").strip()
     try:
@@ -146,12 +146,13 @@ def _start_server():
 def share():
     """Write the page when missing or out of date, run its local server and have tailscale serve proxy to it. Returns (link, built,
     started): started when the server or the serve entry had to be set up."""
-    page = os.path.join(SHARE_DIR(), "index.html")
-    built = collections_page.update_page(page)
-    games = os.path.join(SHARE_DIR(), "games", "index.html")
-    if collections_page.rom_base() and (built or not os.path.exists(games)):
-        games_page.write_local(page)
+    page = collections_page.DEFAULT_PATH()
+    built = collections_page.update_page(page, collections_page.SITE_GAMES)
+    games_dir = os.path.join(SHARE_DIR(), "games")
+    if built or not os.path.exists(os.path.join(games_dir, "index.html")):
+        games_page.write_local(page, games_dir, "../collections/")
         built = True
+    collections_page.write_redirect(SHARE_DIR())
     found = serving()
     running = _running()
     port = running[1] if running else _start_server()
@@ -169,7 +170,7 @@ def share():
 
 
 def unshare():
-    """Turn off the handler found at /collections (only that one) and stop the local server. False when neither was
+    """Turn off the handler found at /roms (only that one) and stop the local server. False when neither was
     there."""
     found = serving()
     if found:
