@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.26.0](https://github.com/kelsin/sync-roms/compare/v4.25.0...v4.26.0) (2026-11-30)
+
+
+### :video_game: Features
+
+* **collections:** show progress while making game art ([#728](https://github.com/kelsin/sync-roms/issues/728)) ([42966da](https://github.com/kelsin/sync-roms/commit/42966dafae4dd6546e57e1b5967ace20d610bc48))
+
 ## [4.25.0](https://github.com/kelsin/sync-roms/compare/v4.24.0...v4.25.0) (2026-11-30)
 
 
