@@ -40,14 +40,18 @@ def _template(name):
 
 
 def build(site_dir, user):
-    """Write user's public page into site_dir/collections/<user>/, the pixel art page into site_dir/pixel-art/, the Zelda art page into site_dir/zelda/ and the
-    site's shared files: CNAME, .nojekyll, the `collections/` redirect to the root, and the root list of every user
+    """Write user's public page into site_dir/collections/<user>/, the pixel art page into site_dir/pixel/, the Zelda art page into site_dir/zelda/ and the
+    site's shared files: CNAME, .nojekyll, the `collections/` redirect to the root, the old `pixel-art/` redirect to
+    `pixel/` (anything an earlier publish left in `pixel-art/` is removed), and the root list of every user
     with a page. ValueError for an invalid user."""
     if not valid_user(user):
         raise ValueError(f"invalid user name: {user!r}")
     collections_dir = os.path.join(site_dir, "collections")
     collections_page.write_public(os.path.join(collections_dir, user), home="/")
-    pixel_art_page.write(os.path.join(site_dir, "pixel-art"))
+    pixel_art_page.write(os.path.join(site_dir, "pixel"))
+    shutil.rmtree(os.path.join(site_dir, "pixel-art"), ignore_errors=True)
+    os.makedirs(os.path.join(site_dir, "pixel-art"))
+    store.write_text(os.path.join(site_dir, "pixel-art", "index.html"), _template("pixel-art-redirect.html"))
     zelda_art_page.write(os.path.join(site_dir, "zelda"))
     store.write_text(os.path.join(site_dir, "CNAME"), DOMAIN + "\n")
     store.write_text(os.path.join(site_dir, ".nojekyll"), "")
