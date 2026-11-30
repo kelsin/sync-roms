@@ -89,8 +89,22 @@ def _game_arts(buckets, art_dir):
     """{bucket: _game_art} for the distinct buckets, made in parallel."""
     buckets = sorted(set(buckets))
     print(f"🖼️  Game art for {len(buckets)} games…", flush=True)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        return dict(zip(buckets, pool.map(lambda b: _game_art(b, art_dir), buckets)))
+    total, done = len(buckets), [0]
+    bar = ui.ProgressBar(total, lambda: done[0] / max(total, 1))
+    results = {}
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            futures = {pool.submit(_game_art, b, art_dir): b for b in buckets}
+            pending = set(futures)
+            while pending:
+                finished, pending = concurrent.futures.wait(pending, timeout=ui.POLL)
+                for future in finished:
+                    results[futures[future]] = future.result()
+                done[0] = len(results)
+                bar.draw(done[0])
+    finally:
+        bar.clear()
+    return {b: results[b] for b in buckets}
 
 
 def _tag_definitions(strict=False):
