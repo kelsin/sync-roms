@@ -15,6 +15,11 @@ REGIONS = ENGLISH_REGIONS | {
     "Serbia", "Slovakia", "Slovenia", "Estonia", "Latvia", "Lithuania", "Iceland", "Indonesia", "Thailand", "Vietnam",
     "Philippines", "Malaysia", "Singapore", "Egypt", "Saudi Arabia", "Peru", "Colombia", "Venezuela", "Uruguay",
     "Macao", "Unknown"}
+REGION_LANGUAGES = {
+    "Japan": "Ja", "Korea": "Ko", "China": "Zh", "Taiwan": "Zh", "Hong Kong": "Zh", "France": "Fr", "Germany": "De",
+    "Austria": "De", "Spain": "Es", "Mexico": "Es", "Argentina": "Es", "Latin America": "Es", "Chile": "Es",
+    "Italy": "It", "Netherlands": "Nl", "Brazil": "Pt", "Portugal": "Pt", "Sweden": "Sv", "Denmark": "Da",
+    "Norway": "No", "Finland": "Fi", "Poland": "Pl", "Russia": "Ru"}
 LANGUAGE = re.compile(r"^[A-Z][a-z](-[A-Za-z]+)?$")
 
 US = "\U0001F1FA\U0001F1F8"
@@ -93,6 +98,25 @@ def english(name):
     """True when the ROM is in English (a `[T-En` translation, an English language tag, else an English region), False
     when it isn't, None when the name says nothing."""
     return _english(name, _deciding(name))
+
+
+def codes(key):
+    """(language codes, from_region): the codes of the language group in file order (`-variants` dropped, duplicates
+    removed), else of the region group (an English region gives `En`, others `REGION_LANGUAGES`), with from_region True.
+    A `[T-En` translation puts `En` first. No information gives ([], False)."""
+    name = stem(key)
+    found = _deciding(name)
+    result, from_region = [], False
+    if found:
+        kind, parts = found
+        for p in parts:
+            code = p.split("-")[0] if kind == "language" else "En" if p in ENGLISH_REGIONS else REGION_LANGUAGES.get(p)
+            if code and code not in result:
+                result.append(code)
+        from_region = kind == "region" and bool(result)
+    if _translated(name) and "En" not in result:
+        result.insert(0, "En")
+    return result, from_region
 
 
 def flag(key):

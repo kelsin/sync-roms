@@ -117,5 +117,31 @@ class EditorColumnsTest(unittest.TestCase):
         self.assertEqual([e[2:] for e in seen["extras"]], [[("  \U0001F1EF\U0001F1F5", "dim"), ("", "")]])  # after System, Year
 
 
+class Codes(unittest.TestCase):
+    def test_language_group(self):
+        self.assertEqual(languages.codes("snes/Game (Europe) (En,Fr,De).zip"), (["En", "Fr", "De"], False))
+
+    def test_variant_dropped_and_deduped(self):
+        self.assertEqual(languages.codes("nds/Game (Europe) (En-GB,En-US,Fr).zip"), (["En", "Fr"], False))
+
+    def test_english_region(self):
+        self.assertEqual(languages.codes("snes/Game (USA).zip"), (["En"], True))
+
+    def test_mixed_region(self):
+        self.assertEqual(languages.codes("snes/Game (Japan, USA).zip"), (["Ja", "En"], True))
+
+    def test_unmapped_region(self):
+        self.assertEqual(languages.codes("snes/Game (Asia).zip"), ([], False))
+
+    def test_translation_adds_english(self):
+        self.assertEqual(languages.codes("gba/Mother 3 (Japan) [T-En by X].zip"), (["En", "Ja"], True))
+
+    def test_translation_alone(self):
+        self.assertEqual(languages.codes("gba/Hack [T-En by X].zip"), (["En"], False))
+
+    def test_nothing(self):
+        self.assertEqual(languages.codes("snes/Game.zip"), ([], False))
+
+
 if __name__ == "__main__":
     unittest.main()
