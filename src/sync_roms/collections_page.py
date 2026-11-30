@@ -6,8 +6,9 @@ import io
 import json
 import os
 import shutil
+import urllib.parse
 
-from . import collections, inventory, languages, metafilter, names, previews, s3, scrape_plan, store, tags, themeart, ui
+from . import collections, inventory, languages, metafilter, names, previews, s3, scrape_plan, store, tags, themeart, ui, usersettings
 
 QUALITY = 80
 BAND_WIDTH = 150
@@ -158,9 +159,26 @@ def _game_size(paths, listed):
     return {"rom": sum(roms[p] for p in found), "art": sum(art.get(os.path.splitext(p)[0], 0) for p in found)}
 
 
+def rom_url(base, path):
+    """The link to a storage path under rom_base (from rom_base()): each segment quoted, so a space is %20."""
+    return base + "/" + "/".join(urllib.parse.quote(part, safe="()") for part in path.split("/"))
+
+
+def rom_base(public=False):
+    """The `rom_base` setting without its trailing slash, for the local pages; None when unset, public or not http(s)."""
+    base = None if public else usersettings.load_settings().get("rom_base")
+    if not isinstance(base, str) or not base.strip():
+        return None
+    base = base.strip().rstrip("/")
+    if not base.lower().startswith(("http://", "https://")):
+        ui.warn("rom_base must start with http:// or https://, so the page has no ROM links.")
+        return None
+    return base
+
+
 def page_data(public=False, art_dir=None, strict=False):
     """{"tags", "systems", "collections"} for the page, collections in load_collections() order. public leaves the
-    games' storage paths out; art_dir writes the pictures there as files (see _art) instead of embedding them. Storage
+    games' storage paths out (the private page's games also get `urls`, parallel to `paths`, when `rom_base` is set); art_dir writes the pictures there as files (see _art) instead of embedding them. Storage
     that can't be reached leaves tags, sizes and scraped names out with a warning, or with strict raises (SystemExit
     or one of s3.ERRORS)."""
     if strict:
@@ -172,6 +190,7 @@ def page_data(public=False, art_dir=None, strict=False):
     metadata = _metadata({g["bucket"].partition("/")[0] for c in loaded for g in c["games"]}, strict)
     years = _years(metadata)
     game_art = _game_arts([g["bucket"] for c in loaded for g in c["games"]], art_dir) if art_dir else {}
+    base = rom_base(public)
     used, out = set(), []
     for collection in loaded:
         games = []
@@ -186,6 +205,8 @@ def page_data(public=False, art_dir=None, strict=False):
                      "tags": [t for t in tags.tags_of(bucket) if t in defined] if defined else []}
             if not public:
                 entry["paths"] = paths
+                if base:
+                    entry["urls"] = [rom_url(base, p) for p in paths]
             if languages.translated(bucket):
                 entry["flag"] = languages.flag(bucket)
             size = _game_size(paths, sizes.get(system))
@@ -239,7 +260,11 @@ def render(data=None):
     html = files["page.html"]
     html = html.replace('<link rel="stylesheet" href="page.css">', f"<style>\n{files['page.css']}</style>", 1)
     html = html.replace('<script src="page.js"></script>', f"<script>\n{files['page.js']}</script>", 1)
-    return fill(html, page_data() if data is None else data)
+    if data is None:
+        data = page_data()
+        if rom_base():
+            data["games"] = "games/"  # the local games page next to it (games_page.write_local)
+    return fill(html, data)
 
 
 def write_page(path):

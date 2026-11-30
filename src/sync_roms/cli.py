@@ -618,6 +618,9 @@ TOPICS = {
   ids, e.g. gba,snes). root and mirror must be absolute paths (~ is expanded). The password is saved
   but never printed; `scrape --set-credentials` asks for it without echoing it. pages_repo (text) is
   the git URL `collections publish` pushes to (default git@github.com:kelsin/sync-roms.games.git).
+  rom_base (text) is the http(s) URL of a WebDAV share of storage (e.g.
+  https://192.168.68.98:5006/roms): the local collections and games pages then link each game to its
+  file there.
   cdn_bucket, cdn_url, cdn_endpoint and cdn_profile (text) name the R2 bucket that holds the site's
   pictures: its name, its public base URL, its S3 endpoint and the AWS profile with its keys
   (default roms-cdn).

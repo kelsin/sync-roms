@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from . import collections_page, store, ui
+from . import collections_page, games_page, store, ui
 
 PATH = "/collections"
 MOUNTS = (PATH, PATH + "/")
@@ -148,6 +148,10 @@ def share():
     started): started when the server or the serve entry had to be set up."""
     page = os.path.join(SHARE_DIR(), "index.html")
     built = collections_page.update_page(page)
+    games = os.path.join(SHARE_DIR(), "games", "index.html")
+    if collections_page.rom_base() and (built or not os.path.exists(games)):
+        games_page.write_local(page)
+        built = True
     found = serving()
     running = _running()
     port = running[1] if running else _start_server()

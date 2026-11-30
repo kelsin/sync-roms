@@ -247,7 +247,23 @@
       row.appendChild(artCell);
     }
     var name = el("td", "");
-    name.appendChild(el("div", "title", game.flag ? game.title + " " + game.flag : game.title));
+    var titleText = game.flag ? game.title + " " + game.flag : game.title;
+    var urls = (game.urls || []).filter(function (u) { return /^https?:\/\//i.test(u); });
+    var titleDiv = el("div", "title", urls.length ? undefined : titleText);
+    if (urls.length) {
+      var main = el("a", "rom-link", titleText);
+      main.href = urls[0];
+      main.rel = "noopener";
+      titleDiv.appendChild(main);
+      urls.slice(1).forEach(function (u, i) {
+        titleDiv.appendChild(document.createTextNode(" "));
+        var more = el("a", "rom-link rom-more", "file " + (i + 2));
+        more.href = u;
+        more.rel = "noopener";
+        titleDiv.appendChild(more);
+      });
+    }
+    name.appendChild(titleDiv);
     name.appendChild(el("div", "sys-inline", systems[game.system] || game.system));
     row.appendChild(name);
     row.appendChild(el("td", "col-system", systems[game.system] || game.system));
@@ -282,7 +298,7 @@
     });
     row.appendChild(tagCell);
     if (hasPaths) {
-      var paths = (game.paths || []).join("\n");
+      var paths = (urls.length ? urls : (game.paths || [])).join("\n");
       var button = el("button", "copy", "Copy");
       button.type = "button";
       button.title = paths;

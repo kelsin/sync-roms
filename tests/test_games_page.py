@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
-from sync_roms import collections, collections_page, games_page, inventory, names, s3, scrape_plan, tags  # noqa: E402
+from sync_roms import collections, collections_page, games_page, inventory, names, s3, scrape_plan, tags, usersettings  # noqa: E402
 
 SEIKEN = "snes/Seiken Densetsu 3 (Japan) [T-En by X].zip"
 TAGS = {"rpg": {"name": "RPG", "emoji": "🗡️"}, "action": {"name": "Action", "emoji": "💥"}}
@@ -173,6 +173,40 @@ class GamesPage(helpers.DataDir):
 
 
 DATA_BLOCK = re.compile(r'id="page-data">(.*?)</script>', re.S)
+
+
+class RomLinks(GamesPage):
+    BASE = "https://192.168.68.98:5006/roms"
+
+    def test_rows_have_urls_only_with_a_base(self):
+        self.listing([*DISCS, "snes/Game (USA).sfc"])
+        rows = {r["t"]: r for r in games_page.page_data(base=self.BASE)["games"]}
+        self.assertEqual(rows["G"]["u"], [f"{self.BASE}/psx/G.m3u", f"{self.BASE}/psx/G%20(Disc%201).chd",
+                                          f"{self.BASE}/psx/G%20(Disc%202).chd"])
+        self.assertEqual(rows["Game (USA)"]["u"], [f"{self.BASE}/snes/Game%20(USA).sfc"])
+        for row in games_page.page_data()["games"]:
+            self.assertNotIn("u", row)
+
+    def test_public_page_never_has_urls(self):
+        usersettings.save_settings({"rom_base": self.BASE})
+        self.listing(["snes/Game (USA).sfc"])
+        out = pathlib.Path(self.tmp.name) / "pub"
+        with contextlib.redirect_stdout(io.StringIO()):
+            games_page.write_public(str(out))
+        self.assertNotIn("5006", (out / "index.html").read_text(encoding="utf-8"))
+
+    def test_write_local_next_to_the_collections_page(self):
+        self.listing(["snes/Game (USA).sfc"])
+        page = pathlib.Path(self.tmp.name) / "share" / "collections" / "index.html"
+        self.assertFalse(games_page.write_local(str(page)))
+        self.assertFalse((page.parent / "games").exists())
+        usersettings.save_settings({"rom_base": self.BASE + "/"})
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(games_page.write_local(str(page)))
+        data = json.loads(DATA_BLOCK.search((page.parent / "games" / "index.html").read_text(encoding="utf-8")).group(1))
+        self.assertEqual(data["games"][0]["u"], [f"{self.BASE}/snes/Game%20(USA).sfc"])
+        self.assertEqual(data["collections_page"], "../")
+        self.assertNotIn("credit", data)
 
 
 class Template(GamesPage):

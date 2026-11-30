@@ -19,6 +19,22 @@
     return String(text).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   }
   function has(list, value) { return (list || []).indexOf(value) !== -1; }
+  function copyText(text) {
+    function fallback() {
+      var area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try { return document.execCommand("copy") === true; } catch (e) { return false; } finally { document.body.removeChild(area); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return fallback(); });
+    }
+    return Promise.resolve(fallback());
+  }
   function dash() { return el("span", "dash", "—"); }
 
   var languages = [];
@@ -199,11 +215,38 @@
     var system = (systems[game.s] || [])[1] || "—";
     var name = el("td", "");
     var nameBox = el("div", "clip");
-    var title = el("div", "title", game.t);
+    var urls = game.u || [];
+    var title = el("div", "title", urls.length ? undefined : game.t);
+    if (urls.length) {
+      var main = el("a", "rom-link", game.t);
+      main.href = urls[0];
+      main.rel = "noopener";
+      title.appendChild(main);
+      urls.slice(1).forEach(function (u, i) {
+        title.appendChild(document.createTextNode(" "));
+        var more = el("a", "rom-link rom-more", "file " + (i + 2));
+        more.href = u;
+        more.rel = "noopener";
+        title.appendChild(more);
+      });
+    }
     if (game.tr) {
       var badge = el("span", "badge", "T-En");
       badge.setAttribute("data-tip", "Fan translation into English");
       title.appendChild(badge);
+    }
+    if (urls.length) {
+      var copyBtn = el("button", "copy", "Copy");
+      copyBtn.type = "button";
+      copyBtn.title = urls.join("\n");
+      copyBtn.addEventListener("click", function () {
+        copyText(urls.join("\n")).then(function (ok) {
+          copyBtn.textContent = ok ? "Copied" : "Copy failed";
+          setTimeout(function () { copyBtn.textContent = "Copy"; }, 1500);
+        });
+      });
+      title.appendChild(document.createTextNode(" "));
+      title.appendChild(copyBtn);
     }
     nameBox.appendChild(title);
     nameBox.appendChild(el("div", "sys-inline", system + (game.y ? " · " + game.y : "")));
