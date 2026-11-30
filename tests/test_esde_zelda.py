@@ -98,8 +98,31 @@ class Install(helpers.StorageDir):
         root = os.path.dirname(esde_zelda.__file__)
         sources = {os.path.normpath(p) for p in esde_zelda.SOURCES}
         for rel in (("custom_themes", "zelda_esde"), ("custom_themes", "esde", "build.py"),
+                    ("custom_themes", "esde", "systems.py"), ("custom_themes", "zelda.py"),
+                    ("custom_themes", "pixel", "build.py"), ("data", "themes", "fusion-pixel"),
                     ("data", "themes", "zelda"), ("data", "systems.json")):
-            self.assertIn(os.path.normpath(os.path.join(root, *rel)), sources)
+            path = os.path.normpath(os.path.join(root, *rel))
+            self.assertIn(path, sources)
+            self.assertTrue(os.path.exists(path), path)
+
+    def test_a_change_to_an_added_input_changes_the_key(self):
+        """Every input of the build counts: a copy of each newly listed source, changed, changes the key."""
+        root = os.path.dirname(esde_zelda.__file__)
+        for rel in (("custom_themes", "esde", "systems.py"), ("custom_themes", "zelda.py"),
+                    ("custom_themes", "pixel", "build.py"), ("data", "themes", "fusion-pixel", "OFL.txt")):
+            with self.subTest(rel=rel):
+                copy = os.path.join(self.tmp.name, "inputs", *rel)
+                os.makedirs(os.path.dirname(copy), exist_ok=True)
+                with open(os.path.join(root, *rel), "rb") as f, open(copy, "wb") as g:
+                    g.write(f.read())
+                sources = [s if os.path.normpath(s) != os.path.normpath(os.path.join(root, *rel[:3])) else
+                           os.path.join(self.tmp.name, "inputs", *rel[:3]) for s in esde_zelda.SOURCES]
+                self.assertNotEqual(sources, list(esde_zelda.SOURCES), "the input is a source")
+                with mock.patch.object(esde_zelda, "SPEC", esde_zelda.SPEC._replace(sources=tuple(sources))):
+                    first = esde_zelda.key()
+                    with open(copy, "ab") as f:
+                        f.write(b"\n# changed\n")
+                    self.assertNotEqual(esde_zelda.key(), first)
 
     def test_stale_file_removed_but_collection_art_kept(self):
         esde_zelda.install("esde", self.base)
@@ -171,6 +194,41 @@ class Install(helpers.StorageDir):
         self.put(TOTK + "config.json", b"{}")  # ToTK without its font
         self.assertTrue(esde_zelda.step("esde", self.base, {}, False))
         self.assertEqual(zelda_build.font_used(self.copy()), "fusion-pixel")
+
+    def test_a_mirror_without_totk_still_gets_hylia_from_storage(self):
+        """With a local mirror in use (which holds only what the cards reference), ToTK is read from storage itself, so
+        the build has HYLIA and a second build check doesn't rebuild it."""
+        self.totk()
+        mirror = os.path.join(self.tmp.name, "mirror")
+        os.makedirs(mirror)
+        builds = []
+        real = esde_zelda.build.build
+
+        def counted(*a, **kw):
+            builds.append(a)
+            return real(*a, **kw)
+        with mock.patch.object(esde_zelda.runtime, "_mirror_root", mirror), \
+                mock.patch.object(esde_zelda.build, "build", counted):
+            path = esde_zelda.cached()
+            self.assertEqual(zelda_build.font_used(path), "hylia")
+            esde_zelda.cached()
+        self.assertEqual(len(builds), 1)
+        self.assertEqual(self.warned, [])
+
+    def test_fallback_note_on_a_cache_rebuild_with_an_up_to_date_card(self):
+        """A sync that rebuilds the cached theme with the fallback font says so, even when the card's copy is already
+        that build; one that builds nothing stays silent."""
+        self.assertTrue(esde_zelda.step("esde", self.base, {}, False))
+        self.assertEqual(self.warned, [esde_zelda.FALLBACK_NOTE])
+        os.remove(os.path.join(esde_zelda.cached(), esde_zelda.MARKER))  # the next check rebuilds it
+        self.assertFalse(esde_zelda.step("esde", self.base, {}, False))
+        self.assertEqual(self.warned, [esde_zelda.FALLBACK_NOTE] * 2)
+        self.assertFalse(esde_zelda.step("esde", self.base, {}, False))
+        self.assertEqual(len(self.warned), 2)
+
+    def test_fallback_note_names_why(self):
+        self.assertEqual(esde_zelda.FALLBACK_NOTE, "HYLIA from the ToTK theme couldn't be used, so the Zelda ES-DE "
+                                                   "theme uses the bundled font")
 
     def test_storage_error_keeps_the_built_font(self):
         self.totk()
