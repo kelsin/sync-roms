@@ -129,6 +129,22 @@ class CdnTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.page, "img/a/b.png")))
         self.assertEqual(json.loads(self.html()), "img/a/b.png")
 
+    def test_many_pictures_all_upload(self):
+        for i in range(40):
+            self.write(f"img/p{i}.png", PNG + str(i).encode())
+        self.html(json.dumps("img/p0.png"))
+        urls = self.cdn.offload(self.page, ("img",))
+        self.assertEqual(len(urls), 40)
+        self.assertEqual(len(self.client.puts), 40)
+
+    def test_upload_failure_among_many_raises(self):
+        for i in range(40):
+            self.write(f"img/p{i}.png", PNG + str(i).encode())
+        self.client.fail = True
+        with self.assertRaises(OSError):
+            self.cdn.offload(self.page, ("img",))
+        self.assertTrue(os.path.exists(os.path.join(self.page, "img/p0.png")))
+
     def test_from_settings_none_when_unset(self):
         usersettings.save_settings({"cdn_bucket": "b", "cdn_url": "https://u"})
         self.assertIsNone(cdn.Cdn.from_settings())
