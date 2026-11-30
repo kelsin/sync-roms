@@ -102,6 +102,33 @@ class CdnTest(unittest.TestCase):
         self.assertEqual(data["q"], "img/a/b.png.x")
         self.assertEqual(data["r"], "x/img/a/b.png")
 
+    def test_offload_rewrites_escaped_and_neighbouring_paths(self):
+        rels = ['img/q"b\\c.png', "img/caf\u00e9.png", "art/a.png", "img/a/b.png"]
+        for i, rel in enumerate(rels):
+            self.write(rel, PNG + str(i).encode())
+        page = {"list": rels, "ascii": [json.dumps(r) for r in rels], "q": "img/a/b.png.x", "r": "x/img/a/b.png"}
+        os.makedirs(self.page, exist_ok=True)
+        with open(os.path.join(self.page, "index.html"), "w", encoding="utf-8") as f:
+            f.write(json.dumps(page, ensure_ascii=False) + json.dumps(rels))  # both escape forms
+        urls = self.cdn.offload(self.page, ("img", "art"))
+        with open(os.path.join(self.page, "index.html"), encoding="utf-8") as f:
+            text = f.read()
+        decoder = json.JSONDecoder()
+        first, end = decoder.raw_decode(text)
+        second, _ = decoder.raw_decode(text[end:])
+        self.assertEqual(first["list"], [urls[r] for r in rels])
+        self.assertEqual(first["ascii"], [json.dumps(r) for r in rels])  # strings, not rels: untouched
+        self.assertEqual((first["q"], first["r"]), ("img/a/b.png.x", "x/img/a/b.png"))
+        self.assertEqual(second, [urls[r] for r in rels])
+
+    def test_offload_rewrites_thousands_of_pictures(self):
+        rels = [f"img/p{i}.png" for i in range(2000)]
+        for i, rel in enumerate(rels):
+            self.write(rel, PNG + str(i).encode())
+        self.html(json.dumps(rels))
+        urls = self.cdn.offload(self.page, ("img",))
+        self.assertEqual(json.loads(self.html()), [urls[r] for r in rels])
+
     def test_offload_removes_local_images(self):
         self.write("img/a/b.png")
         self.write("img/a/readme.txt", b"keep")
