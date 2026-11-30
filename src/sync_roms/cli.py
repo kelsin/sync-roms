@@ -1553,7 +1553,8 @@ def sync_card(args):
             themes = [m.LABEL for m in (esde_pixel, esde_zelda) if m.wanted(layout_name, store.saved_card(card))]
             items = list(dict.fromkeys([what] + themes))
             verb, them = ("was", "it") if len(items) == 1 else ("were", "them")
-            ui.warn(f"{esde_problem}, so {', and '.join(items)} {verb} skipped; "
+            listed = items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+            ui.warn(f"{esde_problem}, so {listed} {verb} skipped; "
                     f"sync on the Steam Machine or Steam Deck to get {them}")
     scrapes = layout_name in scrape_plan.SCRAPE_LAYOUTS
     scraped = {}
