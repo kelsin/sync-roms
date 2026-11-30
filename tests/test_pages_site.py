@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
-from sync_roms import collections, collections_page, custom_themes, inventory, pages_site, pixel_art_page, runtime, scrape_plan, tags, usersettings  # noqa: E402
+from sync_roms import collections, collections_page, custom_themes, inventory, pages_site, pixel_art_page, runtime, scrape_plan, tags, usersettings, zelda_art_page  # noqa: E402
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
            "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com"}
@@ -21,6 +21,7 @@ def read(*parts):
 
 
 REAL_PIXEL_ART_WRITE = pixel_art_page.write
+REAL_ZELDA_ART_WRITE = zelda_art_page.write
 REAL_WAIT_LIVE = pages_site.wait_live
 
 
@@ -28,6 +29,12 @@ def stub_pixel_art(out_dir, base_dir=None):
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
         f.write("pixel art")
+
+
+def stub_zelda_art(out_dir):
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
+        f.write("zelda art")
 
 
 def git_ls_tree(repo, ref):
@@ -44,6 +51,7 @@ class SiteCase(helpers.Cmd):
         self.enterContext(mock.patch.object(inventory, "files", lambda prefix, sizes=True: {}))
         self.enterContext(mock.patch.object(scrape_plan, "load_metadata", lambda system, fresh=False: {}))
         self.enterContext(mock.patch.object(pixel_art_page, "write", stub_pixel_art))
+        self.enterContext(mock.patch.object(zelda_art_page, "write", stub_zelda_art))
         self.wait_live = self.enterContext(mock.patch.object(pages_site, "wait_live"))
         self.bare = os.path.join(self.tmpdir(), "site.git")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.bare], check=True)
@@ -80,6 +88,15 @@ class Site(SiteCase):
         self.assertNotIn("Super Mario World (USA).zip", read(site, "collections", "kelsin", "index.html"))
         self.assertTrue(os.path.isfile(os.path.join(site, "pixel-art", "index.html")))
         self.assertIn('href="pixel-art/"', root)
+        self.assertTrue(os.path.isfile(os.path.join(site, "zelda", "index.html")))
+        self.assertIn('href="zelda/"', root)
+
+    def test_build_writes_the_real_zelda_page(self):
+        self.enterContext(mock.patch.object(zelda_art_page, "write", REAL_ZELDA_ART_WRITE))
+        site = self.tmpdir()
+        pages_site.build(site, "kelsin")
+        for name in ("index.html", "page.css", "page.js"):
+            self.assertTrue(os.path.isfile(os.path.join(site, "zelda", name)), name)
 
     def test_publish_fails_without_base(self):
         self.enterContext(mock.patch.object(pixel_art_page, "write", REAL_PIXEL_ART_WRITE))
