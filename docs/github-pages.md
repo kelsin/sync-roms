@@ -43,6 +43,15 @@ sync-roms config set cdn_endpoint https://<account id>.r2.cloudflarestorage.com
 sync-roms config set cdn_profile roms-cdn   # the default, only needed for another profile
 ```
 
+Pictures in other users' pages already in the Pages repo stay there until each user republishes: a publish moves that user's pictures (and the shared `pixel/` and `zelda/` ones) to the CDN. The CDN only grows, since a changed picture gets a new key, so clear what no page uses any more with:
+
+```bash
+sync-roms collections prune-art --dry-run   # list the unused pictures, delete nothing
+sync-roms collections prune-art             # list them, ask Yes/No, then delete (--yes skips the question)
+```
+
+It resets the clone to the repo's `main` first and keeps every picture any page there references, other users' too, so run it after they have republished: a page still pointing at a deleted picture would show it broken. It deletes nothing, and exits 1, when `main` doesn't exist or no page on it names the CDN.
+
 ## 5. Turn on Pages
 
 In the repo's **Settings → Pages**:

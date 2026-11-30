@@ -7,12 +7,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
 from test_cdn import FakeClient  # noqa: E402
-from sync_roms import cdn, collections, collections_page, custom_themes, inventory, pages_site, pixel_art_page, runtime, scrape_plan, tags, usersettings, zelda_art_page  # noqa: E402
+from sync_roms import cdn, collections, collections_page, custom_themes, inventory, pages_site, pixel_art_page, runtime, scrape_plan, tags, ui, usersettings, zelda_art_page  # noqa: E402
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
            "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com"}
@@ -368,6 +369,78 @@ class Site(SiteCase):
             self.assertEqual(pages_site.github_repo(repo), "o/r", repo)
         for repo in ("git@gitlab.com:o/r.git", "/tmp/site.git", "https://github.com/o"):
             self.assertIsNone(pages_site.github_repo(repo), repo)
+
+
+class PruneArt(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(mock.patch.object(pixel_art_page, "write", stub_pixel_art_with_images))
+        self.enterContext(mock.patch.object(collections_page.previews, "game_thumb", return_value=self.thumb_png()))
+        pages_site.publish("alice")
+        self.alice = set(self.client.objects)
+        collections.save_collection({"id": "mario", "name": "Mario", "description": "d", "art": "zelda",
+                                     "games": [{"system": "snes", "bucket": "snes/Other (USA).zip", "title": "O"}]})
+        pages_site.publish("kelsin")
+        self.client.objects["dead0000dead0000/old.png"] = b"old"
+
+    def referenced_by_alice(self):
+        page = subprocess.run(["git", "-C", self.bare, "show", "main:collections/alice/index.html"], capture_output=True, text=True).stdout
+        return {urllib.parse.unquote(u[len("https://art.example/"):]) for u in re.findall(r'"(https://art\.example/[^"]*)"', page)}
+
+    def test_keeps_keys_another_users_page_references(self):
+        alice_only = self.referenced_by_alice() - set(
+            urllib.parse.unquote(u[len("https://art.example/"):])
+            for u in re.findall(r'"(https://art\.example/[^"]*)"',
+                                subprocess.run(["git", "-C", self.bare, "show", "main:collections/kelsin/index.html"], capture_output=True, text=True).stdout))
+        self.assertTrue(alice_only)
+        code, out, _ = self.run_cmd("collections", "prune-art", "--yes")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.client.deleted, ["dead0000dead0000/old.png"])
+        self.assertTrue(alice_only <= set(self.client.objects))
+        self.assertIn("Deleted 1 picture(s)", out)
+
+    def test_dry_run_deletes_nothing(self):
+        code, out, _ = self.run_cmd("collections", "prune-art", "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.client.deleted, [])
+        self.assertIn("dead0000dead0000/old.png", out)
+        self.assertNotIn("art.example", out)
+
+    def test_declined_prompt_deletes_nothing(self):
+        with mock.patch.object(ui, "has_terminal", return_value=True), mock.patch.object(ui, "choose_required", return_value="n") as ask:
+            code, out, _ = self.run_cmd("collections", "prune-art")
+        self.assertEqual(code, 0)
+        ask.assert_called_once()
+        self.assertEqual(self.client.deleted, [])
+        self.assertIn("Nothing deleted", out)
+
+    def test_accepted_prompt_deletes(self):
+        with mock.patch.object(ui, "has_terminal", return_value=True), mock.patch.object(ui, "choose_required", return_value="y"):
+            self.run_cmd("collections", "prune-art")
+        self.assertEqual(self.client.deleted, ["dead0000dead0000/old.png"])
+
+    def test_no_terminal_without_yes_deletes_nothing(self):
+        with mock.patch.object(ui, "has_terminal", return_value=False):
+            code, out, _ = self.run_cmd("collections", "prune-art")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.client.deleted, [])
+        self.assertIn("--yes", out)
+
+    def test_no_main_branch_deletes_nothing(self):
+        empty = os.path.join(self.tmpdir(), "empty.git")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", empty], check=True)
+        usersettings.save_settings({"pages_repo": empty})
+        shutil.rmtree(pages_site.CLONE_DIR())
+        code, _, err = self.run_cmd("collections", "prune-art", "--yes")
+        self.assertEqual(code, 1)
+        self.assertIn("no main branch", err)
+        self.assertEqual(self.client.deleted, [])
+
+    def test_requires_cdn_settings(self):
+        with mock.patch.object(cdn.Cdn, "from_settings", return_value=None):
+            code, _, err = self.run_cmd("collections", "prune-art", "--yes")
+        self.assertEqual(code, 1)
+        self.assertIn("cdn_bucket", err)
 
 
 class Response(io.BytesIO):

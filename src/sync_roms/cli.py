@@ -30,7 +30,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "edit": ("", "interactive editor: cards, tags, collections, device systems"),
     "games": ("list|add|remove|full|export|import", "edit a card's games, interactively or from scripts"),
     "tags": ("edit|suggest", "edit the tags in storage by hand (games, names, emoji, merging, deleting), or add tags from scraped genres"),
-    "collections": ("edit|import|page|publish|retitle|share|unshare|update", "edit your collections of favourite games (saved in ~/.sync-roms/collections/), import ones exported from a share page, write a shareable HTML page of them, publish it to sync-roms.games, set their titles to the scraped names, share the page on your tailnet, or share and publish it in one go"),
+    "collections": ("edit|import|page|publish|prune-art|retitle|share|unshare|update", "edit your collections of favourite games (saved in ~/.sync-roms/collections/), import ones exported from a share page, write a shareable HTML page of them, publish it to sync-roms.games, delete the CDN pictures no page uses, set their titles to the scraped names, share the page on your tailnet, or share and publish it in one go"),
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
@@ -156,6 +156,8 @@ TOPICS = {
   sync-roms collections import FILE... [--dry-run] [--yes]
                                               add collections exported from a share page
   sync-roms collections page [--out FILE]     write an HTML page of your collections and open it
+  sync-roms collections prune-art [--dry-run] [--yes]
+                                              delete CDN pictures no published page uses
   sync-roms collections publish [--user NAME] [--no-wait] [--dry-run]
                                               publish that page to https://sync-roms.games/
   sync-roms collections retitle [--dry-run]   set each game's title to its scraped name
@@ -205,6 +207,13 @@ TOPICS = {
   has no SPRUCE base theme, it publishes nothing.
   --dry-run lists what would change and pushes nothing.
   Setting up the repo and domain: docs/github-pages.md.
+
+  collections prune-art resets the Pages repo clone to its main, finds the pictures on the CDN
+  that no page there references (other users' pages count), lists them (a count and the first
+  few keys) and, after a Yes/No question with no default, deletes them. --yes skips the
+  question; without a terminal and without --yes it deletes nothing; --dry-run only lists them.
+  It deletes nothing when the repo has no main branch or no page there names the CDN. Needs the
+  cdn_* settings.
 
   collections update runs collections share, then collections publish (with --user NAME when
   given), stopping at the first that fails. It has no --dry-run: run collections publish --dry-run.

@@ -175,6 +175,7 @@ Every mode is a command (plain `sync-roms [CARD]` syncs a card). A command's ali
 | `collections edit` | edit your [collections](#collections-collections-edit) of favourite games | `collection` |
 | `collections import FILE...` | add [collections](#collections-collections-edit) exported from the share page; a taken id asks merge, replace, rename or skip | `collection` |
 | `collections page` | write a shareable HTML page of your collections and open it | `collection` |
+| `collections prune-art` | delete the pictures on the CDN that no page on the Pages repo's `main` uses (other users' pages count), after listing them and one Yes/No question with no default (`--yes` skips it; without a terminal and `--yes` it deletes nothing; `--dry-run` only lists them) | `collection` |
 | `collections publish` | [publish](#publishing-to-github-pages) a public copy of that page to `https://sync-roms.games/collections/<user>/` and wait until GitHub Pages has it live (`--no-wait` doesn't wait); `--dry-run` lists what would change | `collection` |
 | `collections retitle` | set each game's title in your collections to its scraped name (else its file name); `--dry-run` lists the changes | |
 | `collections share\|unshare` | share that page on your tailnet through a local server and `tailscale serve`, or stop | `collection` |
