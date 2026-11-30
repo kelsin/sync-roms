@@ -65,13 +65,16 @@ class Cdn:
         """Upload the images under page_dir/<subdir>, delete them locally and rewrite page_dir/index.html's quoted paths to their URLs.
         Returns {path relative to page_dir (posix): url}. Raises on a failed upload before anything is deleted or rewritten.
         A dry run still removes the local images and rewrites the HTML, so call it on a throwaway build folder."""
-        files = {}  # relative posix path -> (absolute path, key)
+        found = {}  # relative posix path -> absolute path
         for sub in subdirs:
             for root, _, names in os.walk(os.path.join(page_dir, sub)):
                 for name in sorted(names):
                     if name.lower().endswith(EXTENSIONS):
                         path = os.path.join(root, name)
-                        files[os.path.relpath(path, page_dir).replace(os.sep, "/")] = (path, self.key(path))
+                        found[os.path.relpath(path, page_dir).replace(os.sep, "/")] = path
+        if found:
+            print(ui.dim(f"Hashing {len(found)} picture(s)"), flush=True)
+        files = {rel: (path, self.key(path)) for rel, path in found.items()}  # relative posix path -> (absolute path, key)
         urls = {rel: self.url(key) for rel, (_, key) in files.items()}
         if not files:
             return urls
@@ -94,9 +97,10 @@ class Cdn:
         if os.path.exists(index):
             with open(index, encoding="utf-8") as f:
                 text = f.read()
-            for rel, url in urls.items():
-                for ascii_only in (True, False):
-                    text = text.replace(json.dumps(rel, ensure_ascii=ascii_only), json.dumps(url))
+            # One regex pass over the page: a replace per picture would rescan the whole page N times.
+            quoted = re.compile(r'"(?:%s)/(?:[^"\\]|\\.)*"' % "|".join(map(re.escape, subdirs)))
+            swap = {json.dumps(rel, ensure_ascii=a): json.dumps(url) for rel, url in urls.items() for a in (True, False)}
+            text = quoted.sub(lambda m: swap.get(m.group(0), m.group(0)), text)
             with open(index, "w", encoding="utf-8") as f:
                 f.write(text)
         return urls
