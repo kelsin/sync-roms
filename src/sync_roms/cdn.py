@@ -4,13 +4,16 @@ its credentials live in the AWS profile `cdn_profile`, never in settings.json.""
 import hashlib
 import json
 import os
+import queue
 import re
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
-from . import usersettings
+from . import ui, usersettings
 
 CACHE_CONTROL = "public, max-age=31536000, immutable"
 EXTENSIONS = (".png", ".webp")
+UPLOAD_WORKERS = 16
 TYPES = {".png": "image/png", ".webp": "image/webp"}
 
 
@@ -74,15 +77,13 @@ class Cdn:
             return urls
         if not dry_run:
             have = self.keys()
-            for rel, (path, key) in sorted(files.items()):
-                if key in have:
-                    continue
-                with open(path, "rb") as f:
-                    body = f.read()
-                ext = os.path.splitext(path)[1].lower()
-                self.client().put_object(Bucket=self.bucket, Key=key, Body=body, CacheControl=CACHE_CONTROL,
-                                         ContentType=TYPES[ext])
-                have.add(key)
+            new = {}  # one upload per key, however many files share it
+            for _, (path, key) in sorted(files.items()):
+                if key not in have:
+                    new.setdefault(key, path)
+            todo = [(path, key) for key, path in new.items()]
+            if todo:
+                self._upload(todo)
         for path, _ in files.values():
             os.remove(path)
         for sub in subdirs:
@@ -99,6 +100,44 @@ class Cdn:
             with open(index, "w", encoding="utf-8") as f:
                 f.write(text)
         return urls
+
+    def _upload(self, todo):
+        """Put each (path, key) in the bucket, UPLOAD_WORKERS at a time, under a progress bar by size. The first failure
+        is raised once the uploads in flight end."""
+        print(ui.bold(f"\n☁️  Uploading {len(todo)} picture(s)") + ui.dim(f"  to the CDN {self.bucket}"), flush=True)
+        todo = sorted(todo, key=lambda j: j[0])
+        moved = ui.ByteProgress([os.path.getsize(path) for path, _ in todo])
+        names = [key for _, key in todo]
+        bar = ui.ProgressBar(len(todo), moved.fraction, moved.total, active=lambda: moved.active(names), glyph="↑")
+        client = self.client()  # made once, before the threads share it
+
+        def put(n):
+            path, key = todo[n]
+            moved.start(n)
+            with open(path, "rb") as f:
+                body = f.read()
+            client.put_object(Bucket=self.bucket, Key=key, Body=body, CacheControl=CACHE_CONTROL,
+                              ContentType=TYPES[os.path.splitext(path)[1].lower()])
+            moved.finish(n)
+
+        finishing = queue.Queue()
+        error = None
+        with ThreadPoolExecutor(UPLOAD_WORKERS) as pool:
+            futures = [pool.submit(put, n) for n in range(len(todo))]
+            for f in futures:
+                f.add_done_callback(finishing.put)
+            try:
+                for finished in range(1, len(todo) + 1):
+                    f = ui.wait_drawing(bar, finished - 1, finishing.get)
+                    if not f.cancelled() and f.exception() and error is None:
+                        error = f.exception()
+                        for other in futures:
+                            other.cancel()
+                    bar.draw(finished)
+            finally:
+                bar.clear()
+        if error:
+            raise error
 
     def referenced_keys(self, site_dir):
         """Keys of this CDN that any index.html under site_dir points at."""
