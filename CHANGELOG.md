@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.23.0](https://github.com/kelsin/sync-roms/compare/v4.22.0...v4.23.0) (2026-11-30)
+
+
+### :video_game: Features
+
+* **pages:** add a Zelda art page to the public site ([#718](https://github.com/kelsin/sync-roms/issues/718)) ([a088a00](https://github.com/kelsin/sync-roms/commit/a088a00134fc818332d6c2cae17a43894d703f37))
+* **pages:** serve the pixel art page at pixel/ and redirect pixel-art/ ([#720](https://github.com/kelsin/sync-roms/issues/720)) ([04e38fb](https://github.com/kelsin/sync-roms/commit/04e38fb10795d46acc7f00f9b6bfee219c94307b))
+
 ## [4.22.0](https://github.com/kelsin/sync-roms/compare/v4.21.0...v4.22.0) (2026-11-29)
 
 
