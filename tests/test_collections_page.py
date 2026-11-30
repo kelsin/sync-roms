@@ -213,7 +213,8 @@ class Public(PageSetup):
         collections_page.write_public(out)
         h = hashlib.sha1(SMW.encode()).hexdigest()[:16]
         data = page_json(os.path.join(out, "index.html"))
-        self.assertEqual(data["collections"][0]["games"][0]["img"], f"art/games/{h}")
+        self.assertEqual(data["collections"][0]["games"][0]["img"],
+                         {"s": f"art/games/{h}-s.webp", "l": f"art/games/{h}-l.webp"})
         with Image.open(os.path.join(out, "art", "games", f"{h}-s.webp")) as small:
             self.assertEqual(small.width, 96)
         with Image.open(os.path.join(out, "art", "games", f"{h}-l.webp")) as large:
@@ -365,7 +366,7 @@ class TemplateTest(unittest.TestCase):
 
     def test_box_art_column_popover_and_credit(self):
         js = self.files["page.js"]
-        for text in ("hasArt", "art-pop", "-s.webp", "-l.webp", "data.credit"):
+        for text in ("hasArt", "art-pop", "game.img.s", "game.img.l", "data.credit"):
             self.assertIn(text, js)
         self.assertIn('id="credit"', self.files["page.html"])
 

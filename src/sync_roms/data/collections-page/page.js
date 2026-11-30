@@ -68,7 +68,7 @@
   function showArt(target, game) {
     artFor = target;
     artImg.style.visibility = "hidden";
-    artImg.src = game.img + "-l.webp";
+    artImg.src = game.img.l;
     artCap.textContent = game.title;
     artPop.hidden = false;
     placeArt();
@@ -229,7 +229,7 @@
         var small = document.createElement("img");
         small.loading = "lazy";
         small.alt = "";
-        small.src = game.img + "-s.webp";
+        small.src = game.img.s;
         thumb.appendChild(small);
         thumb.tabIndex = 0;
         thumb.setAttribute("aria-label", "Box art of " + game.title);
