@@ -271,6 +271,7 @@ class Public(PageSetup):
         collections_page.write_public(out, home="/")
         data = page_json(os.path.join(out, "index.html"))
         self.assertEqual(data["home"], "/")
+        self.assertEqual(data["games"], "games/")
         self.assertNotIn("paths", data["collections"][0]["games"][0])
         with open(os.path.join(out, "index.html"), encoding="utf-8") as f:
             self.assertNotIn("Super Mario World (USA).zip", f.read())
@@ -308,6 +309,7 @@ class Public(PageSetup):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
         data = collections_page.page_data()
         self.assertNotIn("home", data)
+        self.assertNotIn("games", data)
         self.assertEqual(data["collections"][0]["games"][0]["paths"], [SMW])
 
 
@@ -362,6 +364,7 @@ class TemplateTest(unittest.TestCase):
         js = self.files["page.js"]
         self.assertIn("data.home", js)
         self.assertIn("All users", js)
+        self.assertIn("data.games", js)
         self.assertIn("hasPaths", js)
 
     def test_box_art_column_popover_and_credit(self):

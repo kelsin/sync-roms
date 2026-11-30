@@ -111,6 +111,7 @@ class Site(SiteCase):
         self.assertIn(collections_page.CREDIT_TEXT, root)
         self.assertIn('url=/', read(site, "collections", "index.html"))
         self.assertTrue(os.path.isfile(os.path.join(site, "collections", "kelsin", "page.js")))
+        self.assertTrue(os.path.isfile(os.path.join(site, "collections", "kelsin", "games", "index.html")))
         self.assertNotIn("Super Mario World (USA).zip", read(site, "collections", "kelsin", "index.html"))
         self.assertTrue(os.path.isfile(os.path.join(site, "pixel", "index.html")))
         self.assertIn('href="pixel/"', root)
