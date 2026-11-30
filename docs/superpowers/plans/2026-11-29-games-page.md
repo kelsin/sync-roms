@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-29-games-page-design.md`
 
+> **Superseded in part:** the site's pictures moved to the art CDN. Every game gets both the 96 px and 300 px pictures (no `big` flag), the games page writes its own `art/games/` that `pages_site.build` offloads, each row's `img` is `{"s", "l"}` paths, and `write_public(out_dir, home, collections_url)` takes no art folder. Task 2 was dropped. The spec is current; the tasks below are the original record.
+
 ## Global Constraints
 
 - Run everything with `uv run`; tests import `helpers`/`isolate` first.
