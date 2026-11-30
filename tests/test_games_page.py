@@ -3,6 +3,9 @@ import io
 import json
 import os
 import pathlib
+import re
+import shutil
+import subprocess
 import sys
 from unittest import mock
 
@@ -66,13 +69,13 @@ class GamesPage(helpers.DataDir):
         self.save("jp", [{"system": "snes", "bucket": SEIKEN, "title": "Saved"}])
         data = games_page.page_data()
         self.assertEqual(data["systems"], [["psx", "PlayStation"], ["snes", "SNES"]])
-        self.assertEqual(data["tags"], [["action", "Action", "💥"], ["rpg", "RPG", "🗡️"]])
+        self.assertEqual(data["tags"], [["rpg", "RPG", "🗡️"]])
         self.assertEqual(data["collections"], [["aa", "AA"], ["jp", "JP"]])
         self.assertEqual(data["genres"], ["Action", "Role Playing"])
         self.assertEqual(data["flags"]["En"], "\U0001F1FA\U0001F1F8")
         self.assertEqual(data["flags"]["Ja"], "\U0001F1EF\U0001F1F5")
         row = next(g for g in data["games"] if g["s"] == 1)
-        self.assertEqual(row, {"t": "Seiken Densetsu 3", "s": 1, "y": "1995", "g": [1], "c": [1],
+        self.assertEqual(row, {"t": "Seiken Densetsu 3", "s": 1, "y": "1995", "g": [0], "c": [1],
                                "l": ["En", "Ja"], "lr": 1, "tr": 1, "n": 1})
 
     def test_genres_dedup_case(self):
@@ -147,3 +150,66 @@ class GamesPage(helpers.DataDir):
     def test_without_art_dir_no_img(self):
         self.listing(["snes/A.zip"])
         self.assertNotIn("img", self.rows()[0])
+
+    def test_tags_only_carried(self):
+        self.listing([SEIKEN, "snes/B.zip"])
+        self.enterContext(mock.patch.object(tags, "load", lambda: {
+            "tags": {**TAGS, "zz": {"name": "Aardvark", "emoji": "🐜"}}, "declined": {},
+            "games": {SEIKEN: {"tags": ["rpg", "zz"]}, "snes/Gone.zip": {"tags": ["action"]}}}))
+        data = games_page.page_data()
+        self.assertEqual(data["tags"], [["zz", "Aardvark", "🐜"], ["rpg", "RPG", "🗡️"]])
+        self.assertEqual(next(g for g in data["games"] if g.get("g"))["g"], [0, 1])
+
+
+DATA_BLOCK = re.compile(r'id="page-data">(.*?)</script>', re.S)
+
+
+class Template(GamesPage):
+
+    def build(self, keys=("snes/Game.zip",)):
+        self.listing(list(keys))
+        self.enterContext(mock.patch.object(collections_page, "_game_arts", lambda buckets, folder, suffixes: {}))
+        root = pathlib.Path(self.tmp.name) / "site"
+        out, art = root / "games", root / "art"
+        out.mkdir(parents=True)
+        (out / "stale.txt").write_text("old")
+        games_page.write_public(str(out), str(art))
+        return out
+
+    def test_template_data_block_empty(self):
+        html = (pathlib.Path(games_page.TEMPLATE_DIR) / "page.html").read_text(encoding="utf-8")
+        self.assertIn('id="page-data">{}<', html)
+
+    def test_write_public_files(self):
+        out = self.build()
+        self.assertEqual(sorted(os.listdir(out)), ["index.html", "page.css", "page.js"])
+        data = json.loads(DATA_BLOCK.search((out / "index.html").read_text(encoding="utf-8")).group(1))
+        self.assertEqual(data["art"], "../art")
+        self.assertEqual(data["home"], "/")
+        self.assertEqual(data["collections_page"], "../")
+        self.assertEqual(data["credit"], {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL})
+        self.assertEqual([g["t"] for g in data["games"]], ["Game"])
+
+    def test_script_escaped(self):
+        self.metadata = {"snes": {"Game.zip": {"name": "A </script> B"}}}
+        html = (self.build() / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("A </script> B", html)
+        self.assertIn("A \\u003c/script> B", html)
+        self.assertEqual(json.loads(DATA_BLOCK.search(html).group(1))["games"][0]["t"], "A </script> B")
+
+    def test_no_external_urls(self):
+        out = self.build()
+        html = (out / "index.html").read_text(encoding="utf-8")
+        block = DATA_BLOCK.search(html).group(1)
+        self.assertNotIn("http", html.replace(block, ""))
+        self.assertNotIn("http", block.replace(collections_page.CREDIT_URL, ""))
+        for name in ("page.css", "page.js"):
+            self.assertNotIn("http", (out / name).read_text(encoding="utf-8"), name)
+
+    def test_page_script_parses(self):
+        node = shutil.which("node")
+        if not node or subprocess.run([node, "--version"], capture_output=True).returncode:
+            self.skipTest("no working node on PATH")
+        script = pathlib.Path(games_page.TEMPLATE_DIR) / "page.js"
+        result = subprocess.run([node, "--check", str(script)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)

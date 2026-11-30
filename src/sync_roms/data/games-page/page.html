@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Games</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<div class="wrap">
+  <header><div class="home" id="home"></div><h1>Games</h1></header>
+  <div class="bar">
+    <div class="controls">
+      <input id="search" type="search" placeholder="Search game names" aria-label="Search game names">
+      <div class="box" data-kind="system"><span class="chips"></span><input type="text" list="dl-system" placeholder="System" aria-label="Filter by system" autocomplete="off"></div>
+      <div class="box" data-kind="tags"><span class="chips"></span><input type="text" list="dl-tags" placeholder="Tags (all of them)" aria-label="Filter by tag" autocomplete="off"></div>
+      <div class="box" data-kind="coll"><span class="chips"></span><input type="text" list="dl-coll" placeholder="Collection" aria-label="Filter by collection" autocomplete="off"></div>
+      <div class="box" data-kind="lang"><span class="chips"></span><input type="text" list="dl-lang" placeholder="Language" aria-label="Filter by language" autocomplete="off"></div>
+      <div class="box" data-kind="genre"><span class="chips"></span><input type="text" list="dl-genre" placeholder="Genre" aria-label="Filter by genre" autocomplete="off"></div>
+      <select id="tr" aria-label="Translations">
+        <option value="">Translations: all</option>
+        <option value="only">Translations only</option>
+        <option value="no">No translations</option>
+      </select>
+      <select id="in" aria-label="In a collection">
+        <option value="">Collections: any game</option>
+        <option value="in">In a collection</option>
+        <option value="out">Not in a collection</option>
+      </select>
+      <div class="years">
+        <input id="y0" type="number" placeholder="From year" aria-label="From year" inputmode="numeric">
+        <span>to</span>
+        <input id="y1" type="number" placeholder="To year" aria-label="To year" inputmode="numeric">
+      </div>
+      <button id="clear" type="button">Clear</button>
+    </div>
+    <div class="count" id="count"></div>
+  </div>
+  <div class="tablewrap">
+    <table class="games">
+      <thead><tr>
+        <th class="col-art"></th>
+        <th><button class="sort" type="button" data-k="name">Name</button></th>
+        <th class="col-system"><button class="sort" type="button" data-k="system">System</button></th>
+        <th class="col-year"><button class="sort" type="button" data-k="year">Year</button></th>
+        <th class="col-lang">Languages</th>
+        <th class="col-tags">Tags</th>
+        <th class="col-colls">Collections</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <footer class="credit" id="credit" hidden></footer>
+</div>
+<datalist id="dl-system"></datalist><datalist id="dl-tags"></datalist><datalist id="dl-coll"></datalist><datalist id="dl-lang"></datalist><datalist id="dl-genre"></datalist>
+<!-- The page's data, filled in by `sync-roms collections publish`; empty in the repo. -->
+<script type="application/json" id="page-data">{}</script>
+<script src="page.js"></script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 """The data of the games page: every game in storage, with its system, tags, collections, languages and genre."""
 import os
 import posixpath
+import shutil
 
 from . import collections, collections_page, inventory, languages, listedit, metafilter, names, s3, scrape_plan, store, tags
 
@@ -21,9 +22,9 @@ def _indexes(items):
 
 def page_data(art_dir=None):
     """The games page's data block (see docs/superpowers/specs/2026-11-29-games-page-design.md): the systems, tags,
-    collections and genres as lists, and a row per game that refers to them by index. With art_dir, each game's
-    96 px picture is written there (collections_page._game_arts) and named in `img`; `big` marks a game that also
-    has the 300 px one. Raises (SystemExit or one of s3.ERRORS) when storage can't be reached."""
+    collections and genres as lists (systems and tags only those a game has), and a row per game that refers to them
+    by index. With art_dir, each game's 96 px picture is written there (collections_page._game_arts) and named in
+    `img`; `big` marks a game that also has the 300 px one. Raises (SystemExit or one of s3.ERRORS) when storage can't be reached."""
     s3.check_root()
     defined = tags.all_tags()
     loaded = collections.load_collections()
@@ -36,8 +37,10 @@ def page_data(art_dir=None):
             found[system["bucket"]] = (system, rows, groups, scrape_plan.load_metadata(system["bucket"]))
     metadata = {bucket: meta for bucket, (_, _, _, meta) in found.items()}
 
+    all_keys = [key for _, rows, _, _ in found.values() for key, _ in rows]
     systems = sorted(found, key=lambda b: (store.short_name(found[b][0]).casefold(), b))
-    tag_ids = sorted(defined, key=lambda t: (defined[t]["name"].casefold(), t))
+    carried = {t for key in all_keys for t in tags.tags_of(key) if t in defined}
+    tag_ids = sorted(carried, key=lambda t: (defined[t]["name"].casefold(), t))
     system_index, tag_index = _indexes(systems), _indexes(tag_ids)
 
     saved_titles, members = {}, []
@@ -57,7 +60,6 @@ def page_data(art_dir=None):
     genres = [g for g, _ in metafilter.counts(values, list(values), "genre")]
     genre_index = {g.casefold(): i for i, g in enumerate(genres)}
 
-    all_keys = [key for _, rows, _, _ in found.values() for key, _ in rows]
     art = collections_page._game_arts(all_keys, art_dir, ("s",)) if art_dir else {}
 
     games = []
@@ -98,3 +100,27 @@ def page_data(art_dir=None):
             "genres": genres,
             "flags": {"En": languages.US, **languages.LANGUAGE_FLAGS},
             "games": [game for _, _, game in games]}
+
+
+TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "games-page")
+TEMPLATE_FILES = ("page.html", "page.css", "page.js")
+
+
+def write_public(out_dir, art_dir, home="/", collections="../"):
+    """Build the public games page in out_dir, emptied first: index.html (the template with page_data(art_dir), the
+    links to home and to the collections page, the art folder relative to out_dir and the ScreenScraper credit),
+    page.css and page.js. Raises, as page_data does, when storage can't be reached."""
+    shutil.rmtree(out_dir, ignore_errors=True)
+    os.makedirs(out_dir)
+    files = {}
+    for name in TEMPLATE_FILES:
+        with open(os.path.join(TEMPLATE_DIR, name), encoding="utf-8") as f:
+            files[name] = f.read()
+    data = page_data(art_dir)
+    data["home"] = home
+    data["collections_page"] = collections
+    data["art"] = os.path.relpath(art_dir, out_dir).replace(os.sep, "/")
+    data["credit"] = {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL}
+    store.write_text(os.path.join(out_dir, "index.html"), collections_page.fill(files["page.html"], data))
+    for name in ("page.css", "page.js"):
+        store.write_text(os.path.join(out_dir, name), files[name])
