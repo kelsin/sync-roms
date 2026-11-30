@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
-from sync_roms import collections, collections_page, inventory, names, previews, scrape_plan, store, tags  # noqa: E402
+from sync_roms import collections, collections_page, inventory, names, previews, scrape_plan, store, tags, usersettings  # noqa: E402
 
 SMW = "snes/Super Mario World (USA).zip"
 TAGS = {"mario": {"name": "Mario", "emoji": "🍄"}, "platformers": {"name": "Platformers", "emoji": "🏃"}}
@@ -191,6 +191,49 @@ def page_json(path):
     with open(path, encoding="utf-8") as f:
         html = f.read()
     return json.loads(html.split('id="page-data">', 1)[1].split("</script>", 1)[0])
+
+
+class RomLinks(PageSetup):
+    def games(self, bases, public=False):
+        usersettings.save_settings({"rom_base": bases} if bases else {})
+        return collections_page.page_data(public=public)["collections"][0]["games"]
+
+    def test_no_urls_without_rom_base(self):
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        self.assertNotIn("urls", self.games(None)[0])
+
+    def test_urls_encode_each_segment_and_ignore_trailing_slash(self):
+        bucket = "gba/It's [a] game #1 (USA).gba"
+        self.save(games=[{"system": "gba", "bucket": bucket, "title": "x"}])
+        self.assertEqual(self.games("https://192.168.68.98:5006/roms/")[0]["urls"],
+                         ["https://192.168.68.98:5006/roms/gba/It%27s%20%5Ba%5D%20game%20%231%20(USA).gba"])
+
+    def test_urls_parallel_to_paths_for_multi_file_games(self):
+        self.save(games=[{"system": "psx", "bucket": "psx/G.m3u", "files": ["psx/G (Disc 1).chd"], "title": "G"}])
+        game = self.games("http://nas:5005/roms")[0]
+        self.assertEqual(game["paths"], ["psx/G.m3u", "psx/G (Disc 1).chd"])
+        self.assertEqual(game["urls"], ["http://nas:5005/roms/psx/G.m3u", "http://nas:5005/roms/psx/G%20(Disc%201).chd"])
+
+    def test_render_links_to_the_local_games_page_only_with_rom_base(self):
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        usersettings.save_settings({})
+        self.assertNotIn('"games": "games/"', collections_page.render())
+        usersettings.save_settings({"rom_base": "https://nas/roms"})
+        self.assertIn('"games": "games/"', collections_page.render())
+
+    def test_public_data_has_no_urls(self):
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        game = self.games("https://nas/roms", public=True)[0]
+        self.assertNotIn("urls", game)
+        self.assertNotIn("paths", game)
+
+    def test_a_base_that_is_not_http_is_ignored_with_a_warning(self):
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            games = self.games("javascript:alert(1)//")
+        self.assertNotIn("urls", games[0])
+        self.assertIn("rom_base", out.getvalue())
 
 
 class Public(PageSetup):

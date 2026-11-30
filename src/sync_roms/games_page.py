@@ -30,11 +30,11 @@ def _system_metadata(bucket):
         return {}
 
 
-def page_data(art_dir=None):
+def page_data(art_dir=None, base=None):
     """The games page's data block (see docs/superpowers/specs/2026-11-29-games-page-design.md): the systems, tags,
     collections and genres as lists (systems and tags only those a game has), and a row per game that refers to them
     by index. With art_dir, each game's pictures (96 and 300 px) are written in its `games/` (collections_page._game_arts)
-    and named in `img` as `{"s": "art/games/<hash>-s.webp", "l": ...-l.webp}`, so art_dir is the page's `art/`. Raises (SystemExit or one of s3.ERRORS) when storage can't be reached."""
+    and named in `img` as `{"s": "art/games/<hash>-s.webp", "l": ...-l.webp}`, so art_dir is the page's `art/`. With base (the `rom_base` setting, local page only) each game also has `u`, the links to its files (a playlist's discs after it). Raises (SystemExit or one of s3.ERRORS) when storage can't be reached."""
     s3.check_root()
     defined = tags.all_tags()
     loaded = collections.load_collections()
@@ -98,6 +98,8 @@ def page_data(art_dir=None):
                 game["n"] = genre_index[next(iter(vals["genre"])).casefold()]
             if art.get(key):
                 game["img"] = art[key]
+            if base:
+                game["u"] = [collections_page.rom_url(base, k) for k in groups.get(key, [key])]
             games.append((store.sort_key(game["t"]), key, game))
     games.sort(key=lambda g: g[:2])
 
@@ -117,6 +119,20 @@ def write_public(out_dir, home="/", collections_url="../"):
     """Build the public games page in out_dir, emptied first: index.html (the template with page_data, the links to
     home and to the collections page and the ScreenScraper credit), page.css, page.js and every game's pictures in
     art/games/. Raises, as page_data does, when storage can't be reached, leaving out_dir as it was."""
+    _write(out_dir, home, collections_url, None)
+
+
+def write_local(page_path):
+    """With `rom_base` set, build the local games page in `games/` next to the collections page at page_path, each game
+    linking to its files there (see write_public; no credit, home is the collections page). False when it isn't set."""
+    base = collections_page.rom_base()
+    if not base:
+        return False
+    _write(os.path.join(os.path.dirname(os.path.abspath(page_path)), "games"), "../", "../", base)
+    return True
+
+
+def _write(out_dir, home, collections_url, base):
     files = {}
     for name in TEMPLATE_FILES:
         with open(os.path.join(TEMPLATE_DIR, name), encoding="utf-8") as f:
@@ -125,14 +141,15 @@ def write_public(out_dir, home="/", collections_url="../"):
     os.makedirs(parent, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent) as staging:
         art_dir = os.path.join(staging, "art")
-        data = page_data(art_dir)  # before out_dir is emptied, so storage that can't be reached leaves the old page
+        data = page_data(art_dir, base)  # before out_dir is emptied, so storage that can't be reached leaves the old page
         shutil.rmtree(out_dir, ignore_errors=True)
         os.makedirs(out_dir)
         if os.path.isdir(art_dir):
             os.rename(art_dir, os.path.join(out_dir, "art"))
     data["home"] = home
     data["collections_page"] = collections_url
-    data["credit"] = {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL}
+    if not base:
+        data["credit"] = {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL}
     store.write_text(os.path.join(out_dir, "index.html"), collections_page.fill(files["page.html"], data))
     for name in ("page.css", "page.js"):
         store.write_text(os.path.join(out_dir, name), files[name])

@@ -12,7 +12,7 @@ import sys
 import webbrowser
 
 from . import collections as colls
-from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, guest, inventory, knulli_conf, m3u, names, pages_site, picker, runtime, s3, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
+from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, knulli_conf, m3u, names, pages_site, picker, runtime, s3, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
@@ -672,7 +672,7 @@ CONFIG_KINDS = {"bucket": str, "root": str, "endpoint": str, "profile": str, "wr
                 "eject": bool, "storage_cache_declined": bool, "surprise_ttl_days": int, "surprise_excluded_systems": list,
                 "screenscraper_user": str, "screenscraper_password": str, "ra_mode": str, "ra_username": str,
                 "ra_password": str, "ra_api_key": str, "ra_offline_proxy": bool,
-                "ra_proxy_stats": bool, "syncthing": bool, "pages_repo": str,
+                "ra_proxy_stats": bool, "syncthing": bool, "pages_repo": str, "rom_base": str,
                 "cdn_bucket": str, "cdn_url": str, "cdn_endpoint": str, "cdn_profile": str}  # the settings `config set` and `config unset` take
 HIDDEN = {"screenscraper_password", "ra_password", "ra_api_key"}  # set, never printed
 ACCOUNTS = {"screenscraper_user", "ra_username"}  # `config show` says only that they are set
@@ -1397,6 +1397,7 @@ def collections_import_cmd(args):
 def collections_page_cmd(args):
     path = os.path.abspath(os.path.expanduser(args.out)) if args.out else collections_page.DEFAULT_PATH()
     collections_page.write_page(path)
+    games_page.write_local(path)
     print(path)
     if not webbrowser.open(pathlib.Path(path).as_uri()):
         ui.fail("Couldn't open a browser: open the file above yourself", 1)
