@@ -243,7 +243,7 @@ class Template(GamesPage):
         self.assertEqual(sorted(os.listdir(out)), ["index.html", "page.css", "page.js"])
         data = json.loads(DATA_BLOCK.search((out / "index.html").read_text(encoding="utf-8")).group(1))
         self.assertNotIn("art", data)
-        self.assertEqual(data["home"], "/")
+        self.assertNotIn("home", data)
         self.assertEqual(data["collections_page"], "../")
         self.assertEqual(data["credit"], {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL})
         self.assertEqual([g["t"] for g in data["games"]], ["Game"])

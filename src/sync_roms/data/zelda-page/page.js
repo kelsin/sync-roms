@@ -17,11 +17,6 @@
     return (item.full || item.img).split("/").pop().replace(/\.png$/, "").replace(/-full$/, "");
   }
 
-  if (data.home) {
-    const home = document.getElementById("home");
-    home.href = data.home;
-    home.hidden = false;
-  }
   if ((data.variants || []).length) {
     document.getElementById("variants").textContent =
       "Variants of the theme: " + data.variants.map((v) => v.name).join(", ") + ".";

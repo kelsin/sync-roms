@@ -236,7 +236,7 @@ class WriteTest(unittest.TestCase):
         html = self.read(out, "index.html")
         data = page_data(html)
         self.assertEqual(data["palette"], pixel_art_page.PALETTE)
-        self.assertEqual(data["home"], "/")
+        self.assertNotIn("home", data)
         self.assertEqual([s["id"] for s in data["sections"]], SECTION_IDS)
         self.assertIn('id="artist-guide"', html)  # the artists' brief, with the sprite colours its swatches show
         self.assertEqual(data["colors"], {**COLORS, "ink": INK})

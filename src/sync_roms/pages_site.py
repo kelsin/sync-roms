@@ -50,9 +50,19 @@ def _offload(cdn, page_dir, subdir, dry_run):
         raise UploadFailed(e) from e
 
 
+def _with_nav(page, area, user=""):
+    """The page at path page with the site's nav bar (nav.css in its head, nav.js first in its body: area is the
+    highlighted item, user the page's own user) added."""
+    with open(page, encoding="utf-8") as f:
+        text = f.read()
+    script = f'<script src="/nav.js" data-area="{html.escape(area)}" data-user="{html.escape(user)}"></script>'
+    text = text.replace("</head>", '<link rel="stylesheet" href="/nav.css">\n</head>', 1).replace("<body>", f"<body>\n{script}", 1)
+    store.write_text(page, text)
+
+
 def build(site_dir, user, cdn=None, dry_run=False):
     """Write user's public page into site_dir/collections/<user>/ and its games page into site_dir/games/<user>/, the pixel art page into site_dir/pixel/, the Zelda art page into site_dir/zelda/ and the
-    site's shared files: CNAME, .nojekyll, the `collections/` and `games/` redirects to the root, the old `pixel-art/` redirect to
+    site's shared files: CNAME, .nojekyll, `nav.js` and `nav.css` (the nav bar every page here has), the `collections/` and `games/` redirects to the root, the old `pixel-art/` redirect to
     `pixel/` (anything an earlier publish left in `pixel-art/` is removed), and the root list of every user
     with a page. With a cdn (cdn.Cdn), each page's pictures are uploaded to it, taken out of site_dir and its page pointed at
     them (a dry run uploads nothing); UploadFailed when one can't be. ValueError for an invalid user."""
@@ -60,31 +70,39 @@ def build(site_dir, user, cdn=None, dry_run=False):
         raise ValueError(f"invalid user name: {user!r}")
     collections_dir = os.path.join(site_dir, "collections")
     games_root = os.path.join(site_dir, "games")
-    collections_page.write_public(os.path.join(collections_dir, user), home="/", games=f"/games/{user}/")
+    collections_page.write_public(os.path.join(collections_dir, user))
+    _with_nav(os.path.join(collections_dir, user, "index.html"), "collections", user)
     if cdn:
         _offload(cdn, os.path.join(collections_dir, user), "art", dry_run)
     games_dir = os.path.join(games_root, user)
-    games_page.write_public(games_dir, home="/", collections_url=f"/collections/{user}/")
+    games_page.write_public(games_dir, collections_url=f"/collections/{user}/")
+    _with_nav(os.path.join(games_dir, "index.html"), "games", user)
     if cdn:
         _offload(cdn, games_dir, "art", dry_run)
     pixel_art_page.write(os.path.join(site_dir, "pixel"))
+    _with_nav(os.path.join(site_dir, "pixel", "index.html"), "pixel")
     if cdn:
         _offload(cdn, os.path.join(site_dir, "pixel"), "img", dry_run)
     shutil.rmtree(os.path.join(site_dir, "pixel-art"), ignore_errors=True)
     os.makedirs(os.path.join(site_dir, "pixel-art"))
     store.write_text(os.path.join(site_dir, "pixel-art", "index.html"), _template("pixel-art-redirect.html"))
     zelda_art_page.write(os.path.join(site_dir, "zelda"))
+    _with_nav(os.path.join(site_dir, "zelda", "index.html"), "zelda")
     if cdn:
         _offload(cdn, os.path.join(site_dir, "zelda"), "img", dry_run)
     store.write_text(os.path.join(site_dir, "CNAME"), DOMAIN + "\n")
     store.write_text(os.path.join(site_dir, ".nojekyll"), "")
+    for name in ("nav.js", "nav.css"):
+        store.write_text(os.path.join(site_dir, name), _template(name))
     for folder in (collections_dir, games_root):
         store.write_text(os.path.join(folder, "index.html"), _template("redirect.html"))
     users = sorted(name for name in os.listdir(collections_dir)
                    if os.path.isfile(os.path.join(collections_dir, name, "index.html")))
     items = "\n".join(f'    <li><a href="collections/{html.escape(name)}/">{html.escape(name)}</a></li>' for name in users)
     credit = f'<p class="credit"><a href="{html.escape(collections_page.CREDIT_URL)}" rel="noopener">{html.escape(collections_page.CREDIT_TEXT)}</a></p>'
-    store.write_text(os.path.join(site_dir, "index.html"), _template("index.html").replace("<!-- users -->", items, 1).replace("<!-- credit -->", credit, 1))
+    root = os.path.join(site_dir, "index.html")
+    store.write_text(root, _template("index.html").replace("<!-- users -->", items, 1).replace("<!-- credit -->", credit, 1))
+    _with_nav(root, "")
 
 
 def git(*args, cwd=None, check=True):

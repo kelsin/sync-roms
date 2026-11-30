@@ -307,13 +307,13 @@ class Public(PageSetup):
         self.assertEqual(page_json(os.path.join(out, "index.html"))["credit"]["url"], collections_page.CREDIT_URL)
         self.assertNotIn("credit", collections_page.page_data())
 
-    def test_public_data_has_no_paths_and_a_home(self):
+    def test_public_data_has_no_paths_and_no_links(self):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
         out = self.enterContext(tempfile.TemporaryDirectory())
-        collections_page.write_public(out, home="/")
+        collections_page.write_public(out)
         data = page_json(os.path.join(out, "index.html"))
-        self.assertEqual(data["home"], "/")
-        self.assertEqual(data["games"], "games/")
+        self.assertNotIn("home", data)
+        self.assertNotIn("games", data)
         self.assertNotIn("paths", data["collections"][0]["games"][0])
         with open(os.path.join(out, "index.html"), encoding="utf-8") as f:
             self.assertNotIn("Super Mario World (USA).zip", f.read())
@@ -404,8 +404,6 @@ class TemplateTest(unittest.TestCase):
 
     def test_back_link_and_copy_column_are_conditional(self):
         js = self.files["page.js"]
-        self.assertIn("data.home", js)
-        self.assertIn("All users", js)
         self.assertIn("data.games", js)
         self.assertIn("hasPaths", js)
 

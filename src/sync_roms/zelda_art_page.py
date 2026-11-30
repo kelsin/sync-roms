@@ -127,7 +127,7 @@ def write(out_dir):
     for name in ("page.html", "page.css", "page.js"):
         with open(os.path.join(TEMPLATE_DIR, name), encoding="utf-8") as f:
             files[name] = f.read()
-    data = {"home": "/", "variants": [{"id": v[0], "name": v[1]} for v in zelda.variants()],
+    data = {"variants": [{"id": v[0], "name": v[1]} for v in zelda.variants()],
             "base": {"name": zelda.BASE, "url": BASE_URL, "credit": _credit()}, "sections": secs}
     store.write_text(os.path.join(out_dir, "index.html"), collections_page.fill(files["page.html"], data))
     for name in ("page.css", "page.js"):

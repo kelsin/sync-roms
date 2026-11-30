@@ -115,22 +115,22 @@ TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", 
 TEMPLATE_FILES = ("page.html", "page.css", "page.js")
 
 
-def write_public(out_dir, home="/", collections_url="../"):
-    """Build the public games page in out_dir, emptied first: index.html (the template with page_data, the links to
-    home and to the collections page and the ScreenScraper credit), page.css, page.js and every game's pictures in
+def write_public(out_dir, collections_url="../"):
+    """Build the public games page in out_dir, emptied first: index.html (the template with page_data, the collections
+    page its pills link to at collections_url and the ScreenScraper credit), page.css, page.js and every game's pictures in
     art/games/. Raises, as page_data does, when storage can't be reached, leaving out_dir as it was."""
-    _write(out_dir, home, collections_url, None)
+    _write(out_dir, collections_url, None)
 
 
 def write_local(page_path, games_dir=None, collections_url="../"):
     """Build the local games page in games_dir (default `games/` next to the collections page at page_path), linking to
     the collections page at collections_url; with `rom_base` set each game links to its files there (see write_public; no
     credit and no link home). Raises, as page_data does, when storage can't be reached."""
-    _write(games_dir or os.path.join(os.path.dirname(os.path.abspath(page_path)), "games"), None, collections_url,
+    _write(games_dir or os.path.join(os.path.dirname(os.path.abspath(page_path)), "games"), collections_url,
            collections_page.rom_base() or None)
 
 
-def _write(out_dir, home, collections_url, base):
+def _write(out_dir, collections_url, base):
     files = {}
     for name in TEMPLATE_FILES:
         with open(os.path.join(TEMPLATE_DIR, name), encoding="utf-8") as f:
@@ -144,8 +144,6 @@ def _write(out_dir, home, collections_url, base):
         os.makedirs(out_dir)
         if os.path.isdir(art_dir):
             os.rename(art_dir, os.path.join(out_dir, "art"))
-    if home is not None:
-        data["home"] = home
     data["collections_page"] = collections_url
     if not base:
         data["credit"] = {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL}

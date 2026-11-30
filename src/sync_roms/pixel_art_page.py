@@ -231,7 +231,7 @@ def write(out_dir, base_dir=None):
     for name in ("page.html", "page.css", "page.js"):
         with open(os.path.join(TEMPLATE_DIR, name), encoding="utf-8") as f:
             files[name] = f.read()
-    data = {"palette": PALETTE, "home": "/", "sections": sections, "colors": {**COLORS, "ink": INK}}  # colors: the brief's
+    data = {"palette": PALETTE, "sections": sections, "colors": {**COLORS, "ink": INK}}  # colors: the brief's
     store.write_text(os.path.join(out_dir, "index.html"), collections_page.fill(files["page.html"], data))
     for name in ("page.css", "page.js"):
         store.write_text(os.path.join(out_dir, name), files[name])
