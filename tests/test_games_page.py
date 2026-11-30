@@ -1,0 +1,249 @@
+import contextlib
+import io
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import helpers  # noqa: E402
+from sync_roms import collections, collections_page, games_page, inventory, names, s3, scrape_plan, tags  # noqa: E402
+
+SEIKEN = "snes/Seiken Densetsu 3 (Japan) [T-En by X].zip"
+TAGS = {"rpg": {"name": "RPG", "emoji": "🗡️"}, "action": {"name": "Action", "emoji": "💥"}}
+DISCS = ["psx/G.m3u", "psx/G (Disc 1).chd", "psx/G (Disc 2).chd"]
+
+
+def tag_data():
+    return {"tags": TAGS, "declined": {}, "games": {SEIKEN: {"tags": ["rpg"]}}}
+
+
+class GamesPage(helpers.DataDir):
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(mock.patch.object(tags, "load", tag_data))
+        self.metadata = {}
+        self.enterContext(mock.patch.object(scrape_plan, "load_metadata",
+                                            lambda system, fresh=False: self.metadata.get(system, {})))
+        self.enterContext(mock.patch.object(names, "_load", lambda system: {}))
+        names.reset()
+        self.addCleanup(names.reset)
+        self.listing([])
+
+    def listing(self, keys):
+        self.enterContext(mock.patch.object(inventory, "files", lambda prefix, sizes=True: {
+            k: 1 for k in keys if k.startswith(prefix)}))
+
+    def save(self, cid, games):
+        collections.save_collection({"id": cid, "name": cid.upper(), "description": "", "games": games})
+
+    def rows(self, **kwargs):
+        return games_page.page_data(**kwargs)["games"]
+
+    def test_rows_fold_discs_and_skip_extras(self):
+        self.listing([*DISCS, "psvita/1001 Spikes [PCSE00349] [USA] [PATCH] [v1.02] [NoNpDRM].zip", "ports/p.zip"])
+        data = games_page.page_data()
+        self.assertEqual(data["systems"], [["psx", "PlayStation"]])
+        self.assertEqual(data["games"], [{"t": "G", "s": 0}])
+
+    def test_ignored_left_out(self):
+        self.listing(["snes/Kept.zip"])  # inventory.files already left the ignored snes/Gone.zip out
+        self.enterContext(mock.patch.object(s3, "list_sizes", side_effect=AssertionError("storage listed again")))
+        self.assertEqual([g["t"] for g in self.rows()], ["Kept"])
+
+    def test_bios_rom_files_left_out(self):
+        self.listing(["fbneo/neogeo.zip", "fbneo/mslug.zip", "fbneo/sub/"])
+        self.assertEqual([g["t"] for g in self.rows()], ["mslug"])
+
+    def test_malformed_metadata_keeps_the_page(self):
+        self.listing([SEIKEN, "psx/Other (USA).chd"])
+        real = {"psx": {"Other (USA).chd": {"name": "Other Scraped"}}}
+
+        def load(system, fresh=False):
+            if system == "snes":
+                raise ValueError("snes/metadata.json is not a JSON object")
+            return real.get(system, {})
+
+        self.enterContext(mock.patch.object(scrape_plan, "load_metadata", load))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            data = games_page.page_data()
+        self.assertEqual(sorted(g["t"] for g in data["games"]), ["Other Scraped", "Seiken Densetsu 3 (Japan) [T-En by X]"])
+        self.assertIn("snes: metadata.json is malformed", err.getvalue())
+
+    def test_fields(self):
+        self.listing([SEIKEN, "psx/Other (USA).chd"])
+        self.metadata = {"snes": {SEIKEN.partition("/")[2]: {
+            "releasedate": "1995-09-30", "genre": "Role Playing / Action", "name": "Seiken Densetsu 3"}},
+            "psx": {"Other (USA).chd": {"genre": "Action"}}}
+        self.save("aa", [])
+        self.save("jp", [{"system": "snes", "bucket": SEIKEN, "title": "Saved"}])
+        data = games_page.page_data()
+        self.assertEqual(data["systems"], [["psx", "PlayStation"], ["snes", "SNES"]])
+        self.assertEqual(data["tags"], [["rpg", "RPG", "🗡️"]])
+        self.assertEqual(data["collections"], [["aa", "AA"], ["jp", "JP"]])
+        self.assertEqual(data["genres"], ["Action", "Role Playing"])
+        self.assertEqual(data["flags"]["En"], "\U0001F1FA\U0001F1F8")
+        self.assertEqual(data["flags"]["Ja"], "\U0001F1EF\U0001F1F5")
+        row = next(g for g in data["games"] if g["s"] == 1)
+        self.assertEqual(row, {"t": "Seiken Densetsu 3", "s": 1, "y": "1995", "g": [0], "c": [1],
+                               "l": ["En", "Ja"], "lr": 1, "tr": 1, "n": 1})
+
+    def test_genres_dedup_case(self):
+        self.listing(["snes/A.zip", "snes/B.zip", "snes/C.zip"])
+        self.metadata = {"snes": {"A.zip": {"genre": "Shooter"}, "B.zip": {"genre": "shooter"},
+                                  "C.zip": {"genre": "Shooter"}}}
+        data = games_page.page_data()
+        self.assertEqual(data["genres"], ["Shooter"])
+        self.assertEqual([g["n"] for g in data["games"]], [0, 0, 0])
+
+    def test_title_falls_back_to_saved_collection_title(self):
+        self.listing(["snes/x1.zip"])
+        self.save("c", [{"system": "snes", "bucket": "snes/x1.zip", "title": "Saved Name"}])
+        self.assertEqual(self.rows()[0]["t"], "Saved Name")
+
+    def test_bare_row(self):
+        self.listing(["snes/Game.zip"])
+        self.assertEqual(self.rows(), [{"t": "Game", "s": 0}])
+
+    def test_games_sorted_by_title(self):
+        self.listing(["snes/The Zebra.zip", "psx/Apple.chd", "snes/banana.zip"])
+        self.assertEqual([g["t"] for g in self.rows()], ["Apple", "banana", "The Zebra"])
+
+    def test_collection_through_disc(self):
+        self.listing(DISCS)
+        self.save("c", [{"system": "psx", "bucket": "psx/G (Disc 1).chd"}])
+        self.assertEqual(self.rows(), [{"t": "G", "s": 0, "c": [0]}])
+
+    def test_collection_through_files(self):
+        self.listing(["snes/A.zip"])
+        self.save("c", [{"system": "snes", "bucket": "snes/Other.zip", "files": ["snes/A.zip"]}])
+        self.assertEqual(self.rows()[0]["c"], [0])
+
+    def test_no_paths(self):
+        keys = [*DISCS, SEIKEN, "snes/Game (USA).sfc"]
+        self.listing(keys)
+        self.save("c", [{"system": "snes", "bucket": SEIKEN}])
+        text = json.dumps(games_page.page_data(), ensure_ascii=False)
+        for key in keys:
+            self.assertNotIn(key, text)
+            self.assertNotIn(key.partition("/")[2], text)
+            self.assertNotIn(os.path.splitext(key)[1], text)
+        self.assertNotIn("psx/", text)
+        self.assertNotIn("snes/", text)
+
+    def test_unreachable_raises(self):
+        self.enterContext(mock.patch.object(inventory, "files", side_effect=SystemExit(3)))
+        with self.assertRaises(SystemExit) as raised:
+            games_page.page_data()
+        self.assertEqual(raised.exception.code, 3)
+
+    def test_art_both_sizes(self):
+        self.listing(["snes/A.zip", "snes/B.zip"])
+        art_dir = str(pathlib.Path(self.tmp.name) / "art")
+        seen = {}
+
+        def arts(buckets, folder):
+            seen.update(buckets=sorted(buckets), folder=folder)
+            return {b: None if b == "snes/B.zip" else {"s": "art/games/h-s.webp", "l": "art/games/h-l.webp"} for b in buckets}
+
+        self.enterContext(mock.patch.object(collections_page, "_game_arts", arts))
+        rows = {g["t"]: g for g in self.rows(art_dir=art_dir)}
+        self.assertEqual(seen, {"buckets": ["snes/A.zip", "snes/B.zip"], "folder": art_dir})
+        self.assertEqual(rows["A"], {"t": "A", "s": 0, "img": {"s": "art/games/h-s.webp", "l": "art/games/h-l.webp"}})
+        self.assertEqual(rows["B"], {"t": "B", "s": 0})
+
+    def test_without_art_dir_no_img(self):
+        self.listing(["snes/A.zip"])
+        self.assertNotIn("img", self.rows()[0])
+
+    def test_tags_only_carried(self):
+        self.listing([SEIKEN, "snes/B.zip"])
+        self.enterContext(mock.patch.object(tags, "load", lambda: {
+            "tags": {**TAGS, "zz": {"name": "Aardvark", "emoji": "🐜"}}, "declined": {},
+            "games": {SEIKEN: {"tags": ["rpg", "zz"]}, "snes/Gone.zip": {"tags": ["action"]}}}))
+        data = games_page.page_data()
+        self.assertEqual(data["tags"], [["zz", "Aardvark", "🐜"], ["rpg", "RPG", "🗡️"]])
+        self.assertEqual(next(g for g in data["games"] if g.get("g"))["g"], [0, 1])
+
+
+DATA_BLOCK = re.compile(r'id="page-data">(.*?)</script>', re.S)
+
+
+class Template(GamesPage):
+
+    def build(self, keys=("snes/Game.zip",)):
+        self.listing(list(keys))
+        out = pathlib.Path(self.tmp.name) / "site" / "games"
+        out.mkdir(parents=True)
+        (out / "stale.txt").write_text("old")
+        with contextlib.redirect_stdout(io.StringIO()):
+            games_page.write_public(str(out))
+        return out
+
+    def test_template_data_block_empty(self):
+        html = (pathlib.Path(games_page.TEMPLATE_DIR) / "page.html").read_text(encoding="utf-8")
+        self.assertIn('id="page-data">{}<', html)
+
+    def test_write_public_files(self):
+        out = self.build()
+        self.assertEqual(sorted(os.listdir(out)), ["index.html", "page.css", "page.js"])
+        data = json.loads(DATA_BLOCK.search((out / "index.html").read_text(encoding="utf-8")).group(1))
+        self.assertNotIn("art", data)
+        self.assertEqual(data["home"], "/")
+        self.assertEqual(data["collections_page"], "../")
+        self.assertEqual(data["credit"], {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL})
+        self.assertEqual([g["t"] for g in data["games"]], ["Game"])
+
+    def test_unreachable_keeps_old_page(self):
+        out = pathlib.Path(self.tmp.name) / "games"
+        out.mkdir()
+        (out / "index.html").write_text("old")
+        before = sorted(os.listdir(self.tmp.name))
+        self.enterContext(mock.patch.object(inventory, "files", side_effect=SystemExit(3)))
+        with self.assertRaises(SystemExit):
+            games_page.write_public(str(out))
+        self.assertEqual((out / "index.html").read_text(), "old")
+        self.assertEqual(sorted(os.listdir(self.tmp.name)), before)  # no staging folder left
+
+    def test_write_public_writes_art_beside_the_page(self):
+        from PIL import Image
+        thumb = pathlib.Path(self.tmp.name) / "t.png"
+        Image.new("RGB", (400, 200), "red").save(thumb)
+        self.enterContext(mock.patch.object(collections_page.previews, "game_thumb", return_value=str(thumb)))
+        out = self.build()
+        game = json.loads(DATA_BLOCK.search((out / "index.html").read_text(encoding="utf-8")).group(1))["games"][0]
+        self.assertEqual(set(game["img"]), {"s", "l"})
+        for path in game["img"].values():
+            self.assertRegex(path, r"^art/games/[0-9a-f]{16}-[sl]\.webp$")
+            self.assertTrue((out / path).is_file(), path)
+        self.assertEqual(sorted(os.listdir(out.parent)), ["games"])  # no staging folder left beside it
+
+    def test_script_escaped(self):
+        self.metadata = {"snes": {"Game.zip": {"name": "A </script> B"}}}
+        html = (self.build() / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("A </script> B", html)
+        self.assertIn("A \\u003c/script> B", html)
+        self.assertEqual(json.loads(DATA_BLOCK.search(html).group(1))["games"][0]["t"], "A </script> B")
+
+    def test_no_external_urls(self):
+        out = self.build()
+        html = (out / "index.html").read_text(encoding="utf-8")
+        block = DATA_BLOCK.search(html).group(1)
+        self.assertNotIn("http", html.replace(block, ""))
+        self.assertNotIn("http", block.replace(collections_page.CREDIT_URL, ""))
+        for name in ("page.css", "page.js"):
+            self.assertNotIn("http", (out / name).read_text(encoding="utf-8"), name)
+
+    def test_page_script_parses(self):
+        node = shutil.which("node")
+        if not node or subprocess.run([node, "--version"], capture_output=True).returncode:
+            self.skipTest("no working node on PATH")
+        script = pathlib.Path(games_page.TEMPLATE_DIR) / "page.js"
+        result = subprocess.run([node, "--check", str(script)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)

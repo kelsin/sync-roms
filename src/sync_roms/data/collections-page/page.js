@@ -309,6 +309,12 @@
     var header = document.querySelector("header");
     header.insertBefore(home, header.firstChild);
   }
+  if (typeof data.games === "string") {
+    var games = el("a", "games-link", "All games \u2192");
+    games.href = data.games;
+    var h = document.querySelector("header");
+    h.insertBefore(games, h.querySelector("h1"));
+  }
 
   var grid = document.getElementById("grid");
   list.forEach(function (c) {

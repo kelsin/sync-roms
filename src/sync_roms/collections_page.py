@@ -272,6 +272,7 @@ def write_public(out_dir, home="/"):
     files = template_files()
     data = page_data(public=True, art_dir=os.path.join(out_dir, "art"), strict=True)
     data["home"] = home
+    data["games"] = "games/"
     data["credit"] = {"text": CREDIT_TEXT, "url": CREDIT_URL}
     store.write_text(os.path.join(out_dir, "index.html"), fill(files["page.html"], data))
     for name in ("page.css", "page.js"):

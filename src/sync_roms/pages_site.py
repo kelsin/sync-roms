@@ -9,7 +9,7 @@ import subprocess
 import time
 import urllib.request
 
-from . import cdn as cdn_mod, collections_page, custom_themes, pixel_art_page, s3, store, ui, usersettings, zelda_art_page
+from . import cdn as cdn_mod, collections_page, custom_themes, games_page, pixel_art_page, s3, store, ui, usersettings, zelda_art_page
 
 DOMAIN = "sync-roms.games"
 DEFAULT_REPO = "git@github.com:kelsin/sync-roms.games.git"
@@ -51,7 +51,7 @@ def _offload(cdn, page_dir, subdir, dry_run):
 
 
 def build(site_dir, user, cdn=None, dry_run=False):
-    """Write user's public page into site_dir/collections/<user>/, the pixel art page into site_dir/pixel/, the Zelda art page into site_dir/zelda/ and the
+    """Write user's public page into site_dir/collections/<user>/ and its games page into `games/` there, the pixel art page into site_dir/pixel/, the Zelda art page into site_dir/zelda/ and the
     site's shared files: CNAME, .nojekyll, the `collections/` redirect to the root, the old `pixel-art/` redirect to
     `pixel/` (anything an earlier publish left in `pixel-art/` is removed), and the root list of every user
     with a page. With a cdn (cdn.Cdn), each page's pictures are uploaded to it, taken out of site_dir and its page pointed at
@@ -62,6 +62,10 @@ def build(site_dir, user, cdn=None, dry_run=False):
     collections_page.write_public(os.path.join(collections_dir, user), home="/")
     if cdn:
         _offload(cdn, os.path.join(collections_dir, user), "art", dry_run)
+    games_dir = os.path.join(collections_dir, user, "games")
+    games_page.write_public(games_dir, home="/", collections_url="../")
+    if cdn:
+        _offload(cdn, games_dir, "art", dry_run)
     pixel_art_page.write(os.path.join(site_dir, "pixel"))
     if cdn:
         _offload(cdn, os.path.join(site_dir, "pixel"), "img", dry_run)
