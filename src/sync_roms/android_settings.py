@@ -433,7 +433,10 @@ def _proxy_part(serial, target, dry_run, failed):
     try:
         if not store.card_flag(store.saved_card(target.card), "raofflineproxy"):
             return
-        if f"package:{raofflineproxy.ANDROID_PACKAGE}" not in adb.shell(serial, "pm", "list", "packages").split():
+        def installed():
+            return f"package:{raofflineproxy.ANDROID_PACKAGE}" in adb.shell(serial, "pm", "list", "packages").split()
+        if not (installed() if dry_run else android.wait_for("install RAOfflineProxy (from Obtainium)", installed)):
+            print(ui.dim("RAOfflineProxy is on for this card but isn't installed: install it from Obtainium"))
             return
         access = android_access.entries(serial, raofflineproxy.ANDROID_PACKAGE, "RAOfflineProxy")
         if not dry_run:

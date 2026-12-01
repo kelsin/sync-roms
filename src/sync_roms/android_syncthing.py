@@ -183,8 +183,12 @@ def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_t
 
 
 def _folder_part(serial, srv, dry_run):
-    """entries for the server and folders (their REST calls sent unless a dry run), or [] with a warning when they can't be reached."""
-    if not adb.is_file(serial, EXPORT):
+    """entries for the server and folders (their REST calls sent unless a dry run), or [] with a warning when they can't be
+    reached. A missing export is waited for (android.wait_for) unless a dry run."""
+    def exported():
+        return adb.is_file(serial, EXPORT)
+    if not (exported() if dry_run else android.wait_for(
+            "export Syncthing-Fork's settings (Settings > Import and Export > Export, no backup password)", exported)):
         ui.warn(NO_EXPORT)
         return []
     found = read_export(adb.exec_out(serial, "cat", EXPORT))
@@ -213,9 +217,11 @@ def apply(serial, dry_run, failed):
     if not spruce_syncthing.enabled():
         return
     try:
-        if f"package:{PACKAGE}" not in adb.shell(serial, "pm", "list", "packages").split():
-            print(ui.dim("Syncthing-Fork isn't installed: put its APK in os/android/APKs/ (config apply installs it) "
-                           "or install it from F-Droid"))
+        def installed():
+            return f"package:{PACKAGE}" in adb.shell(serial, "pm", "list", "packages").split()
+        if not (installed() if dry_run else android.wait_for("install Syncthing-Fork (from Obtainium)", installed)):
+            print(ui.dim("Syncthing-Fork isn't installed: install it from Obtainium, or put its APK in os/android/APKs/ "
+                         "(config apply installs it)"))
             return
         access = android_access.entries(serial, PACKAGE, WHERE)
         if not dry_run:

@@ -18,6 +18,11 @@ Obtainium installs and updates Android apps from their release pages (GitHub, Ed
   - Both are listed with the reason and asked about, default no; without a terminal nothing is uninstalled; `--dry-run` lists them. ES-DE and Obtainium are never touched.
 - **Storage shrinks.** `releases` (android_releases.py) keeps only Obtainium and the user's list; Eden, gba-ds and slot leave it and storage, and their `apks` rules move to matching list entries by package id.
 
+- **One run, with waits.** Each step that needs the user on the device waits through `android.wait_for` (already in `android.py`: says what to do, Enter checks again, `s` skips; never with `--yes`, without a terminal or on a dry run). Already used for RAOfflineProxy's and Syncthing-Fork's installs and Syncthing-Fork's export. This feature adds:
+  - after the import link opens: wait for the Import tap (the "Imported in Obtainium?" question is that wait);
+  - after the cleanup's uninstalls: wait until the apps it removed are installed again (`pm list packages -i` shows Obtainium as their installer), naming them;
+  - the order of a run: APKs (Obtainium) → import → cleanup and reinstalls → RAOfflineProxy and Syncthing-Fork waits and setup → `obtainium://refresh`.
+
 ## Non-goals
 
 - Silent import, or pressing Obtainium's button through `uiautomator`/`input tap` (breaks with Obtainium's UI).

@@ -96,6 +96,18 @@ def wait_closed(serial, pkg):
             raise SystemExit(0)
 
 
+def wait_for(what, check):
+    """Wait for the user to do `what` on the device while check() is false: Enter checks again, `s` skips. True once
+    check() holds; False when skipped, or at once with --yes or without a terminal (the caller then skips that step)."""
+    while not check():
+        if ui.ASSUME_YES or not ui.has_terminal():
+            return False
+        print(f"📱 On the device: {what}")
+        if ui.ask("Enter checks again, s skips this step: ").strip().lower() == "s":
+            return False
+    return True
+
+
 def reconnect():
     """Connect the wireless devices adb sees on the network that aren't connected yet."""
     try:

@@ -347,15 +347,29 @@ class Apply(helpers.DataDir):
         self.assertIn("battery optimization = exempt", self.out.getvalue())
         self.assertNotIn("all files access", self.out.getvalue())
 
-    def test_proxy_access_off_or_not_installed_does_nothing(self):
-        for kwargs in ({"on": False}, {"installed": False}):
-            self.calls.clear()
-            self.packages.clear()
-            self.proxy_setup(**kwargs)
-            for dry_run in (True, False):
-                self.assertEqual(self.run_apply(dry_run), 0)
-            self.assertNotIn("access", self.names())
-            self.assertNotIn("RAOfflineProxy", self.out.getvalue())
+    def test_proxy_access_off_does_nothing(self):
+        self.proxy_setup(on=False)
+        for dry_run in (True, False):
+            self.assertEqual(self.run_apply(dry_run), 0)
+        self.assertNotIn("access", self.names())
+        self.assertNotIn("RAOfflineProxy", self.out.getvalue())
+
+    def test_proxy_access_not_installed_hints_and_sets_nothing(self):
+        self.proxy_setup(installed=False)
+        for dry_run in (True, False):
+            self.assertEqual(self.run_apply(dry_run), 0)
+        self.assertNotIn("access", self.names())
+        self.assertIn("RAOfflineProxy is on for this card but isn't installed: install it from Obtainium", self.out.getvalue())
+
+    def test_proxy_access_waits_for_the_install(self):
+        self.proxy_setup(installed=False)
+        def installed(what, check):
+            self.assertIn("install RAOfflineProxy", what)
+            self.packages[raofflineproxy.ANDROID_PACKAGE] = 1
+            return check()
+        with mock.patch.object(android_settings.android, "wait_for", installed):
+            self.assertEqual(self.run_apply(), 0)
+        self.assertIn(("access", self.access), self.calls)
 
     def test_proxy_access_adb_error_warns_and_fails(self):
         self.proxy_setup()
