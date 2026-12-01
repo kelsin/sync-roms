@@ -176,16 +176,21 @@ def _sizes(systems, strict=False):
 
 
 def _metadata(systems, strict=False):
-    """{system: scraped metadata.json}; {} when storage isn't reachable (with strict, the error raised) or a file is
-    malformed."""
+    """{system: scraped metadata.json}; {} when storage isn't reachable (with strict, the error raised); a malformed
+    file is {} for its own system, with a warning."""
+    out = {}
     try:
-        return {system: scrape_plan.load_metadata(system) for system in sorted(systems)}
+        for system in sorted(systems):
+            try:
+                out[system] = scrape_plan.load_metadata(system)
+            except ValueError as e:
+                ui.warn(f"{system}: metadata.json is malformed ({e}), so its games have no scraped names or years.")
+                out[system] = {}
     except (SystemExit, *s3.ERRORS):
         if strict:
             raise
         return {}  # the tags and sizes already warned about unreachable storage
-    except ValueError:
-        return {}  # the tags and sizes already warned about unreachable storage
+    return out
 
 
 def _years(metadata):

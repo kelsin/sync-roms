@@ -136,6 +136,22 @@ class Page(PageSetup):
         self.assertEqual([g["title"] for g in collections_page.page_data()["collections"][0]["games"]],
                          ["Super Mario World", "X"])
 
+    def test_malformed_metadata_drops_only_its_system(self):
+        def load(system, fresh=False):
+            return scrape_plan.parse_metadata('["x"]' if system == "gba" else json.dumps(
+                {"Super Mario World (USA).zip": {"name": "Super Mario World"}}), f"scrapes/{system}/metadata.json")
+        self.enterContext(mock.patch.object(scrape_plan, "load_metadata", load))
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "Super Mario World (USA)"},
+                         {"system": "gba", "bucket": "gba/x.gba", "title": "X"}])
+        for strict in (False, True):
+            with mock.patch.object(collections_page.ui, "warn") as warn:
+                meta = collections_page._metadata(["snes", "gba"], strict=strict)
+            self.assertEqual(meta["snes"]["Super Mario World (USA).zip"]["name"], "Super Mario World")
+            self.assertEqual(meta["gba"], {})
+            self.assertIn("gba: metadata.json is malformed", warn.call_args.args[0])
+        games = {g["title"] for g in collections_page.page_data()["collections"][0]["games"]}
+        self.assertEqual(games, {"Super Mario World", "X"})
+
     def test_unreachable_storage_means_no_years(self):
         self.enterContext(mock.patch.object(scrape_plan, "load_metadata", side_effect=SystemExit(2)))
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "S"}])
