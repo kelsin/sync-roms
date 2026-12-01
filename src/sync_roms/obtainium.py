@@ -1,0 +1,110 @@
+"""The user's Obtainium app list (`os/android/APKs/obtainium-apps.json`), sent to Obtainium on the device through an `obtainium://apps/` link when entries changed."""
+import hashlib
+import json
+import os
+import shlex
+import tempfile
+import urllib.parse
+
+from . import adb, mirroring, s3, store, ui
+
+KEY = "os/android/APKs/obtainium-apps.json"
+PACKAGE = "dev.imranr.obtainium"
+KEPT = ("id", "url", "author", "name", "preferredApkIndex", "additionalSettings", "categories", "allowIdChange", "overrideSource")
+REMOTE = "/data/local/tmp/sync-roms-obtainium.sh"
+
+
+def load():
+    """The list's `apps` from storage itself, or None (missing: a dim note; unreadable or malformed: a warning)."""
+    try:
+        with mirroring.storage_reads():
+            text = s3.get_text(KEY)
+    except s3.ERRORS as e:
+        if s3.missing(e):
+            print(ui.dim(f"No Obtainium list in storage ({KEY}): skipping"))
+        else:
+            ui.warn(f"Couldn't read the Obtainium list from storage: {e}")
+        return None
+    try:
+        apps = json.loads(text).get("apps")
+    except (ValueError, AttributeError):
+        apps = None
+    if not isinstance(apps, list) or not all(isinstance(a, dict) for a in apps):
+        ui.warn(f"{KEY} isn't an Obtainium export (no `apps` list): skipping")
+        return None
+    return apps
+
+
+def kept(entry):
+    return {k: entry[k] for k in KEPT if k in entry}
+
+
+def digest(entry):
+    return hashlib.sha256(json.dumps(kept(entry), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def plan(apps, reason, sent):
+    """(entries to send, [(name, reason)] skipped, sorted ids sent before that no longer fit)."""
+    send, skipped, fitting = [], [], set()
+    for entry in apps:
+        why = reason("", package=entry.get("id"))
+        if why:
+            skipped.append((entry.get("name") or entry.get("id"), why))
+            continue
+        fitting.add(entry.get("id"))
+        if digest(entry) != sent.get(entry.get("id")):
+            send.append(kept(entry))
+    return send, skipped, sorted(i for i in sent if i not in fitting)
+
+
+def link(entries):
+    return "obtainium://apps/" + urllib.parse.quote(json.dumps(entries, separators=(",", ":")), safe="")
+
+
+def send(serial, url):
+    """Open the link on the device through a pushed script (the link is too long for adb's own command line quoting)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "sync-roms-obtainium.sh")
+        with open(path, "w") as f:
+            f.write(f"am start -a android.intent.action.VIEW -d {shlex.quote(url)}\n")
+        adb.push(serial, path, REMOTE)
+    try:
+        adb.shell(serial, "sh", REMOTE)
+    finally:
+        adb.shell(serial, "rm", "-f", REMOTE, check=False)
+
+
+def apply(serial, card_name, play_store, dry_run):
+    """Send the list's new and changed entries that fit the device; an adb error warns and returns."""
+    from . import android_settings
+    try:
+        if adb.installed_version(serial, PACKAGE) is None:
+            return
+        apps = load()
+        if apps is None:
+            return
+        reason = android_settings.apk_rules(card_name, play_store=play_store)
+        sent = store.saved_card(card_name).get("obtainium_sent")
+        sent = sent if isinstance(sent, dict) else {}
+        entries, skipped, removed = plan(apps, reason, sent)
+        for name, why in skipped:
+            print(ui.dim(f"Obtainium: skipped {name} ({why})"))
+        if removed:
+            print(f"remove in Obtainium: {', '.join(removed)}")
+            if not dry_run:
+                sent = {k: v for k, v in sent.items() if k not in removed}
+                store.update_card(card_name, obtainium_sent=sent)
+        if not entries:
+            return
+        names = ", ".join(e.get("name") or e["id"] for e in entries)
+        if dry_run:
+            print(ui.dim(f"🧪 Dry run: would send to Obtainium: {names}"))
+            return
+        if ui.ASSUME_YES or not ui.has_terminal():
+            print(ui.dim("the Obtainium import needs a terminal: run config apply in one"))
+            return
+        send(serial, link(entries))
+        if ui.confirm("Imported in Obtainium?", default=True):
+            store.update_card(card_name, obtainium_sent={**sent, **{e["id"]: digest(e) for e in entries}})
+    except adb.AdbError as e:
+        ui.warn(f"Couldn't send the Obtainium list: {e}")

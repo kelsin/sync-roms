@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_releases, android_syncthing, apk, applied, bezels, inventory, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_releases, android_syncthing, apk, applied, bezels, inventory, obtainium, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
@@ -441,6 +441,18 @@ def _obtainium_part(serial, dry_run):
         ui.warn(f"Couldn't ask Obtainium to check for updates: {e}")
 
 
+def _obtainium_import(serial, target, dry_run):
+    """Send the Obtainium list when it changed (adb errors warn inside)."""
+    try:
+        if adb.installed_version(serial, obtainium.PACKAGE) is None:
+            return
+        installed = adb.shell(serial, "pm", "list", "packages").split()
+    except adb.AdbError as e:
+        ui.warn(f"Couldn't list the packages for the Obtainium list: {e}")
+        return
+    obtainium.apply(serial, target.card, f"package:{PLAY_STORE}" in installed, dry_run)
+
+
 def _proxy_part(serial, target, dry_run, failed):
     """RAOfflineProxy's All files access and battery exemption, when it's on for the card and installed; an adb error warns and counts as a failure."""
     try:
@@ -483,6 +495,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
         if dry_run:
             applied.show(ra_entries + esde_entries, True)
             _apk_part(serial, target, tmp, True, failed)
+            _obtainium_import(serial, target, True)
             _proxy_part(serial, target, True, failed)
             android_syncthing.apply(serial, True, failed)
             _obtainium_part(serial, True)
@@ -492,6 +505,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
         if any(applied.changed(e) for e in esde_entries):
             _write_esde(serial, target.volume, gamelists, tmp, failed)
         _apk_part(serial, target, tmp, False, failed)
+        _obtainium_import(serial, target, False)
         _proxy_part(serial, target, False, failed)
         android_syncthing.apply(serial, False, failed)
         _obtainium_part(serial, False)

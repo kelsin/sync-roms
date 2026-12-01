@@ -234,6 +234,7 @@ class Apply(helpers.DataDir):
         self.enterContext(mock.patch.object(adb, "install", self.install))
         self.enterContext(mock.patch.object(adb, "installed_version", lambda s, pkg: self.packages.get(pkg)))
         self.enterContext(mock.patch.object(ui, "confirm", lambda q, default=True: self.confirm))
+        self.enterContext(mock.patch.object(android_settings.obtainium, "apply", lambda *a: None))
         self.enterContext(mock.patch.object(android_settings.android_releases, "update", lambda dry_run: self.refreshed.append(dry_run)))
         real = tempfile.mkdtemp
         self.enterContext(mock.patch.object(tempfile, "mkdtemp", lambda **k: self.tmps.append(real(**k)) or self.tmps[-1]))
@@ -301,6 +302,17 @@ class Apply(helpers.DataDir):
                     mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed: order.append(("syncthing", serial, dry))):
                 self.assertEqual(self.run_apply(dry_run), 0)
             self.assertEqual(order, ["apks", ("syncthing", TARGET.serial, dry_run)])
+
+    def test_apply_sends_obtainium_list_between_apks_and_proxy(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.packages.update({"com.android.vending": 1, "dev.imranr.obtainium": 1})
+        for dry_run in (True, False):
+            order = []
+            with mock.patch.object(android_settings, "_apk_part", lambda *a: order.append("apks")), \
+                    mock.patch.object(android_settings.obtainium, "apply", lambda *a: order.append(("obtainium",) + a[1:])), \
+                    mock.patch.object(android_settings, "_proxy_part", lambda *a: order.append("proxy")):
+                self.assertEqual(self.run_apply(dry_run), 0)
+            self.assertEqual(order, ["apks", ("obtainium", "card", True, dry_run), "proxy"])
 
     def test_apply_refreshes_apks_before_listing_them(self):
         self.files[self.cfg_path] = RIGHT_CFG

@@ -1,0 +1,159 @@
+import contextlib
+import io
+import json
+import urllib.parse
+import unittest
+from unittest import mock
+
+import helpers
+from sync_roms import adb, mirroring, obtainium, s3, store, ui
+
+NOISE = {"installedVersion": "1", "latestVersion": "2", "apkUrls": "[]", "lastUpdateCheck": 5}
+
+
+def entry(id_, name=None, **extra):
+    return {"id": id_, "url": f"https://x/{id_}", "name": name or id_, **extra}
+
+
+def reason(name, package=None):
+    return "no" if package == "bad.app" else None
+
+
+class Pure(unittest.TestCase):
+    def test_kept_drops_state(self):
+        self.assertEqual(obtainium.kept(entry("a", **NOISE)), entry("a"))
+
+    def test_digest_ignores_state_and_order(self):
+        a = entry("a", **NOISE)
+        b = dict(reversed(list(entry("a").items())))
+        self.assertEqual(obtainium.digest(a), obtainium.digest(b))
+        self.assertNotEqual(obtainium.digest(a), obtainium.digest(entry("a", name="other")))
+
+    def test_plan(self):
+        apps = [entry("new"), entry("same"), entry("changed", name="v2"), entry("bad.app", "Bad")]
+        sent = {"same": obtainium.digest(entry("same")), "changed": "old", "gone": "x", "bad.app": "y"}
+        send, skipped, removed = obtainium.plan(apps, reason, sent)
+        self.assertEqual([e["id"] for e in send], ["new", "changed"])
+        self.assertEqual(skipped, [("Bad", "no")])
+        self.assertEqual(removed, ["bad.app", "gone"])
+
+    def test_link_round_trips(self):
+        entries = [entry("a", name="Ünï & co/#?")]
+        url = obtainium.link(entries)
+        self.assertTrue(url.startswith("obtainium://apps/"))
+        self.assertEqual(json.loads(urllib.parse.unquote(url[len("obtainium://apps/"):])), entries)
+
+
+class Device(helpers.DataDir):
+    def setUp(self):
+        super().setUp()
+        quiet = contextlib.ExitStack()
+        self.out, self.err = io.StringIO(), io.StringIO()
+        quiet.enter_context(contextlib.redirect_stdout(self.out))
+        quiet.enter_context(contextlib.redirect_stderr(self.err))
+        self.addCleanup(quiet.close)
+        store.write_cards({"card": {}})
+        self.calls, self.scripts = [], []
+        self.installed = 5
+        self.text = json.dumps({"apps": [entry("a"), entry("b", "B")]})
+        self.confirm, self.terminal = True, True
+        self.shell_error = None
+        for obj, name, fn in ((adb, "installed_version", lambda s, p: self.installed),
+                              (adb, "push", self.push), (adb, "shell", self.shell),
+                              (s3, "get_text", self.get_text),
+                              (ui, "has_terminal", lambda: self.terminal),
+                              (ui, "confirm", self.ask)):
+            self.enterContext(mock.patch.object(obj, name, fn))
+        self.enterContext(mock.patch.object(mirroring, "storage_reads", contextlib.nullcontext))
+        self.enterContext(mock.patch.object(ui, "ASSUME_YES", False))
+        self.asked = 0
+
+    def ask(self, q, default=True):
+        self.asked += 1
+        return self.confirm
+
+    def get_text(self, key):
+        if self.text is None:
+            raise FileNotFoundError(key)
+        return self.text
+
+    def push(self, serial, local, remote):
+        self.calls.append(("push", remote))
+        with open(local) as f:
+            self.scripts.append(f.read())
+
+    def shell(self, serial, *words, check=True):
+        self.calls.append(("shell",) + words)
+        if self.shell_error:
+            raise adb.AdbError(self.shell_error)
+        return ""
+
+    def run_apply(self, dry_run=False):
+        obtainium.apply("S", "card", False, dry_run)
+
+    def record(self):
+        return store.saved_card("card").get("obtainium_sent")
+
+    def test_send_pushes_runs_removes(self):
+        obtainium.send("S", "obtainium://apps/a b")
+        self.assertEqual(self.calls, [("push", obtainium.REMOTE), ("shell", "sh", obtainium.REMOTE), ("shell", "rm", "-f", obtainium.REMOTE)])
+        self.assertIn("am start -a android.intent.action.VIEW -d 'obtainium://apps/a b'", self.scripts[0])
+
+    def test_changed_list_sent_and_recorded(self):
+        self.run_apply()
+        self.assertIn(("push", obtainium.REMOTE), self.calls)
+        self.assertEqual(self.asked, 1)
+        self.assertEqual(self.record(), {"a": obtainium.digest(entry("a")), "b": obtainium.digest(entry("b", "B"))})
+
+    def test_unchanged_list_does_nothing(self):
+        store.update_card("card", obtainium_sent={"a": obtainium.digest(entry("a")), "b": obtainium.digest(entry("b", "B"))})
+        self.run_apply()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.asked, 0)
+
+    def test_declined_keeps_record(self):
+        self.confirm = False
+        self.run_apply()
+        self.assertIn(("push", obtainium.REMOTE), self.calls)
+        self.assertIsNone(self.record())
+
+    def test_yes_terminal_dry_run_do_not_send(self):
+        for setup in ("yes", "terminal", "dry"):
+            self.calls.clear()
+            with mock.patch.object(ui, "ASSUME_YES", setup == "yes"), mock.patch.object(ui, "has_terminal", lambda s=setup: s != "terminal"):
+                self.run_apply(dry_run=setup == "dry")
+            self.assertEqual(self.calls, [], setup)
+            self.assertIsNone(self.record())
+        self.assertIn("needs a terminal", self.out.getvalue())
+        self.assertIn("would send", self.out.getvalue())
+
+    def test_missing_list(self):
+        self.text = None
+        self.run_apply()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.err.getvalue(), "")
+
+    def test_bad_list_warns(self):
+        self.text = '{"nope": 1}'
+        self.run_apply()
+        self.assertEqual(self.calls, [])
+        self.assertIn("isn't an Obtainium export", self.err.getvalue())
+
+    def test_not_installed(self):
+        self.installed = None
+        self.run_apply()
+        self.assertEqual(self.calls, [])
+
+    def test_removed_dropped_from_record_on_real_run_only(self):
+        store.update_card("card", obtainium_sent={"gone": "x", "a": obtainium.digest(entry("a")), "b": obtainium.digest(entry("b", "B"))})
+        self.run_apply(dry_run=True)
+        self.assertIn("gone", self.record())
+        self.run_apply()
+        self.assertEqual(sorted(self.record()), ["a", "b"])
+        self.assertIn("remove in Obtainium: gone", self.out.getvalue())
+
+    def test_adb_error_warns(self):
+        self.shell_error = "boom"
+        self.run_apply()
+        self.assertIn("boom", self.err.getvalue())
+        self.assertIsNone(self.record())
