@@ -5,8 +5,6 @@ import shutil
 from collections import namedtuple
 import xml.etree.ElementTree as ET
 
-from PIL import Image, ImageDraw
-
 from .. import palettes
 from ..pixel import build as pixel_build
 from ..pixel.sprite import place, render
@@ -16,22 +14,22 @@ THEME = "pixel-sync-roms"
 RATIOS = ("16:9", "16:10", "4:3", "3:2", "1:1", "8:7", "5:3_vertical")
 VARIANTS = {"consoles": ("Consoles", "CONSOLES"), "controllers": ("Controllers", "CONTROLLERS")}
 COLORS = ("text", "list", "selected", "accent", "dim", "bar")
-TILE_SIZE, TILE_RADIUS = (136, 136), 12
 FONT_PATH = "./font/" + pixel_build.FONT
 
 # The system view per aspect ratio: the screen size in pixels the layout is drawn for, the selected
 # item's scale over the sprite PNG (so a sprite pixel is a whole number of screen pixels, the unfocused
-# items at half that) and the font sizes in pixels (multiples of 12, where Fusion Pixel is crisp).
+# items at half that) and the font sizes in pixels (multiples of 12, where Fusion Pixel is crisp; the name
+# as big as lets "Super Nintendo Entertainment System" fit the screen).
 SystemLayout = namedtuple("SystemLayout", "screen scale name count help")
 SYSTEM_LAYOUTS = {
-    "16:9": SystemLayout((1920, 1080), 3, 48, 36, 36),
-    "16:10": SystemLayout((1280, 800), 2, 36, 24, 24),
-    # Scale 2 and multiples of 24 px: whole sprite pixels and crisp text at 640x480 and 1280x960 too.
-    "4:3": SystemLayout((1280, 960), 2, 48, 24, 24),
-    "3:2": SystemLayout((960, 640), 2, 36, 24, 24),
-    "1:1": SystemLayout((720, 720), 2, 36, 24, 24),
-    "8:7": SystemLayout((1234, 1080), 3, 48, 36, 36),
-    "5:3_vertical": SystemLayout((480, 800), 2, 36, 24, 12),
+    "16:9": SystemLayout((1920, 1080), 6, 72, 48, 36),
+    "16:10": SystemLayout((1280, 800), 4, 60, 36, 24),
+    # An even scale and multiples of 24 px: whole sprite pixels and crisp text at 640x480 and 1280x960 too.
+    "4:3": SystemLayout((1280, 960), 4, 48, 48, 24),
+    "3:2": SystemLayout((960, 640), 3, 48, 36, 24),  # scale 4 leaves no room for the texts
+    "1:1": SystemLayout((720, 720), 4, 36, 36, 24),
+    "8:7": SystemLayout((1234, 1080), 6, 60, 48, 36),
+    "5:3_vertical": SystemLayout((480, 800), 2, 36, 24, 12),  # bigger runs into the texts on this narrow screen
 }
 VERTICAL = {"5:3_vertical"}
 
@@ -39,23 +37,24 @@ VERTICAL = {"5:3_vertical"}
 # the metadata labels and values, and the description (multiples of 12).
 GamelistLayout = namedtuple("GamelistLayout", "list meta desc")
 GAMELIST_LAYOUTS = {
-    "16:9": GamelistLayout(36, 24, 24),
-    "16:10": GamelistLayout(24, 24, 24),
-    "4:3": GamelistLayout(24, 24, 24),
-    "3:2": GamelistLayout(24, 24, 12),
-    "1:1": GamelistLayout(24, 24, 12),
-    "8:7": GamelistLayout(36, 24, 24),
-    "5:3_vertical": GamelistLayout(24, 24, 12),
+    "16:9": GamelistLayout(72, 24, 24),
+    "16:10": GamelistLayout(48, 24, 24),
+    "4:3": GamelistLayout(48, 24, 24),
+    "3:2": GamelistLayout(48, 24, 12),
+    "1:1": GamelistLayout(48, 24, 12),
+    "8:7": GamelistLayout(72, 24, 24),
+    "5:3_vertical": GamelistLayout(48, 24, 12),
 }
+# The game list's font size in pixels at ES-DE's "Theme font size" Large (Medium is GAMELIST_LAYOUTS'
+# list): the next crisp size up (4:3 in multiples of 24, see SYSTEM_LAYOUTS). Details keep their size.
+LARGE_LIST = {"16:9": 84, "16:10": 60, "4:3": 72, "3:2": 60, "1:1": 60, "8:7": 84, "5:3_vertical": 60}
+FONT_SIZES = ("medium", "large")  # ES-DE's names; the first is the default
 LIST_WIDTH = 0.46  # of the screen width, on the wide ratios
 LABEL_EMS = 5  # the label column, in font sizes ("Released" is 4 wide in Fusion Pixel)
 # The metadata rows: (label, value element type, ES-DE metadata name). Elements are `pixel<label>Label`
 # and `pixel<label>`; rating is ES-DE's number (`4.5`), so it needs no star images.
 METADATA = (("Genre", "text", "genre"), ("Players", "text", "players"),
             ("Released", "datetime", "releasedate"), ("Rating", "text", "rating"))
-# In sprite PNG pixels (pixel_build.ICON_SIZE): the middle of every sprite's drawing (ICON_CENTER) sits
-# this far above the PNG's middle, so the tile behind the selected item is raised by as much.
-ART_RAISE = pixel_build.ICON_SIZE[1] / 2 - pixel_build.ICON_CENTER[1]
 ITEM_SPACING = {"horizontal": 128, "vertical": 112}  # between item middles, in PNG pixels at the selected scale
 
 
@@ -67,6 +66,32 @@ def slug(name):
 def layout_file(ratio):
     """The layout file of an aspect ratio, relative to the theme folder."""
     return "layouts/" + ratio.replace(":", "-").replace(".", "-") + ".xml"
+
+
+def font_reference(ratio):
+    """The screen size in pixels ES-DE's fontSize is a fraction of: the height, or the width on a vertical screen."""
+    width, height = SYSTEM_LAYOUTS[ratio].screen
+    return width if ratio in VERTICAL else height
+
+
+def list_size_variable(ratio, prefix="pixel"):
+    """The variable holding the game list's fontSize in one ratio, set per ES-DE theme font size."""
+    return prefix + "ListSize_" + ratio.replace(":", "x")
+
+
+def add_font_sizes(capabilities_root):
+    """Declare FONT_SIZES in a theme's capabilities."""
+    for size in FONT_SIZES:
+        _sub(capabilities_root, "fontSize", size)
+
+
+def add_list_sizes(theme_root, prefix="pixel"):
+    """A `<fontSize>` block per FONT_SIZES in a theme's theme.xml, setting each ratio's list_size_variable."""
+    for size in FONT_SIZES:
+        variables = _sub(_sub(theme_root, "fontSize", name=size), "variables")
+        for ratio in RATIOS:
+            px = GAMELIST_LAYOUTS[ratio].list if size == "medium" else LARGE_LIST[ratio]
+            _sub(variables, list_size_variable(ratio, prefix), _num(px / font_reference(ratio)))
 
 
 def _sub(parent, tag, text=None, **attrs):
@@ -88,8 +113,9 @@ def capabilities():
     _sub(root, "themeName", "Pixel")
     for ratio in RATIOS:
         _sub(root, "aspectRatio", ratio)
-    for name in palettes.PALETTES:
+    for name in sorted(palettes.PALETTES, key=str.casefold):  # ES-DE lists them in this order
         _sub(_sub(root, "colorScheme", name=slug(name)), "label", name)
+    add_font_sizes(root)
     for name, (label, _kind) in VARIANTS.items():
         variant = _sub(root, "variant", name=name)
         _sub(variant, "label", label)
@@ -105,6 +131,7 @@ def theme():
         variables = _sub(_sub(root, "colorScheme", name=slug(name)), "variables")
         for field in COLORS:
             _sub(variables, "pixel" + field.capitalize(), getattr(palette, field).lstrip("#").upper() + "FF")
+    add_list_sizes(root)
     root.append(system_config())
     root.append(gamelist_config())
     for name in VARIANTS:
@@ -130,12 +157,6 @@ def system_config():
     """The system view's ratio-independent part, in theme.xml: colours, fonts and paths
     (`./` paths resolve from the file they are in). Each ratio's layout places the same elements."""
     view = ET.Element("view", name="system")
-    tile_el = _sub(view, "image", name="pixelTile")
-    _sub(tile_el, "path", "./art/tile.png")
-    _sub(tile_el, "color", "${pixelBar}")
-    _sub(tile_el, "interpolation", "nearest")
-    _sub(tile_el, "stationary", "withinView")
-    _sub(tile_el, "zIndex", "30")
     carousel = _sub(view, "carousel", name="systemCarousel")
     _sub(carousel, "imageInterpolation", "nearest")
     _sub(carousel, "imageFit", "contain")
@@ -163,11 +184,11 @@ def system_config():
 
 
 def system_geometry(ratio):
-    """The system view of one ratio in screen pixels: {element: (x, y, w, h)} for the tile, carousel
-    and texts (x, y the top left), the carousel's item size and spacing, and the help bar's bottom left."""
+    """The system view of one ratio in screen pixels: {element: (x, y, w, h)} for the carousel and texts
+    (x, y the top left), the carousel's item size and spacing, and the help bar's bottom left. The selected
+    picture (a whole sprite PNG, or a collection's box filling its height) sits just above the texts."""
     lay = SYSTEM_LAYOUTS[ratio]
     (width, height), scale = lay.screen, lay.scale
-    tile_size = TILE_SIZE[0] * scale
     item = (pixel_build.ICON_SIZE[0] * scale / 2, pixel_build.ICON_SIZE[1] * scale / 2)
     margin = lay.help
     help_top = height - margin - lay.help
@@ -177,21 +198,17 @@ def system_geometry(ratio):
         count_y = help_top - margin - lay.count
         name_y = count_y - gap - lay.name
         carousel = (0, 0, width, name_y - margin)
-        tile_cy = carousel[3] / 2 - ART_RAISE * scale
     else:
         spacing = ITEM_SPACING["horizontal"] * scale
-        stack = tile_size + margin + lay.name + gap + lay.count
-        tile_top = (help_top - stack) / 2
-        tile_cy = tile_top + tile_size / 2
-        name_y = tile_top + tile_size + margin
-        count_y = name_y + lay.name + gap
-        art_cy = tile_cy + ART_RAISE * scale
         carousel_h = pixel_build.ICON_SIZE[1] * scale
-        carousel = (0, art_cy - carousel_h / 2, width, carousel_h)
-    tile_box = (width / 2 - tile_size / 2, tile_cy - tile_size / 2, tile_size, tile_size)
+        stack = carousel_h + margin + lay.name + gap + lay.count
+        top = (help_top - stack) / 2
+        carousel = (0, top, width, carousel_h)
+        name_y = top + carousel_h + margin
+        count_y = name_y + lay.name + gap
     text_w = width * 0.9
     return {
-        "tile": tile_box, "carousel": carousel, "item": item, "spacing": spacing,
+        "carousel": carousel, "item": item, "spacing": spacing,
         "name": ((width - text_w) / 2, name_y, text_w, lay.name),
         "count": ((width - text_w) / 2, count_y, text_w, lay.count),
         "help": (margin, height - margin),
@@ -213,7 +230,6 @@ def system_view(ratio):
         _sub(el, "size", _pair(w / width, h / height))
         _sub(el, "origin", "0 0")
 
-    place(_sub(view, "image", name="pixelTile"), geo["tile"])
     carousel = _sub(view, "carousel", name="systemCarousel")
     place(carousel, geo["carousel"])
     _sub(carousel, "type", "vertical" if vertical else "horizontal")
@@ -326,7 +342,8 @@ def gamelist_view(ratio):
             _sub(el, "fontSize", _num(px / font_ref))
 
     textlist = _sub(view, "textlist", name="pixelList")
-    place(textlist, geo["list"], lay.list)
+    place(textlist, geo["list"])
+    _sub(textlist, "fontSize", "${" + list_size_variable(ratio) + "}")
     _sub(textlist, "horizontalMargin", _num(lay.list / 2 / width))
     art = _sub(view, "image", name="pixelArt")
     x, y, w, h = geo["art"]
@@ -357,13 +374,6 @@ def layout(ratio):
     return root
 
 
-def tile():
-    """A white rounded tile, tinted by `${pixelBar}` in the theme."""
-    img = Image.new("RGBA", TILE_SIZE, (0, 0, 0, 0))
-    ImageDraw.Draw(img).rounded_rectangle((0, 0, TILE_SIZE[0] - 1, TILE_SIZE[1] - 1), TILE_RADIUS, fill=(255, 255, 255, 255))
-    return img
-
-
 def build(out_dir):
     """Write `<out_dir>/pixel-sync-roms/` (replacing it) and return its path."""
     dest = os.path.join(out_dir, THEME)
@@ -380,8 +390,6 @@ def build(out_dir):
         for name in names:
             img = place(render(drawn[name](), 4, "sel"), pixel_build.ICON_SIZE, pixel_build.ICON_CENTER)
             img.save(os.path.join(target, f"{name}.png"))
-    os.makedirs(os.path.join(dest, "art"))
-    tile().save(os.path.join(dest, "art", "tile.png"))
     os.makedirs(os.path.join(dest, "font"))
     for file in (pixel_build.FONT, "OFL.txt"):
         shutil.copyfile(os.path.join(pixel_build.FONT_DIR, file), os.path.join(dest, "font", file))

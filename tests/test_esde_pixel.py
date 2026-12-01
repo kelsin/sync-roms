@@ -160,7 +160,7 @@ class ThemeFiles(unittest.TestCase):
     def test_build_returns_the_theme_folder(self):
         self.assertEqual(self.dest, os.path.join(self.tmp.name, "pixel-sync-roms"))
         self.assertEqual(esde_build.THEME, "pixel-sync-roms")
-        for rel in ("capabilities.xml", "theme.xml", "art/tile.png", "README.md",
+        for rel in ("capabilities.xml", "theme.xml", "README.md",
                     "font/fusion-pixel-12px-proportional-ja.ttf", "font/OFL.txt"):
             self.assertTrue(os.path.isfile(os.path.join(self.dest, rel)), rel)
 
@@ -177,6 +177,8 @@ class ThemeFiles(unittest.TestCase):
         schemes = {c.get("name"): c.findtext("label") for c in root.findall("colorScheme")}
         self.assertEqual(len(root.findall("colorScheme")), len(palettes.PALETTES))
         self.assertEqual(schemes, {slug(name): name for name in palettes.PALETTES})
+        labels = list(schemes.values())
+        self.assertEqual(labels, sorted(labels, key=str.casefold))
         self.assertEqual({a.text for a in root.findall("aspectRatio")}, set(esde_build.RATIOS))
 
     def test_every_scheme_sets_every_colour(self):
@@ -324,11 +326,35 @@ class SystemView(unittest.TestCase):
     def test_sprites_stay_crisp(self):
         general = self.parse("theme.xml").find("view[@name='system']")
         self.assertEqual(general.find("carousel").findtext("imageInterpolation"), "nearest")
-        self.assertEqual(general.find("image[@name='pixelTile']").findtext("interpolation"), "nearest")
+        self.assertIsNone(general.find("image[@name='pixelTile']"))  # no tile behind the selected item
+
+    def test_a_long_system_name_fits(self):
+        from PIL import ImageFont
+        from sync_roms.custom_themes.pixel import build as pixel_build
+        font = os.path.join(pixel_build.FONT_DIR, pixel_build.FONT)
+        for ratio in set(esde_build.RATIOS) - esde_build.VERTICAL:
+            lay = esde_build.SYSTEM_LAYOUTS[ratio]
+            width = ImageFont.truetype(font, lay.name).getlength("Super Nintendo Entertainment System")
+            self.assertLessEqual(width, esde_build.system_geometry(ratio)["name"][2], ratio)
+
+    def test_pictures_and_texts_fit_on_screen(self):
+        """The selected picture's whole box, the name and the count lie on screen, in that order, above the help bar."""
+        for ratio in esde_build.RATIOS:
+            width, height = esde_build.SYSTEM_LAYOUTS[ratio].screen
+            geo = esde_build.system_geometry(ratio)
+            cx, cy, cw, ch = geo["carousel"]
+            _, name_y, _, name_h = geo["name"]
+            _, count_y, _, count_h = geo["count"]
+            self.assertGreaterEqual(cy, 0, ratio)
+            self.assertLessEqual(cy + ch, name_y, ratio)
+            self.assertLessEqual(name_y + name_h, count_y, ratio)
+            self.assertLessEqual(count_y + count_h, height - 2 * esde_build.SYSTEM_LAYOUTS[ratio].help, ratio)
 
     def test_font_sizes_land_on_twelves(self):
         for ratio in esde_build.RATIOS:
             for el in self.parse(esde_build.layout_file(ratio)).iter("fontSize"):
+                if el.text.startswith("$"):
+                    continue  # the game list's, checked with the theme font sizes
                 px = float(el.text) * FONT_REFERENCE[ratio]
                 self.assertAlmostEqual(px / 12, round(px / 12), delta=0.01, msg=(ratio, px))
                 self.assertGreaterEqual(round(px), 12, ratio)
@@ -434,12 +460,31 @@ class GamelistView(unittest.TestCase):
 
     def test_font_sizes_are_multiples_of_12(self):
         for ratio in esde_build.RATIOS:
-            sizes = list(self.layout_view(ratio).iter("fontSize"))
+            sizes = [el.text for el in self.layout_view(ratio).iter("fontSize") if not el.text.startswith("$")]
             self.assertGreater(len(sizes), 0, ratio)
-            for el in sizes:
-                px = float(el.text) * FONT_REFERENCE[ratio]
+            sizes += [self.list_size(size, ratio) for size in esde_build.FONT_SIZES]
+            for text in sizes:
+                px = float(text) * FONT_REFERENCE[ratio]
                 self.assertAlmostEqual(px / 12, round(px / 12), delta=0.01, msg=(ratio, px))
                 self.assertGreaterEqual(round(px), 12, ratio)
+
+    def list_size(self, size, ratio):
+        """The game list's fontSize in one ratio at one ES-DE theme font size, from theme.xml's variables."""
+        block = self.parse("theme.xml").find(f"fontSize[@name='{size}']/variables")
+        return block.findtext(esde_build.list_size_variable(ratio))
+
+    def test_list_font_size_follows_the_theme_font_size(self):
+        caps = [el.text for el in self.parse("capabilities.xml").findall("fontSize")]
+        self.assertEqual(caps, ["medium", "large"])
+        for ratio in esde_build.RATIOS:
+            textlist = self.layout_view(ratio).find("textlist[@name='pixelList']")
+            self.assertEqual(textlist.findtext("fontSize"), "${%s}" % esde_build.list_size_variable(ratio))
+            medium, large = (float(self.list_size(s, ratio)) * FONT_REFERENCE[ratio] for s in ("medium", "large"))
+            self.assertAlmostEqual(medium, esde_build.GAMELIST_LAYOUTS[ratio].list, delta=0.01)
+            self.assertGreater(large, medium, ratio)
+            # details keep one size: no other element reads a font size variable
+            others = [el for el in self.layout_view(ratio).iter("fontSize") if el.text.startswith("$")]
+            self.assertEqual(len(others), 1, ratio)
 
     def test_boxes_stay_on_screen_and_apart(self):
         """The list, art, metadata rows and description lie on screen and don't overlap."""
