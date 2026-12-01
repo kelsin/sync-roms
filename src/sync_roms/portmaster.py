@@ -218,6 +218,7 @@ def game_data(card, base, ports_on_card, picked_facts, dry_run):
     """Copy the game data storage has for the card's installed ports that need it (once per card and port, never over a
     card file), and list the ones storage has none for, with the picked ports not installed yet that need it, in the
     needed list. (failure count, [(port folder, needed entry, True when PortMaster hasn't installed it yet)])."""
+    from . import mirroring  # imports this module back
     saved = store.saved_card(card)
     done = {n.casefold() for n in saved.get("portmaster_data") or [] if isinstance(n, str)}
     entries = portmaster_needed.load()
@@ -230,7 +231,8 @@ def game_data(card, base, ports_on_card, picked_facts, dry_run):
     def stored(folder):
         """{key: size} of storage's game data for the port, or None when storage can't be read."""
         try:
-            return inventory.files(f"{GAMEDATA}{folder}/")
+            with mirroring.storage_reads():  # the mirror doesn't hold game data
+                return inventory.files(f"{GAMEDATA}{folder}/")
         except s3.ERRORS as e:
             ui.warn(f"Couldn't list the game data of {folder} in storage: {e}")
             return None
@@ -281,7 +283,9 @@ def game_data(card, base, ports_on_card, picked_facts, dry_run):
                 print(ui.dim(f"🧪 Dry run: would copy {len(todo)} game data file(s) ({ui.human_size(size)}) for {title}"))
         return failed, waiting
     failures = []
-    failed += downloads.run_downloads(jobs, "PortMaster game data", "🧩", base, failures) if jobs else 0
+    if jobs:
+        with mirroring.storage_reads():  # main thread only
+            failed += downloads.run_downloads(jobs, "PortMaster game data", "🧩", base, failures)
     for key, reason in failures:
         ui.warn(f"Couldn't copy {key}: {reason}")
     bad = {k for k, _ in failures}
