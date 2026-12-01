@@ -1219,6 +1219,15 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
             self.assertEqual(f.read(), b"a")
 
 
+class ReplaceWritersDocumentedTest(unittest.TestCase):
+    def test_claude_md_lists_upload_replace_as_a_writer_of_tags_and_scrapes(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CLAUDE.md")
+        with open(path, encoding="utf-8") as f:
+            rows = {line.split("|")[1].strip(): line.split("|")[3] for line in f if line.startswith("| `")}
+        for row in ("`scrapes/`", "`tags.json`"):
+            self.assertIn("`upload --replace`", rows[row], row)
+
+
 class RefreshEtagsTest(unittest.TestCase):
     def test_scrape_uploaded_refreshes_the_etags_of_uploaded_files(self):
         tree = inventory.Tree("s3://b", 0, {"gba/new.gba": 5, "gba/old.gba": 7}, {"gba/old.gba": '"o"'})
