@@ -252,6 +252,20 @@ class Apply(unittest.TestCase):
         android_syncthing.apply("S", dry_run, failed)
         return failed
 
+    def test_ps2_folder_added_with_the_given_path(self):
+        self.srv = {**SRV, "ps2": "ps2-memcards"}
+        failed = []
+        android_syncthing.apply("S", False, failed, "/storage/V/PS2/memcards")
+        body = next(b for m, p, b in self.written() if p == "/rest/config/folders/ps2-memcards")
+        self.assertEqual((body["path"], body["label"]), ("/storage/V/PS2/memcards", "PS2 memory cards"))
+
+    def test_no_ps2_folder_without_path_or_id(self):
+        self.srv = {**SRV, "ps2": "ps2-memcards"}
+        self.run_apply()
+        self.srv = {**SRV, "ps2": None}
+        android_syncthing.apply("S", False, [], "/storage/V/PS2/memcards")
+        self.assertFalse(any("ps2" in p for _, p, _ in self.written()))
+
     def written(self):
         return [c for c in self.api_calls if c[0] != "GET"]
 

@@ -299,9 +299,10 @@ class Apply(helpers.DataDir):
         for dry_run in (True, False):
             order = []
             with mock.patch.object(android_settings, "_apk_part", lambda *a: order.append("apks")), \
-                    mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed: order.append(("syncthing", serial, dry))):
+                    mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed, ps2=None: order.append(("syncthing", serial, dry, ps2))), \
+                    mock.patch.object(android_settings.android_ps2, "apply", lambda serial, target, dry, failed: order.append("ps2") or "/p"):
                 self.assertEqual(self.run_apply(dry_run), 0)
-            self.assertEqual(order, ["apks", ("syncthing", TARGET.serial, dry_run)])
+            self.assertEqual(order, ["apks", "ps2", ("syncthing", TARGET.serial, dry_run, "/p")])
 
     def test_apply_sends_obtainium_list_between_apks_and_proxy(self):
         self.files[self.cfg_path] = RIGHT_CFG
@@ -412,7 +413,7 @@ class Apply(helpers.DataDir):
             order = []
             with mock.patch.object(android_settings, "_apk_part", lambda *a: order.append("apks")), \
                     mock.patch.object(android_access, "entries", lambda *a: order.append("proxy") or self.access), \
-                    mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed: order.append("syncthing")):
+                    mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed, ps2=None: order.append("syncthing")):
                 self.run_apply(dry_run)
             self.assertEqual(order, ["apks", "proxy", "syncthing"])
 
