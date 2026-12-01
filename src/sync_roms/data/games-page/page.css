@@ -154,8 +154,3 @@ table.games { width: 100%; border-collapse: collapse; }
 .rom-link { color: inherit; text-decoration: underline dotted; }
 .rom-link:hover { text-decoration: underline; }
 .rom-more { font-size: 0.8em; opacity: 0.7; }
-.title .copy {
-  margin-left: 6px; font: inherit; font-size: 11px; padding: 0 6px; border: 1px solid var(--border); border-radius: 4px;
-  background: var(--surface-2); color: var(--muted); cursor: pointer; vertical-align: 1px;
-}
-.title .copy:hover { border-color: var(--accent); color: var(--accent-text); }
