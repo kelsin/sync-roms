@@ -99,10 +99,8 @@ def render(data, colors):
             base = rgb[src]
         goal = {TARGET_WHITE: WHITE, TARGET_BLACK: BLACK, TARGET_FIXED: (r, g, b)}.get(target)
         rgb.append(base if goal is None else _mix(base, goal, t / 1000))
-    out = bytearray()
-    for i in indexes:
-        out += bytes(rgb[i]) + bytes((entries[i][0],))
-    return width, height, bytes(out)
+    px = [bytes((*rgb[i], entries[i][0])) for i in range(len(entries))]
+    return width, height, b"".join(map(px.__getitem__, indexes))
 
 
 def from_canvas(canvas):
