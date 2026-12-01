@@ -1,0 +1,26 @@
+{
+  "note": "The firmware's own Android system settings on Retroid and AYN handhelds: performance High, fan Smart, Nintendo button layout, L2/R2 analog and digital. Performance goes before fan, since Standard performance turns the fan off.",
+  "vendors": [
+    {
+      "prefix": "retroid-",
+      "settings": {
+        "performance_mode": "2",
+        "fan_mode": "4",
+        "temp_abxy_layout_mode": "1",
+        "no_create_gamepad_button_layout": "0",
+        "trigger_input_mode": "2"
+      }
+    },
+    {
+      "prefix": "ayn-",
+      "settings": {
+        "performance_mode": "2",
+        "fan_mode": "4",
+        "temp_abxy_layout_mode": "1",
+        "no_create_gamepad_button_layout": "0",
+        "trigger_input_mode": "2",
+        "flip_button_layout": "0"
+      }
+    }
+  ]
+}

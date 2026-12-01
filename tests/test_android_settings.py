@@ -423,6 +423,22 @@ class Apply(helpers.DataDir):
                 self.run_apply(dry_run)
             self.assertEqual(order, ["apks", "proxy", "syncthing"])
 
+    def test_handheld_settings_put_on_ayn_and_not_in_dry_run(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.assertEqual(self.run_apply(True, "ayn-odin2"), 0)
+        self.assertNotIn("put", self.names())
+        self.assertIn("would set   flip_button_layout = 0 (was missing)", self.out.getvalue())
+        self.assertEqual(self.run_apply(False, "ayn-odin2"), 0)
+        puts = [c[4:] for c in self.calls if c[:4] == ("shell", "settings", "put", "system")]
+        self.assertEqual(puts[0], ("performance_mode", "2"))
+        self.assertEqual(puts[-1], ("flip_button_layout", "0"))
+        self.assertEqual(len(puts), 6)
+
+    def test_handheld_settings_skip_other_devices(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.run_apply(False, "anbernic-rg-sp")
+        self.assertNotIn("Handheld settings", self.out.getvalue())
+
     def test_apply_installs_only_missing_packages(self):
         self.apk_setup()
         self.assertEqual(self.run_apply(), 0)
