@@ -1085,6 +1085,16 @@ class Spruce(Card):
             self.assertTrue(os.path.exists(self.path("Favorites", size)))
         self.assertEqual(self.warned, [])
 
+    def test_case_only_rename_keeps_the_art_just_written(self):
+        themeart.install("spruce", self.base, {"Favs": "rpg"})
+        if not os.path.exists(self.path("favs")):
+            self.skipTest("case-sensitive folder")
+        themeart.install("spruce", self.base, {"favs": "rpg"}, {"Favs"})
+        for folder in themeart.SPRUCE_FOLDERS:
+            for size in themeart.SPRUCE_SIZES:
+                names = os.listdir(os.path.join(self.base, folder, size))
+                self.assertEqual([n for n in names if n.lower() == "favs.png"], ["favs.png"], (folder, size))
+
     def test_owned_collections_without_art_lose_all_sizes_and_other_files_stay(self):
         themeart.install("spruce", self.base, {"Surprise": "surprise", "Favs": "rpg"})
         for size in themeart.SPRUCE_SIZES:
