@@ -233,8 +233,12 @@ def _write_esde(serial, volume, gamelists, tmp, failed):
         adb.shell(serial, "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
 
 
-def apk_rules(card_name):
-    """A function of an APK's file name: None to install it, else why this card's device skips it."""
+PLAY_STORE = "com.android.vending"  # the Google Play Store's package
+
+
+def apk_rules(card_name, play_store=False):
+    """A function of an APK's file name: None to install it, else why this card's device skips it. play_store: whether
+    the device has Google Play (`no_play_store` rules skip it then)."""
     card = store.saved_card(card_name)
     device_id = card.get("device", "full")
     data = store.repo_json("device-systems")
@@ -252,6 +256,8 @@ def apk_rules(card_name):
                 continue
             if rule.get("never"):
                 return "not needed"
+            if rule.get("no_play_store") and play_store:
+                return "device has Google Play"
             if device is None:
                 continue
             if "tier" in rule and (tier not in tiers or tiers.index(tier) < tiers.index(rule["tier"])):
@@ -310,8 +316,8 @@ def apk_entries(serial, volume, card_name, listing, tmp):
     warned about and left out. A downloaded copy stays in tmp until the caller is done with the entry (_forget)."""
     if not any(not k.endswith("/") and k.lower().endswith(".apk") for k in listing):
         return
-    reason = apk_rules(card_name)
     installed = {line[8:].strip() for line in adb.shell(serial, "pm", "list", "packages").splitlines() if line.startswith("package:")}
+    reason = apk_rules(card_name, play_store=PLAY_STORE in installed)
     for key, size in sorted(listing.items()):
         name = posixpath.basename(key)
         if key.endswith("/") or not name.lower().endswith(".apk"):

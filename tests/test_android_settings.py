@@ -462,6 +462,15 @@ class Apply(helpers.DataDir):
         self.run_apply()
         self.assertIn(("download", APKS + "app.apk"), self.calls)
 
+    def test_apply_skips_no_play_store_apk_when_device_has_google_play(self):
+        self.apk_setup(name="mixplorer-1.apk", package="com.mixplorer")
+        self.packages[android_settings.PLAY_STORE] = 1
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn("install", self.names())
+        del self.packages[android_settings.PLAY_STORE]
+        self.assertEqual(self.run_apply(), 0)
+        self.assertIn(("install", "mixplorer-1.apk", False), self.calls)
+
     def test_apply_falls_back_to_storage_when_pm_install_fails(self):
         self.apk_setup(installed=64)
         self.card_apks[CARD_APK] = self.apks[APKS + "app.apk"]
@@ -670,9 +679,9 @@ def never_rule(repo_json):
 
 
 class ApkRules(helpers.DataDir):
-    def rule(self, device, name, **card):
+    def rule(self, device, name, play_store=False, **card):
         self.write_json("cards.json", {"c": {"device": device, "layout": "esde", **card}})
-        return android_settings.apk_rules("c")(name)
+        return android_settings.apk_rules("c", play_store)(name)
 
     def test_never(self):
         self.enterContext(mock.patch.object(store, "repo_json", never_rule(store.repo_json)))
@@ -697,6 +706,12 @@ class ApkRules(helpers.DataDir):
         self.assertIsNone(self.rule("retroid-pocket-duo", "gba-ds.apk"))
         self.assertEqual(self.rule("retroid-pocket-nova", "gba-ds.apk"), "not a dual-screen device")
         self.assertIsNone(self.rule("full", "gba-ds.apk"))
+
+    def test_no_play_store(self):
+        for device in ("magicx-zero40", "retroid-pocket-nova", "full"):
+            self.assertIsNone(self.rule(device, "mixplorer-6.70.0-26022410.apk"))
+            self.assertEqual(self.rule(device, "mixplorer-6.70.0-26022410.apk", play_store=True), "device has Google Play")
+            self.assertIsNone(self.rule(device, "app.apk", play_store=True))
 
     def test_raofflineproxy(self):
         self.assertIsNone(self.rule("full", "RAOfflineProxy-1.apk"))

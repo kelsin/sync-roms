@@ -61,7 +61,7 @@ class ApksData(unittest.TestCase):
         tiers = {t["id"] for t in store.repo_json("device-systems")["tiers"]}
         systems = {s["bucket"] for s in store.repo_json("systems")}
         for rule in data["apks"]:
-            self.assertEqual(set(rule) - {"prefix", "never", "tier", "systems", "dualscreen"}, set())
+            self.assertEqual(set(rule) - {"prefix", "never", "tier", "systems", "dualscreen", "no_play_store"}, set())
             self.assertIn(rule.get("tier", "switch"), tiers)
             self.assertTrue(set(rule.get("systems", [])) <= systems)
 

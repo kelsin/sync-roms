@@ -1,10 +1,11 @@
 {
-  "note": "the Steam apps (gamenative, DroidDeck) only from the Retroid Pocket Nova's tier up; Eden only where the device plays Switch; gba-ds needs two screens. `releases` are kept at their newest version in storage before Android APKs are used.",
+  "note": "the Steam apps (gamenative, DroidDeck) only from the Retroid Pocket Nova's tier up; Eden only where the device plays Switch; gba-ds needs two screens; MiXplorer only on devices without Google Play (`config apply` checks for it; the others can install MiXplorer Silver from Play). `releases` are kept at their newest version in storage before Android APKs are used.",
   "apks": [
     {"prefix": "gamenative", "tier": "switch"},
     {"prefix": "DroidDeck", "tier": "switch"},
     {"prefix": "Eden", "systems": ["switch"]},
-    {"prefix": "gba-ds", "dualscreen": true}
+    {"prefix": "gba-ds", "dualscreen": true},
+    {"prefix": "mixplorer", "no_play_store": true}
   ],
   "releases": [
     {"id": "eden", "name": "Eden", "feed": "https://stable.eden-emu.dev/latest/release.json",
