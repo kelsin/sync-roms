@@ -1826,6 +1826,22 @@ def james_bond_007(p):  # the gun-barrel view: rifling spiralling in to the bore
     p.l([(7, -6.5), (15, -6.5), (9, 6.5)], 0.8)
 
 
+def koei_historical(p):  # a nobori war banner flying from a spear: a tall flag hung from a crossbar along the shaft,
+    # a crest of four diamonds in a ring on it, a band at its foot and a leaf-bladed spearhead on top
+    flag = [(-20, -37), (26, -37), (26, 38), (-20, 38)]
+    p.pg(flag, 1.5)
+    p.l([(-20, 26), (26, 26)], 0)
+    p.o(3, -8, 15)
+    for dx, dy in ((0, -6.5), (6.5, 0), (0, 6.5), (-6.5, 0)):
+        x, y = 3 + dx, -8 + dy
+        p.pg([(x, y - 3.8), (x + 3.8, y), (x, y + 3.8), (x - 3.8, y)], 0.8)
+    p.o(28.6, -37, 2.6, opaque=True)
+    p.pg([(-22.5, -42), (-17.5, -42), (-17.5, 56), (-22.5, 56)], 1.5, opaque=True)
+    p.rr(-24.5, -48, -15.5, -42, 1.5, opaque=True)
+    p.pg([(-20, -74), (-15.5, -62), (-17, -48), (-23, -48), (-24.5, -62)], 1.5)
+    p.l([(-20, -68), (-20, -52)], 0)
+
+
 def kunio_kun(p):  # kunio's face front on: spiky short hair, a headband, angry brows, a set mouth
     for s in (1, -1):
         p.o(s * 31, 4, 6, 9)
@@ -2301,6 +2317,26 @@ def star_trek(p):  # the arrowhead delta badge in front of an orbit ring, a star
     p.sparkle(34, -38, 5)
 
 
+def suikoden(p):  # a true rune's seal: the five-point star of destiny inside a double ring, rune letters written
+    # around it between the rings
+    p.o(0, 0, 47)
+    p.o(0, 0, 35)
+    p.pg(star(0, 0, 35, 14), 0.8)
+    p.o(0, 0, 2.2)
+    p.o(0, 0, 0.8)
+    runes = [  # letters about 7 units tall, upright toward the rim
+        [[(0, 3.5), (0, -3.5)], [(-3, -3.5), (0, 0), (3, -3.5)]],
+        [[(-2.5, -3.5), (2.5, -1.2), (-2.5, 1.2), (2.5, 3.5)]],
+        [[(-3, -3.5), (3, 3.5)], [(3, -3.5), (-3, 3.5)]],
+        [[(0, -3.5), (3, 0), (0, 3.5), (-3, 0), (0, -3.5)]],
+        [[(-2, 3.5), (-2, -3.5), (2.5, -1.5), (-2, 0.5)]],
+    ]
+    for i in range(10):
+        a = -90 + 18 + 36 * i
+        for g in runes[i % 5]:
+            p.l(turn([(x, y - 41) for x, y in g], a + 90), 0)
+
+
 def super_robot_wars(p):  # the rocket punch: a robot forearm and gauntlet launched forward, exhaust rings behind it
     for y in (-8, 8):
         p.l([(-56, y), (-48, y)], 0)
@@ -2340,6 +2376,27 @@ def tales_of(p):  # an exsphere: a faceted gem in an ornate hexagonal setting, a
     p.pg([(0, 34), (9, 44), (0, 54), (-9, 44)], 2, opaque=True)
     p.o(0, 44, 2.2)
     p.o(0, 44, 0.8)
+
+
+def tokusatsu(p):  # a sentai hero's helmet, front on: a glinting t-shaped visor, a crest gem on the brow, ear
+    # disks, the rim of its faceplate and two antennae
+    for side in (lambda q: q, mirror):
+        p.pg(side([(-6, -43), (-25, -70), (-11, -42)]), 1)
+    half = [(0, -46), (24, -43), (35, -28), (37, 0), (35, 24), (28, 40), (14, 46), (0, 46)]
+    helm = rounded(half + mirror(half)[-2:0:-1], 9)
+    p.path(helm, True, opaque=True)
+    half = [(0, -20), (28, -20), (30, -10), (23, -2), (7, -2), (7, 24), (0, 26)]
+    visor = rounded(half + mirror(half)[-2:0:-1], 2)
+    p.path(visor, True)
+    with p.inside(visor):
+        for x in (-22, -14):
+            p.l([(x - 8, 0), (x + 8, -24)], 0)
+    p.pg([(0, -38), (6, -31), (0, -24), (-6, -31)], 1)
+    with p.inside(helm):
+        p.path(arc(0, 4, 46, 30, 10, 170))
+    for x in (-1, 1):
+        p.o(37 * x, 6, 6, 9, opaque=True)
+        p.o(37 * x, 6, 2.2, 4)
 
 
 def tomb_raider(p):  # a stepped temple: stairs up its front to a shrine doorway, lit by two braziers
@@ -2599,6 +2656,7 @@ ART = {
     "harry-potter": (harry_potter, (90, 20, 30), -6, 1.0, (-14, 0)),
     "indiana-jones": (indiana_jones, (70, 50, 20), -6, 1.0, (-10, 0)),
     "james-bond-007": (james_bond_007, (18, 18, 22), -6, 1.0, (-14, 0)),
+    "koei-historical": (koei_historical, (150, 40, 36), -6, 0.9, (-6, 0)),
     "kunio-kun": (kunio_kun, (180, 40, 150), -6, 1.0, (-10, 0)),
     "lego": (lego, (250, 200, 10), -4, 1.1, (-10, 8)),
     "looney-tunes": (looney_tunes, (214, 150, 96), -6, 1.0, (-14, 0)),
@@ -2619,8 +2677,10 @@ ART = {
     "shining-force": (shining_force, (200, 150, 50), -6, 1.0, (-6, 0)),
     "spider-man": (spider_man, (16, 40, 120), -6, 1.0, (-10, 0)),
     "star-trek": (star_trek, (40, 56, 140), -6, 1.0, (-14, 0)),
+    "suikoden": (suikoden, (30, 110, 140), -6, 0.95, (-24, 0)),
     "super-robot-wars": (super_robot_wars, (196, 70, 36), -6, 0.88, (-34, 0)),
     "tales-of": (tales_of, (188, 70, 92), -6, 1.0, (-6, -8)),
+    "tokusatsu": (tokusatsu, (40, 70, 160), -6, 0.95, (-22, 6)),
     "tomb-raider": (tomb_raider, (196, 150, 90), -6, 1.0, (-16, -34)),
     "tony-hawk": (tony_hawk, (226, 140, 36), -20, 1.08, (0, 0)),
     "transformers": (transformers, (178, 52, 64), -5, 0.95, (-30, 0)),
