@@ -48,8 +48,9 @@ jobs:
   bump-tap:
     needs: [release-please, build-assets]
     if: ${{ needs.release-please.outputs.release_created }}
-    # macOS, since Homebrew's Linux sandbox (Landlock) warns on every pip run that it can't fully isolate writes.
-    runs-on: macos-latest
+    # Linux, since macOS runners can queue for half an hour. Homebrew's Linux sandbox (Landlock) warns on every pip run
+    # of update-python-resources that it can't fully isolate writes; the warnings are harmless and can't be turned off.
+    runs-on: ubuntu-latest
     steps:
       # bump-formula-pr can't refresh the Python resources of a formula whose url isn't on PyPI, so it only writes the
       # new url, update-python-resources resolves the resources from it, and the tap's script points them back at
