@@ -54,6 +54,7 @@ def character_sources(base_dir):
             with Image.open(path) as img:
                 if img.size != SOURCE_SIZE:
                     return None
+                img.load()
         except OSError:
             return None
         sources[name] = os.path.abspath(path)

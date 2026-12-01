@@ -15,7 +15,7 @@ HYLIA, FALLBACK = "hylia", "fusion-pixel"  # build.font_used's answers
 FALLBACK_NOTE = "HYLIA from the ToTK theme couldn't be used, so the Zelda ES-DE theme uses the bundled font"
 _PREFIX = f"{runtime.SPRUCE_THEMES_PREFIX}{zelda.BASE}/"
 _ROOT = esde_theme.ROOT
-# What the build reads besides HYLIA: its code, the shared ES-DE builder and system names, the Zelda colours, the
+# What the build reads besides HYLIA and ToTK's character skins: its code, the shared ES-DE builder and system names, the Zelda colours, the
 # fallback font (and the Pixel code naming it), the Zelda cards and the system list.
 SOURCES = (os.path.join(_ROOT, "custom_themes", "zelda_esde"), os.path.join(_ROOT, "custom_themes", "esde", "build.py"),
            os.path.join(_ROOT, "custom_themes", "esde", "systems.py"), os.path.join(_ROOT, "custom_themes", "zelda.py"),

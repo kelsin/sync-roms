@@ -133,7 +133,7 @@ class Font(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(dest, "font", pixel_build.FONT)))
             self.assertTrue(os.path.isfile(os.path.join(dest, "font", "OFL.txt")))
 
-    def test_hylia_from_font_dir(self):
+    def test_hylia_from_base_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
             fonts = os.path.join(tmp, "totk")
             os.makedirs(fonts)
@@ -251,6 +251,15 @@ class Characters(unittest.TestCase):
 
     def test_wrong_size_source_falls_back(self):
         Image.new("RGBA", (100, 100), (1, 2, 3, 255)).save(os.path.join(self.base, "skin", "ic-app-f.png"))
+        self.assertIsNone(zelda_systems.character_sources(self.base))
+        self.assert_line_art(self.base)
+
+    def test_truncated_source_falls_back(self):
+        path = os.path.join(self.base, "skin", "ic-app-f.png")
+        with open(path, "rb") as f:
+            data = f.read()
+        with open(path, "wb") as f:
+            f.write(data[:len(data) // 2])
         self.assertIsNone(zelda_systems.character_sources(self.base))
         self.assert_line_art(self.base)
 
