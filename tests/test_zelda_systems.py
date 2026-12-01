@@ -51,7 +51,10 @@ class ZeldaSystemsTest(unittest.TestCase):
     def test_esde_systems_cover_every_card_less_system(self):
         cards = {n[:-4].lower() for n in os.listdir(OUT) if n.endswith(".png")}
         lacking = {n for n in esde_systems.esde_names() if esde_systems.ICONS.get(n, "").lower() not in cards}
-        self.assertEqual(lacking, set(ESDE_SYSTEMS))
+        self.assertEqual(lacking, set(ESDE_SYSTEMS) - set(esde_systems.SPECIAL))
+
+    def test_specials_have_cards(self):
+        self.assertTrue(set(esde_systems.SPECIAL) <= set(ESDE_SYSTEMS))
 
     def test_esde_systems_have_drawings(self):
         found = zelda_systems.drawings(strict=True)

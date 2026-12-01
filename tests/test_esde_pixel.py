@@ -51,6 +51,29 @@ class SystemsMap(unittest.TestCase):
         self.assertIn("mark3", esde_systems.EXTRA)
 
 
+class Specials(unittest.TestCase):
+    def test_theme_names_order_and_unique(self):
+        names = esde_systems.theme_names()
+        self.assertEqual(names[-7:], ["auto-allgames", "auto-favorites", "auto-lastplayed", "custom-collections",
+                                      "androidapps", "androidgames", "emulators"])
+        self.assertEqual(len(names), len(set(names)))
+
+    def test_esde_names_has_no_specials(self):
+        self.assertFalse(set(esde_systems.SPECIAL) & set(esde_systems.esde_names()))
+
+    def test_every_special_has_one_sprite_for_both_kinds(self):
+        for name in esde_systems.SPECIAL:
+            a, b = esde_systems.sprites("CONSOLES")[name], esde_systems.sprites("CONTROLLERS")[name]
+            self.assertIs(a, b, name)
+            self.assertIsInstance(a(), Sprite, name)
+
+    def test_specials_on_pixel_page_only_new(self):
+        self.assertEqual(set(esde_systems.SPECIAL) & set(esde_systems.EXTRA),
+                         {"auto-allgames", "androidgames", "emulators"})
+        self.assertEqual(set(esde_systems.MENU) | {"auto-allgames", "androidgames", "emulators"},
+                         set(esde_systems.SPECIAL))
+
+
 def existing_range():
     """The smallest and largest width or height of the Spruce set's sprites, both kinds."""
     sizes = []
@@ -169,6 +192,12 @@ class ThemeFiles(unittest.TestCase):
 
     def test_every_system_has_both_sprites(self):
         for name in esde_systems.esde_names():
+            for folder in ("consoles", "controllers"):
+                with Image.open(os.path.join(self.dest, "systems", folder, f"{name}.png")) as im:
+                    self.assertEqual(im.size, pixel_build.ICON_SIZE, (folder, name))
+
+    def test_build_writes_specials(self):
+        for name in esde_systems.SPECIAL:
             for folder in ("consoles", "controllers"):
                 with Image.open(os.path.join(self.dest, "systems", folder, f"{name}.png")) as im:
                     self.assertEqual(im.size, pixel_build.ICON_SIZE, (folder, name))

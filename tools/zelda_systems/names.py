@@ -50,7 +50,7 @@ NAMES = {
     "cps2": "CPS-II",
     "cps3": "CPS-III",
     "crvision": "CreatiVision",
-    "custom-collections": "Custom Collections",
+    "custom-collections": "Collections",
     "daphne": "Daphne",
     "desktop": "Desktop Shortcuts",
     "doom": "Doom",
@@ -222,7 +222,6 @@ NAMES = {
 ALIASES = {
     "amiga1200": "amiga",
     "amiga600": "amiga",
-    "androidgames": "android",
     "apps": "android",
     "atarijaguarcd": "atarijaguar",
     "atarixe": "atari2600",
@@ -306,4 +305,6 @@ ICON_SYSTEMS = {
 # from: ES-DE name -> drawing id (`mark3` is drawn in sega.py, `xboxone` in western_consoles.py).
 ESDE_SYSTEMS = {name: name for name in (
     "pcfx daphne lowresnx lutro n64dd 3do uzebox atarijaguarcd cdimono1 gc mark3 model2 model3 n3ds ps2 ps3 ps4 psvita "
-    "stv switch triforce type-x wii wiiu xbox xbox360 xboxone arcadia gamate gamecom").split()}
+    "stv switch triforce type-x wii wiiu xbox xbox360 xboxone arcadia gamate gamecom "
+    # ES-DE's special top-menu entries (esde_menu.py)
+    "auto-allgames auto-favorites auto-lastplayed custom-collections androidapps androidgames emulators").split()}
