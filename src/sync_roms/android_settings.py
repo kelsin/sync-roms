@@ -234,6 +234,7 @@ def _write_esde(serial, volume, gamelists, tmp, failed):
 
 
 PLAY_STORE = "com.android.vending"  # the Google Play Store's package
+OBTAINIUM = "dev.imranr.obtainium"
 
 
 def apk_rules(card_name, play_store=False):
@@ -412,6 +413,21 @@ def _apk_part(serial, target, tmp, dry_run, failed):
         failed.append("APKs")
 
 
+def _obtainium_part(serial, dry_run):
+    """Ask Obtainium, when installed, to check its apps for updates (it opens; updates install on its own schedule). An adb
+    error only warns: nothing was changed."""
+    if adb.installed_version(serial, OBTAINIUM) is None:
+        return
+    if dry_run:
+        print(ui.dim("🧪 Dry run: would ask Obtainium to check for updates"))
+        return
+    try:
+        adb.shell(serial, "am", "start", "-a", "android.intent.action.VIEW", "-d", "obtainium://refresh")
+        print("🔄 Asked Obtainium to check for updates")
+    except adb.AdbError as e:
+        ui.warn(f"Couldn't ask Obtainium to check for updates: {e}")
+
+
 def _proxy_part(serial, target, dry_run, failed):
     """RAOfflineProxy's All files access and battery exemption, when it's on for the card and installed; an adb error warns and counts as a failure."""
     try:
@@ -453,6 +469,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
             _apk_part(serial, target, tmp, True, failed)
             _proxy_part(serial, target, True, failed)
             android_syncthing.apply(serial, True, failed)
+            _obtainium_part(serial, True)
             return 1 if failed else 0
         if any(applied.changed(e) for e in ra_entries):
             _write_retroarch(serial, pkg, cfg_remote, tmp, failed, overlay)
@@ -461,6 +478,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
         _apk_part(serial, target, tmp, False, failed)
         _proxy_part(serial, target, False, failed)
         android_syncthing.apply(serial, False, failed)
+        _obtainium_part(serial, False)
         return 1 if failed else 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

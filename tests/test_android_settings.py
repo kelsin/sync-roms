@@ -471,6 +471,17 @@ class Apply(helpers.DataDir):
         self.assertEqual(self.run_apply(), 0)
         self.assertIn(("install", "mixplorer-1.apk", False), self.calls)
 
+    def test_apply_asks_obtainium_to_check_for_updates_last(self):
+        refresh = ("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "obtainium://refresh")
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn(refresh, self.calls)
+        self.packages[android_settings.OBTAINIUM] = 1
+        self.assertEqual(self.run_apply(dry_run=True), 0)
+        self.assertNotIn(refresh, self.calls)
+        self.assertEqual(self.run_apply(), 0)
+        self.assertEqual(self.calls[-1], refresh)
+
     def test_apply_falls_back_to_storage_when_pm_install_fails(self):
         self.apk_setup(installed=64)
         self.card_apks[CARD_APK] = self.apks[APKS + "app.apk"]
@@ -678,6 +689,16 @@ def never_rule(repo_json):
     return patched
 
 
+def tier_rule(repo_json):
+    """store.repo_json with `switch`-tier rules for gamenative and DroidDeck added to android-apks (no shipped rule has a tier)."""
+    def patched(name):
+        data = repo_json(name)
+        if name == "android-apks":
+            data = {**data, "apks": [{"prefix": "gamenative", "tier": "switch"}, {"prefix": "DroidDeck", "tier": "switch"}, *data["apks"]]}
+        return data
+    return patched
+
+
 class ApkRules(helpers.DataDir):
     def rule(self, device, name, play_store=False, **card):
         self.write_json("cards.json", {"c": {"device": device, "layout": "esde", **card}})
@@ -688,6 +709,7 @@ class ApkRules(helpers.DataDir):
         self.assertEqual(self.rule("full", "skipme-1.apk"), "not needed")
 
     def test_tier(self):
+        self.enterContext(mock.patch.object(store, "repo_json", tier_rule(store.repo_json)))
         for name in ("gamenative-1.apk", "DroidDeck.apk"):
             self.assertIsNone(self.rule("retroid-pocket-nova", name))
             self.assertIsNone(self.rule("full", name))
