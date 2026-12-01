@@ -1043,6 +1043,21 @@ class DownloadsTest(unittest.TestCase):
                          [f"\x1b[2m     gba/{i:02}.zip\x1b[0m" for i in range(10)] + ["\x1b[2m     … and 2 more\x1b[0m"])
 
 
+class MirrorCardsTest(DataDir):
+    def test_mirror_leaves_out_guest_cards_games(self):
+        store.write_cards({"mine": {"device": "full", "layout": "esde", "games": {"gba": [{"bucket": "gba/Mine.zip"}]}},
+                           "friend": {"device": "full", "layout": "esde", "guest": True,
+                                      "games": {"gba": [{"bucket": "gba/Seeded.zip"}]}}})
+        manifests = []
+        with tempfile.TemporaryDirectory() as root:
+            with mock.patch.object(mirroring, "mirror_wanted", side_effect=lambda m: manifests.append(m) or {}), \
+                    mock.patch.object(mirroring.downloads, "run_downloads", return_value=0), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                mirroring.refresh_mirror(root)
+        gba = next(s for s in manifests[0]["systems"] if s["bucket"] == "gba")
+        self.assertEqual([g["bucket"] for g in gba["games"]], ["gba/Mine.zip"])
+
+
 def etag(data):
     return f'"{hashlib.md5(data).hexdigest()}"'
 

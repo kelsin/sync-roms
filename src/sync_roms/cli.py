@@ -1135,11 +1135,11 @@ def sync_card(args):
     tree = inventory.current()
     age = f"  ·  cache updated {inventory._ago(max(0, inventory._clock() - tree.updated))}" if tree and tree.updated else ""
     print(ui.bold("🎮 sync-roms") + ui.dim(f"  {s3.access()}{age}"))
+    card = os.path.basename(base) or base
     mirror = usersettings.load_settings().get("mirror")
-    if mirror:
+    if mirror and not (args.guest or guests.is_guest(store.saved_card(card))):  # a guest sync reads storage itself
         mirroring.use_mirror(mirror, args.dry_run)
     print("📄 Reading the card's games list...")
-    card = os.path.basename(base) or base
     mirrored_theme = spruce_themes.current(card)  # the card's theme when the mirror was refreshed
     manifest = store.load_manifest([card])
     systems, layouts = manifest["systems"], manifest["layouts"]
@@ -1358,6 +1358,7 @@ def sync_card(args):
             """F in the card editor turned the card into a guest card: this sync is a guest sync from here."""
             nonlocal guest
             guest = True
+            runtime._mirror_root = None  # a guest sync reads storage itself: the mirror holds only the user's own cards' games
             reseed(reload=False)  # run_surprise only returns after the editor, then the picks are reloaded
 
         # surprises come in two steps: which ones to replace first (then the card editor, which shows the ones kept), and

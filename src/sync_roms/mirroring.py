@@ -4,7 +4,7 @@ import hashlib
 import os
 from concurrent.futures import ThreadPoolExecutor
 
-from . import bezels, downloads, drivers, inventory, onion_surprise, portmaster, portmaster_catalog, portmaster_needed, raofflineproxy, runtime, s3, scrape_plan, spruce_os, spruce_themes, store, themeart, ui, usersettings
+from . import bezels, downloads, drivers, guest, inventory, onion_surprise, portmaster, portmaster_catalog, portmaster_needed, raofflineproxy, runtime, s3, scrape_plan, spruce_os, spruce_themes, store, themeart, ui, usersettings
 
 
 MIRROR_PRUNE_ASK = 25  # delete more unreferenced mirror files than this (or over a tenth of it) only after confirming
@@ -110,7 +110,8 @@ def refresh_mirror(root, dry_run=False):
             os.makedirs(root, exist_ok=True)
             open(os.path.join(root, runtime.MIRROR_MARKER), "w").close()
     print("📄 Reading the cards' games lists...")
-    manifest = store.load_manifest(store.all_card_names())
+    cards = store.load_cards()  # a guest card's games are a friend's: its syncs read storage itself
+    manifest = store.load_manifest([n for n in store.all_card_names(cards) if not guest.is_guest(cards.get(n))])
     print("📏 Listing storage...")
     wanted = mirror_wanted(manifest)
     have = {k: s for k, s in s3.mirror_sizes(root, parts=True).items() if k != runtime.MIRROR_MARKER}
