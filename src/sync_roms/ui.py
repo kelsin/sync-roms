@@ -322,7 +322,8 @@ def eta(seconds):
 
 class ProgressBar:
     """One line under the log, then a line per file in flight: say() prints a line above it, draw() refreshes it. Does nothing but print on a non-tty."""
-    def __init__(self, count, fraction, total_bytes=None, io=None, active=None, glyph="↓"):
+    def __init__(self, count, fraction, total_bytes=None, io=None, active=None, glyph="↓", unit="files"):
+        self.unit = unit  # what the count counts, in "N/M <unit> done"
         self.glyph = glyph  # starts each line under the bar: ↓ downloads, ↑ uploads, ⚙ conversions (one cell wide)
         self.active = active  # () -> [(name, moved, size)] of the files in flight, shown under the bar
         self.io = io  # a ByteProgress that also counts bytes written, to tell a slow network from a slow disk
@@ -342,7 +343,7 @@ class ProgressBar:
             now = time.monotonic()
             if now - self.last_line >= PLAIN_INTERVAL:
                 self.last_line = now
-                print(f"progress: {done}/{self.count} files done, {self.fraction():.0%}{self.of}")
+                print(f"progress: {done}/{self.count} {self.unit} done, {self.fraction():.0%}{self.of}")
         if self.shown:
             fraction = self.fraction()
             filled = int(fraction * 24)
@@ -364,7 +365,7 @@ class ProgressBar:
                     net = f"  net {human_size(rate)}/s · disk {human_size(disk)}/s{left}"
                     waiting = " · waiting on " + ("disk" if self.io.received - self.io.written > BACKLOG else "network")
                     tiers = [net + waiting, net] + tiers
-            head = f"{done}/{self.count} files done  {fraction:4.0%}{self.of}"
+            head = f"{done}/{self.count} {self.unit} done  {fraction:4.0%}{self.of}"
             room = shutil.get_terminal_size().columns - 1 - 2 - 24 - 1 - len(head)  # one column spare so the line never wraps
             speed = next((t for t in tiers if len(t) <= room), "")
             sys.stdout.write(f"\r\033[J  {rainbow_bar(filled, 24)}{dim('░' * (24 - filled))} {head}{speed}")
