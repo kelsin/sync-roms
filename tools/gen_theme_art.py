@@ -2288,34 +2288,26 @@ def sailor_moon(p):  # the moon stick: a heart-and-crescent-topped wand with sma
     p.sparkle(36, -64, 5.5)
 
 
-def sakura_wars(p):  # a cherry blossom with a katana behind it: five notched petals, stamens with dot heads, and the
-    # sword's grip and tsuba below the flower, its blade tip above
-    def sword(q):
-        return [(x - 34, y + 34) for x, y in turn(q, -45)]
-
-    blade = sword(spline([(5, -3.5), (50, -4), (92, -6), (116, -11)])
-                  + spline([(116, -11), (96, 0), (50, 3), (5, 3)])[1:])
-    p.path(blade, True)
-    with p.inside(blade):
-        p.path(sword(spline([(3, -0.5), (50, -1), (92, -3), (118, -9)])))
-    grip = sword([(-3, -4.5), (-32, -4.5), (-32, 4.5), (-3, 4.5)])
-    p.pg(grip, 1.5)
-    with p.inside(rounded(grip, 1.5)):
-        for x in range(-27, -5, 9):
-            p.l(sword([(x - 5, -7), (x + 5, 7)]), 0)
-            p.l(sword([(x + 5, -7), (x - 5, 7)]), 0)
-    p.pg(sword([(-3, -11), (5, -11), (5, 11), (-3, 11)]), 2, opaque=True)
-    cx, cy = 10, -8
+def sakura_wars(p):  # a cherry blossom set in a steam engine's gear: five notched petals with stamens, in front of
+    # the gear's toothed rim and inner ring
+    rim = []
+    for k in range(12):
+        a = 30 * k
+        rim += arc(0, 0, 41, 41, a - 15, a - 7)[:-1] + [
+            (49 * math.cos(math.radians(a + d)), 49 * math.sin(math.radians(a + d))) for d in (-5, 5)]
+        rim += arc(0, 0, 41, 41, a + 7, a + 15)[1:-1]
+    p.pg(rim, 1.5)
+    p.o(0, 0, 33)
     half = [(0, -5), (7, -12), (14, -22), (15, -31), (10, -37), (4, -36), (0, -30)]
     petal = half + mirror(half)[-2:0:-1]
     for a in range(0, 360, 72):
-        p.path([(x + cx, y + cy) for x, y in turn(spline(petal, closed=True), a)], True, opaque=True)
+        p.path(turn(spline(petal, closed=True), a), True, opaque=True)
     for a in range(0, 360, 72):
         x, y = turn([(0, -18)], a)[0]
-        p.l([(cx + x * 0.36, cy + y * 0.36), (cx + x * 0.86, cy + y * 0.86)], 0)
-        p.o(cx + x, cy + y, 2.2)
-    p.o(cx, cy, 6.5, opaque=True)
-    p.o(cx, cy, 0.8)
+        p.l([(x * 0.36, y * 0.36), (x * 0.86, y * 0.86)], 0)
+        p.o(x, y, 2.2)
+    p.o(0, 0, 6.5, opaque=True)
+    p.o(0, 0, 0.8)
 
 
 def sega_arcade(p):  # opa-opa, fantasy zone's round ship, side on and flying right: a big front window, feathered
@@ -2742,7 +2734,7 @@ ART = {
     "puyo-puyo": (puyo_puyo, (20, 180, 90), -6, 1.0, (-14, 14)),
     "rayman": (rayman, (150, 80, 200), -8, 1.3, (-8, 0)),
     "sailor-moon": (sailor_moon, (150, 120, 210), -10, 0.92, (-14, 18)),
-    "sakura-wars": (sakura_wars, (64, 52, 128), -6, 0.92, (-12, -4)),
+    "sakura-wars": (sakura_wars, (64, 52, 128), -6, 0.92, (-16, 0)),
     "sega-arcade": (sega_arcade, (240, 130, 60), -6, 1.08, (-6, 6)),
     "shining-force": (shining_force, (200, 150, 50), -6, 1.0, (-6, 0)),
     "spider-man": (spider_man, (16, 40, 120), -6, 1.0, (-10, 0)),
