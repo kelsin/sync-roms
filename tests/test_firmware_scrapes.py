@@ -688,6 +688,18 @@ class NextUIMediaTest(unittest.TestCase):
                              [os.path.join("Roms", "Game Boy Advance (GBA)", ".media", "Game.png")])
             self.assertEqual(scrape_plan.apply_scrape_plan({**plan, "jobs": []}, base), (0, False))
 
+    def test_a_multi_disc_game_plans_art_only_for_its_playlist(self):
+        psx = {"name": "PlayStation", "bucket": "psx", "folders": {"nextui": "Sony PlayStation (PS)"}}
+        rels = ["Game.m3u", "Game (Disc 1).chd", "Game (Disc 2).chd"]
+        listing = {f"scrapes/psx/onion/{os.path.splitext(r)[0]}.png": 5 for r in rels}
+        with tempfile.TemporaryDirectory() as base:
+            plan = self.build(psx, rels, listing, base)
+            roms = os.path.join(base, "Roms", "Sony PlayStation (PS)")
+            self.assertEqual([os.path.relpath(p, roms) for _, p, _ in plan["jobs"]], [os.path.join(".media", "Game.png")])
+            for rel in ("Game/Game.m3u", "Game/Game (Disc 1).chd", "Game/Game (Disc 2).chd", ".media/Game.png"):
+                touch(os.path.join(roms, rel))
+            self.assertEqual(scrape_plan.stale_media("nextui", [psx], os.path.join(base, "Roms"), None, base), [])
+
     def test_a_pico8_cart_with_no_picture_is_its_own_art(self):
         with tempfile.TemporaryDirectory() as base:
             plan = self.build(self.PICO_NX, ["a.p8.png", "b.p8.png", "c.p8"], {"scrapes/pico8/onion/b.p8.png": 5}, base)
