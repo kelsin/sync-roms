@@ -375,8 +375,8 @@ class Idle(unittest.TestCase):
         m.tick()
         self.assertEqual(m.column_widths()[0], len("  a much longer system"))
         m.extras[0][0] = ("  an even much longer system", "cyan")
-        m.key("j")  # a key (a hotkey or a note may change extras)
-        self.assertEqual(m.column_widths()[0], len("  an even much longer system"))
+        m.key("j")  # a cursor move leaves them
+        self.assertEqual(m.column_widths()[0], len("  a much longer system"))
 
 
 class OnScreen(unittest.TestCase):
@@ -399,6 +399,24 @@ class OnScreen(unittest.TestCase):
         self.assertIn("o sort · O revers", before[2])  # cut at 80 cells
         self.assertEqual([line.strip() for line in menu[5:8]], ["Name", "System", "Year ▲"])
         self.assertIn(picker.SORT_MENU_HINT, menu[2])
+
+
+class LayoutCache(unittest.TestCase):
+    def test_a_cursor_move_keeps_the_layout_and_a_handled_hotkey_remakes_it(self):
+        extras = [[("  a", "")], [("  b", "")]]
+        columns = [picker.Column("name", "Name", True), picker.Column("x", "X", True)]
+
+        def on_hotkey(key, row):
+            extras[0][0] = ("  much wider", "")
+            return True
+        m = picker._ListModel("t", ["a", "b"], False, None, "", 0, extras, None, "", ("h",), None, None, True, None,
+                              None, True, None, None, None, on_hotkey, columns=columns)
+        m.resize(30, 80)
+        before = m.column_widths()
+        m.key("j")
+        self.assertIsNotNone(m.laid_out)
+        m.key("h")
+        self.assertGreater(m.column_widths()[0], before[0])
 
 
 if __name__ == "__main__":
