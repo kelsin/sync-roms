@@ -6,7 +6,7 @@ import os
 import re
 import sys
 
-from . import ignore, inventory, s3, scrape_online, scrape_state, screenscraper, ui
+from . import ignore, inventory, s3, scrape_online, scrape_plan, scrape_state, screenscraper, ui
 
 PROMPT = "[i]gnore · [s]earch · [t]ranslated · [k]eep for later · [b] undo last ignore · [q]uit · [I]gnore all the rest  (k): "
 NOTHING = "No non-game or unknown ROMs to review ✨"
@@ -129,14 +129,22 @@ def _systems(name):
 
 
 def _scraped(keys):
-    """The keys of unknown ROMs that have a metadata entry by now (from another scrape, say)."""
+    """The keys of unknown ROMs that have a metadata entry by now (from another scrape, say). A pico8 cart also needs a
+    scraped picture: the BBS gives every cart an entry, so it alone says nothing about ScreenScraper knowing the cart."""
     out = set()
     for system in sorted({k.split("/", 1)[0] for k in keys}):
         try:
             have = scrape_online.load_metadata(system)
         except ValueError:  # an unreadable metadata.json: keep its ROMs to review
             continue
-        out |= {k for k in keys if k.split("/", 1)[0] == system and k.split("/", 1)[1] in have}
+        pictures = None
+        if system == "pico8":
+            try:
+                pictures = scrape_plan.scrape_index(scrape_plan.scrape_listing(system, sizes=True))
+            except s3.ERRORS:  # storage unreachable: keep its marks
+                continue
+        out |= {k for k in keys if k.split("/", 1)[0] == system and k.split("/", 1)[1] in have
+                and (pictures is None or scrape_online.PICO8_PICTURES & set(pictures.get(os.path.splitext(k.split("/", 1)[1])[0], ())))}
     return out
 
 

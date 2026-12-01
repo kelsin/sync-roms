@@ -475,6 +475,28 @@ class UnknownReviewTest(ReviewBase):
         self.assertEqual(scrape_state.unknown(), set())
 
 
+class Pico8UnknownTest(ReviewBase):
+    def run_cmd(self, listing):
+        self.patch(s3, "read_root", lambda: "/storage")
+        self.patch(inventory, "stat", lambda keys: {k: 1 for k in keys})
+        self.patch(inventory, "files", lambda prefix, sizes=True: listing)
+        self.patch(scrape_online, "load_metadata", lambda name: {"a.p8.png": {}, "b.p8.png": {}})
+        self.patch(scrape_review, "_systems", lambda name: {"gb": GB})
+        seen = []
+        self.patch(scrape_review, "review", lambda systems, keys, sizes, client=None: seen.append(keys) or 0)
+        with mock.patch.object(sys.stdin, "isatty", lambda: True), contextlib.redirect_stdout(self.out):
+            scrape_review.review_command(argparse.Namespace(system="pico8"))
+        return seen
+
+    def test_bbs_only_cart_keeps_unknown_mark(self):
+        for rom in ("a.p8.png", "b.p8.png"):
+            scrape_state.mark_unknown("pico8", rom)
+        scrape_state.flush_unknown()
+        seen = self.run_cmd({"scrapes/pico8/miximages/b.p8.png": 5, "scrapes/pico8/metadata.json": 9})
+        self.assertEqual(seen, [["pico8/a.p8.png"]])
+        self.assertEqual(scrape_state.unknown(), {"pico8/a.p8.png"})
+
+
 class ReviewRunTest(RunBase):
     def test_search_reuses_the_client_with_no_quota_request_or_results(self):
         self.put("gba/a.zip")
