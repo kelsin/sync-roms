@@ -347,7 +347,13 @@ def delete_tag(tag_id):
 
 def retarget(old_key, new_key):
     """A renamed ROM: its key as a record, a file, a variant bucket and a declined entry becomes new_key."""
-    swap = lambda k: new_key if k == old_key else k  # noqa: E731
+    return retarget_many({old_key: new_key})
+
+
+def retarget_many(moves):
+    """Renamed ROMs ({old key: new key}, all at once, so chains and swaps work), in one write: each old key as a
+    record, a file, a variant bucket and a declined entry becomes its new key."""
+    swap = lambda k: moves.get(k, k)  # noqa: E731
 
     def change(data):
         games = {}
@@ -369,8 +375,9 @@ def retarget(old_key, new_key):
             else:
                 games[key] = rec
         data["games"] = games
-        for old in [k for k in data["declined"] if k == old_key]:
-            data["declined"][new_key] = sorted(set(data["declined"].get(new_key, [])) | set(data["declined"].pop(old)))
+        declined = {moves[k]: data["declined"].pop(k) for k in list(data["declined"]) if k in moves}
+        for key, ids in declined.items():
+            data["declined"][key] = sorted(set(data["declined"].get(key, [])) | set(ids))
     return _write(change)
 
 

@@ -425,9 +425,9 @@ def parked(group):
     return group[0][1] if len(group) > 1 and group[-1][0] == group[0][1] else None
 
 
-def move_keys(moves):
+def move_keys(moves, done=None):
     """Move storage objects server-side: copy each (old key, new key), then delete the old one, in the order
-    move_groups gives. Returns the failure count."""
+    move_groups gives. Returns the failure count; done, a list, gets the moves that went through."""
     from . import inventory
     client = None if runtime.ROOT else s3_client(runtime.WRITE_PROFILE)
 
@@ -469,7 +469,7 @@ def move_keys(moves):
 
     groups = move_groups(moves)
     total, i, shown, left = sum(map(len, groups)), 0, 0, {}  # left: {parked key: error} of cycles that stopped part-way
-    failed, futs = 0, []
+    failed, futs, ok = 0, [], set()
     print(ui.bold(f"\n🚚 Moving {len(moves)} renamed file(s)"))
     ex = ThreadPoolExecutor(runtime.WORKERS)
     try:
@@ -479,6 +479,7 @@ def move_keys(moves):
                 i += 1
                 prog = ui.dim(f"[{i}/{total}]")
                 if error is None:
+                    ok.add(job)
                     print(f"  {prog} ✅ {job[0]} → {job[1]}")
                 else:
                     failed += 1
@@ -511,6 +512,8 @@ def move_keys(moves):
         raise
     finally:
         ex.shutdown(wait=True, cancel_futures=True)
+    if done is not None:  # a cycle's first move went through both of its steps, by way of its parked name
+        done += [(old, new) for old, new in moves if (old, new) in ok or {(old, old + ".part"), (old + ".part", new)} <= ok]
     return failed
 
 

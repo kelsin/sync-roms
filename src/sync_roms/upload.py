@@ -320,6 +320,53 @@ def upload_command(args):
     return 1 if failed else 0
 
 
+def move_references(bucket, renames):
+    """Move what names each renamed ROM ((old, new) paths in the storage folder bucket, moved at once, so chains and
+    swaps work) onto its new name: its tags, metadata entry, card picks, collections and surprise history, scraped
+    media and scrape state (its manual match moved, the rest forgotten). A step that fails only warns: the files are
+    already moved."""
+    from . import bbs, names, scrape_state, tags
+    keys = {f"{bucket}/{old}": f"{bucket}/{new}" for old, new in renames}
+    stem = lambda p: os.path.splitext(p)[0]  # noqa: E731
+
+    def metadata():
+        meta = scrape_plan.load_metadata(bucket, fresh=True)
+        moved = {new: meta.pop(old) for old, new in renames if old in meta}
+        if moved:
+            s3.put_text(scrape_plan.metadata_key(bucket), scrape_plan.dump_json({**meta, **moved}))
+
+    def media():
+        """Media are named after the ROM's stem: a stem another ROM still uses (or one a ROM already has) stays put."""
+        others = {stem(k[len(bucket) + 1:]) for k in inventory.files(bucket + "/", sizes=False) if k not in keys.values()}
+        stems = {stem(old): stem(new) for old, new in renames}
+        stems = {a: b for a, b in stems.items() if a != b and a not in others and b not in others}
+        prefix, moves = f"{scrape_plan.SCRAPES}/{bucket}/", []
+        for key in inventory.files(prefix, sizes=False):
+            entry = scrape_plan.media_entry(key)
+            if entry and entry[0] in stems:
+                moves.append((key, f"{prefix}{entry[1]}/{stems[entry[0]]}{os.path.splitext(key)[1]}"))
+        if moves and s3.move_keys(moves):
+            ui.warn("Some scraped media weren't moved with their ROMs; `sync-roms refresh` scrapes them again")
+
+    def state():
+        scrape_state.move_matches(bucket, renames)
+        for old, _ in renames:
+            scrape_state.clear_notgame(bucket, old)
+            scrape_state.clear_unknown(bucket, old)
+            scrape_state.mark_nomedia(bucket, old, ())
+            scrape_state.forget_hashes(bucket, old)
+        scrape_state.flush()
+
+    for what, step in (("tags", lambda: tags.retarget_many(keys)), ("metadata", metadata),
+                       ("card picks, collections and surprise history",
+                        lambda: bbs.move_references({old: (new, names.title(new)) for old, new in keys.items()})),
+                       ("scraped media", media), ("scrape state", state)):
+        try:
+            step()
+        except (*s3.ERRORS, ValueError) as e:
+            ui.warn(f"Couldn't move the {what} of the renamed ROMs ({e}); they still name the old file names")
+
+
 def replace_command(args, folder, system):
     """Make a storage folder match a local one: move renamed files, upload new and changed ones, and delete the rest
     that you pick."""
@@ -384,7 +431,10 @@ def replace_command(args, folder, system):
     if not ui.confirm("☁️  Go ahead?", default=False):
         print(ui.yellow("👋 Cancelled."))
         return 0
-    failed = s3.move_keys([(f"{bucket}/{old}", f"{bucket}/{n}") for old, n in renames]) if renames else 0
+    moved = []
+    failed = s3.move_keys([(f"{bucket}/{old}", f"{bucket}/{n}") for old, n in renames], moved) if renames else 0
+    if moved:
+        move_references(bucket, [(old[len(bucket) + 1:], n[len(bucket) + 1:]) for old, n in moved])
     failed += run_uploads(uploads) if uploads else 0
     if delete and failed:
         print(ui.yellow(f"\n⚠️  {failed} failure(s) above, so nothing was deleted; run it again once they are sorted"))

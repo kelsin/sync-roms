@@ -218,11 +218,17 @@ def forget_match(system, rom):
 
 def move_match(system, old, new):
     """Give the ROM new the match saved for old, in one write: when it fails, old's match is still in storage."""
+    move_matches(system, [(old, new)])
+
+
+def move_matches(system, moves):
+    """move_match for each (old, new) of moves, all at once (so chains and swaps work), in one write."""
     with _lock:
-        value = _get(MATCHES, system, old)
-        if value is None:
+        values = {old: _get(MATCHES, system, old) for old, _ in moves}
+        changes = {old: _GONE for old, value in values.items() if value is not None}
+        changes.update({new: values[old] for old, new in moves if _game_id(values[old])})
+        if not changes:
             return
-        changes = {old: _GONE, **({new: value} if _game_id(value) else {})}
         _apply(_ledger(MATCHES, system), changes)
         _write(_key(system, MATCHES), lambda data: _apply(data, changes))
 

@@ -129,41 +129,52 @@ def classify(carts, keys, ignored):
     return new, upgrades
 
 
-def _names(game, key):
-    return isinstance(game, dict) and (game.get("bucket") == key
-                                       or (isinstance(game.get("files"), list) and key in game["files"]))
+def _named(game, moves):
+    """The keys of moves ({old key: (new key, title)}) that game names, its bucket first."""
+    if not isinstance(game, dict):
+        return []
+    files = game["files"] if isinstance(game.get("files"), list) else []
+    return [k for k in [game.get("bucket"), *files] if isinstance(k, str) and k in moves]
 
 
-def _move(game, old, new, title):
-    """Rewrite game (a dict) in place when it names old; True when it did."""
-    if not _names(game, old):
+def _move(game, moves):
+    """Rewrite game (a dict) in place when it names a key of moves, retitled when its bucket moves; True when it did."""
+    named = _named(game, moves)
+    if not named:
         return False
-    if game.get("bucket") == old:
-        game["bucket"] = new
+    bucket = game.get("bucket")
+    if bucket in named:
+        game["bucket"], game["title"] = moves[bucket]
     if isinstance(game.get("files"), list):
-        game["files"] = [new if k == old else k for k in game["files"]]
-    game["title"] = title
+        game["files"] = [moves[k][0] if isinstance(k, str) and k in moves else k for k in game["files"]]
     return True
 
 
-def _move_all(games, old, new, title):
-    return sum([_move(g, old, new, title) for g in games if isinstance(g, dict)]) > 0
+def _move_all(games, moves):
+    return sum([_move(g, moves) for g in games if isinstance(g, dict)]) > 0
 
 
-def _move_key(keys, old, new):
-    """Put new where old is in keys (a list of bucket keys), in place and listed once; True when old was there."""
-    if old not in keys:
+def _move_key(keys, moves):
+    """Put each new key where its old key is in keys (a list of bucket keys), in place and listed once; True when one
+    was there."""
+    if not any(isinstance(k, str) and k in moves for k in keys):
         return False
-    keys[:] = dict.fromkeys(new if k == old else k for k in keys)
+    keys[:] = dict.fromkeys(moves[k][0] if isinstance(k, str) and k in moves else k for k in keys)
     return True
 
 
 def retarget(old, new, title):
     """Move every personal reference to the cart key old onto new, retitled: first old's key in tags.json (as a game,
     one of its files, a variant or a declined entry), written only when it is there, since it is the one storage step
-    and a failure leaves every reference on old; then cards' games (a full system's kept list too), exclusions and
-    surprises, the surprise history and collections, each file saved only when it changed."""
+    and a failure leaves every reference on old; then the personal files (move_references)."""
     tags.retarget(old, new)  # from storage's copy, not this run's: nothing is written when it doesn't name old
+    move_references({old: (new, title)})
+
+
+def move_references(moves):
+    """Move the personal references to each old key of moves ({old key: (new key, title)}, all at once, so chains and
+    swaps work) onto its new key, retitled: cards' games (a full system's kept list too), exclusions and surprises, the
+    surprise history and collections, each file saved only when it changed."""
     cards = store.load_cards()
     changed = False
     for card in cards.values():
@@ -174,20 +185,20 @@ def retarget(old, new, title):
             if isinstance(entries, dict):  # a full system: the list it replaced
                 entries = entries.get("games")
             if isinstance(entries, list):
-                changed |= _move_all(entries, old, new, title)
+                changed |= _move_all(entries, moves)
         excluded = card.get("excluded")
         for keys in excluded.values() if isinstance(excluded, dict) else ():
             if isinstance(keys, list):
-                changed |= _move_key(keys, old, new)
+                changed |= _move_key(keys, moves)
         if isinstance(card.get("surprises"), list):
-            changed |= _move_all(card["surprises"], old, new, title)
+            changed |= _move_all(card["surprises"], moves)
     if changed:
         store.write_cards(cards)
     history = surprise.load_history()
-    if _move_all(history, old, new, title):
+    if _move_all(history, moves):
         surprise.save_history(history, datetime.date.today())
     for collection in collections.load_collections():
-        if _move_all(collection["games"], old, new, title):
+        if _move_all(collection["games"], moves):
             collections.save_collection(collection)
 
 
