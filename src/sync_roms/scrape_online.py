@@ -1067,64 +1067,74 @@ def match_command(args):
         print(ui.yellow(f"🧪 Dry run — would take {key} off {ignore.KEY}"))
     elif args.rom not in listing:
         ui.fail(f"No {name}/{args.rom} in {s3.location()}", 2)
-    client = getattr(args, "client", None) or make_client()
-    flags = ["--translated"] if translated else []
-    rerun = "sync-roms scrape match " + shlex.join([name, args.rom, args.game, *flags])
+    took_off = unignore and not dry_run  # put back on ignored.json unless the ROM gets scraped
     try:
-        game_id = resolve_manual(_RomClient(client), system, args.game)
-    except screenscraper.NotFound as e:
-        if str(e) == "cancelled":
+        client = getattr(args, "client", None) or make_client()
+        flags = ["--translated"] if translated else []
+        rerun = "sync-roms scrape match " + shlex.join([name, args.rom, args.game, *flags])
+        try:
+            game_id = resolve_manual(_RomClient(client), system, args.game)
+        except screenscraper.NotFound as e:
+            if str(e) == "cancelled":
+                print(ui.yellow("👋 Cancelled."))
+                return 0
+            ui.fail(f"ScreenScraper has no game for {args.game!r}", 1)
+        except screenscraper.QuotaExceeded as e:
+            print(ui.yellow(_stop_message(e, rerun)))
+            return 1
+        except screenscraper.ApiError as e:
+            ui.fail(f"{e}", 3)
+        rerun = "sync-roms scrape match " + shlex.join([name, args.rom, str(game_id), *flags])
+        if dry_run:
+            print(ui.yellow(f"🧪 Dry run — would match {name}/{args.rom} to ScreenScraper game {game_id} and scrape it"))
+            return 0
+        stem = os.path.splitext(args.rom)[0]
+        try:
+            data = load_metadata(name)
+            replace = args.rom in data
+            media = scrape_plan.scrape_listing(name)
+        except ValueError:
+            ui.fail(f"{metadata_key(name)} isn't valid JSON", 3)
+        except s3.ERRORS as e:
+            ui.fail(f"{e}", 3)
+        where = f"{s3.location()}/{scrape_plan.SCRAPES}/"
+        shared = sorted(r for r in listing if r != args.rom and os.path.splitext(r)[0] == stem)
+        if shared:
+            print(ui.yellow(f"⚠️  {name}/{args.rom} shares its media files with {', '.join(shared)}"))
+        if replace:
+            old = sorted(k for k, t in _media_keys(media, name, stem).items() if t in SCRAPER_TYPES - skip)
+            ui.print_head(old, SHOWN, indent=5)
+            left = "custom/" + (f" and the skipped types ({', '.join(sorted(skip))})" if skip else "")
+            question = (f"🔁 Replace the metadata entry and media of {name}/{args.rom} in {where} with ScreenScraper game "
+                        f"{game_id}? {len(old)} file(s) listed above are overwritten or deleted; {left} left as they are.")
+        else:
+            kept = len(scrape_plan.scrape_index(media).get(stem, ()))
+            note = f"; the {kept} media file(s) already there are kept" if kept else ""
+            question = (f"🖼️  Scrape {name}/{args.rom} as ScreenScraper game {game_id} and write its media and metadata to "
+                        f"{where}{note} ?")
+        if not getattr(args, "confirmed", False) and not ui.confirm(question):
             print(ui.yellow("👋 Cancelled."))
             return 0
-        ui.fail(f"ScreenScraper has no game for {args.game!r}", 1)
-    except screenscraper.QuotaExceeded as e:
-        print(ui.yellow(_stop_message(e, rerun)))
-        return 1
-    except screenscraper.ApiError as e:
-        ui.fail(f"{e}", 3)
-    rerun = "sync-roms scrape match " + shlex.join([name, args.rom, str(game_id), *flags])
-    if dry_run:
-        print(ui.yellow(f"🧪 Dry run — would match {name}/{args.rom} to ScreenScraper game {game_id} and scrape it"))
-        return 0
-    stem = os.path.splitext(args.rom)[0]
-    try:
-        data = load_metadata(name)
-        replace = args.rom in data
-        media = scrape_plan.scrape_listing(name)
-    except ValueError:
-        ui.fail(f"{metadata_key(name)} isn't valid JSON", 3)
-    except s3.ERRORS as e:
-        ui.fail(f"{e}", 3)
-    where = f"{s3.location()}/{scrape_plan.SCRAPES}/"
-    shared = sorted(r for r in listing if r != args.rom and os.path.splitext(r)[0] == stem)
-    if shared:
-        print(ui.yellow(f"⚠️  {name}/{args.rom} shares its media files with {', '.join(shared)}"))
-    if replace:
-        old = sorted(k for k, t in _media_keys(media, name, stem).items() if t in SCRAPER_TYPES - skip)
-        ui.print_head(old, SHOWN, indent=5)
-        left = "custom/" + (f" and the skipped types ({', '.join(sorted(skip))})" if skip else "")
-        question = (f"🔁 Replace the metadata entry and media of {name}/{args.rom} in {where} with ScreenScraper game "
-                    f"{game_id}? {len(old)} file(s) listed above are overwritten or deleted; {left} left as they are.")
-    else:
-        kept = len(scrape_plan.scrape_index(media).get(stem, ()))
-        note = f"; the {kept} media file(s) already there are kept" if kept else ""
-        question = (f"🖼️  Scrape {name}/{args.rom} as ScreenScraper game {game_id} and write its media and metadata to "
-                    f"{where}{note} ?")
-    if not getattr(args, "confirmed", False) and not ui.confirm(question):
-        print(ui.yellow("👋 Cancelled."))
-        return 0
-    print(f"🔗 {name}/{args.rom} → ScreenScraper game {game_id}")
-    size, etag = listing[args.rom]
-    outcomes = {}
-    code = run_scrape(client, {name: system}, {name: [(args.rom, size, etag)]}, skip, ask=False, replace=replace,
-                      forced={args.rom: game_id}, rerun=rerun, outcomes=outcomes, listings={name: media}, metadata={name: data},
-                      brief=getattr(args, "client", None) is not None, translated={args.rom} if translated else frozenset())
-    how = outcomes.get(name, {}).get(args.rom, "")
-    if how == "manual":  # saved only once the ROM is scraped as that game
-        scrape_state.save_match(name, args.rom, game_id)
-        scrape_state.clear_notgame(name, args.rom)
-        return code
-    return code or 1
+        print(f"🔗 {name}/{args.rom} → ScreenScraper game {game_id}")
+        size, etag = listing[args.rom]
+        outcomes = {}
+        code = run_scrape(client, {name: system}, {name: [(args.rom, size, etag)]}, skip, ask=False, replace=replace,
+                          forced={args.rom: game_id}, rerun=rerun, outcomes=outcomes, listings={name: media},
+                          metadata={name: data}, brief=getattr(args, "client", None) is not None,
+                          translated={args.rom} if translated else frozenset())
+        how = outcomes.get(name, {}).get(args.rom, "")
+        if how == "manual":  # saved only once the ROM is scraped as that game
+            took_off = False
+            scrape_state.save_match(name, args.rom, game_id)
+            scrape_state.clear_notgame(name, args.rom)
+            return code
+        return code or 1
+    finally:
+        if took_off:
+            try:
+                ignore.add({name: [args.rom]})
+            except s3.ERRORS as e:
+                print(ui.yellow(f"⚠️  Couldn't put {key} back on {ignore.KEY}: {e}"))
 
 
 MISSING = {  # why a ROM has no metadata: (mark, how the system's line counts it)

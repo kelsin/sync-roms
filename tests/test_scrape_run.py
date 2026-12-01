@@ -909,6 +909,47 @@ class MatchReplaceTest(MatchBase):
         self.assertEqual(self.ignored_file(), before)
         self.assertEqual(self.metadata(), {})
 
+    def test_match_translated_declined_puts_rom_back_on_ignore_list(self):
+        self.put("gba/a.zip")
+        self.ignore_a()
+        self.client.games["x"] = game(7, "Seven")
+        self.confirm.return_value = False
+        self.assertEqual(self.run_match(translated=True), 0)
+        self.assertEqual(json.loads(self.ignored_file()), {"gba": ["a.zip"], "gb": ["x.zip"]})
+
+    def test_match_translated_cancelled_search_puts_rom_back_on_ignore_list(self):
+        self.put("gba/a.zip")
+        self.ignore_a()
+        with mock.patch.object(scrape_online, "resolve_manual", side_effect=screenscraper.NotFound("cancelled")):
+            self.assertEqual(self.run_match(translated=True), 0)
+        self.assertEqual(json.loads(self.ignored_file()), {"gba": ["a.zip"], "gb": ["x.zip"]})
+
+    def test_match_translated_interrupt_puts_rom_back_on_ignore_list(self):
+        self.put("gba/a.zip")
+        self.ignore_a()
+        with mock.patch.object(scrape_online, "resolve_manual", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.run_match(translated=True)
+        self.assertEqual(json.loads(self.ignored_file()), {"gba": ["a.zip"], "gb": ["x.zip"]})
+
+    def test_match_translated_failed_scrape_puts_rom_back_on_ignore_list(self):
+        self.put("gba/a.zip")
+        self.ignore_a()
+        self.client.games["x"] = game(7, "Seven")
+        with mock.patch.object(scrape_online, "run_scrape", return_value=1):  # quota out, unreachable, ...
+            self.assertEqual(self.run_match(translated=True), 1)
+        self.assertEqual(json.loads(self.ignored_file()), {"gba": ["a.zip"], "gb": ["x.zip"]})
+        self.assertIsNone(scrape_state.manual_match("gba", "a.zip"))
+
+    def test_match_translated_interrupted_scrape_puts_rom_back_on_ignore_list(self):
+        self.put("gba/a.zip")
+        self.ignore_a()
+        self.client.games["x"] = game(7, "Seven")
+        with mock.patch.object(scrape_online, "run_scrape", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.run_match(translated=True)
+        self.assertEqual(json.loads(self.ignored_file()), {"gba": ["a.zip"], "gb": ["x.zip"]})
+
     def test_match_ignored_without_translated_still_fails(self):
         self.put("gba/a.zip")
         self.ignore_a()
