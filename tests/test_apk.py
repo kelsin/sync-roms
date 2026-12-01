@@ -1,11 +1,12 @@
 import os
+import re
 import struct
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import apk, store  # noqa: E402
+from sync_roms import android_releases, apk, store  # noqa: E402
 
 
 def _chunk(kind, header, body):
@@ -63,3 +64,22 @@ class ApksData(unittest.TestCase):
             self.assertEqual(set(rule) - {"prefix", "never", "tier", "systems", "dualscreen"}, set())
             self.assertIn(rule.get("tier", "switch"), tiers)
             self.assertTrue(set(rule.get("systems", [])) <= systems)
+
+    def test_releases_shape(self):
+        releases = store.repo_json("android-apks")["releases"]
+        self.assertEqual(len({s["id"] for s in releases}), len(releases))
+        samples = {"eden": "Eden-Android-v1.0-standard.apk", "obtainium": "app-arm64-v8a-release.apk",
+                   "obtainium-emulation-pack": "obtainium-emulation-pack-v1.0.json", "gba-ds": "gba-ds-v1.0-android.apk",
+                   "slot": "slot-for-android-1.0-arm64.apk"}
+        self.assertEqual(set(samples), {s["id"] for s in releases})
+        stored = {s["id"]: android_releases.stored_name(s, "v1.0", samples[s["id"]]) for s in releases}
+        for s in releases:
+            self.assertEqual(set(s) - {"repo", "feed"}, {"id", "name", "asset", "file", "owns"})
+            self.assertEqual(("repo" in s) + ("feed" in s), 1)
+            self.assertTrue(re.search(s["asset"], samples[s["id"]]))
+            re.compile(s["owns"])
+            self.assertTrue(s["file"] == "{asset}" or "{tag}" in s["file"])
+            self.assertTrue(re.fullmatch(s["owns"], stored[s["id"]]), s["id"])
+            others = [n for i, n in stored.items() if i != s["id"]] + [v for i, v in samples.items() if i != s["id"]]
+            for n in others + ["es-de-3.5.0-65.apk", "mixplorer-6.70.0-26022410.apk"]:
+                self.assertFalse(re.fullmatch(s["owns"], n), (s["id"], n))
