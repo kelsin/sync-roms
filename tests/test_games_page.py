@@ -241,6 +241,29 @@ class RomLinks(GamesPage):
             self.assertTrue(games_page.update_local(str(page), str(games), "../collections/"))
         self.assertIn("New", (games / "index.html").read_text(encoding="utf-8"))
 
+    def test_update_local_rewrites_when_a_game_picture_changes(self):
+        from PIL import Image
+        from sync_roms import store
+        self.listing(["snes/Game (USA).sfc"])
+        folder = pathlib.Path(store.cache_dir()) / "preview-cache" / "snes"
+        folder.mkdir(parents=True)
+        thumb = self.enterContext(mock.patch.object(collections_page.previews, "game_thumb"))
+        page = pathlib.Path(self.tmp.name) / "share" / "collections" / "index.html"
+        games = pathlib.Path(self.tmp.name) / "share" / "games"
+
+        def pictures():
+            data = json.loads(DATA_BLOCK.search((games / "index.html").read_text(encoding="utf-8")).group(1))
+            return {k: (games / v).read_bytes() for k, v in data["games"][0]["img"].items()}
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            for tag, colour in (("one", "red"), ("two", "blue")):
+                thumb.return_value = str(folder / f"Game (USA).{tag}.webp")
+                Image.new("RGB", (300, 150), colour).save(thumb.return_value)
+                self.assertTrue(games_page.update_local(str(page), str(games), "../collections/"))
+                with Image.open(io.BytesIO(pictures()["l"])) as large:
+                    self.assertEqual(large.convert("RGB").getpixel((0, 0))[2] > 200, colour == "blue")
+                self.assertFalse(games_page.update_local(str(page), str(games), "../collections/"))
+
     def test_update_local_leaves_the_old_page_when_storage_fails(self):
         games = pathlib.Path(self.tmp.name) / "share" / "games"
         games.mkdir(parents=True)

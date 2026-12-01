@@ -202,6 +202,11 @@ class Page(PageSetup):
         self.assertEqual(collections_page.page_data()["systems"]["zzz"], "zzz")
 
 
+def art_name(bucket, thumb):
+    """The 16 hex digits a game's pictures are named with."""
+    return hashlib.sha1((bucket + "\0" + os.path.basename(thumb)).encode()).hexdigest()[:16]
+
+
 def page_json(path):
     """The parsed page-data block of a written page."""
     with open(path, encoding="utf-8") as f:
@@ -269,7 +274,7 @@ class Public(PageSetup):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
         out = self.enterContext(tempfile.TemporaryDirectory())
         collections_page.write_public(out)
-        h = hashlib.sha1(SMW.encode()).hexdigest()[:16]
+        h = art_name(SMW, self.thumb.return_value)
         data = page_json(os.path.join(out, "index.html"))
         self.assertEqual(data["collections"][0]["games"][0]["img"],
                          {"s": f"art/games/{h}-s.webp", "l": f"art/games/{h}-l.webp"})
@@ -288,7 +293,7 @@ class Public(PageSetup):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
         page = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "collections", "index.html")
         collections_page.write_page(page)
-        h = hashlib.sha1(SMW.encode()).hexdigest()[:16]
+        h = art_name(SMW, self.thumb.return_value)
         self.assertEqual(page_json(page)["collections"][0]["games"][0]["img"],
                          {"s": f"art/games/{h}-s.webp", "l": f"art/games/{h}-l.webp"})
         self.assertTrue(os.path.exists(os.path.join(os.path.dirname(page), "art", "games", f"{h}-l.webp")))
@@ -335,12 +340,12 @@ class Public(PageSetup):
     def encodes(self, encode):
         return sum(1 for c in encode.call_args_list if c.args[0] == self.thumb.return_value)
 
-    def cached_thumb(self, tag="abc"):
+    def cached_thumb(self, tag="abc", colour="red"):
         from PIL import Image
         folder = os.path.join(store.cache_dir(), "preview-cache", "snes")
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, f"smw.{tag}.webp")
-        Image.new("RGB", (300, 150), "red").save(path)
+        Image.new("RGB", (300, 150), colour).save(path)
         return path
 
     def test_finished_pictures_are_kept_and_not_encoded_again(self):
@@ -352,7 +357,7 @@ class Public(PageSetup):
             out = self.enterContext(tempfile.TemporaryDirectory())
             collections_page.write_public(out)
             self.assertEqual(self.encodes(encode), 2)
-        h = hashlib.sha1(SMW.encode()).hexdigest()[:16]
+        h = art_name(SMW, self.thumb.return_value)
         self.assertTrue(os.path.exists(os.path.join(out, "art", "games", f"{h}-l.webp")))
 
     def test_a_replaced_image_is_encoded_again_and_old_pictures_go(self):
@@ -365,6 +370,39 @@ class Public(PageSetup):
             collections_page.write_public(self.enterContext(tempfile.TemporaryDirectory()))
         self.assertEqual(self.encodes(encode), 2)
         self.assertEqual([f for f in os.listdir(folder) if ".pg-" in f and f.startswith("smw.one.")], [])
+
+    def test_a_new_picture_version_rewrites_the_local_page(self):
+        self.thumb.return_value = self.cached_thumb("one")
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        page = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "index.html")
+        collections_page.write_page(page)
+        self.assertFalse(collections_page.update_page(page))
+        self.thumb.return_value = self.cached_thumb("two", "blue")
+        self.assertTrue(collections_page.update_page(page))
+        img = page_json(page)["collections"][0]["games"][0]["img"]
+        self.assertEqual(img["l"], f"art/games/{art_name(SMW, self.thumb.return_value)}-l.webp")
+        with open(os.path.join(os.path.dirname(page), img["l"]), "rb") as f, \
+                open(self.thumb.return_value[:-len(".webp")] + ".pg-l300q80.webp", "rb") as kept:
+            self.assertEqual(f.read(), kept.read())
+        self.assertFalse(collections_page.update_page(page))
+
+    def test_changed_collection_art_rewrites_the_local_page(self):
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        page = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "index.html")
+        with mock.patch.object(collections_page, "_art", lambda art_id, art_dir: self.collection_art(art_dir, b"one")):
+            collections_page.write_page(page)
+            self.assertFalse(collections_page.update_page(page))
+        with mock.patch.object(collections_page, "_art", lambda art_id, art_dir: self.collection_art(art_dir, b"two")):
+            self.assertTrue(collections_page.update_page(page))
+        with open(os.path.join(os.path.dirname(page), "art", "c-box.webp"), "rb") as f:
+            self.assertEqual(f.read(), b"two")
+
+    @staticmethod
+    def collection_art(art_dir, data):
+        os.makedirs(art_dir, exist_ok=True)
+        with open(os.path.join(art_dir, "c-box.webp"), "wb") as f:
+            f.write(data)
+        return {"box": "art/c-box.webp"}
 
     def test_unreadable_art_is_skipped(self):
         bad = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "bad.png")

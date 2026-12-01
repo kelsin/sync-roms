@@ -76,32 +76,26 @@ def _finished(path):
 
 def _game_art(bucket, art_dir):
     """The game's picture paths `{"s": "art/games/<hash>-s.webp", "l": "art/games/<hash>-l.webp"}` (files written in
-    art_dir/games), or None when it has no scraped picture. The name is a hash of the bucket key, so it tells nothing of the ROM.
-    The encoded pictures are kept in preview-cache/ beside the thumbnail, so an image that hasn't changed isn't encoded again."""
+    art_dir/games), or None when it has no scraped picture. The name is a hash of the bucket key and the thumbnail's file
+    name (which carries the image's version), so it tells nothing of the ROM and a new picture changes the page.
+    The encoded pictures are kept in preview-cache/ beside the thumbnail (and linked from there), so an image that hasn't
+    changed isn't encoded again."""
     path = previews.game_thumb(bucket)
     if not path:
         return None
-    name = hashlib.sha1(bucket.encode()).hexdigest()[:16]
+    name = hashlib.sha1((bucket + "\0" + os.path.basename(path)).encode()).hexdigest()[:16]
     kept = _finished(path)
     datas = None
-    if kept:
+    if not kept or not all(os.path.exists(f) for f in kept.values()):
         try:
-            datas = []
-            for suffix, _ in GAME_WIDTHS:
-                with open(kept[suffix], "rb") as f:
-                    datas.append((suffix, f.read()))
-        except OSError:
-            datas = None
-    if datas is None:
-        try:
-            datas = [(suffix, webp_bytes(path, width)) for suffix, width in GAME_WIDTHS]
+            datas = {suffix: webp_bytes(path, width) for suffix, width in GAME_WIDTHS}
         except Exception:  # noqa: BLE001 -- art is cosmetic: an unreadable image just gets none
             return None
-        if any(data is None for _, data in datas):
+        if None in datas.values():
             return None
         if kept:
             try:
-                for suffix, data in datas:
+                for suffix, data in datas.items():
                     store.replace_file(kept[suffix], data)
                 folder, thumb = os.path.split(path)
                 stem = thumb.rsplit(".", 2)[0]
@@ -112,9 +106,16 @@ def _game_art(bucket, art_dir):
                 pass  # only the cache is lost: the pictures are encoded again next time
     folder = os.path.join(art_dir, "games")
     os.makedirs(folder, exist_ok=True)
-    for suffix, data in datas:
-        with open(os.path.join(folder, f"{name}-{suffix}.webp"), "wb") as f:
-            f.write(data)
+    for suffix, _ in GAME_WIDTHS:
+        dest = os.path.join(folder, f"{name}-{suffix}.webp")
+        if datas:
+            with open(dest, "wb") as f:
+                f.write(datas[suffix])
+            continue
+        try:
+            os.link(kept[suffix], dest)
+        except OSError:  # another file system: copied instead
+            shutil.copyfile(kept[suffix], dest)
     return {suffix: f"art/games/{name}-{suffix}.webp" for suffix, _ in GAME_WIDTHS}
 
 
@@ -339,10 +340,12 @@ def render(data=None, games="games/index.html", art_dir=None):
     return fill(html, data)
 
 
-def _same_tree(a, b):
-    """True when folders a and b hold the same files with the same bytes (a missing folder counts as empty)."""
+def _same_files(a, b):
+    """True when folders a and b hold the same files, subfolders left out, with the same bytes (a missing folder counts
+    as empty). The games' pictures in art/games/ are named by version, so the same page means the same ones: only the
+    collections' art (named by id) needs comparing."""
     def files(root):
-        return sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
+        return sorted(e.name for e in os.scandir(root) if e.is_file()) if os.path.isdir(root) else []
     names = files(a)
     if names != files(b):
         return False
@@ -389,7 +392,7 @@ def _write_local(path, games, only_if_changed):
                     unchanged = f.read() == html
             except (OSError, ValueError):
                 unchanged = False
-            if unchanged and _same_tree(art_dir, existing):
+            if unchanged and _same_files(art_dir, existing):
                 return False
         shutil.rmtree(existing, ignore_errors=True)
         if os.path.isdir(art_dir):

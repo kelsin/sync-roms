@@ -133,7 +133,7 @@ def write_local(page_path, games_dir=None, collections_url="../"):
 
 def update_local(page_path, games_dir, collections_url="../"):
     """Build the local games page as write_local does, unless games_dir already holds exactly that index.html (pictures are
-    named by content, so the same page means the same pictures). True when written (missing or out of date)."""
+    named by their image's version, so the same page means the same pictures). True when written (missing or out of date)."""
     return _write(games_dir, collections_url, collections_page.rom_base() or None, only_if_changed=True, local=True)
 
 
