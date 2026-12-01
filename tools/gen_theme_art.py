@@ -1584,6 +1584,22 @@ def crash_spyro(p):  # a carved tribal mask under a fan of five feathers
         p.l([(x, 22), (x, 29)], 0)
 
 
+def darius(p):  # a mechanical coelacanth battleship, nose to the right: lobed fins, armour seams and a cockpit eye
+    p.pg([(-30, -6), (-54, -24), (-49, -3), (-58, 0), (-49, 3), (-54, 24), (-30, 6)], 1.5)
+    p.pg([(-8, -22), (-12, -42), (4, -42), (14, -21)], 3)
+    p.pg([(0, 20), (-4, 40), (10, 40), (16, 19)], 3)
+    body = rounded([(50, 2), (42, -10), (26, -20), (0, -24), (-22, -18), (-34, -8), (-44, -5), (-44, 5), (-34, 9),
+                    (-22, 17), (0, 22), (24, 18), (40, 12)], 5)
+    p.path(body, True, opaque=True)
+    with p.inside(body):
+        for x in (-22, -6, 10):
+            p.l([(x, -30), (x, 30)], 0)
+        p.l([(30, -30), (30, 30)], 0)
+    p.pg([(14, 6), (6, 26), (18, 28), (28, 9)], 3, opaque=True)
+    p.o(38, -5, 4.5, opaque=True)
+    p.o(38, -5, 1.4)
+
+
 def digimon(p):  # the digivice: a handheld with a round screen, side grips, three buttons and a lanyard loop
     p.rr(-22, -50, -6, -30, 7)
     for s in (-1, 1):
@@ -1628,6 +1644,21 @@ def doraemon(p):  # the cat bell hanging from its collar
     p.path(arc(0, 14, 19, 19, 215, 255))
 
 
+def double_dragon(p):  # two dragon heads in profile facing each other, mirrored, on a base bar
+    horn = [(-34, -12), (-58, -26), (-52, -14), (-44, -4)]
+    frill = [[(-46, 4), (-58, 6), (-46, 18)], [(-47, 22), (-58, 26), (-47, 36)]]
+    head = [(-48, 44), (-47, 14), (-42, -6), (-32, -16), (-18, -18), (-8, -14), (-4, -8), (-4, -1), (-10, 3),
+            (-20, 6), (-26, 16), (-30, 30), (-28, 44)]
+    for side in (lambda q: q, mirror):
+        p.pg(side(horn), 1.5)
+        for spike in frill:
+            p.pg(side(spike), 1.5)
+        p.pg(side(head), 3, opaque=True)
+        p.l(side([(-26, -8), (-16, -10)]), 0)
+        p.o(*side([(-9, -9)])[0], 1.6)
+    p.rr(-60, 42, 60, 52, 3, opaque=True)
+
+
 def dynasty_warriors(p):  # a guan dao: a long polearm with a curved crescent blade, its tassel and a war banner
     p.l([(-2.5, -18), (-2.5, 52), (0, 60), (2.5, 52), (2.5, -18)], 1)
     blade = ([(-3, -22), (-3, -34), (-10, -39), (-3, -42), (-3, -50)]
@@ -1659,6 +1690,24 @@ def ganbare_goemon(p):  # goemon's kiseru pipe crossed behind a koban, the oval 
     p.pg(turn([(-7, -18), (3, -18), (3, -7), (-7, -7)], t, -2, 6), 1.5, opaque=True)
     p.pg(turn([(-6, 19), (2, 19), (2, 27), (-6, 27)], t, -2, 6), 1.5, opaque=True)
     p.sparkle(30, -36, 7)
+
+
+def ghosts_n_goblins(p):  # arthur's knight helmet, its plume and eye slits, over a crossed lance with a pennant
+    a = -50
+    p.pg(turn([(-64, -3), (60, -3), (60, 3), (-64, 3)], a), 1)
+    p.pg(turn([(58, -7), (84, 0), (58, 7)], a), 1.5, opaque=True)
+    p.pg(turn([(50, 3), (50, 15), (32, 3)], a), 1.5, opaque=True)
+    p.pg([(-5, -32), (-9, -46), (5, -50), (11, -44), (5, -32)], 2)
+    half = [(0, -36), (16, -32), (26, -18), (28, 4), (26, 24), (18, 36)]
+    helm = rounded(half + mirror(half)[:0:-1], 6)
+    p.path(helm, True, opaque=True)
+    p.pg([(-22, -6), (-5, -6), (-5, 3), (-22, 3)], 1.5)
+    p.pg([(22, -6), (5, -6), (5, 3), (22, 3)], 1.5)
+    with p.inside(helm):
+        p.l([(0, 3), (0, 40)], 0)
+        for y in (16, 24):
+            p.l([(-14, y), (-4, y)], 0)
+            p.l([(14, y), (4, y)], 0)
 
 
 def grand_theft_auto(p):  # a neon palm tree on an islet against a striped setting sun, its glow on the water
@@ -2446,12 +2495,15 @@ ART = {
     "batman": (batman, (70, 80, 110), -8, 0.95, (-4, 0)),
     "bubble-bobble": (bubble_bobble, (110, 140, 200), -6, 1.0, (-14, 12)),
     "crash-spyro": (crash_spyro, (90, 70, 40), -6, 1.0, (-10, 0)),
+    "darius": (darius, (34, 96, 150), -4, 0.9, (-30, 0)),
     "digimon": (digimon, (28, 120, 170), -6, 1.0, (-14, 0)),
     "doom-id-tech": (doom_id_tech, (90, 32, 40), -6, 1.0, (-10, 0)),
     "dusty-game-society": (dusty_game_society, (232, 112, 32), -6, 1.0, (-8, 0)),
     "doraemon": (doraemon, (20, 150, 240), -6, 1.0, (-12, 0)),
+    "double-dragon": (double_dragon, (196, 60, 40), 0, 0.72, (-34, 0)),
     "dynasty-warriors": (dynasty_warriors, (168, 44, 40), 20, 1.0, (-12, 6)),
     "ganbare-goemon": (ganbare_goemon, (120, 30, 170), 0, 1.0, (-4, 0)),
+    "ghosts-n-goblins": (ghosts_n_goblins, (70, 60, 100), 0, 0.78, (-14, 6)),
     "grand-theft-auto": (grand_theft_auto, (214, 64, 200), -6, 1.0, (-10, 0)),
     "gundam": (gundam, (52, 96, 132), -4, 0.95, (-30, 10)),
     "harry-potter": (harry_potter, (90, 20, 30), -6, 1.0, (-14, 0)),
