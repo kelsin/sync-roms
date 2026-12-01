@@ -436,10 +436,10 @@ def _scrape_rom(client, system, item, tmp, skip, stop, game_id):
         meta, media = screenscraper.parse_game(raw, ())
         if not meta:
             raise screenscraper.ApiError("ScreenScraper returned no data for it")
-        scrape_state.mark_nomedia(system["bucket"], rom, set(screenscraper.MEDIA_MAP.values()) - set(media))
         stem = os.path.splitext(rom)[0]
         rom_tmp = tempfile.mkdtemp(dir=tmp)  # ROMs with the same stem (Game.zip, Game.7z) never share a file
         files, failing = {}, []  # failing: (media type, Transient error) of the downloads still failing after their retries
+        unusable = set()  # offered types that gave no usable file (not found, refused, or not media)
         for mtype, url in sorted(media.items()):
             if mtype in skip:
                 continue
@@ -450,9 +450,11 @@ def _scrape_rom(client, system, item, tmp, skip, stop, game_id):
             try:
                 rc.download(url, dest, stop=stop, **({"limit": screenscraper.VIDEO_MAX} if mtype == "videos" else {}))
             except screenscraper.NotFound:  # ScreenScraper has no such file: not a failure
+                unusable.add(mtype)
                 continue
             except screenscraper.MediaRefused as e:  # too large or off screenscraper.fr: skip just this file
                 print(ui.yellow(f"  ⚠️  {system['bucket']}/{rom}: {mtype} skipped ({e})"))
+                unusable.add(mtype)
                 continue
             except (screenscraper.Transient, screenscraper.RateLimited) as e:
                 failing.append((mtype, e))
@@ -461,6 +463,9 @@ def _scrape_rom(client, system, item, tmp, skip, stop, game_id):
             if ext:
                 files[mtype] = dest + ext
                 os.replace(dest, files[mtype])
+            else:
+                unusable.add(mtype)
+        scrape_state.mark_nomedia(system["bucket"], rom, (set(screenscraper.MEDIA_MAP.values()) - set(media)) | unusable)
         if failing and not files:  # no file came through: ScreenScraper's media can't be reached, so the ROM is left whole
             raise failing[-1][1]
         for mtype, e in failing:  # the others did: skip just these files

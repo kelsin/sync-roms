@@ -271,8 +271,8 @@ def unknown():
 
 
 def mark_nomedia(system, rom, types):
-    """Remember the media types ScreenScraper's last answer for a ROM didn't offer (none forgets it); the ledger is
-    written by flush."""
+    """Remember the media types ScreenScraper's last answer for a ROM didn't offer or gave no usable file for (none
+    forgets it); the ledger is written by flush."""
     with _lock:
         _mark(NOMEDIA, system, rom, sorted(types) or _GONE)
 

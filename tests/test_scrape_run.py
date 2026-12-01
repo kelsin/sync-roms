@@ -759,9 +759,9 @@ class TranslatedRecordTest(RunBase):
 class Pico8RecordTest(RunBase):
     PICO = {**GBA, "bucket": "pico8"}
 
-    def scrape(self, rom, **kw):
+    def scrape(self, rom, media=("box-2D", "ss"), **kw):
         self.put(f"pico8/{rom}")
-        self.client.games[rom] = {**game(1, "One"), "synopsis": [{"langue": "en", "text": "A cart"}]}
+        self.client.games[rom] = {**game(1, "One", media), "synopsis": [{"langue": "en", "text": "A cart"}]}
         with contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.err):
             return scrape_online.run_scrape(self.client, {"pico8": self.PICO}, {"pico8": [(rom, 1, "e")]}, set(), ask=False, **kw)
 
@@ -780,6 +780,18 @@ class Pico8RecordTest(RunBase):
     def test_a_cart_with_no_entry_gets_the_scraped_one(self):
         self.assertEqual(self.scrape("a.p8.png"), 0)
         self.assertEqual(self.metadata("pico8")["a.p8.png"]["name"], "One")
+
+    def test_offered_miximage_with_no_usable_file_is_not_looked_up_again(self):
+        self.client.download = lambda url, dest, limit=None, stop=None: open(dest, "wb").write(b"NOMEDIA")
+        self.assertEqual(self.scrape("a.p8.png", media=("mixrbv2",)), 0)
+        self.assertIn("miximages", scrape_state.snapshot().not_offered("pico8", "a.p8.png"))
+        roms = {"pico8": ["a.p8.png"]}
+        self.assertEqual(scrape_online.find_candidates([self.PICO], roms, self.metadata_all(), listings={"pico8": {}})["pico8"], [])
+        self.assertEqual(scrape_online.find_candidates([self.PICO], roms, self.metadata_all(), retry=True,
+                                                       listings={"pico8": {}})["pico8"], ["a.p8.png"])
+
+    def metadata_all(self):
+        return {"pico8": self.metadata("pico8")}
 
     def test_pico8_cart_without_scraped_art_gets_art_from_the_cart(self):
         self.put("pico8/foo.p8.png", image_bytes((128, 128)))
@@ -1168,7 +1180,7 @@ class FillMediaLedgerTest(RunBase):
         self.assertNotIn("fanart", not_offered)
         self.assertIn("manuals", not_offered)
 
-    def test_offered_type_not_downloaded_is_not_recorded_as_not_offered(self):
+    def test_offered_type_skipped_by_the_run_is_not_recorded_as_not_offered(self):
         self.put("gba/a.zip")
         self.put("gba/b.zip")
         for i, rom in enumerate(("a.zip", "b.zip", "c.zip"), 1):
@@ -1182,7 +1194,7 @@ class FillMediaLedgerTest(RunBase):
         self.assertFalse(any("/manuals/" in k for k in self.stored()))
         self.client.lookups.clear()
         self.assertEqual(self.run_scrape(fill_media=True), 0)
-        self.assertEqual(sorted(self.client.lookups), ["a.zip", "b.zip", "c.zip"])
+        self.assertEqual(self.client.lookups, ["c.zip"])  # a and b's manuals gave no file: recorded, not asked again
 
 
 class MatchRoundTwoTest(MatchBase):
