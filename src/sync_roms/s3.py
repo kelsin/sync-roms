@@ -538,7 +538,6 @@ def move_keys(moves, done=None):
         except KeyboardInterrupt:
             print(ui.red("🛑 Aborted"))
             tell_parked(True)
-            inventory.flush()  # hard_exit skips the flush as sync-roms exits
             downloads.hard_exit()
         tell_parked(False)
         raise

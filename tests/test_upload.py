@@ -826,6 +826,7 @@ class AbortKeepsCacheTest(StorageFolder):
     def abort(self, run, release):
         def hard_exit():
             release.set()
+            inventory.flush()  # as downloads.hard_exit does
             raise SystemExit(130)
 
         with contextlib.ExitStack() as st:
