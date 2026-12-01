@@ -1,5 +1,19 @@
 # Changelog
 
+## [5.3.0](https://github.com/kelsin/sync-roms/compare/v5.2.0...v5.3.0) (2026-12-01)
+
+
+### :video_game: Features
+
+* **android:** sync armsx2 ps2 memory cards over syncthing ([#760](https://github.com/kelsin/sync-roms/issues/760)) ([17cfddd](https://github.com/kelsin/sync-roms/commit/17cfddd17b215b2615d2639543d87bf7148d9a88))
+* **android:** use m1 as the retroarch hotkey on the retroid pocket nova ([#756](https://github.com/kelsin/sync-roms/issues/756)) ([38afe1e](https://github.com/kelsin/sync-roms/commit/38afe1e143a66657ad4bd5e9a5d0543db82f9e2d))
+
+
+### :book: Documentation
+
+* **guide:** point ppsspp gold's memory stick at the card's psp folder ([#759](https://github.com/kelsin/sync-roms/issues/759)) ([59003a8](https://github.com/kelsin/sync-roms/commit/59003a8c3060b0d27da2fed1e2bd87ea91c45af2))
+* **guide:** update glsl shaders on gl before slang on vulkan for android ([#757](https://github.com/kelsin/sync-roms/issues/757)) ([808a0d4](https://github.com/kelsin/sync-roms/commit/808a0d4cd5c1bb05fc3977bd71a1631bc9d9b1c2))
+
 ## [5.2.0](https://github.com/kelsin/sync-roms/compare/v5.1.0...v5.2.0) (2026-12-01)
 
 
