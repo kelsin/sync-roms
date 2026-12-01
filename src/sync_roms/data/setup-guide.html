@@ -1477,6 +1477,7 @@ const SECTIONS = [
         system: "PSP", emulator: "PPSSPP Gold", when: { systems: ["psp"] }, proxy: true,
         install: PLAY_STORE("PPSSPP Gold"),
         settings: [
+          ["Settings > System > Memory Stick folder", "the SD card's root", "PPSSPP keeps its saves, states and settings in PSP/ there, so they stay on the card."],
           ["Settings > Tools > RetroAchievements", "log in with your RetroAchievements username and password"],
           ["Settings > Tools > RetroAchievements > Hardcore Mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
         ],
