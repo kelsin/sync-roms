@@ -190,6 +190,22 @@ class DownloadTest(unittest.TestCase):
                 s3.download(("gba/g.zip", path, 3))
             self.assertEqual(os.listdir(d), [])
 
+    def test_storage_reads_past_the_mirror(self):
+        with tempfile.TemporaryDirectory() as d:
+            for folder, body in (("storage", b"storage"), ("mirror", b"mirror")):
+                os.makedirs(os.path.join(d, folder))
+                with open(os.path.join(d, folder, "g.zip"), "wb") as f:
+                    f.write(body)
+            path = os.path.join(d, "out", "g.zip")
+            with mock.patch.object(runtime, "ROOT", os.path.join(d, "storage")), \
+                    mock.patch.object(runtime, "_mirror_root", os.path.join(d, "mirror")):
+                s3.download(("g.zip", path, None), storage=True)
+                with open(path, "rb") as f:
+                    self.assertEqual(f.read(), b"storage")
+                s3.download(("g.zip", path, None))
+                with open(path, "rb") as f:
+                    self.assertEqual(f.read(), b"mirror")
+
 
 class FlushTest(unittest.TestCase):
     """Downloads fsync every FLUSH_BYTES (patched small here) and report bytes as written only once flushed."""

@@ -305,13 +305,15 @@ def _download_known(key, f, known, callback, wrote):
     return False
 
 
-def download(job, callback=None, wrote=None):
-    """callback(bytes) is called as data arrives, wrote(bytes) as it is written to disk."""
+def download(job, callback=None, wrote=None, storage=False):
+    """callback(bytes) is called as data arrives, wrote(bytes) as it is written to disk. storage reads storage itself,
+    past the mirror, without switching the mirror off for the other threads (mirroring.storage_reads does)."""
     key, path, size = job
+    root = runtime.ROOT if storage else read_root()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
-        if read_root():
-            with open(safe_join(read_root(), key), "rb") as fin, open(path + ".part", "wb") as f:
+        if root:
+            with open(safe_join(root, key), "rb") as fin, open(path + ".part", "wb") as f:
                 out = FlushingWriter(f, wrote, os.fstat(fin.fileno()).st_size)
                 while chunk := fin.read(1024 * 1024):
                     if callback:

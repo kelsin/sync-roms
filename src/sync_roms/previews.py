@@ -7,7 +7,7 @@ import tarfile
 import tempfile
 import threading
 
-from . import inventory, mirroring, runtime, s3, scrape_plan, store, themeart
+from . import inventory, runtime, s3, scrape_plan, store, themeart
 
 GAME_MEDIA = ("covers", "miximages", "titlescreens", "screenshots")
 GAME_WIDTH = 300  # px: a game's picture is drawn this wide, at the right of its list, between the borders (filter_list preview_width)
@@ -105,8 +105,7 @@ def _source(image):
         if runtime.ROOT:
             path = s3.safe_join(runtime.ROOT, image)
             return path if os.path.isfile(path) else None
-        with mirroring.storage_reads():
-            return _download(image)
+        return _download(image, storage=True)
     return _download(image)
 
 
@@ -130,8 +129,7 @@ def _source_bytes(image):
         # the mirror only holds scrapes for listed ROMs: look in storage itself
         if runtime.ROOT:
             return _read(s3.safe_join(runtime.ROOT, image))
-        with mirroring.storage_reads():
-            return _read(_download(image))
+        return _read(_download(image, storage=True))
     return _read(_download(image))
 
 
@@ -183,10 +181,10 @@ def game_pane(keys):
     return {"preview": lambda i: game_thumb(keys[i]) if i < len(keys) else None, "preview_width": GAME_WIDTH}
 
 
-def _download(image):
+def _download(image, storage=False):
     path = os.path.join(store.cache_dir(), "previews", image)
     if not os.path.exists(path):
-        s3.download((image, path, None))
+        s3.download((image, path, None), storage=storage)
     return path
 
 

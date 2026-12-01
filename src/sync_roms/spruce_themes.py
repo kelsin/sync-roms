@@ -216,7 +216,6 @@ def available():
 def preview(name):
     """Local path of the theme's preview.png, or None when storage has none: a storage folder's own file, else a
     download kept in the cache under its ETag, so a republished preview (themes publish) is downloaded again."""
-    from . import mirroring  # imported here: mirroring imports this module
     key = f"{runtime.SPRUCE_THEMES_PREFIX}{name}/preview.png"
     try:
         if runtime.ROOT:
@@ -229,8 +228,7 @@ def preview(name):
         folder = os.path.join(store.cache_dir(), "previews", *os.path.dirname(key).split("/"))
         path = os.path.join(folder, f"preview.{etag.strip(chr(34))}.png")
         if not os.path.exists(path):
-            with mirroring.storage_reads():
-                s3.download((key, path, None))
+            s3.download((key, path, None), storage=True)  # storage itself, leaving the mirror on for other threads
             for old in os.listdir(folder):  # older versions, and the untagged copy earlier releases kept
                 if old != os.path.basename(path) and old.startswith("preview.") and old.endswith(".png"):
                     os.remove(os.path.join(folder, old))

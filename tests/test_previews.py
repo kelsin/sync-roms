@@ -4,12 +4,13 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import previews, runtime, s3, store, themeart  # noqa: E402
+from sync_roms import mirroring, previews, runtime, s3, store, themeart  # noqa: E402
 
 
 def listing(*keys):
@@ -85,8 +86,7 @@ class PreviewsTests(unittest.TestCase):
         shutil.rmtree(os.path.join(store.cache_dir(), "previews"), ignore_errors=True)
         self.addCleanup(shutil.rmtree, os.path.join(store.cache_dir(), "previews"), ignore_errors=True)
 
-        def fake(job):
-            self.assertIsNone(runtime._mirror_root)  # read past the mirror
+        def fake(job, storage=False):
             os.makedirs(os.path.dirname(job[1]), exist_ok=True)
             with open(job[1], "wb") as f:
                 f.write(b"x")
@@ -97,13 +97,39 @@ class PreviewsTests(unittest.TestCase):
                     mock.patch.object(s3, "download", side_effect=fake) as dl:
                 self.assertEqual(previews.game("gba/G.zip"), path)
                 self.assertEqual(runtime._mirror_root, tmp)
-        dl.assert_called_once_with((key, path, None))
+        dl.assert_called_once_with((key, path, None), storage=True)  # read past the mirror
+
+    def test_a_preview_download_never_switches_the_mirror_for_other_threads(self):
+        key = "scrapes/gba/covers/G.png"
+        shutil.rmtree(os.path.join(store.cache_dir(), "previews"), ignore_errors=True)
+        self.addCleanup(shutil.rmtree, os.path.join(store.cache_dir(), "previews"), ignore_errors=True)
+        started, release = threading.Event(), threading.Event()
+
+        def fake(job, storage=False):
+            started.set()
+            release.wait(5)
+            os.makedirs(os.path.dirname(job[1]), exist_ok=True)
+            with open(job[1], "wb") as f:
+                f.write(b"x")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.files(key), mock.patch.object(runtime, "_mirror_root", tmp), \
+                    mock.patch.object(runtime, "ROOT", None), mock.patch.object(s3, "download", side_effect=fake):
+                thread = threading.Thread(target=previews.game, args=("gba/G.zip",))
+                thread.start()
+                self.assertTrue(started.wait(5))
+                seen = runtime._mirror_root  # the main thread's reads while the preview downloads
+                with mirroring.storage_reads():  # e.g. reload_changes, overlapping the download
+                    release.set()
+                    thread.join(5)
+                self.assertEqual(seen, tmp)
+                self.assertEqual(runtime._mirror_root, tmp)
 
     def test_bucket_downloads_once_into_previews(self):
         key = "scrapes/gba/covers/G.png"
         path = os.path.join(store.cache_dir(), "previews", key)
 
-        def fake(job):
+        def fake(job, storage=False):
             os.makedirs(os.path.dirname(job[1]), exist_ok=True)
             with open(job[1], "wb") as f:
                 f.write(b"x")
@@ -111,7 +137,7 @@ class PreviewsTests(unittest.TestCase):
         with self.files(key), self.root(None), mock.patch.object(s3, "download", side_effect=fake) as dl:
             self.assertEqual(previews.game("gba/G.zip"), path)
             self.assertEqual(previews.game("gba/G.zip"), path)
-        dl.assert_called_once_with((key, path, None))
+        dl.assert_called_once_with((key, path, None), storage=False)
 
     def test_bucket_download_error_is_none(self):
         with self.files("scrapes/gba/covers/G.png"), self.root(None), \

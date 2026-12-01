@@ -303,7 +303,7 @@ class Pick(helpers.StorageDir):
         bodies = {"e1": b"old", "e2": b"new"}
         etag = ["e1"]
 
-        def download(job):
+        def download(job, storage=False):
             os.makedirs(os.path.dirname(job[1]), exist_ok=True)
             with open(job[1], "wb") as f:
                 f.write(bodies[etag[0]])
