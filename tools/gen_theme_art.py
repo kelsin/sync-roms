@@ -1644,19 +1644,22 @@ def doraemon(p):  # the cat bell hanging from its collar
     p.path(arc(0, 14, 19, 19, 215, 255))
 
 
-def double_dragon(p):  # two dragon heads in profile facing each other, mirrored, on a base bar
-    horn = [(-34, -12), (-58, -26), (-52, -14), (-44, -4)]
-    frill = [[(-46, 4), (-58, 6), (-46, 18)], [(-47, 22), (-58, 26), (-47, 36)]]
-    head = [(-48, 44), (-47, 14), (-42, -6), (-32, -16), (-18, -18), (-8, -14), (-4, -8), (-4, -1), (-10, 3),
-            (-20, 6), (-26, 16), (-30, 30), (-28, 44)]
+def double_dragon(p):  # two dragon heads rising from coiled necks, jaws open, facing each other and mirrored
+    horn = [(-34, -18), (-56, -32), (-50, -16), (-42, -8)]
+    frill = [(-50, 26), (-59, 29), (-51, 38)]
+    neck = [(-42, 8), (-30, 10), (-29, 30), (-32, 46), (-50, 46), (-52, 28), (-48, 12)]
+    lower = [(-42, 6), (-22, 5), (-10, 5), (-3, 9), (-8, 16), (-22, 20), (-42, 20)]
+    upper = [(-42, -8), (-34, -22), (-20, -26), (-8, -22), (-3, -15), (-4, -9), (-12, -7), (-24, -3), (-42, 3)]
+    fang = [(-12, -7), (-10, 3), (-17, -5)]
     for side in (lambda q: q, mirror):
         p.pg(side(horn), 1.5)
-        for spike in frill:
-            p.pg(side(spike), 1.5)
-        p.pg(side(head), 3, opaque=True)
-        p.l(side([(-26, -8), (-16, -10)]), 0)
-        p.o(*side([(-9, -9)])[0], 1.6)
-    p.rr(-60, 42, 60, 52, 3, opaque=True)
+        p.pg(side(frill), 1.5)
+        p.pg(side(neck), 4, opaque=True)
+        p.pg(side(lower), 3, opaque=True)
+        p.pg(side(upper), 3, opaque=True)
+        p.pg(side(fang), 1, opaque=True)
+        p.o(*side([(-24, -14)])[0], 2.4)
+        p.o(*side([(-8, -17)])[0], 1.4)
 
 
 def dynasty_warriors(p):  # a guan dao: a long polearm with a curved crescent blade, its tassel and a war banner
