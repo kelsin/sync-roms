@@ -628,7 +628,7 @@ class SyncFlowTest(unittest.TestCase):
                 with self.subTest(dry_run=dry_run, keep=keep):
                     code, calls, marked, out = self.install_steps([], dry_run, args)
                     self.assertEqual(calls, [("pico8", dry_run, True), ("surprise app", dry_run), ("raofflineproxy", dry_run),
-                                             ("surprise list", dry_run), ("spruce", dry_run, keep)])
+                                             ("surprise list", dry_run), ("spruce", dry_run, keep)] + ([] if dry_run else ["flush"]))
                     self.assertEqual((code, marked), (0, False))  # what PICO-8 wrote only feeds the reminder: the card isn't marked
                     self.assertIn("has nothing to sync", out)
         self.assertEqual(self.install_steps([], False, result=1)[0], 1)
@@ -654,7 +654,7 @@ class SyncFlowTest(unittest.TestCase):
             with self.subTest(keep=keep):
                 code, calls, marked, out = self.install_steps(MANIFEST["systems"][0]["games"], False, args)
                 self.assertEqual(calls, [("prune", False, keep), ("pico8", False, True), ("surprise app", False), ("raofflineproxy", False),
-                                         ("surprise list", False), "flush", ("spruce", False, keep)])
+                                         ("surprise list", False), "flush", ("spruce", False, keep), "flush"])
                 self.assertEqual((code, marked), (0, True))  # PICO-8 wrote: the card is marked for cleaning
                 self.assertIn(line, out)
                 self.assertEqual("Removed old driver" in out, not keep)

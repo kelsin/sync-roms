@@ -1421,6 +1421,12 @@ def sync_card(args):
             if onion_surprise.write_list(card, layout_name, base, roms_dir, systems, args.dry_run) and clean_card:
                 clean._clean_root = base
             failed += stage_spruce(args.dry_run)
+            if not args.dry_run:
+                try:
+                    cardfs.flush()  # the settings stage_spruce recorded, before the sync is reported done
+                except OSError as e:
+                    failed += 1
+                    ui.failure(ui.red(f"  ❌ card settings: {e}"))
         if guest or not port_picks:  # a card whose only picks are ports had them staged above
             print(ui.yellow(f"👋 {card} has nothing to sync. Add games with `sync-roms edit`."))
         spruce_os.remind(spruce_staged)
@@ -2020,6 +2026,11 @@ def sync_card(args):
         failures.append(("frontend settings", str(e)))
     if not guest:
         failed += stage_spruce(False)  # last: the 7z is large, and the card's other writes come first
+        try:
+            cardfs.flush()  # the settings it recorded, before the card is reported done
+        except OSError as e:
+            failed += 1
+            failures.append(("card settings", str(e)))
     if failures:
         report_failures(failures)
     if not failed and not args.no_eject and usersettings.load_settings().get("eject", True) is not False:

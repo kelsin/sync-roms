@@ -1532,6 +1532,32 @@ class SyncSmokeTest(DataDir):
         self.assertEqual(self.run_sync(False, patches=((usersettings, {"load_settings": Settings}),)), 0)
         self.assertIn("eject", Settings.asked)
 
+    def test_card_settings_that_cannot_be_written_are_a_failure_and_the_card_is_not_ejected(self):
+        layouts = {"knulli": {"label": "Knulli", "roms_dir": "roms", "bios_dir": "bios"}}
+        manifest = {**MANIFEST, "layouts": layouts, "systems": [{**SYSTEM, "folders": {"knulli": "gba"}}]}
+        put = cli.cardfs._put
+
+        def fail_conf(path, new):
+            if path.endswith("knulli.conf"):
+                raise OSError("disk full")
+            put(path, new)
+        for games in (SYSTEM["games"], []):  # a sync, and a card with nothing to sync
+            with self.subTest(games=bool(games)), tempfile.TemporaryDirectory() as card:
+                conf = os.path.join(card, "system", "knulli.conf")
+                os.makedirs(os.path.dirname(conf))
+                with open(conf, "w") as f:
+                    f.write("a=1\n")
+                manifest["systems"][0] = {**manifest["systems"][0], "games": games}
+                patches = ((store, {"load_manifest": lambda names=(), m=manifest: m}),
+                           (cli.picker, {"saved_setup": lambda *a: (None, "knulli")}),
+                           (cli, {"free_space": lambda path: 10**9}),
+                           (cli.cardfs, {"_put": fail_conf}),
+                           (usersettings, {"load_settings": lambda: {"ra_username": "bob"}}))
+                with mock.patch.object(cli.clean, "_eject_root", None):
+                    self.assertEqual(self.run_sync(False, patches=patches, card_dir=card), 1)
+                    self.assertIn("disk full", self.err.getvalue() + self.out.getvalue())
+                    self.assertIsNone(cli.clean._eject_root)
+
     def test_vita_game_syncs_its_dlc_and_newest_update_and_drops_the_old_update(self):
         game = "psvita/G [PCSE00349] [USA] [NoNpDRM].zip"
         old = "psvita/G [PCSE00349] [USA] [PATCH] [v1.02] [NoNpDRM].zip"

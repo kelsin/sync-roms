@@ -37,6 +37,22 @@ class CardFsTest(unittest.TestCase):
     def path(self, *parts):
         return os.path.join(self.dir, *parts)
 
+    def test_flush_writes_the_other_files_when_one_fails_and_raises_the_first_error(self):
+        d = self.dir
+        paths = [os.path.join(d, n) for n in ("a.txt", "b.txt", "c.txt")]
+        put = cardfs._put
+
+        def fail_a(path, new):
+            if path == paths[0]:
+                raise OSError("disk full")
+            put(path, new)
+        with mock.patch.object(cardfs, "_put", fail_a):
+            with self.assertRaises(OSError):
+                with cardfs.caching():
+                    for p in paths:
+                        cardfs.write_text(p, "x\n")
+        self.assertEqual([os.path.exists(p) for p in paths], [False, True, True])
+
     def test_a_planning_pass_lists_each_folder_once_without_a_stat_per_file(self):
         for rel in ("gba/A.zip", "gba/B.zip", "gba/Old.zip", "snes/C.zip", "snes/sub/D.zip", "psvita/G.zip",
                     "media/covers/A.png", "media/covers/Old.png"):

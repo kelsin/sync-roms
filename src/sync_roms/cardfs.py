@@ -29,11 +29,18 @@ _dirty = None  # the paths in _texts that differ from the card, written once whe
 
 
 def flush():
-    """Write the settings edits waiting for the end of caching() now; a file that fails is not tried again."""
+    """Write the settings edits waiting for the end of caching() now; a file that fails is not tried again, the others
+    are still written, and the first error is raised at the end."""
+    first = None
     while _dirty:
         path = min(_dirty)
         _dirty.discard(path)
-        _put(path, _texts[path])
+        try:
+            _put(path, _texts[path])
+        except OSError as e:
+            first = first or e
+    if first:
+        raise first
 
 
 def clear():
