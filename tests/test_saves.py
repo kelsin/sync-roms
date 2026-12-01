@@ -1114,7 +1114,7 @@ class AndroidCommandTest(CommandTest):
         self.lists([True], [True])
         code, out, err = self.run_cmd("saves", "stash", "POCKETNOVA")
         self.assertEqual(code, 0, err)
-        self.resolve.assert_called_once_with("POCKETNOVA", mock.ANY, "ROMs")
+        self.resolve.assert_called_once_with("POCKETNOVA", mock.ANY, "ROMs", False)
         [stash] = saves.load_stashes()
         self.assertEqual((stash["card"], stash["core"]), ("POCKETNOVA", "mGBA"))
         self.session.close.assert_called_once()

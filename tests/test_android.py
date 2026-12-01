@@ -195,6 +195,14 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual(store.load_cards()["POCKETNOVA"]["android_volume"], VOL)
         self.assertEqual(self.cards["POCKETNOVA"]["android_volume"], VOL)
 
+    def test_dry_run_does_not_save_the_volume(self):
+        self.save({"POCKETNOVA": self.card()})
+        self.picks = [0]
+        got = android.resolve("POCKETNOVA", self.cards, dry_run=True)
+        self.assertEqual(got.volume, VOL)
+        self.assertNotIn("android_volume", store.load_cards()["POCKETNOVA"])
+        self.assertEqual(self.cards["POCKETNOVA"]["android_volume"], VOL)
+
     def test_volume_moves_from_a_card_no_longer_android(self):
         self.save({"OLD": self.card(android_volume=VOL, layout="knulli"), "NEW": self.card()})
         self.picks = [0]

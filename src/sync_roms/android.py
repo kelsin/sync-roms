@@ -168,7 +168,7 @@ def pick_device(cards, roms_dir):
         setup_device()
 
 
-def resolve(card, cards, roms_dir="ROMs"):
+def resolve(card, cards, roms_dir="ROMs", dry_run=False):
     """The device, its SD card's volume and the card name for a saves command; the volume is remembered."""
     adb.require()
     reconnect()
@@ -207,13 +207,14 @@ def resolve(card, cards, roms_dir="ROMs"):
         if pick is None:
             raise SystemExit(0)
         name = opts[pick]
-    saved = store.load_cards()
-    if name in saved and saved[name].get("android_volume") != vol:
-        for c in saved.values():
-            if c.get("android_volume") == vol:
-                c.pop("android_volume")
-        saved[name]["android_volume"] = vol
-        store.write_cards(saved)
+    if not dry_run:
+        saved = store.load_cards()
+        if name in saved and saved[name].get("android_volume") != vol:
+            for c in saved.values():
+                if c.get("android_volume") == vol:
+                    c.pop("android_volume")
+            saved[name]["android_volume"] = vol
+            store.write_cards(saved)
     for n, c in cards.items():
         if n != name and c.get("android_volume") == vol:
             c.pop("android_volume")

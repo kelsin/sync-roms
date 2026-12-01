@@ -389,7 +389,8 @@ def _card(args, what):
     if not args.card:
         adb.require(mounted=True)
     try:
-        target = android.resolve(args.card, cards, catalog["layouts"]["esde"]["roms_dir"])
+        target = android.resolve(args.card, cards, catalog["layouts"]["esde"]["roms_dir"],
+                                 getattr(args, "dry_run", False))
     except adb.AdbError as e:
         ui.fail(f"Lost the connection to the device: {e}", 1)
     device, layout_name = _saved_setup(cards, target.card, catalog)

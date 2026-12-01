@@ -68,7 +68,7 @@ def run(card_arg, dry_run):
     if not card_arg:
         adb.require(mounted=True)
     try:
-        target = android.resolve(card_arg, cards, catalog["layouts"]["esde"]["roms_dir"])
+        target = android.resolve(card_arg, cards, catalog["layouts"]["esde"]["roms_dir"], dry_run)
         if guest.is_guest(cards[target.card]):
             ui.fail(f"{target.card!r} is a guest card: config apply never writes a friend's card", 2)
         setup = picker.saved_setup(cards[target.card], catalog["devices"], catalog["layouts"], target.card)
