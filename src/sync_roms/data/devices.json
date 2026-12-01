@@ -1016,7 +1016,8 @@
       "esde",
       "rocknix"
     ],
-    "rocknix_image": "SM8550"
+    "rocknix_image": "SM8550",
+    "hotkey": "M1"
   },
   {
     "id": "steam-deck",

@@ -399,7 +399,7 @@ code.copy.copied::after { content: "✓ copied"; color: var(--accent); }
 {"id": "retroid-pocket-g2", "name": "Retroid Pocket G2", "soc": "Snapdragon G2 Gen 2", "screen": "16:9", "firmwares": ["esde"], "gpu": "adreno-a22"},
 {"id": "retroid-pocket-mini", "name": "Retroid Pocket Mini", "soc": "Snapdragon 865", "screen": "4:3", "firmwares": ["esde", "rocknix", "knulli"], "gpu": "adreno-650"},
 {"id": "retroid-pocket-mini-v2", "name": "Retroid Pocket Mini V2", "soc": "Snapdragon 865", "screen": "31:27", "firmwares": ["esde", "rocknix", "knulli"], "gpu": "adreno-650"},
-{"id": "retroid-pocket-nova", "name": "Retroid Pocket Nova", "soc": "Qualcomm QCS8550 (Snapdragon 8 Gen 2)", "screen": "4:3", "firmwares": ["esde", "rocknix"], "gpu": "adreno-740"},
+{"id": "retroid-pocket-nova", "name": "Retroid Pocket Nova", "soc": "Qualcomm QCS8550 (Snapdragon 8 Gen 2)", "screen": "4:3", "firmwares": ["esde", "rocknix"], "gpu": "adreno-740", "hotkey": "M1"},
 {"id": "steam-deck", "name": "Steam Deck", "soc": "AMD Custom APU (Van Gogh)", "screen": "16:10", "firmwares": ["emudeck"]},
 {"id": "steam-machine", "name": "Steam Machine", "soc": "AMD Zen 4 + RDNA 3", "firmwares": ["emudeck"]},
 {"id": "trimui-brick", "name": "TrimUI Brick", "soc": "Allwinner A133P", "screen": "4:3", "firmwares": ["nextui", "spruce", "knulli"]},
@@ -760,6 +760,10 @@ const RETROARCH_STEPS = [
 // `differs` ({scheme button: what it does instead on this layout}), `extras` (other shortcuts the layout keeps),
 // `unknown` (nothing recorded yet for this layout), `note` (what to do when there are no steps, instead of the default text),
 // `windows` (replaces the entry on the Windows platform). hotkeyLayout(ctx) picks the entry.
+// The hotkey button: the device's own `hotkey` on Android (set by config apply), else the layout's.
+function hotkeyButton(ctx) {
+  return (ctx.platform === "android" && ctx.hotkey) || HOTKEY[ctx.layout];
+}
 function hotkeyLayout(ctx) {
   const l = HOTKEY_LAYOUT[ctx.layout];
   return ctx.platform === "windows" && l.windows ? l.windows : l;
@@ -1044,9 +1048,9 @@ const SECTIONS = [
     items: [
       {
         title: "The scheme",
-        body: ctx => `<p>Hotkey button on this layout: <b>${esc(HOTKEY[ctx.layout])}</b>${ctx.layout === "spruce" ? " (spruce's default; spruce's own settings can pick another)" : ""}.</p>`,
+        body: ctx => `<p>Hotkey button on this layout: <b>${esc(hotkeyButton(ctx))}</b>${ctx.layout === "spruce" ? " (spruce's default; spruce's own settings can pick another)" : ""}.</p>`,
         settingsFn: ctx => HOTKEY_SCHEME.map(([a, b]) => {
-          const l = hotkeyLayout(ctx), what = l.differs[b], combo = `${HOTKEY[ctx.layout]} + ${b}`;
+          const l = hotkeyLayout(ctx), what = l.differs[b], combo = `${hotkeyButton(ctx)} + ${b}`;
           if (what) return [a, `${combo}: ${what}`, "Not the scheme on this layout, or not recorded."];
           return l.unknown ? [a, combo, "The scheme; not recorded on this layout."] : [a, combo];
         }),
@@ -1796,6 +1800,7 @@ function render() {
   const ctx = {
     layout: $layout.value, platform: platformOf(device, $layout.value), device: device.id,
     tier: info.tier, power: powerOf(info.tier), systems: info.systems, dualscreen: !!device.screen2, gpu: !!device.gpu, network: device.network !== false, play_store: device.play_store !== false,
+    hotkey: device.hotkey,
     bezels: BEZELS.includes(device.id),
   };
   ctx.emus = SECTIONS.find(s => s.id === "emulators").items.filter(e => matches(e.when, ctx));
