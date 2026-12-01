@@ -4,7 +4,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 
-from . import inventory, runtime, s3, scrape_plan, store, ui, vita
+from . import inventory, runtime, s3, scrape_plan, shared, store, ui, vita
 
 
 def bucket_roms(systems, all_files=False):
@@ -82,10 +82,11 @@ def metadata_roms(remote_texts):
 def plan_clean(existing, roms, remote_texts):
     """What in scrapes/ no longer matches an available ROM.
 
-    Returns (delete keys, rewrites [(key, text)], per-system counts, warnings).
+    Returns (delete keys, {metadata key: ROM paths to drop from it}, per-system counts, warnings). A metadata.json
+    left with no entry is in the delete keys too, but clean_scrapes decides on a fresh read what happens to it.
     """
     stems = rom_stems(roms)
-    delete, rewrites, warnings = [], [], []
+    delete, drops, warnings = [], {}, []
     per = defaultdict(lambda: {"media": 0, "bytes": 0, "entries": 0})
     for key, size in sorted(existing.items()):
         parts = key.split("/")
@@ -98,19 +99,18 @@ def plan_clean(existing, roms, remote_texts):
             except (KeyError, ValueError):
                 warnings.append(f"{key} isn't valid JSON, skipped")
                 continue
-            keep = {k: v for k, v in data.items() if k in roms.get(system, ())}
-            if len(keep) == len(data):
+            gone = {k for k in data if k not in roms.get(system, ())}
+            if not gone:
                 continue
-            per[system]["entries"] += len(data) - len(keep)
-            if keep:
-                rewrites.append((key, scrape_plan.dump_json(keep)))
-            else:
+            per[system]["entries"] += len(gone)
+            drops[key] = gone
+            if len(gone) == len(data):
                 delete.append(key)
         elif (entry := scrape_plan.media_entry(key)) and entry[0] not in stems.get(system, ()):
             delete.append(key)
             per[system]["media"] += 1
             per[system]["bytes"] += size
-    return delete, rewrites, per, warnings
+    return delete, drops, per, warnings
 
 
 def clean_scrapes(args):
@@ -131,10 +131,10 @@ def clean_scrapes(args):
     if uncached:
         print(ui.yellow(f"  ⚠️  {len(uncached)} ROM(s) are in storage but not in the storage cache; their scrapes are kept "
                         f"(run {inventory.UPDATE_HINT})"))
-    delete, rewrites, per, warnings = plan_clean(existing, roms, remote_texts)
+    delete, drops, per, warnings = plan_clean(existing, roms, remote_texts)
     for w in warnings:
         print(ui.yellow(f"  ⚠️  {w}"))
-    if not delete and not rewrites:
+    if not delete and not drops:
         print(ui.green("Nothing to clean ✨"))
         return 0
     print(ui.bold("\nFor ROMs that aren't in storage:"))
@@ -145,7 +145,7 @@ def clean_scrapes(args):
     if args.dry_run:
         print(ui.yellow("\n🧪 Dry run — nothing deleted"))
         return 0
-    question = f"🗑️  Permanently delete {len(delete)} file(s) and rewrite {len(rewrites)} metadata file(s)?"
+    question = f"🗑️  Permanently delete {len(delete)} file(s) and rewrite {len(drops) - len([k for k in delete if k in drops])} metadata file(s)?"
     if ui.ASSUME_YES:
         print(f"{question} (--yes)")
     else:
@@ -156,9 +156,21 @@ def clean_scrapes(args):
             return 0
     failed = 0
     try:
-        for key, text in rewrites:
-            s3.put_text(key, text)
-        failed = len(s3.delete_keys(delete)) if delete else 0
+        media = [k for k in delete if k not in drops]
+        for key, gone in sorted(drops.items()):
+            # Re-read it: another machine may have added entries since the plan, and only the planned ones go.
+            s3.check_root()
+            try:
+                data = scrape_plan.parse_metadata(shared.read(key), key)
+            except (OSError, ValueError, *s3.ERRORS):
+                print(ui.yellow(f"  ⚠️  {key} is missing or isn't valid JSON now, skipped"))
+                continue
+            removed = [data.pop(rom, None) is not None for rom in gone]
+            if not data:
+                media.append(key)
+            elif any(removed):
+                s3.put_text(key, scrape_plan.dump_json(data))
+        failed = len(s3.delete_keys(media)) if media else 0
     except s3.ERRORS as e:
         ui.fail(f"{e}", 3)
     print(ui.green("\n🎉 Done!") if not failed else ui.red(f"\n⚠️  Done with {failed} failure(s)"))

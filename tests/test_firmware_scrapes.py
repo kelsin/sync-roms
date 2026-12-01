@@ -433,7 +433,7 @@ class EsdeExtrasCleanTest(unittest.TestCase):
     def test_clean_leaves_old_esde_objects_alone(self):
         existing = {"scrapes/esde/themes/t/theme.xml": 1, "scrapes/esde/settings.json": 1,
                     "scrapes/esde/collections/custom-Fav.cfg": 1}
-        self.assertEqual(scrape_files.plan_clean(existing, {}, {})[:2], ([], []))
+        self.assertEqual(scrape_files.plan_clean(existing, {}, {})[:2], ([], {}))
 
 
 class EsdeExtrasSyncTest(unittest.TestCase):
