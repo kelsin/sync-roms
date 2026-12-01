@@ -11,7 +11,9 @@ import helpers  # noqa: E402
 from sync_roms import android_settings, spruce_hotkeys, spruce_retroarch, spruce_syncthing, store, usersettings  # noqa: E402
 
 WANTED = {"savestate_auto_index": "true", "savestate_max_keep": "10", "netplay_public_announce": "false",
-          "netplay_use_mitm_server": "false", "netplay_ip_port": "55435"}
+          "netplay_use_mitm_server": "false", "netplay_ip_port": "55435",
+          "menu_driver": "xmb", "menu_scale_factor": "1.000000",
+          "menu_swap_ok_cancel_buttons": "false"}
 BRICK = 'RA_HOTKEY_LINE="input_enable_hotkey_btn"\nRA_START_VAL="6"\n'
 
 
