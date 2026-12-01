@@ -1397,14 +1397,14 @@ def collections_import_cmd(args):
 def site_page_cmd(args):
     if args.out:
         path = os.path.abspath(os.path.expanduser(args.out))
+        games_page.write_local(path)  # strict: first, so a failure leaves the collections page as it was
         collections_page.write_page(path)
-        games_page.write_local(path)
         target = path
     else:  # the site `site share` serves: collections/, games/ and an index.html sending to games/
         path = collections_page.DEFAULT_PATH()
         site = os.path.dirname(os.path.dirname(path))
-        collections_page.write_page(path, collections_page.SITE_GAMES)
         games_page.write_local(path, os.path.join(site, "games"), "../collections/")
+        collections_page.write_page(path, collections_page.SITE_GAMES)
         collections_page.write_redirect(site)
         target = os.path.join(site, "index.html")
     print(path)
