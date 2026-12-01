@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 from helpers import touch  # noqa: E402
 from sync_roms import cli  # noqa: E402
-from sync_roms import downloads, picker, store  # noqa: E402
+from sync_roms import android, downloads, picker, store  # noqa: E402
 
 
 def repo(name):
@@ -84,6 +84,26 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(list(pick.call_args[0][0]), list(LAYOUTS))
 
 
+class ChooseCardSetupTest(unittest.TestCase):
+    def setup_dirs(self, saved, guest=False):
+        args = mock.Mock(device=None, layout=None, ask=False, dry_run=False, guest=guest)
+        manifest = {"devices": [], "layouts": {"esde": repo("layouts.json")["esde"]}}
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(cli.choose_card_setup(args, tmp, "c", manifest, saved))
+            return sorted(os.listdir(tmp))
+
+    def test_android_card_gets_psp_and_ps2_folders(self):
+        names = self.setup_dirs({"device": "full", "layout": "esde"})
+        self.assertIn("PSP", names)
+        self.assertIn("PS2", names)
+
+    def test_guest_android_card_gets_neither(self):
+        for names in (self.setup_dirs({"device": "full", "layout": "esde", "guest": True}),
+                      self.setup_dirs({"device": "full", "layout": "esde"}, guest=True)):
+            self.assertNotIn("PSP", names)
+            self.assertNotIn("PS2", names)
+
+
 class PrepareDirsTest(unittest.TestCase):
     def test_creates_the_nested_emudeck_bios_folder(self):
         layout = repo("layouts.json")["emudeck"]
@@ -109,6 +129,28 @@ class PrepareDirsTest(unittest.TestCase):
             cli.prepare_dirs(tmp, layout, False, ask=False)
             self.assertEqual(sorted(os.listdir(os.path.join(tmp, "RetroArch"))), ["saves", "states"])
             self.assertEqual(os.listdir(os.path.join(tmp, "RetroArch", "states")), ["mGBA"])
+
+    def test_creates_extra_card_folders(self):
+        layout = repo("layouts.json")["esde"]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            os.makedirs(os.path.join(tmp, "PSP", "GAME"))
+            cli.prepare_dirs(tmp, layout, False, ask=False, extra=("PSP", "PS2"))
+            self.assertTrue(os.path.isdir(os.path.join(tmp, "PS2")))
+            self.assertEqual(os.listdir(os.path.join(tmp, "PSP")), ["GAME"])
+
+    def test_dry_run_only_names_extra_folders(self):
+        layout = repo("layouts.json")["esde"]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.prepare_dirs(tmp, layout, True, ask=False, extra=("PS2",))
+            self.assertEqual(os.listdir(tmp), [])
+        self.assertIn(os.path.join(tmp, "PS2"), out.getvalue())
+
+    def test_card_dirs(self):
+        self.assertEqual(android.card_dirs("anbernic-rg-cube", "esde", False), ("PSP", "PS2"))
+        self.assertEqual(android.card_dirs("full", "esde", False), ("PSP", "PS2"))
+        self.assertEqual(android.card_dirs("anbernic-rg-cube", "esde", True), ())
+        self.assertEqual(android.card_dirs("windows-pc", "esde", False), ())
+        self.assertEqual(android.card_dirs("anbernic-rg-cube", "knulli", False), ())
 
     def test_dry_run_only_says_it_would_create_the_save_folders(self):
         layout = repo("layouts.json")["esde"]

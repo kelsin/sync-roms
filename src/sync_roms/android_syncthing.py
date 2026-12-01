@@ -182,7 +182,7 @@ def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_t
     return entries
 
 
-def _folder_part(serial, srv, dry_run):
+def _folder_part(serial, srv, dry_run, ps2=None):
     """entries for the server and folders (their REST calls sent unless a dry run), or [] with a warning when they can't be
     reached. A missing export is waited for (android.wait_for) unless a dry run."""
     def exported():
@@ -207,12 +207,17 @@ def _folder_part(serial, srv, dry_run):
                 else:
                     ui.warn(DOWN)
                 return []
-        return configure(port, key, srv, None, dry_run, wait=False) or []
+        paths = None
+        if ps2 and srv.get("ps2"):
+            label = spruce_syncthing.data()["android"]["folders"]["ps2"]["label"]
+            srv = {**srv, "folders": srv["folders"] + [("ps2", srv["ps2"], label, None)]}
+            paths = {**PATHS, "ps2": ps2}
+        return configure(port, key, srv, paths, dry_run, wait=False) or []
     finally:
         adb.forward_remove(serial, port)
 
 
-def apply(serial, dry_run, failed):
+def apply(serial, dry_run, failed, ps2=None):
     """Give Syncthing-Fork its access and, from its config export, the server and folders; trouble is warned about, adb and REST errors counted in `failed`."""
     if not spruce_syncthing.enabled():
         return
@@ -228,7 +233,7 @@ def apply(serial, dry_run, failed):
             android_access.apply(serial, access)
             applied.show([e for e, _ in access], False)
         srv = spruce_syncthing.server()
-        entries = _folder_part(serial, srv, dry_run) if srv else []
+        entries = _folder_part(serial, srv, dry_run, ps2) if srv else []
         applied.show(([e for e, _ in access] if dry_run else []) + entries, dry_run)
     except (adb.AdbError, OSError, ValueError) as e:
         ui.warn(f"Syncthing-Fork: {e}")

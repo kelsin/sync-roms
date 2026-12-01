@@ -1172,12 +1172,13 @@ const SECTIONS = [
       {
         title: "Android",
         when: { platform: ["android"] },
-        body: `
+        body: ctx => `
           <ol>
             <li>Install <b>Syncthing-Fork</b> from F-Droid (the original Android app is discontinued) and open it once.</li>
             <li>Syncthing-Fork: <b>Settings &gt; Import and Export &gt; Export</b>, without a backup password. <code>config apply</code> reads its API key from the export, which also holds the device's keys.</li>
-            <li>With RetroArch closed and the device on Wireless debugging, run <code class="copy">sync-roms config apply</code>. It sets RetroArch's save and state folders and save settings, turns Cloud Sync off, and sets each system's ES-DE emulator to its core in "RetroArch cores" (it asks before restarting ES-DE; declining skips the ES-DE part). It also gives Syncthing-Fork All files access and exempts it from battery optimization, and with <code>syncthing_server</code> in settings.json adds the server and its two folders (at RetroArch's save and state folders).</li>
-            <li>Server UI: accept the new device, and on its <b>Sharing</b> tab tick <code class="copy">ra-saves</code> and <code class="copy">ra-states</code>. Save.</li>
+            ${ctx.systems.includes("ps2") ? `<li>Server UI, once: create a folder for the PS2 memory cards (for example <code class="copy">ps2-memcards</code>) with simple file versioning keeping 5, and put its id in <code>syncthing_server.folders.ps2</code> in settings.json.</li>` : ""}
+            <li>With RetroArch closed and the device on Wireless debugging, run <code class="copy">sync-roms config apply</code>. It sets RetroArch's save and state folders and save settings, turns Cloud Sync off, and sets each system's ES-DE emulator to its core in "RetroArch cores" (it asks before restarting ES-DE; declining skips the ES-DE part). It also gives Syncthing-Fork All files access and exempts it from battery optimization, and with <code>syncthing_server</code> in settings.json adds the server and its two folders (at RetroArch's save and state folders)${ctx.systems.includes("ps2") ? ", plus the PS2 memory card folder (<code>PS2/memcards</code>) when <code>syncthing_server.folders.ps2</code> is set" : ""}.</li>
+            <li>Server UI: accept the new device, and on its <b>Sharing</b> tab tick <code class="copy">ra-saves</code> and <code class="copy">ra-states</code>${ctx.systems.includes("ps2") ? " (and the PS2 memory card folder)" : ""}. Save.</li>
             <li>Syncthing-Fork: set its run conditions (Settings &gt; Run conditions) so it runs when switching devices.</li>
           </ol>`,
       },
@@ -1515,6 +1516,7 @@ const SECTIONS = [
           ["Menu > RetroAchievements", "sign in with your RetroAchievements username and password"],
           ["Menu > RetroAchievements > Enable RetroAchievements", "on"],
           ["Menu > RetroAchievements > Hardcore", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
+          ["Setup > Data folder", "Custom → the SD card's PS2 folder", "Copy an existing memcards folder there first, but not a file card named mcd001.ps2 (slot 1 stays the folder card sync-roms made); slot 2 (mcd002.ps2) is a normal file card and syncs whole, the newest copy winning. config apply shares PS2/memcards over Syncthing."],
         ],
       },
       { system: "Switch", emulator: "Eden", when: { systems: ["switch"] }, install: OBTAINIUM("Eden") },

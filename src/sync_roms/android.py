@@ -26,6 +26,16 @@ def is_android(entry):
     return entry.get("layout") == "esde" and entry.get("device") != "windows-pc"
 
 
+CARD_DIRS = ("PSP", "PS2")  # PPSSPP's and ARMSX2's data folders, at the root of an Android card
+
+
+def card_dirs(device_id, layout_name, guest):
+    """The folders sync makes at the root of the card: none for a guest card or a layout that isn't Android."""
+    if guest or not is_android({"layout": layout_name, "device": device_id}):
+        return ()
+    return CARD_DIRS
+
+
 def card_volumes(serial, roms_dir):
     """The ids of the SD cards and USB drives that hold the ROM folder."""
     ids = [i for i in adb.shell(serial, "ls", "/storage").split() if i not in ("emulated", "self")]

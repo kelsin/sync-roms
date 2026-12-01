@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_releases, android_syncthing, apk, applied, bezels, inventory, obtainium, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_ps2, android_releases, android_syncthing, apk, applied, bezels, inventory, obtainium, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
@@ -501,7 +501,8 @@ def apply(target, layout, systems, dry_run, device_id=None):
             _apk_part(serial, target, tmp, True, failed)
             _obtainium_import(serial, target, True)
             _proxy_part(serial, target, True, failed)
-            android_syncthing.apply(serial, True, failed)
+            ps2 = android_ps2.apply(serial, target, True, failed)
+            android_syncthing.apply(serial, True, failed, ps2)
             _obtainium_part(serial, True)
             return 1 if failed else 0
         if any(applied.changed(e) for e in ra_entries):
@@ -511,7 +512,8 @@ def apply(target, layout, systems, dry_run, device_id=None):
         _apk_part(serial, target, tmp, False, failed)
         _obtainium_import(serial, target, False)
         _proxy_part(serial, target, False, failed)
-        android_syncthing.apply(serial, False, failed)
+        ps2 = android_ps2.apply(serial, target, False, failed)
+        android_syncthing.apply(serial, False, failed, ps2)
         _obtainium_part(serial, False)
         return 1 if failed else 0
     finally:

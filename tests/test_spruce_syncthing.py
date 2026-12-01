@@ -97,6 +97,28 @@ class Config(helpers.DataDir):
             self.assertTrue(isinstance(folder["path"], str) and folder["path"])
             self.assertTrue(isinstance(folder["label"], str) and folder["label"])
 
+    def test_data_has_android_ps2_folder(self):
+        self.assertEqual(spruce_syncthing.data()["android"]["folders"]["ps2"],
+                         {"path": "PS2/memcards", "label": "PS2 memory cards"})
+
+    def test_server_ps2_id(self):
+        srv = self.server({**SETTING, "folders": {**SETTING["folders"], "ps2": "ps2-memcards"}})
+        self.assertEqual(srv["ps2"], "ps2-memcards")
+        self.assertEqual([f[0] for f in srv["folders"]], ["saves", "states"])
+
+    def test_server_without_ps2_is_none_and_quiet(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertIsNone(self.server()["ps2"])
+            self.assertIsNone(self.server({**SETTING, "folders": {**SETTING["folders"], "ps2": ""}})["ps2"])
+        self.assertEqual(err.getvalue(), "")
+
+    def test_server_bad_ps2_warns_and_keeps_saves(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            srv = self.server({**SETTING, "folders": {**SETTING["folders"], "ps2": 5}})
+        self.assertIsNone(srv["ps2"])
+        self.assertEqual(len(srv["folders"]), 2)
+        self.assertIn("folders.ps2", err.getvalue())
+
     def test_server_unset_is_none(self):
         self.assertIsNone(spruce_syncthing.server())
 
