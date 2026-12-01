@@ -174,6 +174,16 @@ class TagUi(Base):
             self.assertEqual(len(self.notes), 1, answers)
             self.assertEqual(list(tags.all_tags()), ["cave", "shmups"])
 
+    def test_new_tag_refused_when_named_like_a_renamed_tag(self):
+        tags.define_tag("cave", {"name": "Bullet Hell"})
+        for name, said in (("Bullet Hell", "already a tag named Bullet Hell"), ("cave", "id cave is already used by the tag Bullet Hell")):
+            self.notes.clear()
+            with mock.patch.object(ui, "ask", side_effect=[name, "🎨"]), \
+                    mock.patch.object(tags, "define_tag") as define:
+                self.assertIsNone(tagui._new_tag())
+            define.assert_not_called()
+            self.assertIn(said, self.notes[0])
+
     def test_emoji_only_name_gets_its_own_message(self):
         calls = []
         with mock.patch.object(picker, "filter_list", lambda t, l, **kw: ("n", None) if not calls.append(1) and len(calls) == 1 else None), \
