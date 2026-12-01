@@ -64,7 +64,8 @@ def _no_wifi(card):
 def server():
     """The validated `syncthing_server` setting, or None when unset or malformed (malformed warns once).
 
-    {"id": uppercased device ID, "address": str, "folders": [(role, folder id, label, card path)]}."""
+    {"id": uppercased device ID, "address": str, "folders": [(role, folder id, label, card path)],
+    "ps2": the optional `folders.ps2` folder id, None when absent, empty or invalid (invalid warns)}."""
     setting = usersettings.load_settings().get("syncthing_server")
     if setting is None:
         return None
@@ -84,9 +85,13 @@ def server():
     if problem:
         ui.warn(f"syncthing_server in settings.json is ignored: {problem}")
         return None
+    ps2 = setting["folders"].get("ps2")
+    if ps2 is not None and ps2 != "" and not isinstance(ps2, str):
+        ui.warn('syncthing_server in settings.json: "folders.ps2" must be a folder id; PS2 saves aren\'t shared')
     return {"id": setting["id"].upper(), "address": setting.get("address", "dynamic"),
             "folders": [(role, setting["folders"][role], folder["label"], CARD_ROOT + folder["path"])
-                        for role, folder in shared.items()]}
+                        for role, folder in shared.items()],
+            "ps2": ps2 if isinstance(ps2, str) and ps2 else None}
 
 
 def _insert(root, element, after):

@@ -24,5 +24,6 @@
   "spruce": {"settings": {"Emulator Settings": {"raAutoSave": "True", "raAutoLoad": "True", "keepSavesBetweenCores": "Always"},
                           "Network Settings": {"enableSyncthing": "True"}},
             "folders": {"saves": {"path": "Saves/saves", "label": "RetroArch saves"},
-                        "states": {"path": "Saves/states", "label": "RetroArch states"}}}
+                        "states": {"path": "Saves/states", "label": "RetroArch states"}}},
+  "android": {"folders": {"ps2": {"path": "PS2/memcards", "label": "PS2 memory cards"}}}
 }
