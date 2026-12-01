@@ -1,5 +1,24 @@
 # Changelog
 
+## [5.1.0](https://github.com/kelsin/sync-roms/compare/v5.0.0...v5.1.0) (2026-12-01)
+
+
+### :video_game: Features
+
+* **art:** add art for 12 new franchise collections ([#749](https://github.com/kelsin/sync-roms/issues/749)) ([7cd2ab9](https://github.com/kelsin/sync-roms/commit/7cd2ab91a201ae2c6b0b33d23fad9418334cb124))
+* **art:** add dusty game society collection art ([#745](https://github.com/kelsin/sync-roms/issues/745)) ([bcc0f81](https://github.com/kelsin/sync-roms/commit/bcc0f81fff1029edbaedb51ccc02ae9d973fff1d))
+* **tags:** suggest the new genre tags from scraped genres ([#744](https://github.com/kelsin/sync-roms/issues/744)) ([e72ff95](https://github.com/kelsin/sync-roms/commit/e72ff95f5a153530bed697e32cf0ce4203cda8aa))
+
+
+### :bug: Bug Fixes
+
+* address findings from a five-pass code review ([#748](https://github.com/kelsin/sync-roms/issues/748)) ([9b6b514](https://github.com/kelsin/sync-roms/commit/9b6b5142f323778c3e6034c3ed7e984eb9115cfa))
+
+
+### :book: Documentation
+
+* update the tag rules for file tags, compilations and DLC ([#747](https://github.com/kelsin/sync-roms/issues/747)) ([a472715](https://github.com/kelsin/sync-roms/commit/a47271516fea958f68407351fc4ba87c3fb14343))
+
 ## [5.0.0](https://github.com/kelsin/sync-roms/compare/v4.28.1...v5.0.0) (2026-12-01)
 
 
