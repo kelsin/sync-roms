@@ -8,7 +8,7 @@ from unittest import mock
 
 import helpers
 from test_apk import manifest_bytes
-from sync_roms import adb, android, android_access, android_settings, android_syncthing, applied, bezels, inventory, raofflineproxy, s3, store, ui, usersettings
+from sync_roms import adb, android, android_access, android_handheld, android_settings, android_syncthing, applied, bezels, inventory, raofflineproxy, s3, store, ui, usersettings
 
 E = applied.Entry
 
@@ -229,6 +229,13 @@ class Apply(helpers.DataDir):
         self.enterContext(mock.patch.object(adb, "pull", self.pull))
         self.enterContext(mock.patch.object(adb, "push", self.push))
         self.enterContext(mock.patch.object(adb, "shell", self.shell))
+        real_entries = android_handheld.entries  # off unless a test turns it on: it adds reads to every exact call list
+        self.handheld = False
+        self.enterContext(mock.patch.object(android_handheld, "entries",
+                                            lambda serial, device_id: real_entries(serial, device_id) if self.handheld else []))
+        self.settings = {}  # (namespace, key) -> value `settings get` answers
+        self.lock_disabled = False
+        self.lock_sticks = True  # False: a PIN, so set-disabled leaves get-disabled false
         self.apks = {}  # storage key -> APK bytes
         self.packages = {}  # installed package -> versionCode
         self.card_apks = {}  # card path -> APK bytes
@@ -253,6 +260,13 @@ class Apply(helpers.DataDir):
             return f"{len(self.card_apks[words[-1]])}\n"
         if words[:2] == ("pm", "install"):
             return self.pm_install
+        if words[:2] == ("settings", "get"):
+            return self.settings.get(words[2:], "null") + "\n"
+        if words[:2] == ("locksettings", "get-disabled"):
+            return ("true" if self.lock_disabled else "false") + "\n"
+        if words[:2] == ("locksettings", "set-disabled"):
+            self.lock_disabled = self.lock_sticks
+            return "Lock screen disabled set to true\n"
         return ""
 
     def download(self, job):
@@ -424,20 +438,69 @@ class Apply(helpers.DataDir):
             self.assertEqual(order, ["apks", "proxy", "syncthing"])
 
     def test_handheld_settings_put_on_ayn_and_not_in_dry_run(self):
+        self.handheld = True
         self.files[self.cfg_path] = RIGHT_CFG
         self.assertEqual(self.run_apply(True, "ayn-odin2"), 0)
         self.assertNotIn("put", self.names())
+        self.assertNotIn("set_dnd", self.names()[-3:])
         self.assertIn("would set   flip_button_layout = 0 (was missing)", self.out.getvalue())
         self.assertEqual(self.run_apply(False, "ayn-odin2"), 0)
         puts = [c[4:] for c in self.calls if c[:4] == ("shell", "settings", "put", "system")]
-        self.assertEqual(puts[0], ("performance_mode", "2"))
+        self.assertEqual(puts[0], ("screen_off_timeout", "1800000"))
+        self.assertEqual(puts[1], ("performance_mode", "2"))
         self.assertEqual(puts[-1], ("flip_button_layout", "0"))
-        self.assertEqual(len(puts), 6)
+        self.assertEqual(len(puts), 7)
 
-    def test_handheld_settings_skip_other_devices(self):
+    def test_other_and_no_device_get_timeout_dnd_and_lock(self):
+        self.handheld = True
         self.files[self.cfg_path] = RIGHT_CFG
-        self.run_apply(False, "anbernic-rg-sp")
-        self.assertNotIn("Handheld settings", self.out.getvalue())
+        for device in ("anbernic-rg-sp", "full", None):
+            self.calls.clear()
+            self.lock_disabled = False
+            self.assertEqual(self.run_apply(False, device), 0)
+            writes = [c[1:] for c in self.calls if c[1:3] in (("settings", "put"), ("cmd", "notification"), ("locksettings", "set-disabled"))]
+            self.assertEqual(writes, [("settings", "put", "system", "screen_off_timeout", "1800000"),
+                                      ("cmd", "notification", "set_dnd", "priority"),
+                                      ("locksettings", "set-disabled", "true")])
+        self.assertIn("   do not disturb = priority", self.out.getvalue())
+        self.assertIn("   lock screen = off", self.out.getvalue())
+
+    def test_dnd_and_lock_written_only_when_changed(self):
+        self.handheld = True
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.settings = {("system", "screen_off_timeout"): "1800000", ("global", "zen_mode"): "1"}
+        self.lock_disabled = True
+        self.assertEqual(self.run_apply(False), 0)
+        self.assertNotIn("put", self.names())
+        self.assertNotIn("set_dnd", self.calls_flat())
+        self.assertNotIn("set-disabled", self.calls_flat())
+
+    def calls_flat(self):
+        return [w for c in self.calls for w in c]
+
+    def test_zen_mode_values_read(self):
+        self.handheld = True
+        self.files[self.cfg_path] = RIGHT_CFG
+        for zen, name in (("0", "off"), ("2", "total silence"), ("3", "alarms only"), ("9", None)):
+            self.settings = {("global", "zen_mode"): zen}
+            self.out.seek(0)
+            self.out.truncate()
+            self.run_apply(True)
+            shown = "(was missing)" if name is None else f"(was {name})"
+            self.assertIn(f"would set   do not disturb = priority {shown}", self.out.getvalue())
+
+    def test_lock_failure_warns_and_is_not_a_failure(self):
+        self.handheld = True
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.lock_sticks = False
+        self.assertEqual(self.run_apply(False), 0)
+        self.assertIn("PIN, pattern or password", self.err.getvalue())
+
+    def test_lock_success_does_not_warn(self):
+        self.handheld = True
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.run_apply(False)
+        self.assertNotIn("PIN", self.err.getvalue())
 
     def test_apply_installs_only_missing_packages(self):
         self.apk_setup()

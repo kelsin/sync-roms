@@ -1,5 +1,8 @@
 {
-  "note": "The firmware's own Android system settings on Retroid and AYN handhelds: performance High, fan Smart, Nintendo button layout, L2/R2 analog and digital. Performance goes before fan, since Standard performance turns the fan off.",
+  "note": "Android system settings on every handheld (the screen stays on 30 minutes before turning off, so a game left idle isn't cut short), then the firmware's own on Retroid and AYN: performance High, fan Smart, Nintendo button layout, L2/R2 analog and digital. Performance goes before fan, since Standard performance turns the fan off.",
+  "system": {
+    "screen_off_timeout": "1800000"
+  },
   "vendors": [
     {
       "prefix": "retroid-",

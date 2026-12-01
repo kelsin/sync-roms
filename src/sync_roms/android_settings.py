@@ -477,7 +477,7 @@ def _proxy_part(serial, target, dry_run, failed):
 
 
 def _handheld_part(serial, device_id, dry_run, failed):
-    """Retroid and AYN vendor system settings for the device; an adb error warns and counts as a failure."""
+    """System settings, Do Not Disturb and lock screen for the device (plus Retroid and AYN vendor ones); an adb error warns and counts as a failure."""
     try:
         handheld = android_handheld.entries(serial, device_id)
         if not dry_run:
