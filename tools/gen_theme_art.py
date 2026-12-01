@@ -1796,6 +1796,20 @@ def harry_potter(p):  # round glasses with a lightning-bolt scar above them
     p.pg([(4, -44), (-7, -25), (-1, -25), (-6, -10), (8, -31), (1, -31), (6, -44)], 0.8)
 
 
+def hello_kitty_sanrio(p):  # hello kitty's ribbon bow: two loops with a fold in each, a centre knot and two tails with
+    # notched ends
+    for side in (lambda q: q, mirror):
+        p.pg(side([(3, 6), (12, 4), (31, 40), (22, 36), (15, 45)]), 1.5)
+    for side in (lambda q: q, mirror):
+        loop = spline(side([(4, -6), (16, -20), (32, -29), (45, -27), (51, -15), (50, 0), (44, 12), (32, 16),
+                            (16, 11), (4, 5)]), closed=True)
+        p.path(loop, True, opaque=True)
+        with p.inside(loop):
+            p.c(side([(0, -1), (20, -8), (38, -16), (56, -22)]))
+            p.c(side([(0, 2), (20, 4), (38, 4), (56, 4)]))
+    p.rr(-9, -11, 9, 11, 4, opaque=True)
+
+
 def indiana_jones(p):  # the fedora with its band, resting on a coiled bullwhip whose lash trails out
     cx, cy = -10, 16
     for rx, ry in ((32, 14), (25.5, 10.5), (19, 7)):
@@ -1923,6 +1937,29 @@ def marvel(p):  # the infinity gauntlet: a stone on each finger's knuckle and a 
     p.o(0, 7, 5.5, 6.5)
     p.l([(-26, 26), (-31, 48), (31, 48), (26, 26)], 2)
     p.l([(-28, 35), (28, 35)])
+
+
+def medarot(p):  # metabee's head, front on: a forked rhinoceros-beetle horn, a visor with two round eyes, a vented
+    # mouthplate and the two antenna cannons on its crown
+    for s in (1, -1):
+        p.rr(s * 26 - 4, -51, s * 26 + 4, -21, 2, s * 33.7, opaque=True)
+        p.o(s * 34.3, -48.5, 5.5, opaque=True)
+        p.o(s * 34.3, -48.5, 2.2)
+    half = [(0, -58), (7, -66), (15, -74), (24, -79), (22, -71), (15, -60), (12, -46), (14, -32), (17, -22)]
+    p.pg(half + mirror(half)[:0:-1], 3, opaque=True)
+    p.l([(0, -58), (0, -30)], 0)
+    half = [(0, -30), (24, -28), (36, -14), (36, 10), (24, 26), (12, 38), (0, 38)]
+    head = rounded(half + mirror(half)[-2:0:-1], 6)
+    p.path(head, True, opaque=True)
+    visor = rounded([(30, -18), (32, 4), (8, 8), (0, 12), (-8, 8), (-32, 4), (-30, -18)], 4)
+    p.path(visor, True)
+    for s in (1, -1):
+        p.o(s * 16, -5, 7)
+        p.o(s * 16, -5, 2.2)
+    mouth = rounded([(-11, 18), (11, 18), (9, 30), (-9, 30)], 2.5)
+    p.path(mouth, True)
+    for x in (-4, 4):
+        p.l([(x, 21), (x, 27)], 0)
 
 
 def mega_man_battle_network(p):  # the PET: a handheld terminal with mega man's helmet on its screen, a d-pad, two buttons, a battle chip in its slot and an antenna
@@ -2249,6 +2286,36 @@ def sailor_moon(p):  # the moon stick: a heart-and-crescent-topped wand with sma
     heart = half + mirror(half)[-2:0:-1]
     p.path([(x * 0.36, y * 0.36 - 34) for x, y in heart], True, opaque=True)
     p.sparkle(36, -64, 5.5)
+
+
+def sakura_wars(p):  # a cherry blossom with a katana behind it: five notched petals, stamens with dot heads, and the
+    # sword's grip and tsuba below the flower, its blade tip above
+    def sword(q):
+        return [(x - 34, y + 34) for x, y in turn(q, -45)]
+
+    blade = sword(spline([(5, -3.5), (50, -4), (92, -6), (116, -11)])
+                  + spline([(116, -11), (96, 0), (50, 3), (5, 3)])[1:])
+    p.path(blade, True)
+    with p.inside(blade):
+        p.path(sword(spline([(3, -0.5), (50, -1), (92, -3), (118, -9)])))
+    grip = sword([(-3, -4.5), (-32, -4.5), (-32, 4.5), (-3, 4.5)])
+    p.pg(grip, 1.5)
+    with p.inside(rounded(grip, 1.5)):
+        for x in range(-27, -5, 9):
+            p.l(sword([(x - 5, -7), (x + 5, 7)]), 0)
+            p.l(sword([(x + 5, -7), (x - 5, 7)]), 0)
+    p.pg(sword([(-3, -11), (5, -11), (5, 11), (-3, 11)]), 2, opaque=True)
+    cx, cy = 10, -8
+    half = [(0, -5), (7, -12), (14, -22), (15, -31), (10, -37), (4, -36), (0, -30)]
+    petal = half + mirror(half)[-2:0:-1]
+    for a in range(0, 360, 72):
+        p.path([(x + cx, y + cy) for x, y in turn(spline(petal, closed=True), a)], True, opaque=True)
+    for a in range(0, 360, 72):
+        x, y = turn([(0, -18)], a)[0]
+        p.l([(cx + x * 0.36, cy + y * 0.36), (cx + x * 0.86, cy + y * 0.86)], 0)
+        p.o(cx + x, cy + y, 2.2)
+    p.o(cx, cy, 6.5, opaque=True)
+    p.o(cx, cy, 0.8)
 
 
 def sega_arcade(p):  # opa-opa, fantasy zone's round ship, side on and flying right: a big front window, feathered
@@ -2654,6 +2721,7 @@ ART = {
     "grand-theft-auto": (grand_theft_auto, (214, 64, 200), -6, 1.0, (-10, 0)),
     "gundam": (gundam, (52, 96, 132), -4, 0.95, (-30, 10)),
     "harry-potter": (harry_potter, (90, 20, 30), -6, 1.0, (-14, 0)),
+    "hello-kitty-sanrio": (hello_kitty_sanrio, (232, 112, 160), -6, 0.95, (-20, 0)),
     "indiana-jones": (indiana_jones, (70, 50, 20), -6, 1.0, (-10, 0)),
     "james-bond-007": (james_bond_007, (18, 18, 22), -6, 1.0, (-14, 0)),
     "koei-historical": (koei_historical, (150, 40, 36), -6, 0.9, (-6, 0)),
@@ -2661,6 +2729,7 @@ ART = {
     "lego": (lego, (250, 200, 10), -4, 1.1, (-10, 8)),
     "looney-tunes": (looney_tunes, (214, 150, 96), -6, 1.0, (-14, 0)),
     "marvel": (marvel, (226, 32, 40), -6, 1.0, (-16, 0)),
+    "medarot": (medarot, (46, 120, 96), -6, 0.95, (-10, 22)),
     "mega-man-battle-network": (mega_man_battle_network, (40, 110, 200), -6, 1.0, (-12, 0)),
     "monster-hunter": (monster_hunter, (110, 140, 40), -6, 1.0, (0, -45)),
     "mystery-dungeon": (mystery_dungeon, (130, 160, 110), -6, 1.0, (-2, 0)),
@@ -2673,6 +2742,7 @@ ART = {
     "puyo-puyo": (puyo_puyo, (20, 180, 90), -6, 1.0, (-14, 14)),
     "rayman": (rayman, (150, 80, 200), -8, 1.3, (-8, 0)),
     "sailor-moon": (sailor_moon, (150, 120, 210), -10, 0.92, (-14, 18)),
+    "sakura-wars": (sakura_wars, (64, 52, 128), -6, 0.92, (-12, -4)),
     "sega-arcade": (sega_arcade, (240, 130, 60), -6, 1.08, (-6, 6)),
     "shining-force": (shining_force, (200, 150, 50), -6, 1.0, (-6, 0)),
     "spider-man": (spider_man, (16, 40, 120), -6, 1.0, (-10, 0)),
