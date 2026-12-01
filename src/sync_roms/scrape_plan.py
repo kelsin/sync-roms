@@ -426,7 +426,7 @@ def media_root_of(layout_name, system, base, es_dir):
 
 def gamelist_path(layout_name, system, es_dir, rom_dir):
     """The system's gamelist file in the layout, or None when the layout has none."""
-    if not GAMELIST_FILES[layout_name]:
+    if not GAMELIST_FILES.get(layout_name):
         return None
     gl = os.path.join(es_dir, "gamelists", esde_name(system, layout_name)) if layout_name in frontend.ESDE_LAYOUTS else rom_dir
     return os.path.join(gl, GAMELIST_FILES[layout_name])

@@ -9,14 +9,15 @@ import test_cli_sync
 from helpers import DataDir, touch
 from sync_roms import cli, runtime, s3, store, ui
 
-GBA = {"name": "Game Boy Advance", "bucket": "gba", "folders": {"esde": "gba", "spruce": "GBA"},
+GBA = {"name": "Game Boy Advance", "bucket": "gba", "folders": {"esde": "gba", "spruce": "GBA", "muos": "gba"}, "muos_catalogue": "Game Boy Advance",
        "bios": {"files": ["gba_bios.bin"]}, "games": []}
 NES = {"name": "Nintendo", "bucket": "nes", "folders": {"esde": "nes", "spruce": "FC"}, "bios": {"files": []}, "games": []}
 PSX = {"name": "PlayStation", "bucket": "psx", "folders": {"onion": "PS"}, "bios": {"files": []}, "games": []}
 DISCS = ["psx/Game (Disc 1).chd", "psx/Game (Disc 2).chd"]
 LAYOUTS = {"esde": {"label": "ES-DE", "roms_dir": "ROMs", "bios_dir": "BIOS"},
            "onion": {"label": "Onion", "roms_dir": "Roms", "bios_dir": "BIOS", "disc_dir": ".multi-disc"},
-           "spruce": {"label": "Spruce", "roms_dir": "Roms", "bios_dir": "BIOS"}}
+           "spruce": {"label": "Spruce", "roms_dir": "Roms", "bios_dir": "BIOS"},
+           "muos": {"label": "muOS", "roms_dir": "ROMS", "bios_dir": "MUOS/bios"}}
 STORAGE = {"gba/Game.zip": 5, "nes/X.zip": 3, "BIOS/gba_bios.bin": 3, "scrapes/gba/covers/Game.png": 4,
            DISCS[0]: 5, DISCS[1]: 5, "psx/Game.m3u": 30}
 CARD = "friend"
@@ -288,6 +289,15 @@ class GuestSyncTest(DataDir):
             store.update_card(card, games=pick({"nes": ["nes/X.zip"]}))
         self.sync(yes=False, editor=editor)
         self.assertIn("nes/X.zip", self.job_keys())
+
+    def test_guest_sync_of_a_muos_card_does_not_crash_on_its_gamelist(self):
+        self.save(guest=True, layout="muos")
+        self.card_file("ROMS/gba/Game.zip")
+        for dry_run in (True, False):
+            self.sync(dry_run=dry_run, layout="muos")
+
+    def test_muos_has_no_gamelist_path(self):
+        self.assertIsNone(cli.scrape_plan.gamelist_path("muos", GBA, self.base, self.base))
 
     def test_guest_sync_skips_settings_steps(self):
         self.save(guest=True, layout="spruce")
