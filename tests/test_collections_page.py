@@ -281,6 +281,41 @@ class Public(PageSetup):
         self.assertTrue(collections_page.update_page(page))
         self.assertFalse(os.path.exists(os.path.join(os.path.dirname(page), "art", "games")))
 
+    def test_never_replaces_folders_it_did_not_make(self):
+        self.thumb.return_value = self.png()
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        out = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name in ("art", "games"):
+            (out / name).mkdir()
+            (out / name / "my-photo.jpg").write_text("mine")
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            collections_page.write_page(str(out / "x.html"))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            games_page.write_local(str(out / "x.html"))
+        for name in ("art", "games"):
+            self.assertEqual((out / name / "my-photo.jpg").read_text(), "mine")
+        self.assertFalse((out / "x.html").exists())
+        (out / "art" / "my-photo.jpg").unlink()
+        (out / "games" / "my-photo.jpg").unlink()
+        for _ in range(2):  # its own folders (empty, then marked) are replaced
+            collections_page.write_page(str(out / "x.html"))
+            games_page.write_local(str(out / "x.html"))
+        self.assertTrue((out / "art" / collections_page.MARKER).exists())
+        self.assertTrue((out / "games" / collections_page.MARKER).exists())
+
+    def test_replaces_unmarked_folders_holding_only_page_files(self):
+        out = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (out / "art" / "games").mkdir(parents=True)
+        (out / "art" / "mario-box.webp").write_bytes(b"x")
+        (out / "art" / "games" / "0123-s.webp").write_bytes(b"x")
+        (out / "games" / "art" / "games").mkdir(parents=True)
+        for name in ("index.html", "page.css", "page.js", "art/games/0123-l.webp"):
+            (out / "games" / name).write_text("old")
+        collections_page.write_page(str(out / "x.html"))
+        games_page.write_local(str(out / "x.html"))
+        self.assertFalse((out / "art").exists())  # no art now: the old folder went
+        self.assertNotEqual((out / "games" / "index.html").read_text(), "old")
+
     def encodes(self, encode):
         return sum(1 for c in encode.call_args_list if c.args[0] == self.thumb.return_value)
 

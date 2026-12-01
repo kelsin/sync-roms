@@ -348,13 +348,35 @@ def _same_tree(a, b):
     return True
 
 
+MARKER = ".sync-roms-page"  # in every art/ and games/ folder the local pages write: only those are ever replaced
+
+
+def check_ours(folder, allowed):
+    """ui.fail unless folder is missing, holds MARKER or holds only files allowed (relative path, `/`-separated) accepts
+    (a folder written before the marker), so a page written next to the user's own art/ or games/ never deletes them."""
+    if not os.path.isdir(folder) or os.path.exists(os.path.join(folder, MARKER)):
+        return
+    for d, _, fs in os.walk(folder):
+        for f in fs:
+            if not allowed(os.path.relpath(os.path.join(d, f), folder).replace(os.sep, "/")):
+                ui.fail(f"{folder} wasn't made by sync-roms and would be replaced: write the page somewhere else with --out")
+
+
+def _art_file(rel):
+    """True for a file the local page writes in its art/: `<id>-<kind>.webp` or `games/<hash>-<s|l>.webp`."""
+    return rel.endswith(".webp") and (rel.count("/") == 0 or (rel.count("/") == 1 and rel.startswith("games/")))
+
+
 def _write_local(path, games, only_if_changed):
     """Write the local page and its pictures (`art/` beside it, replaced whole); True when written."""
     folder = os.path.dirname(os.path.abspath(path))
+    check_ours(os.path.join(folder, "art"), _art_file)
     os.makedirs(folder, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder) as staging:
         art_dir = os.path.join(staging, "art")
         html = render(games=games, art_dir=art_dir)
+        if os.path.isdir(art_dir):
+            store.write_text(os.path.join(art_dir, MARKER), "")
         existing = os.path.join(folder, "art")
         if only_if_changed:
             try:
