@@ -162,6 +162,27 @@ def _retroarch_part(serial, pkg, tmp, overlay=None):
     return cfg_entries(_pull_cfg(serial, remote, tmp), cfg_wanted(overlay)), remote
 
 
+def is_gamelist(text):
+    """False for text that is there but isn't a gamelist; None, empty or blank text is an empty gamelist."""
+    return not (text and text.strip() and "<gameList" not in text)
+
+
+def _pull_gamelist(serial, volume, folder, tmp):
+    """(remote path, gamelist text or None, ok) for an ES-DE folder's gamelist on the device; not ok, with a warning,
+    when it isn't a gamelist."""
+    remote = f"/storage/{volume}/ES-DE/gamelists/{folder}/gamelist.xml"
+    text = None
+    if adb.is_file(serial, remote):
+        local = os.path.join(tmp, "gamelists", folder, "gamelist.xml")
+        os.makedirs(os.path.dirname(local), exist_ok=True)
+        adb.pull(serial, remote, local)
+        text = _read(local)
+    if not is_gamelist(text):
+        ui.warn(f"Can't read {remote} as a gamelist: skipping it")
+        return remote, text, False
+    return remote, text, True
+
+
 def _esde_part(serial, volume, roms_dir, systems, tmp):
     """[(Entry, folder, gamelist text or None, label)] for the wanted ES-DE folders the device has."""
     folders = {s["folders"]["esde"] for s in systems if s.get("folders", {}).get("esde")}
@@ -169,15 +190,8 @@ def _esde_part(serial, volume, roms_dir, systems, tmp):
     for folder, label in esde_wanted(folders):
         if not adb.is_dir(serial, f"/storage/{volume}/{roms_dir}/{folder}"):
             continue
-        remote = f"/storage/{volume}/ES-DE/gamelists/{folder}/gamelist.xml"
-        text = None
-        if adb.is_file(serial, remote):
-            local = os.path.join(tmp, "gamelists", folder, "gamelist.xml")
-            os.makedirs(os.path.dirname(local), exist_ok=True)
-            adb.pull(serial, remote, local)
-            text = _read(local)
-        if text and text.strip() and "<gameList" not in text:
-            ui.warn(f"Can't read {remote} as a gamelist: skipping it")
+        _, text, ok = _pull_gamelist(serial, volume, folder, tmp)
+        if not ok:
             continue
         result.append((gamelist_entry(folder, text, label), folder, text, label))
     return result
@@ -202,12 +216,16 @@ def _write_esde(serial, volume, gamelists, tmp, failed):
         return
     adb.shell(serial, "am", "force-stop", ESDE_PACKAGE)
     try:
-        for entry, folder, text, label in gamelists:
+        for _, folder, _, label in gamelists:
+            # ES-DE saved its gamelist as it stopped: write into what is there now
+            remote, text, ok = _pull_gamelist(serial, volume, folder, tmp)
+            if not ok:
+                continue
+            entry = gamelist_entry(folder, text, label)
             if not applied.changed(entry):
                 continue
             local = os.path.join(tmp, "new-gamelists", folder, "gamelist.xml")
             _write(local, gamelist_apply(text, label))
-            remote = f"/storage/{volume}/ES-DE/gamelists/{folder}/gamelist.xml"
             adb.shell(serial, "mkdir", "-p", posixpath.dirname(remote))
             if _push(serial, local, remote, failed):
                 applied.show([entry], False)

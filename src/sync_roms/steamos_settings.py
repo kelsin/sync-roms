@@ -103,8 +103,22 @@ def _write(path, text, failed):
     return True
 
 
+def _read_gamelist(path):
+    """(gamelist text or None, ok) for the gamelist at path; not ok, with a warning, when it can't be read or isn't a
+    gamelist."""
+    try:
+        text = _read(path) if os.path.isfile(path) else None
+    except (OSError, UnicodeDecodeError) as e:
+        ui.warn(f"Can't read {path}: {e}; skipping it")
+        return None, False
+    if not android_settings.is_gamelist(text):
+        ui.warn(f"Can't read {path} as a gamelist: skipping it")
+        return text, False
+    return text, True
+
+
 def _esde_part(base, layout, systems):
-    """[(Entry, gamelist path, text or None, label)] for the wanted ES-DE folders the card has; [] with a warning when this
+    """[(Entry, gamelist path, text or None, label, ES-DE folder)] for the wanted ES-DE folders the card has; [] with a warning when this
     computer's ES-DE doesn't serve the card."""
     roms = os.path.join(base, layout["roms_dir"])
     have = {s["folders"]["esde"] for s in systems if s.get("folders", {}).get("esde")}
@@ -119,15 +133,10 @@ def _esde_part(base, layout, systems):
     result = []
     for folder, label in wanted:
         path = os.path.join(gamelists, folder, "gamelist.xml")
-        try:
-            text = _read(path) if os.path.isfile(path) else None
-        except (OSError, UnicodeDecodeError) as e:
-            ui.warn(f"Can't read {path}: {e}; skipping it")
+        text, ok = _read_gamelist(path)
+        if not ok:
             continue
-        if text and text.strip() and "<gameList" not in text:
-            ui.warn(f"Can't read {path} as a gamelist: skipping it")
-            continue
-        result.append((android_settings.gamelist_entry(folder, text, label), path, text, label))
+        result.append((android_settings.gamelist_entry(folder, text, label), path, text, label, folder))
     return result
 
 
@@ -136,8 +145,13 @@ def _write_esde(gamelists, failed):
             "ES-DE is open and rewrites its gamelists when it quits: quit it first. Write the gamelists now?", default=False):
         print(ui.dim("↩️  Left ES-DE's gamelists as they are"))
         return
-    for entry, path, text, label in gamelists:
-        if applied.changed(entry) and _write(path, android_settings.gamelist_apply(text, label), failed):
+    for _, path, _, label, folder in gamelists:
+        # ES-DE saves its gamelists as it quits: write into what is there now, not what was read before
+        fresh, ok = _read_gamelist(path)
+        if not ok:
+            continue
+        entry = android_settings.gamelist_entry(folder, fresh, label)
+        if applied.changed(entry) and _write(path, android_settings.gamelist_apply(fresh, label), failed):
             applied.show([entry], False)
 
 

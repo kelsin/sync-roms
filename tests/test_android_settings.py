@@ -167,6 +167,12 @@ class Gamelist(unittest.TestCase):
         text = BLOCK.replace("FCEUmm", "A &amp; B") + "<gameList />\n"
         self.assertFalse(applied.changed(android_settings.gamelist_entry("x", text, "A & B")))
 
+    def test_is_gamelist(self):
+        for text in (None, "", " \n", "<gameList />\n", '<?xml version="1.0"?>\n<gameList>\n</gameList>\n'):
+            self.assertTrue(android_settings.is_gamelist(text), repr(text))
+        for text in ("not xml", '<?xml version="1.0"?>\n<other />\n'):
+            self.assertFalse(android_settings.is_gamelist(text), repr(text))
+
 
 class EsdeWanted(helpers.DataDir):
     def test_maps_cores(self):
@@ -535,6 +541,22 @@ class Apply(helpers.DataDir):
         with self.assertRaises(RuntimeError):
             self.run_apply()
         self.assertEqual([n for n in self.names() if n in ("force-stop", "start")], ["force-stop", "start"])
+
+    def test_apply_rereads_gamelist_changed_while_esde_closes(self):
+        usersettings.save_settings({"syncthing": True})
+        gamelist = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"
+        self.files[self.cfg_path] = self.synced_cfg()
+        self.files[gamelist] = '<?xml version="1.0"?>\n<gameList>\n</gameList>\n'
+        real = self.shell
+
+        def shell(serial, *words, check=True):
+            if words[:2] == ("am", "force-stop"):  # ES-DE saves its gamelist as it quits
+                self.files[gamelist] = '<?xml version="1.0"?>\n<gameList>\n<game><playcount>7</playcount></game>\n</gameList>\n'
+            return real(serial, *words, check=check)
+        with mock.patch.object(adb, "shell", shell):
+            self.assertEqual(self.run_apply(), 0)
+        self.assertIn("<playcount>7</playcount>", self.files[gamelist])
+        self.assertIn("FCEUmm", self.files[gamelist])
 
     def test_apply_skips_gamelist_that_is_not_a_gamelist(self):
         usersettings.save_settings({"syncthing": True})
