@@ -63,6 +63,12 @@ class CfgWanted(helpers.DataDir):
                     "input_menu_toggle_gamepad_combo": "0", "input_exit_emulator_axis": "nul"}
         self.assertEqual({k: w[k] for k in expected}, expected)
 
+    def test_hotkey_button_from_device(self):
+        nova = android_settings.cfg_wanted(device_id="retroid-pocket-nova")
+        self.assertEqual(nova["input_enable_hotkey_btn"], "98")
+        self.assertEqual(nova["input_exit_emulator_btn"], "108")
+        self.assertEqual(android_settings.cfg_wanted(device_id="retroid-pocket-5")["input_enable_hotkey_btn"], "109")
+
     def test_hotkeys_clear_a_vendor_preset(self):
         text = ('input_enable_hotkey_btn = "109"\ninput_exit_emulator_btn = "108"\ninput_state_slot_decrease_btn = "104"\n'
                 'input_state_slot_increase_btn = "105"\ninput_toggle_fast_forward_btn = "96"\ninput_hold_fast_forward_btn = "105"\n')
@@ -614,6 +620,12 @@ class Apply(helpers.DataDir):
         self.assertEqual(self.run_apply(), 0)
         self.assertEqual(self.names(), ["wait_closed", "push"])
         self.assertIn('cloud_sync_enable = "false"', self.files[self.cfg_path])
+
+    def test_apply_binds_the_devices_hotkey_button(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        with mock.patch.object(bezels, "files", lambda d: {}):
+            self.assertEqual(self.run_apply(device_id="retroid-pocket-nova"), 0)
+        self.assertIn('input_enable_hotkey_btn = "98"', self.files[self.cfg_path])
 
     def test_apply_restarts_esde_after_writing_gamelists(self):
         usersettings.save_settings({"syncthing": True})

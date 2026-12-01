@@ -20,7 +20,9 @@ class Shape(unittest.TestCase):
 
     def test_android_covers_every_button(self):
         d = self.d
-        self.assertEqual({s["button"] for s in d["scheme"]} | {"Select"}, set(d["android"]))
+        device_hotkeys = {dev["hotkey"] for dev in store.repo_json("devices") if "hotkey" in dev}
+        self.assertEqual({s["button"] for s in d["scheme"]} | {"Select"} | device_hotkeys, set(d["android"]))
+        self.assertEqual(d["android"]["M1"], "98")
         self.assertEqual(d["android"]["Start"], "108")
         self.assertEqual(d["android"]["Select"], "109")
         self.assertEqual(d["android"]["R2"], "105")

@@ -20,14 +20,16 @@ XML_DECLARATION = '<?xml version="1.0"?>\n'
 BLOCK = re.compile(r"<alternativeEmulator>\s*<label>(.*?)</label>\s*</alternativeEmulator>[ \t]*\r?\n?", re.S)
 
 
-def hotkeys():
-    """{key: value} binding the hotkey scheme by Android keycode, with the other hotkeys unbound."""
+def hotkeys(device_id=None):
+    """{key: value} binding the hotkey scheme by Android keycode, with the other hotkeys unbound; the hotkey button is
+    the device's `hotkey`, else Select."""
     data = store.repo_json("hotkeys")
+    device = next((d for d in store.repo_json("devices") if d["id"] == device_id), {})
     wanted = {}
     for entry in data["scheme"]:
         wanted[entry["retroarch"] + "_btn"] = data["android"][entry["button"]]
         wanted[entry["retroarch"] + "_axis"] = "nul"
-    wanted["input_enable_hotkey_btn"] = data["android"]["Select"]
+    wanted["input_enable_hotkey_btn"] = data["android"][device.get("hotkey", "Select")]
     wanted["input_enable_hotkey_axis"] = "nul"
     for stem in data["android_clear"]:
         wanted[stem + "_btn"] = wanted[stem + "_axis"] = "nul"
@@ -35,7 +37,7 @@ def hotkeys():
     return wanted
 
 
-def cfg_wanted(overlay_dir=None, platform="android"):
+def cfg_wanted(overlay_dir=None, platform="android", device_id=None):
     """{key: value} for retroarch.cfg (platform "steamos": no save folders, overlay folder or hotkeys, which EmuDeck sets itself): the RetroArch preferences, the Syncthing save settings (when on), RetroAchievements, the overlay folder (when given), the hotkeys, then Cloud Sync cleared."""
     wanted = dict(store.repo_json("retroarch")["settings"])
     if spruce_syncthing.enabled():
@@ -53,7 +55,7 @@ def cfg_wanted(overlay_dir=None, platform="android"):
     if platform == "android":
         if overlay_dir:
             wanted["overlay_directory"] = overlay_dir
-        wanted.update(hotkeys())
+        wanted.update(hotkeys(device_id))
     wanted.update(CLOUD_SYNC)
     return wanted
 
@@ -153,13 +155,13 @@ def _pull_cfg(serial, remote, tmp):
     return _read(local)
 
 
-def _retroarch_part(serial, pkg, tmp, overlay=None):
+def _retroarch_part(serial, pkg, tmp, overlay=None, device_id=None):
     """(entries, remote path) for retroarch.cfg; ([], path) with a warning when it can't be read."""
     remote = f"/storage/emulated/0/Android/data/{pkg}/files/{CFG}"
     if not adb.is_file(serial, remote):
         ui.warn(f"Can't read RetroArch's settings at {remote}: skipping them")
         return [], remote
-    return cfg_entries(_pull_cfg(serial, remote, tmp), cfg_wanted(overlay)), remote
+    return cfg_entries(_pull_cfg(serial, remote, tmp), cfg_wanted(overlay, device_id=device_id)), remote
 
 
 def is_gamelist(text):
@@ -197,11 +199,11 @@ def _esde_part(serial, volume, roms_dir, systems, tmp):
     return result
 
 
-def _write_retroarch(serial, pkg, remote, tmp, failed, overlay=None):
+def _write_retroarch(serial, pkg, remote, tmp, failed, overlay=None, device_id=None):
     """Wait for RetroArch to close (it rewrites its cfg on quit), then set what is still wrong in the fresh cfg."""
     android.wait_closed(serial, pkg)
     text = _pull_cfg(serial, remote, tmp)
-    entries = cfg_entries(text, cfg_wanted(overlay))
+    entries = cfg_entries(text, cfg_wanted(overlay, device_id=device_id))
     if not any(applied.changed(e) for e in entries):
         return
     local = os.path.join(tmp, "new-" + CFG)
@@ -491,7 +493,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
         ui.warn(f"Can't list the bezels in storage: {e}")
     try:
         android_releases.update(dry_run)
-        ra_entries, cfg_remote = _retroarch_part(serial, pkg, tmp, overlay) if pkg else ([], None)
+        ra_entries, cfg_remote = _retroarch_part(serial, pkg, tmp, overlay, device_id) if pkg else ([], None)
         gamelists = _esde_part(serial, target.volume, layout["roms_dir"], systems, tmp)
         esde_entries = [g[0] for g in gamelists]
         if dry_run:
@@ -503,7 +505,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
             _obtainium_part(serial, True)
             return 1 if failed else 0
         if any(applied.changed(e) for e in ra_entries):
-            _write_retroarch(serial, pkg, cfg_remote, tmp, failed, overlay)
+            _write_retroarch(serial, pkg, cfg_remote, tmp, failed, overlay, device_id)
         if any(applied.changed(e) for e in esde_entries):
             _write_esde(serial, target.volume, gamelists, tmp, failed)
         _apk_part(serial, target, tmp, False, failed)
