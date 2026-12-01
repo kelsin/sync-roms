@@ -140,6 +140,46 @@ class RawContentTest(unittest.TestCase):
         self.assertEqual(renames, [("a.gba", "b.gba")])
 
 
+class StorageReadsTest(unittest.TestCase):
+    """Storage files are fingerprinted (a ranged read each) only when they could match a local leftover."""
+
+    def test_no_reads_for_files_of_other_sizes(self):
+        reads = []
+        remote = {f"f{i}.bin": (100 + i, '"-"') for i in range(5)}
+        with mock.patch.object(s3, "read_range", lambda *a: reads.append(a) or b""):
+            matched, only_local, only_bucket = diff.match_content(
+                {"a.bin": 7}, remote, lambda p: ("raw", 7, None),
+                lambda p, size, etag: diff.bucket_fingerprint(p, size, etag))
+        self.assertEqual(reads, [])
+        self.assertEqual((matched, only_local, len(only_bucket)), ([], ["a.bin"], 5))
+
+    def test_non_zip_bucket_fingerprint_needs_no_read(self):
+        with mock.patch.object(s3, "read_range", side_effect=AssertionError("read")):
+            self.assertEqual(diff.bucket_fingerprint("b/a.gba", 5, '"m"'), ("raw", 5, "m"))
+            self.assertEqual(diff.bucket_fingerprint("b/a.gba", 5, '"m-2"'), ("raw", 5, None))
+
+    def test_a_local_zip_still_reads_storage_zips(self):
+        seen = []
+        diff.match_content({"a.zip": 7}, {"b.zip": (9, '"-"')}, lambda p: Z(1),
+                           lambda p, size, etag: seen.append(p) or Z(1))
+        self.assertEqual(seen, ["b.zip"])
+
+    def test_a_renamed_zip_container_not_named_zip_matches(self):
+        # a .pk3 is a zip inside, but only .zip files are read as zips in storage, so the local side mustn't either
+        import hashlib
+        import tempfile
+        data = make_zip({"maps/e1m1.wad": b"doom" * 100})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "mod.pk3")
+            with open(path, "wb") as f:
+                f.write(data)
+            result = diff.match_content(
+                {"mod.pk3": len(data)}, {"Mod (renamed).pk3": (len(data), f'"{hashlib.md5(data).hexdigest()}"')},
+                lambda p: diff.local_fingerprint(os.path.join(tmp, p)), diff.bucket_fingerprint,
+                md5=lambda p: diff.file_md5(os.path.join(tmp, p)))
+        self.assertEqual(result, ([("mod.pk3", "Mod (renamed).pk3")], [], []))
+
+
 class SameBytesTest(unittest.TestCase):
     """diff.same_bytes compares a local file with a storage file through s3.read_range."""
 
