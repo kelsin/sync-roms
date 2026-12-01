@@ -477,6 +477,14 @@ class ChdTest(unittest.TestCase):
         self.assertEqual(self.files(), ["Game.chd", "Game.dkey"])
         self.assertEqual([c[-2:] for c in fake.calls if c[1] == "createdvd"], [["-c", "zstd"]])
 
+    def test_psx_archive_keeps_its_sbi_libcrypt_file_beside_the_chd(self):
+        psx = next(s for s in store.repo_json("systems") if s["bucket"] == "psx")
+        self.touch("Game.zip")
+        with mock.patch.object(external, "run_tool", FakeTools(archive=["Game.cue", "Game.bin", "Game.sbi"])):
+            error = chd.chd_archive(self.tools, psx["chd"], os.path.join(self.dir, "Game.zip"))
+        self.assertIsNone(error)
+        self.assertEqual(self.files(), ["Game.chd", "Game.sbi"])
+
     def test_psn_archive_is_extracted_to_its_pkg_and_rap_files(self):
         self.touch("Game.rar")
         with mock.patch.object(external, "run_tool", FakeTools(archive=["Game.pkg", "UP0001.rap", "cover.jpg"])) as fake:
@@ -698,7 +706,7 @@ class ChdTest(unittest.TestCase):
 
     def test_shipped_chd_settings(self):
         systems = {s["bucket"]: s for s in store.repo_json("systems")}
-        self.assertEqual(systems["psx"]["chd"], {"mode": "cd"})
+        self.assertEqual(systems["psx"]["chd"], {"mode": "cd", "keep": [".sbi"]})
         self.assertEqual(systems["wii"]["chd"], {"mode": "extract"})
         self.assertEqual(systems["ps2"]["chd"], {"mode": "dvd", "codec": "zlib"})
         self.assertEqual(systems["ps3"]["chd"], PS3["chd"])

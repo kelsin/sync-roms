@@ -586,7 +586,7 @@ sync-roms prepare ~/roms/psx
 
 | `mode` | Systems | What happens |
 |---|---|---|
-| `cd` | Sega CD, Saturn, TurboGrafx-CD, PC-FX, Neo Geo CD, PS1, 3DO, Dreamcast | `chdman createcd` from the `.cue`/`.gdi`/`.toc` (or `.iso`) |
+| `cd` | Sega CD, Saturn, TurboGrafx-CD, PC-FX, Neo Geo CD, PS1, 3DO, Dreamcast | `chdman createcd` from the `.cue`/`.gdi`/`.toc` (or `.iso`); PS1 archives also keep their `.sbi` (LibCrypt) files beside the `.chd` |
 | `dvd` | PS2, PS3, PSP | `chdman createdvd` for `.iso` files plus the system's `args` (PSP `-hs 2048`) and `-c` with its `codec` (PS2 `zlib`, PS3 `zstd`); bin/cue games use `createcd`, with `cdzl` for `zlib`. A `.chd` already there that isn't in its system's `codec` is recompressed. PS3 archives also keep their `.pkg`, `.rap`, `.dkey` and `.key` files (the system's `keep` list) beside the `.chd`s, so a PSN `.rar` just extracts to its PKG and RAP files for installing and an encrypted disc keeps the key it needs; an archive's other files (covers, readmes) are dropped. PS3 chds only load in ARMSX3 (Android), not in RPCS3, aPS3e or RPCSX |
 | `extract` | GameCube, Wii, PC-98 | archives are unzipped and the files (e.g. `.rvz`) left as they are; nothing is converted |
 | `xiso` | Xbox | archives are unzipped, then each `.iso` is rewritten as an optimized xiso with `extract-xiso -r` into a hidden folder (a loose `.iso` is copied there first, an unpacked one is rewritten directly), and the result replaces the original only once `extract-xiso -l` lists it cleanly; isos already in xiso format are left alone |
