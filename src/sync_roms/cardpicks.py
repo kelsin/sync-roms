@@ -79,6 +79,7 @@ class CardPicks:
         self.before_excluded = store.card_excluded(name, self.cards)
         self.variants, self.parents = tags.variant_index()
         self.system_names = {x["bucket"]: store.short_name(x) for x in store.repo_json("systems")}
+        self._systems_by_bucket = {x["bucket"]: x for x in store.repo_json("systems")}
         locked = store.card_locked_games(self._entry(), {c["id"]: c for c in colls.load_collections()})
         self.locked_from = {b: {g["bucket"]: g["from"] for g in games} for b, games in locked.items()}
         # the current surprises' keys by system, whatever label locked_from gave them (a collection's comes first)
@@ -124,6 +125,11 @@ class CardPicks:
         if bucket in self._systems:
             return self._systems[bucket].excluded
         return self._excluded.setdefault(bucket, set(self.before_excluded.get(bucket, ())))
+
+    def plays(self, key):
+        """Whether the card's device (and layout) plays the system of a bucket key."""
+        system = self._systems_by_bucket.get(key.partition("/")[0])
+        return system is not None and store.system_applies(system, *self.setup)
 
     def on_card(self, key):
         """Whether a variant's bucket key is synced by the card as edited so far."""

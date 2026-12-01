@@ -1111,8 +1111,14 @@ class Flow(DataDir):
             self.assertIsNone(cardedit.edit_card("c"))
         self.assertEqual(len(script.calls), 1)  # no system list again
 
+    def device_plays_psx(self):
+        """The device plays psx too, as the variants on it need."""
+        self.enterContext(mock.patch.dict(DEVICE, systems=PSX_DEVICE["systems"]))
+
     def with_variants(self, *variants):
         """tags.json with gba/Ruby.zip tagged and given the variants."""
+        if any(v["bucket"].startswith("psx/") for v in variants):
+            self.device_plays_psx()
         storage_tags(self, {"tags": {"pk": {"name": "Pokemon", "emoji": "🔴"}}, "declined": {},
                             "games": {"gba/Ruby.zip": {"tags": ["pk"], "variants": list(variants)}}})
 
@@ -1207,6 +1213,23 @@ class Flow(DataDir):
         self.assertEqual(store.card_games("c"), {"gba": [g("gba/Zelda.zip")], "gb": [g("gb/Red.gb")],
                                                  "psx": [g("psx/x.chd")]})
         self.assertEqual(store.card_excluded("c"), {"gba": ["gba/Ruby.zip"]})
+
+    def test_v_leaves_a_variant_the_device_does_not_play_alone(self):
+        self.with_variants({"bucket": "nds/x.nds", "note": "DS: x"})
+        self.card(games={"gba": [g("gba/Zelda.zip")]})
+        before = store.card_games("c")
+
+        def press_v(labels, kw):
+            self.assertNotIn("v adds it", kw["row_note"](labels.index("Ruby.zip")))
+            return (cardedit.VARIANT_KEY, labels.index("Ruby.zip"))
+
+        def unchanged(labels, kw):
+            self.assertEqual(kw["extras"][labels.index("Ruby.zip")][-2][0], "")
+            return kw["session"]["sel"]
+        with mock.patch.object(edit, "note") as note:
+            self.run_system(press_v, unchanged)
+        note.assert_called_once()
+        self.assertEqual(store.card_games("c"), before)
 
     def test_v_counts_the_variant_in_the_status(self):
         self.with_variants(self.RED)
@@ -1327,6 +1350,7 @@ class Flow(DataDir):
 
     def test_the_variants_list_reopens_on_the_same_variant_or_the_nearest_after_s_or_c(self):
         x, y = {"bucket": "psx/x.chd", "note": "PS1: x"}, {"bucket": "psx/y.chd", "note": "PS1: y"}
+        self.device_plays_psx()
         storage_tags(self, {"tags": {"pk": {"name": "Pokemon", "emoji": "🔴"}}, "declined": {},
                             "games": {"gba/Ruby.zip": {"tags": ["pk"], "variants": [self.RED, x, y]},
                                       "psx/x.chd": {"tags": ["pk"]}, "psx/y.chd": {"tags": ["pk"]}}})

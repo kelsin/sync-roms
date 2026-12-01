@@ -871,7 +871,7 @@ def _variant_mark(picks, key, on_card=None):
     """The row column marking a game one of whose variants is on the card (blank otherwise). on_card: picks.on_card,
     or a quicker answer from states already worked out."""
     on_card = on_card or picks.on_card
-    on = any(on_card(v["bucket"]) for v in picks.variants.get(key, ()))
+    on = any(on_card(v["bucket"]) for v in picks.variants.get(key, ()) if picks.plays(v["bucket"]))
     return ("  🔀 variant", "cyan") if on else ("", "dim")
 
 
@@ -883,7 +883,10 @@ def _locked_note(sp, key):
 def _toggle_variant(picks, key, title):
     """v on a game row: toggle its variant on the card, picked from a list when it has several. The variant's system
     bucket, or None when none was."""
-    found = picks.variants.get(key, [])
+    found = [v for v in picks.variants.get(key, []) if picks.plays(v["bucket"])]
+    if not found and picks.variants.get(key):
+        edit.note("ℹ️  This card's device doesn't play the variant's system.")
+        return None
     if len(found) > 1:
         all_found, frozen, at = found, None, None  # at: the highlighted variant's place in all_found
         while True:  # t edits the highlighted variant's tags, then the list opens again on its row
@@ -998,7 +1001,7 @@ def _games_pass(title, shown, picks, sps, files_of, start, work, capacity, to_fe
         result = picker.filter_list(
             title, [r[3] for r in shown], multi=True, initial=[start[k] for k in keys], **cols.kwargs(extras), status=status,
             row_note=lambda i: edit.variant_line(keys[i], picks.variants, picks.parents, picks.system_names,
-                                                 picks.on_card),
+                                                 picks.on_card, picks.plays),
             session=session, note_text=lambda i: edit.note_text(sp_of[i].games, keys[i]),
             on_note=lambda i, text: edit.save_note(
                 sp_of[i].games, keys[i], text,

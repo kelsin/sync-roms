@@ -93,7 +93,7 @@ class EditorColumnsTest(unittest.TestCase):
     def test_variant_picker_flag_extras(self):
         picks = types.SimpleNamespace(
             variants={"gba/A.zip": [{"bucket": "gba/A (Japan).zip", "note": "x"}, {"bucket": "gba/A (USA).zip", "note": "y"}]},
-            on_card=lambda b: False)
+            on_card=lambda b: False, plays=lambda b: True)
         seen = {}
 
         def fake(title, labels, **kw):

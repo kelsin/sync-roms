@@ -247,12 +247,15 @@ def valid_card_name(name, existing):
     return None
 
 
-def variant_line(key, variants, parents, system_names, on=None):
+def variant_line(key, variants, parents, system_names, on=None, plays=None):
     """The note under a game row about its variants, or a variant row's canonical game; "" for neither.
 
     on is None for a read-only view, else a callable(variant bucket) -> bool saying whether it is on the card.
+    plays, when given, is a callable(variant bucket) -> bool; variants it rejects are left out.
     """
     found = variants.get(key)
+    if found and plays:
+        found = [v for v in found if plays(v["bucket"])]
     if found:
         if on is None:
             notes = "; ".join(v["note"] for v in found)
