@@ -238,8 +238,9 @@ OBTAINIUM = "dev.imranr.obtainium"
 
 
 def apk_rules(card_name, play_store=False):
-    """A function of an APK's file name: None to install it, else why this card's device skips it. play_store: whether
-    the device has Google Play (`no_play_store` rules skip it then)."""
+    """A function of an APK's file name and optionally its package id: None to install it, else why this card's device skips
+    it. A rule has a `prefix` (the start of the file name) or a `package` (equal to the package id). play_store: whether the
+    device has Google Play (`no_play_store` rules skip it then)."""
     card = store.saved_card(card_name)
     device_id = card.get("device", "full")
     data = store.repo_json("device-systems")
@@ -249,11 +250,14 @@ def apk_rules(card_name, play_store=False):
     rules = store.repo_json("android-apks")["apks"]
     proxy_on = store.card_flag(card, "raofflineproxy")
 
-    def reason(name):
+    def reason(name, package=None):
         if raofflineproxy.APK_NAME.fullmatch(name) and not proxy_on:
             return "RAOfflineProxy is off for this card"
         for rule in rules:
-            if not name.lower().startswith(rule["prefix"].lower()):
+            if "package" in rule:
+                if rule["package"] != package:
+                    continue
+            elif not name.lower().startswith(rule["prefix"].lower()):
                 continue
             if rule.get("never"):
                 return "not needed"

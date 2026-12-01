@@ -44,7 +44,7 @@ class Names(unittest.TestCase):
         self.assertEqual(android_releases.stored_name(OBT, "v1/2 b", "app-arm64-v8a-release.apk"), "obtainium-v1_2_b.apk")
 
     def test_load(self):
-        self.assertIn("eden", {s["id"] for s in android_releases.load()})
+        self.assertEqual({s["id"] for s in android_releases.load()}, {"obtainium"})
 
 
 class Refresh(unittest.TestCase):

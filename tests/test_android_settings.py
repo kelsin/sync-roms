@@ -714,9 +714,9 @@ def tier_rule(repo_json):
 
 
 class ApkRules(helpers.DataDir):
-    def rule(self, device, name, play_store=False, **card):
+    def rule(self, device, name, play_store=False, package=None, **card):
         self.write_json("cards.json", {"c": {"device": device, "layout": "esde", **card}})
-        return android_settings.apk_rules("c", play_store)(name)
+        return android_settings.apk_rules("c", play_store)(name, package)
 
     def test_never(self):
         self.enterContext(mock.patch.object(store, "repo_json", never_rule(store.repo_json)))
@@ -731,17 +731,21 @@ class ApkRules(helpers.DataDir):
         self.write_json("device-systems.json", {"retroid-pocket-mini": {"add": ["switch"]}})
         self.assertEqual(self.rule("retroid-pocket-mini", "gamenative-1.apk"), "device is below the Nova's tier")
 
-    def test_systems(self):
-        self.assertIsNone(self.rule("retroid-pocket-nova", "Eden-1.apk"))
-        self.assertEqual(self.rule("retroid-pocket-mini", "Eden-1.apk"), "device doesn't play Switch")
-        self.assertIsNone(self.rule("full", "eden.apk"))
+    def test_package_rules(self):
+        eden = "dev.eden.eden_emulator.nightly"
+        self.assertIsNone(self.rule("retroid-pocket-nova", "", package=eden))
+        self.assertEqual(self.rule("retroid-pocket-mini", "", package=eden), "device doesn't play Switch")
+        self.assertIsNone(self.rule("full", "", package=eden))
         self.write_json("device-systems.json", {"retroid-pocket-mini": {"add": ["switch"]}})
-        self.assertIsNone(self.rule("retroid-pocket-mini", "Eden-1.apk"))
+        self.assertIsNone(self.rule("retroid-pocket-mini", "", package=eden))
+        gba = "io.github.kyannon.gbads"
+        self.assertIsNone(self.rule("retroid-pocket-duo", "", package=gba))
+        self.assertEqual(self.rule("retroid-pocket-nova", "", package=gba), "not a dual-screen device")
+        self.assertIsNone(self.rule("full", "", package=gba))
 
-    def test_dual_screen(self):
-        self.assertIsNone(self.rule("retroid-pocket-duo", "gba-ds.apk"))
-        self.assertEqual(self.rule("retroid-pocket-nova", "gba-ds.apk"), "not a dual-screen device")
-        self.assertIsNone(self.rule("full", "gba-ds.apk"))
+    def test_file_names_no_longer_match_package_rules(self):
+        self.assertIsNone(self.rule("retroid-pocket-mini", "Eden-1.apk"))
+        self.assertIsNone(self.rule("retroid-pocket-nova", "gba-ds.apk"))
 
     def test_no_play_store(self):
         for device in ("magicx-zero40", "retroid-pocket-nova", "full"):
