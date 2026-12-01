@@ -189,6 +189,8 @@ def scan(base, layout_name, layout, systems, retroarch_dir=None):
                 if shared:  # a NextUI state keeps the ROM's extension ("Game.zip.state")
                     found = (stems.get(stem) or stems.get(retroarch_name(stem)[:-4], set())) & shared
                 else:
+                    if _minui(layout) and stem not in stems and (alt := retroarch_name(stem)[:-4]) in stems:
+                        stem = alt  # a NextUI state keeps the ROM's extension ("Game.gba.state")
                     found = {system} if system else stems.get(stem, set())
                     if system and in_rom_folders and system not in stems.get(stem, set()):
                         found = set()

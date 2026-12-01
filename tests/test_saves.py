@@ -551,6 +551,7 @@ class StashCommandTest(CommandTest):
         self.assertEqual(sorted(by_core, key=str), [None, "mgba"])
         self.assertEqual(self.read_file(by_core[None]["dir"], "Game.srm"), "save")
         self.assertEqual(by_core[None]["system"], "gba")
+        self.assertEqual({s["game"] for s in by_core.values()}, {"Game"})
 
     def test_stash_end_to_end(self):
         base = self.onion_card()
