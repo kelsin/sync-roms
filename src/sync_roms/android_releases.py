@@ -86,3 +86,11 @@ def refresh(dry_run):
         except (OSError, http.client.HTTPException, drivers.NoAsset, ValueError, KeyError, TypeError,
                 zipfile.BadZipFile, *s3.ERRORS) as e:
             ui.warn(f"Couldn't update {source['name']}: {e}")
+
+
+def update(dry_run):
+    """Refresh the tracked APKs when storage can be written, else say the ones it has are used."""
+    if drivers.can_write():
+        refresh(dry_run)
+    else:
+        print(ui.dim("📦 no write access to storage: using the APKs it has"))

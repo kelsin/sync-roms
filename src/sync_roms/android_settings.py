@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_syncthing, apk, applied, bezels, inventory, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_releases, android_syncthing, apk, applied, bezels, inventory, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
@@ -438,6 +438,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
     except s3.ERRORS as e:
         ui.warn(f"Can't list the bezels in storage: {e}")
     try:
+        android_releases.update(dry_run)
         ra_entries, cfg_remote = _retroarch_part(serial, pkg, tmp, overlay) if pkg else ([], None)
         gamelists = _esde_part(serial, target.volume, layout["roms_dir"], systems, tmp)
         esde_entries = [g[0] for g in gamelists]

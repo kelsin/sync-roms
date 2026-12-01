@@ -170,3 +170,20 @@ class Refresh(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Update(unittest.TestCase):
+    def test_update_without_write_access_calls_nothing(self):
+        out = io.StringIO()
+        with (mock.patch.object(android_releases.drivers, "can_write", lambda: False),
+              mock.patch.object(github, "json", side_effect=AssertionError("GitHub called")),
+              mock.patch.object(android_releases, "refresh", side_effect=AssertionError("refreshed")),
+              contextlib.redirect_stdout(out)):
+            android_releases.update(False)
+        self.assertIn("no write access to storage: using the APKs it has", out.getvalue())
+
+    def test_update_with_write_access_refreshes(self):
+        with (mock.patch.object(android_releases.drivers, "can_write", lambda: True),
+              mock.patch.object(android_releases, "refresh") as refresh):
+            android_releases.update(True)
+        refresh.assert_called_once_with(True)
