@@ -351,19 +351,11 @@ def move_references(bucket, renames):
         if moves and s3.move_keys(moves):
             ui.warn("Some scraped media weren't moved with their ROMs; `sync-roms refresh` scrapes them again")
 
-    def state():
-        scrape_state.move_matches(bucket, renames)
-        for old, _ in renames:
-            scrape_state.clear_notgame(bucket, old)
-            scrape_state.clear_unknown(bucket, old)
-            scrape_state.mark_nomedia(bucket, old, ())
-            scrape_state.forget_hashes(bucket, old)
-        scrape_state.flush()
-
     for what, step in (("tags", lambda: tags.retarget_many(keys)), ("metadata", metadata),
                        ("card picks, collections and surprise history",
                         lambda: bbs.move_references({old: (new, names.title(new)) for old, new in keys.items()})),
-                       ("scraped media", media), ("scrape state", state)):
+                       ("scraped media", media),
+                       ("scrape state", lambda: scrape_state.move_roms(bucket, renames))):
         try:
             step()
         except (*s3.ERRORS, ValueError) as e:

@@ -237,17 +237,6 @@ def _media_moves(old_file, new_file):
     return moves
 
 
-def _move_state(old_file, new_file):
-    """Give the new revision the old one's manual ScreenScraper match and forget the rest of the old one's scrape
-    state (non-game, unknown, not-offered media, hashes): that was about another file."""
-    scrape_state.move_match("pico8", old_file, new_file)
-    scrape_state.clear_notgame("pico8", old_file)
-    scrape_state.clear_unknown("pico8", old_file)
-    scrape_state.mark_nomedia("pico8", old_file, ())
-    scrape_state.forget_hashes("pico8", old_file)
-    scrape_state.flush()
-
-
 def _download(cart, tmp):
     """The cart's .p8.png saved in tmp; None (a warning) when what came isn't a PNG."""
     data = _fetch(cart_url(cart["file"]))
@@ -306,7 +295,7 @@ def add_carts(todo, fetch, tmp, source=None):
             moves = _media_moves(old_file, c["file"])
             if moves and s3.move_keys(moves):
                 code = 1
-            _move_state(old_file, c["file"])
+            scrape_state.move_roms("pico8", [(old_file, c["file"])])
             try:
                 retarget(old, key, titles[key])
             except (*s3.ERRORS, ValueError) as e:  # the references still name the old revision, so it stays

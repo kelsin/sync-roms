@@ -233,6 +233,17 @@ def move_matches(system, moves):
         _write(_key(system, MATCHES), lambda data: _apply(data, changes))
 
 
+def move_roms(system, moves):
+    """Hand each renamed ROM's scrape state over, for (old, new) of moves: new gets old's manual match, and the rest of
+    old's state (non-game, kept for later, unknown, not-offered media, hashes) is forgotten: it was about another file."""
+    move_matches(system, moves)
+    clear_reviewed(f"{system}/{old}" for old, _ in moves)
+    for old, _ in moves:
+        mark_nomedia(system, old, ())
+        forget_hashes(system, old)
+    flush()
+
+
 def is_unknown(system, rom):
     with _lock:
         return _get(UNKNOWN, system, rom) is not None
