@@ -24,6 +24,7 @@ class Cdn:
         self.endpoint = endpoint
         self.profile = profile
         self._client = None
+        self._have = None  # the bucket's keys, listed once by offload and kept current
 
     @classmethod
     def from_settings(cls):
@@ -79,7 +80,9 @@ class Cdn:
         if not files:
             return urls
         if not dry_run:
-            have = self.keys()
+            if self._have is None:
+                self._have = self.keys()
+            have = self._have
             new = {}  # one upload per key, however many files share it
             for _, (path, key) in sorted(files.items()):
                 if key not in have:
@@ -87,6 +90,7 @@ class Cdn:
             todo = [(path, key) for key, path in new.items()]
             if todo:
                 self._upload(todo)
+                have.update(key for _, key in todo)
         for path, _ in files.values():
             os.remove(path)
         for sub in subdirs:
@@ -167,6 +171,7 @@ class Cdn:
     def delete(self, keys):
         """Delete exactly these keys from the bucket; OSError naming the ones it couldn't."""
         keys = list(keys)
+        self._have = None  # deleted keys must not read as present
         for i in range(0, len(keys), 1000):
             done = self.client().delete_objects(Bucket=self.bucket, Delete={"Objects": [{"Key": k} for k in keys[i:i + 1000]]})
             if done and done.get("Errors"):

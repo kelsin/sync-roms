@@ -89,6 +89,18 @@ class CdnTest(unittest.TestCase):
         self.cdn.offload(self.page, ("img", "art"))
         self.assertEqual(len(self.client.puts), 2)
 
+    def test_second_offload_lists_the_bucket_no_more_and_skips_uploaded_keys(self):
+        lists = []
+        real = self.client.list_objects_v2
+        self.client.list_objects_v2 = lambda **kw: (lists.append(kw), real(**kw))[1]
+        self.write("img/a/x.png")
+        self.cdn.offload(self.page, ("img",))
+        self.write("img/a/x.png")
+        self.write("img/b/y.png", PNG2)
+        self.cdn.offload(self.page, ("img",))
+        self.assertEqual(len(lists), 1)
+        self.assertEqual(len(self.client.puts), 2)
+
     def test_same_picture_in_two_places_uploads_once(self):
         self.write("img/a/x.png")
         self.write("img/b/x.png")
