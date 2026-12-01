@@ -591,6 +591,39 @@ class PatchTest(helpers.StorageFolder):
         s3.write_file("gba/new.zip", lambda tmp: helpers.touch(tmp, b"12345"))
         self.assertNotEqual(inventory.version(), before)
 
+    def other_process_saves(self, **changes):
+        """Rewrite the cache file behind the module's back, as another sync-roms process would."""
+        with open(inventory.path()) as f:
+            data = json.load(f)
+        data.update(changes)
+        data["files"] = {**data["files"], "gba/other.zip": 8}
+        with open(inventory.path(), "w") as f:
+            json.dump(data, f)
+        os.utime(inventory.path(), ns=(1, 1))  # a stat that differs, however coarse the clock
+
+    def test_flush_keeps_what_another_process_saved_since_the_load(self):
+        self.build()
+        inventory.current()
+        self.other_process_saves()
+        inventory.wrote("gba/z.zip", 9)
+        inventory.flush()
+        self.assertIn("gba/other.zip", inventory.current().files)
+        inventory.reset()
+        files = inventory.files("gba/")
+        self.assertEqual((files.get("gba/other.zip"), files.get("gba/z.zip")), (8, 9))
+        self.assertIsNone(inventory.current().dirs["gba"])
+
+    def test_flush_leaves_a_cache_another_process_saved_for_other_storage(self):
+        self.build()
+        inventory.current()
+        self.other_process_saves(source="/elsewhere")
+        inventory.wrote("gba/z.zip", 9)
+        with mock.patch.object(ui, "warn") as warned:
+            inventory.flush()
+        self.assertIn(inventory.UPDATE_HINT, warned.call_args[0][0])
+        with open(inventory.path()) as f:
+            self.assertEqual(json.load(f)["source"], "/elsewhere")
+
     def test_without_a_cache_patches_do_nothing(self):
         inventory.wrote("gba/z.zip", 9)
         inventory.flush()
