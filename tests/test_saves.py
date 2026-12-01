@@ -224,10 +224,21 @@ class ScanTest(unittest.TestCase):
         real = self.p("real")
         helpers.touch(os.path.join(real, "Game.srm"), "s")
         os.makedirs(self.p("Emulation/saves/retroarch"))
-        os.symlink(real, self.p("Emulation/saves/retroarch/saves"))
+        os.makedirs(self.p("Emulation/saves/retroarch/saves"))
+        os.symlink(real, self.p("Emulation/saves/retroarch/saves/mGBA"))
         helpers.touch(self.p("Emulation/roms/gba/Game.zip"), "r")
         games, _ = saves.scan(self.base, "emudeck", LAYOUTS["emudeck"], SYSTEMS)
         self.assertIn(("gba", "Game"), games)
+
+
+    def test_emudeck_core_folders(self):
+        helpers.touch(self.p("Emulation/roms/gba/Game.zip"), "r")
+        helpers.touch(self.p("Emulation/saves/retroarch/saves/mGBA/Game.srm"), "s")
+        games, _ = saves.scan(self.base, "emudeck", LAYOUTS["emudeck"], SYSTEMS)
+        self.assertEqual([x["core"] for x in games[("gba", "Game")]], ["mGBA"])
+        system = next(s for s in SYSTEMS if s["folders"].get("emudeck") == "gba")
+        self.assertEqual(saves.target_dir(self.base, "emudeck", LAYOUTS["emudeck"], system, "save", "mGBA"),
+                         self.p("Emulation/saves/retroarch/saves/mGBA"))
 
 
 class StashTest(unittest.TestCase):

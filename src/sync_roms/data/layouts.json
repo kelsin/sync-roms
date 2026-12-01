@@ -73,8 +73,8 @@
     "bios_dir": "Emulation/bios",
     "retroarch": {
       "dir": "Emulation/saves/retroarch",
-      "saves": "saves",
-      "states": "states"
+      "saves": "saves/{core}",
+      "states": "states/{core}"
     },
     "note": "EmuDeck on the Steam Deck and Steam Machine (SteamOS). Card root holds Emulation/; emulators install to the internal SSD. System folders use the ES-DE names, except Wii U, Xbox 360 and Model 2, which keep their ROMs in a roms/ subfolder. BIOS files go in Emulation/bios, with subfolders only where an emulator expects one. Source: https://emudeck.github.io/cheat-sheet/"
   },

@@ -422,7 +422,7 @@ TOPICS = {
   another layout's card fails: pass its mounted folder. stash lists the card's games that have
   RetroArch saves (.srm and .rtc) or states (.state, .stateN, .state.auto and their .png), then
   their files, and copies them to ~/.sync-roms/saves/<system>/<game>/<time>-<card>/ (with
-  stash.json). On layouts sorted by core and flat folders a save whose game isn't on the card is
+  stash.json). On layouts sorted by core a save whose game isn't on the card is
   skipped; on Knulli and ROCKNIX the folder gives the system (on ROCKNIX, where saves sit beside the
   ROMs, a save or state whose game isn't in the system's ROM folder is skipped too). apply lists the
   stashes of systems the card syncs (one per game, with each one's label from `saves manage`) and
@@ -444,7 +444,7 @@ TOPICS = {
   spruce    Saves                        saves/<core>     states/<core>
   muos      MUOS/pickles                 sram/<core>      state/<core>
                                                           (Pickles, not RetroArch)
-  emudeck   Emulation/saves/retroarch    saves            states
+  emudeck   Emulation/saves/retroarch    saves/<core>     states/<core>
   nextui    (card root)                  Saves/<TAG>      .userdata/shared/<TAG>-<core>
                                                           (MinUI .sav naming)
 
