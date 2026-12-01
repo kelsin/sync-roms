@@ -1,5 +1,7 @@
 """Custom spruceOS themes sync-roms builds from a base theme. STYLES maps each style's name to its module; each is
 built once, as `<style>`, carrying its variants (and palettes) as data in options/."""
+import contextlib
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -27,21 +29,38 @@ class DownloadFailed(OSError):
 
 
 def fetch_base(base):
-    """Local folder holding the base theme's files from storage (missing or different-size ones downloaded).
-    Raises BaseMissing when storage has no such folder; an unmounted share raises the storage error instead."""
+    """Local folder holding the base theme's files from storage (missing, different-size and changed ones downloaded:
+    each file's storage tag is kept in <folder>.tags.json). Raises BaseMissing when storage has no such folder; an
+    unmounted share raises the storage error instead."""
     s3.check_root()
     prefix = f"{runtime.SPRUCE_THEMES_PREFIX}{base}/"
     listing = inventory.files(prefix, sizes=True)
     if not listing:
         raise BaseMissing(base)
     folder = os.path.join(store.cache_dir(), "themes", "base", base)
+    tags_path = folder + ".tags.json"
+    try:
+        with open(tags_path) as f:
+            recorded = json.load(f)
+    except (OSError, ValueError):
+        recorded = {}
+    tags = _tags(sorted(listing))
+    # A file with no tag is gone from storage though the cache still lists it: left out, so _prune removes it.
+    tags = {k: t for k, t in tags.items() if t is not None}
+    if not tags:
+        raise BaseMissing(base)
     jobs = []
-    for key, size in sorted(listing.items()):
-        downloads.add_job(jobs, key, folder, key[len(prefix):], size)
+    for key in sorted(tags):
+        downloads.add_job(jobs, key, folder, key[len(prefix):], listing[key])
+    for key, path, _ in jobs:
+        if recorded.get(key) != tags[key]:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(path)
     failed = downloads.run_downloads(downloads.plan_downloads(jobs), "Base theme", "🎨", folder)
     if failed:
         raise DownloadFailed(f"{failed} file(s) of the base theme {base} failed to download")
     _prune(folder, {p for _, p, _ in jobs})
+    store.write_json(tags_path, tags)
     return folder
 
 

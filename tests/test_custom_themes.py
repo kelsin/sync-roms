@@ -232,6 +232,22 @@ class Fetch(helpers.StorageDir):
             custom_themes.fetch_base("SPRUCE")
         self.assertEqual(run.call_args.args[0], [])
 
+    def test_fetch_base_refetches_same_size_change(self):
+        self.put("os/spruceos/themes/SPRUCE/config.json", b'{"c": "#111111"}')
+        folder = custom_themes.fetch_base("SPRUCE")
+        self.put("os/spruceos/themes/SPRUCE/config.json", b'{"c": "#222222"}')
+        custom_themes.fetch_base("SPRUCE")
+        with open(os.path.join(folder, "config.json"), "rb") as f:
+            self.assertEqual(f.read(), b'{"c": "#222222"}')
+
+    def test_fetch_base_refetches_without_recorded_tags(self):
+        self.put("os/spruceos/themes/SPRUCE/config.json", b"{}")
+        folder = custom_themes.fetch_base("SPRUCE")
+        os.remove(folder + ".tags.json")
+        with mock.patch.object(downloads, "run_downloads", wraps=downloads.run_downloads) as run:
+            custom_themes.fetch_base("SPRUCE")
+        self.assertEqual([k for k, _, _ in run.call_args.args[0]], ["os/spruceos/themes/SPRUCE/config.json"])
+
     def test_fetch_base_missing(self):
         self.put("os/spruceos/themes/Other/config.json", b"{}")
         with self.assertRaises(custom_themes.BaseMissing):
@@ -265,6 +281,19 @@ class Fetch(helpers.StorageDir):
         custom_themes.fetch_base("SPRUCE")
         self.assertFalse(os.path.exists(os.path.join(folder, "icons")))
         self.assertTrue(os.path.exists(os.path.join(folder, "config.json")))
+
+    def test_fetch_base_skips_file_a_stale_cache_still_lists(self):
+        old = self.put("os/spruceos/themes/SPRUCE/icons/old/a.png", b"png")
+        self.put("os/spruceos/themes/SPRUCE/config.json", b"{}")
+        folder = custom_themes.fetch_base("SPRUCE")
+        stale = inventory.files("os/spruceos/themes/SPRUCE/", sizes=True)
+        os.remove(old)
+        with mock.patch.object(inventory, "files", return_value=stale):
+            custom_themes.fetch_base("SPRUCE")
+        self.assertFalse(os.path.exists(os.path.join(folder, "icons")))
+        self.assertTrue(os.path.exists(os.path.join(folder, "config.json")))
+        with open(folder + ".tags.json") as f:
+            self.assertEqual(list(json.load(f)), ["os/spruceos/themes/SPRUCE/config.json"])
 
     def test_build_command_unmounted_storage_exits_1(self):
         with mock.patch.object(runtime, "ROOT", os.path.join(self.tmp.name, "gone")):
