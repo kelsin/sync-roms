@@ -190,7 +190,6 @@ def etags(prefix):
 def refresh_etags(prefix):
     """Read the real ETags of the bucket files under prefix into the cache (one listing), for the files it holds: a file
     sync-roms uploaded is recorded without one. Nothing without a cache of a bucket."""
-    global _dirty
     if runtime.ROOT or current() is None:
         return
     listing = s3.list_with_etags(prefix)
@@ -201,14 +200,7 @@ def refresh_etags(prefix):
                 tree.files[prefix + name], tree.etags[prefix + name] = size, etag
         return ()
 
-    with _lock:
-        tree = current()
-        if tree is None:
-            return
-        change(tree)
-        tree.changed()
-        _patches.append((change, []))  # replayed by flush onto a newer file; no keys: folder mtimes stay trusted
-        _dirty = True
+    _patch(change, [])  # no keys: folder mtimes stay trusted
 
 
 def known(key):
@@ -309,6 +301,19 @@ def _stored(tree, key):
 UNLISTED = {"tags.json", "variants-checked.json"}
 
 
+def _nearest_known(tree, key):
+    """The spellings of key's folder that the cache knows, else of the nearest folder above it that it knows, and
+    whether they are key's own folder."""
+    folder, own = key, True
+    while folder:
+        folder = folder.rpartition("/")[0]
+        names = _spellings(folder) & tree.dirs.keys()
+        if names:
+            return names, own
+        own = False
+    return set(), False
+
+
 def _patch(change, keys, before=()):
     """Apply change to the cache, and stop trusting the mtimes of the keys' folders (spelled as given, NFC or NFD: a share
     may store a name decomposed), or of the nearest folder above that the cache knows, for a folder the write created:
@@ -323,18 +328,13 @@ def _patch(change, keys, before=()):
             unsure = change(tree)
             marks = {}
             for k in keys:
-                folder, direct = k, k not in unsure
-                while folder:
-                    folder = folder.rpartition("/")[0]
-                    names = _spellings(folder) & tree.dirs.keys()
-                    for name in names:
-                        mtime = after[name] if direct and name in after and tree.dirs[name] == before[name] else None
-                        marks[name] = mtime if marks.get(name, mtime) == mtime else None
-                    if names:
-                        break
-                    direct = False
+                names, own = _nearest_known(tree, k)
+                direct = own and k not in unsure
+                for name in names:
+                    mtime = after[name] if direct and name in after and tree.dirs[name] == before[name] else None
+                    marks[name] = mtime if marks.get(name, mtime) == mtime else None
             tree.dirs.update(marks)
-            tree.changed(not set(keys) <= UNLISTED)
+            tree.changed(not keys or not set(keys) <= UNLISTED)
             _patches.append((change, keys))
             _dirty = True
 
@@ -400,13 +400,7 @@ def _replay(tree):
     for change, keys in _patches:
         change(tree)
         for k in keys:
-            folder = k
-            while folder:
-                folder = folder.rpartition("/")[0]
-                names = _spellings(folder) & tree.dirs.keys()
-                tree.dirs.update(dict.fromkeys(names))
-                if names:
-                    break
+            tree.dirs.update(dict.fromkeys(_nearest_known(tree, k)[0]))
     tree.changed()
 
 
