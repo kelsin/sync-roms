@@ -89,10 +89,10 @@ def _latest(driver):
 
 def _update(driver, stored, dry_run):
     key = f"{PREFIX}{driver['id']}"
-    if driver.get("tag") and f"{key}.zip" in stored and f"{key}.tag" in stored:
+    old = stored_tag(driver["id"]) if f"{key}.tag" in stored else None
+    if driver.get("tag") and f"{key}.zip" in stored and old == driver["tag"]:
         return
     tag, asset = _latest(driver)
-    old = stored_tag(driver["id"])
     if old == tag and f"{key}.zip" in stored:
         return
     if dry_run:

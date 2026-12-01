@@ -138,6 +138,14 @@ class Refresh(unittest.TestCase):
         self.run_refresh([entry("a", tag="v1")])
         self.assertEqual(self.calls, [])
 
+    def test_pin_changed_fetches_the_new_tag(self):
+        self.store("a", "v1")
+        self.releases["o/a"] = release("v2", "a.zip")
+        self.run_refresh([entry("a", tag="v2")])
+        self.assertTrue(self.calls[0].endswith("/releases/tags/v2"))
+        self.assertEqual(self.read("os/drivers/a.tag", mode="r"), "v2\n")
+        self.assertEqual(self.read("os/drivers/a.zip"), self.body)
+
     def test_pinned_zip_without_tag_is_fetched_and_tagged(self):
         self.store("a", "v1")
         os.remove(os.path.join(self.storage, "os/drivers/a.tag"))
