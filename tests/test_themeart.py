@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import shutil
 import sys
 import tarfile
 import tempfile
@@ -489,7 +490,7 @@ class PixelArt(Card):
         for name in ("my shmups", "surprise"):
             self.assertEqual(read(self.pixel(name, "theme.xml")), include)
         with contextlib.redirect_stdout(io.StringIO()):
-            esde_pixel.install("esde", self.base)  # the art step runs first on a new card
+            esde_pixel.install("esde", self.base)
             write(self.pixel(esde_pixel.MARKER), "an older build\n")
             self.assertTrue(esde_pixel.install("esde", self.base))
         for name in ("my shmups", "surprise"):
@@ -647,6 +648,67 @@ class ZeldaArt(Card):
         write(frontend.settings_path("esde", self.base), '<?xml version="1.0"?>\n<string name="Theme" value="linear-es-de" />\n')
         self.assertFalse(self.install(SURPRISE))
         self.assertFalse(os.path.exists(self.zelda()))
+
+
+class BuiltArtWhateverIsSelected(Card):
+    """Pixel and Zelda copies sync installed get the collections' art whatever theme ES-DE uses, so picking one on the
+    device shows it without another sync."""
+    def setUp(self):
+        super().setUp()
+        self.storage = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(mock.patch.object(runtime, "ROOT", self.storage))
+        for module in (esde_pixel, esde_zelda):  # what an installed copy has: its build marker
+            write(os.path.join(module.dest("esde", self.base), module.MARKER), "a build\n")
+
+    def theme(self, value):
+        write(frontend.settings_path("esde", self.base), f'<?xml version="1.0"?>\n<string name="Theme" value="{value}" />\n')
+
+    def install(self, arts):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return themeart.install("esde", self.base, arts)
+
+    def has_art(self, module, name):
+        return all(os.path.exists(os.path.join(module.dest("esde", self.base), "systems", *filter(None, (folder,)),
+                                               f"{name}.png")) for folder in module.ART_FOLDERS) \
+            and os.path.exists(os.path.join(module.dest("esde", self.base), name, "theme.xml"))
+
+    def test_a_new_card_gives_both_and_art_book_next_the_art_and_selects_art_book_next(self):
+        Esde.store(self, "abc", {"theme.xml": b"<theme/>"})
+        self.assertTrue(self.install({**SURPRISE, "My Shmups": "shmups"}))
+        for module in (esde_pixel, esde_zelda):
+            self.assertTrue(self.has_art(module, "my shmups"))
+            self.assertTrue(self.has_art(module, "surprise"))
+        self.assertIn(f'value="{themeart.ESDE_COPY}"', read(frontend.settings_path("esde", self.base)))
+
+    def test_the_theme_not_selected_gets_the_art_too(self):
+        self.theme(esde_pixel.THEME)
+        self.assertTrue(self.install({"My Shmups": "shmups"}))
+        self.assertTrue(self.has_art(esde_zelda, "my shmups"))
+        self.assertTrue(self.has_art(esde_pixel, "my shmups"))
+        self.assertFalse(os.path.exists(os.path.join(self.base, "ES-DE", "themes", themeart.ESDE_COPY)))
+        self.install({})
+        self.assertFalse(self.has_art(esde_zelda, "my shmups"))
+
+    def test_another_theme_selected_still_gives_them_the_art_and_selects_nothing(self):
+        self.theme("linear-es-de")
+        self.assertTrue(self.install({"My Shmups": "shmups"}))
+        for module in (esde_pixel, esde_zelda):
+            self.assertTrue(self.has_art(module, "my shmups"))
+        self.assertIn('value="linear-es-de"', read(frontend.settings_path("esde", self.base)))
+        self.assertFalse(os.path.exists(os.path.join(self.base, "ES-DE", "themes", themeart.ESDE_COPY)))
+
+    def test_a_theme_sync_didnt_install_gets_none(self):
+        shutil.rmtree(esde_zelda.dest("esde", self.base))
+        self.theme(esde_pixel.THEME)
+        self.install({"My Shmups": "shmups"})
+        self.assertFalse(os.path.exists(esde_zelda.dest("esde", self.base)))
+
+    def test_the_dry_run_names_both(self):
+        self.theme(esde_pixel.THEME)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            themeart.describe("esde", self.base, {"My Shmups": "shmups"})
+        for module in (esde_pixel, esde_zelda):
+            self.assertIn(f"would add art for My Shmups to ES-DE/themes/{module.THEME}", out.getvalue().replace(os.sep, "/"))
 
 
 class Emudeck(Esde):
