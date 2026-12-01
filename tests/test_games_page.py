@@ -222,6 +222,28 @@ class RomLinks(GamesPage):
         self.assertEqual(data["collections_page"], "../collections/")
         self.assertNotIn("home", data)
 
+    def test_update_local_writes_only_when_the_page_differs(self):
+        self.listing(["snes/Game (USA).sfc"])
+        page = pathlib.Path(self.tmp.name) / "share" / "collections" / "index.html"
+        games = pathlib.Path(self.tmp.name) / "share" / "games"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(games_page.update_local(str(page), str(games), "../collections/"))
+            (games / "marker.txt").write_text("x")
+            self.assertFalse(games_page.update_local(str(page), str(games), "../collections/"))
+            self.assertTrue((games / "marker.txt").exists())  # untouched: the folder wasn't emptied
+            self.listing(["snes/Game (USA).sfc", "snes/New (USA).sfc"])  # only storage changed
+            self.assertTrue(games_page.update_local(str(page), str(games), "../collections/"))
+        self.assertIn("New", (games / "index.html").read_text(encoding="utf-8"))
+
+    def test_update_local_leaves_the_old_page_when_storage_fails(self):
+        games = pathlib.Path(self.tmp.name) / "share" / "games"
+        games.mkdir(parents=True)
+        (games / "index.html").write_text("old")
+        self.enterContext(mock.patch.object(games_page, "page_data", side_effect=OSError("down")))
+        with self.assertRaises(OSError):
+            games_page.update_local(str(games.parent / "c" / "index.html"), str(games))
+        self.assertEqual((games / "index.html").read_text(), "old")
+
 
 class Template(GamesPage):
 

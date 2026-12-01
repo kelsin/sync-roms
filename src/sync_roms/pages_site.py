@@ -1,4 +1,4 @@
-"""The public collections site on GitHub Pages: a clone of its repo in the cache, rebuilt and pushed by `collections publish`."""
+"""The public collections site on GitHub Pages: a clone of its repo in the cache, rebuilt and pushed by `site publish`."""
 import html
 import http.client
 import json

@@ -130,7 +130,13 @@ def write_local(page_path, games_dir=None, collections_url="../"):
            collections_page.rom_base() or None)
 
 
-def _write(out_dir, collections_url, base):
+def update_local(page_path, games_dir, collections_url="../"):
+    """Build the local games page as write_local does, unless games_dir already holds exactly that index.html (pictures are
+    named by content, so the same page means the same pictures). True when written (missing or out of date)."""
+    return _write(games_dir, collections_url, collections_page.rom_base() or None, only_if_changed=True)
+
+
+def _write(out_dir, collections_url, base, only_if_changed=False):
     files = {}
     for name in TEMPLATE_FILES:
         with open(os.path.join(TEMPLATE_DIR, name), encoding="utf-8") as f:
@@ -140,13 +146,22 @@ def _write(out_dir, collections_url, base):
     with tempfile.TemporaryDirectory(dir=parent) as staging:
         art_dir = os.path.join(staging, "art")
         data = page_data(art_dir, base)  # before out_dir is emptied, so storage that can't be reached leaves the old page
+        data["collections_page"] = collections_url
+        if not base:
+            data["credit"] = {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL}
+        html = collections_page.fill(files["page.html"], data)
+        if only_if_changed:
+            try:
+                with open(os.path.join(out_dir, "index.html"), encoding="utf-8") as f:
+                    if f.read() == html:
+                        return False
+            except (OSError, ValueError):
+                pass
         shutil.rmtree(out_dir, ignore_errors=True)
         os.makedirs(out_dir)
         if os.path.isdir(art_dir):
             os.rename(art_dir, os.path.join(out_dir, "art"))
-    data["collections_page"] = collections_url
-    if not base:
-        data["credit"] = {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL}
-    store.write_text(os.path.join(out_dir, "index.html"), collections_page.fill(files["page.html"], data))
+    store.write_text(os.path.join(out_dir, "index.html"), html)
     for name in ("page.css", "page.js"):
         store.write_text(os.path.join(out_dir, name), files[name])
+    return True

@@ -25,15 +25,15 @@ class CollectionsUpdateTests(unittest.TestCase):
         return code, [c.args[0] for c in run.call_args_list]
 
     def test_runs_share_then_publish(self):
-        self.assertEqual(self.update(["collections", "update"], return_value=0),
-                         (0, [["collections", "share"], ["collections", "publish"]]))
+        self.assertEqual(self.update(["site", "update"], return_value=0),
+                         (0, [["site", "share"], ["site", "publish"]]))
 
     def test_forwards_user(self):
-        self.assertEqual(self.update(["collections", "update", "--user", "sam"], return_value=0),
-                         (0, [["collections", "share"], ["collections", "publish", "--user", "sam"]]))
+        self.assertEqual(self.update(["site", "update", "--user", "sam"], return_value=0),
+                         (0, [["site", "share"], ["site", "publish", "--user", "sam"]]))
 
     def test_stops_when_share_fails(self):
-        self.assertEqual(self.update(["collections", "update"], side_effect=[1, 0]), (1, [["collections", "share"]]))
+        self.assertEqual(self.update(["site", "update"], side_effect=[1, 0]), (1, [["site", "share"]]))
 
 
 if __name__ == "__main__":
