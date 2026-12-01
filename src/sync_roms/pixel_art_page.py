@@ -141,7 +141,8 @@ def _esde_systems(img_dir):
             if (draws["CONSOLES"] is draws["CONTROLLERS"]) == (sid == "esde-shared"):
                 files = [{"path": f"systems/{d}/{name}.png", "size": list(build.ICON_SIZE), "theme": "Pixel ES-DE"}
                          for d in folders]
-                items.append(w.item(names.get(name, name), name, draws[kind], files))
+                title = names.get(name) or esde_systems.SPECIAL_TITLES.get(name, name)
+                items.append(w.item(title, name, draws[kind], files))
         sections.append(_section(sid, title, items))
     return sections
 
