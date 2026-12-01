@@ -4,6 +4,7 @@ import itertools
 import json
 import os
 import pathlib
+import shutil
 import plistlib
 import sys
 import tempfile
@@ -14,7 +15,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 
-from sync_roms import budget, cli, clean, downloads, esde_pixel, esde_zelda, frontend, ignore, inventory, mirroring, runtime, s3, scrape_plan, store, ui, usersettings  # noqa: E402
+from sync_roms import budget, cli, clean, downloads, esde_pixel, esde_theme, esde_zelda, frontend, ignore, inventory, mirroring, runtime, s3, scrape_plan, store, ui, usersettings  # noqa: E402
 from sync_roms import collections as collections_mod  # noqa: E402
 from helpers import MANIFEST, list_sizes  # noqa: E402
 
@@ -62,6 +63,18 @@ def captured(fn, *a, **kw):
         result = fn(*a, **kw)
     captured.err = err.getvalue()  # what the call wrote on stderr
     return result, out.getvalue()
+
+
+THEME_CACHE = None
+
+
+def setUpModule():
+    global THEME_CACHE
+    THEME_CACHE = tempfile.mkdtemp()  # the ES-DE themes are built once for the module, not once per sync
+
+
+def tearDownModule():
+    shutil.rmtree(THEME_CACHE, ignore_errors=True)
 
 
 class CleanDirsTest(unittest.TestCase):
@@ -490,6 +503,11 @@ class EjectTest(unittest.TestCase):
 
 
 class SyncFlowTest(unittest.TestCase):
+    def setUp(self):
+        patch = mock.patch.object(esde_theme, "cache_root", lambda: THEME_CACHE)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def run_sync(self, cards=None, yes=True, dry_run=False, plan=None, stale=(), extra=(),
                  manifest=MANIFEST, setup=(None, "esde"), files=(), colls=(), after=None, settings=None, prepare=None, args=()):
         updates = []

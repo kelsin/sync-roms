@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 
 from helpers import MANIFEST, SYSTEM, DataDir, list_sizes, storage_tags, touch  # noqa: E402
-from sync_roms import bbs, cli, commands, downloads, inventory, s3, scrape_plan, splore, store, usersettings  # noqa: E402
+from sync_roms import bbs, cli, commands, downloads, esde_pixel, esde_zelda, inventory, s3, scrape_plan, splore, store, usersettings  # noqa: E402
 
 REAL_LOAD_CARDS = store.load_cards
 REAL_LOAD_MANIFEST = store.load_manifest
@@ -38,7 +38,9 @@ class SyncSmokeTest(DataDir):
                         (cli.picker, {"saved_setup": lambda *a: (None, "esde")}),
                         (cli.downloads, {"run_downloads": lambda *a: 0}),
                         (cli.clean, {"eject": lambda: None}),
-                        (cli.surprise, {"run_surprise": lambda *a, **k: [], "fill_surprises": lambda *a, **k: []})) + tuple(patches):
+                        (cli.surprise, {"run_surprise": lambda *a, **k: [], "fill_surprises": lambda *a, **k: []}),
+                        (esde_pixel, {"step": lambda *a, **k: False}),  # building both themes takes most of a sync's time
+                        (esde_zelda, {"step": lambda *a, **k: False})) + tuple(patches):
                     for name, value in kw.items():
                         st.enter_context(mock.patch.object(target, name, value))
                 st.enter_context(mock.patch.object(cli.clean, "_clean_root", None))
