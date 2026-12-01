@@ -91,6 +91,8 @@ def _variant_files(theme_dir, rels, variant=None, fixed=None):
 
 
 def _menu(img_dir, theme_dir):
+    from .custom_themes.esde import systems as esde_systems
+    esde = {key: name for name, key in esde_systems.MENU.items()}  # the sprites the ES-DE Pixel theme reuses
     w = _Writer(img_dir, "menu")
     entries = [(key, key, draw, key.capitalize(), None) for key, draw in menu.SPRITES.items()]
     entries += [("game-consoles", "game", menu.handheld, "Games (Consoles variant)", "consoles"),
@@ -98,7 +100,11 @@ def _menu(img_dir, theme_dir):
     items = []
     for name, key, draw, label, variant in entries:
         rels = [f"skin/ic-{key}-{s}.png" for s in ("n", "f")]
-        items.append(w.item(label, name, draw, _variant_files(theme_dir, rels, variant, build.MENU_SIZE)))
+        files = _variant_files(theme_dir, rels, variant, build.MENU_SIZE)
+        if name in esde:
+            files += [{"path": f"systems/{d}/{esde[name]}.png", "size": list(build.ICON_SIZE), "theme": "Pixel ES-DE"}
+                      for d in ("consoles", "controllers")]
+        items.append(w.item(label, name, draw, files))
     return _section("menu", "Menu icons", items)
 
 
@@ -141,8 +147,8 @@ def _esde_systems(img_dir):
             if (draws["CONSOLES"] is draws["CONTROLLERS"]) == (sid == "esde-shared"):
                 files = [{"path": f"systems/{d}/{name}.png", "size": list(build.ICON_SIZE), "theme": "Pixel ES-DE"}
                          for d in folders]
-                title = names.get(name) or esde_systems.SPECIAL_TITLES.get(name, name)
-                items.append(w.item(title, name, draws[kind], files))
+                label = names.get(name) or esde_systems.SPECIAL_TITLES.get(name, name)
+                items.append(w.item(label, name, draws[kind], files))
         sections.append(_section(sid, title, items))
     return sections
 

@@ -517,6 +517,17 @@ class PixelArt(Card):
         self.assertIn("SNES", self.warned[0])
         self.assertFalse(os.path.exists(self.pixel(esde_pixel.OWNED)))
 
+    def test_a_special_entry_name_never_overwrites_or_removes_its_sprite(self):
+        sprite = self.pixel("systems", "consoles", "emulators.png")
+        os.makedirs(os.path.dirname(sprite))
+        with open(sprite, "wb") as f:
+            f.write(b"the build's own sprite")
+        self.install({"Emulators": "shmups"})
+        self.install({})
+        with open(sprite, "rb") as f:
+            self.assertEqual(f.read(), b"the build's own sprite")
+        self.assertIn("Emulators", self.warned[0])
+
     def test_a_name_pixel_has_a_sprite_for_is_skipped_on_emudeck(self):
         appdata = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(mock.patch.dict(os.environ, {"ESDE_APPDATA_DIR": appdata}))

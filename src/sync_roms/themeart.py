@@ -192,8 +192,9 @@ def _built_stale(theme, dest, keep):
 
 
 def _built_cards():
-    """The lower-case names the built themes draw a system picture for (both build every ES-DE system)."""
-    return {n.lower() for n in pixel_systems.esde_names()}
+    """The lower-case names the built themes draw a system picture for (both build every ES-DE system and special
+    entry)."""
+    return {n.lower() for n in pixel_systems.theme_names()}
 
 
 def _built_usable(theme, arts):

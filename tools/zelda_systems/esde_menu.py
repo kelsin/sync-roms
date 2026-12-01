@@ -61,7 +61,7 @@ def androidapps(p):  # Android Apps: a grid of app tiles
     size, gap = 26, 9
     for row in range(3):
         for col in range(3):
-            x0, y0 = -44.5 + col * (size + gap), -44.5 + row * (size + gap)
+            x0, y0 = -48 + col * (size + gap), -48 + row * (size + gap)
             cx, cy = x0 + size / 2, y0 + size / 2
             p.rr(x0, y0, x0 + size, y0 + size, 6)
             kind = (row * 3 + col) % 4
