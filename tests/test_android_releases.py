@@ -17,7 +17,7 @@ PREFIX = "os/android/APKs/"
 EDEN = {"id": "eden", "name": "Eden", "feed": "https://feed.example/release.json",
         "asset": r"^Eden-Android-v[\d.]+-standard\.apk$", "file": "{asset}", "owns": r"^Eden-Android-.*\.apk$"}
 OBT = {"id": "obtainium", "name": "Obtainium", "repo": "o/obtainium",
-       "asset": r"^app-arm64-v8a-release\.apk$", "file": "obtainium-{tag}.apk", "owns": r"^obtainium(-v[\d.]+)?\.apk$"}
+       "asset": r"^app-arm64-v8a-release\.apk$", "file": "obtainium-{tag}.apk", "owns": r"^obtainium(-[^/]+)?\.apk$"}
 PACK = {"id": "obtainium-emulation-pack", "name": "Obtainium Emulation Pack", "repo": "o/pack",
         "asset": r"^obtainium-emulation-pack-v[\d.]+\.json$", "file": "{asset}",
         "owns": r"^obtainium-emulation-pack-v[\d.]+\.json$"}
@@ -99,6 +99,12 @@ class Refresh(unittest.TestCase):
         self.run_refresh([OBT])
         self.assertEqual(self.names(), ["gba-ds-v1.apk", "obtainium-emulation-pack-v8.0.1.json", "obtainium-v1.7.5.apk"])
         self.assertEqual(self.read("obtainium-v1.7.5.apk"), apk_body())
+
+    def test_old_name_without_v_prefix_deleted(self):
+        self.put("obtainium-1.8.0-beta.apk")
+        self.releases["o/obtainium"] = [release("v1.8.1", "app-arm64-v8a-release.apk")]
+        self.run_refresh([OBT])
+        self.assertEqual(self.names(), ["obtainium-v1.8.1.apk"])
 
     def test_current_downloads_nothing(self):
         self.put("obtainium-v1.7.5.apk")

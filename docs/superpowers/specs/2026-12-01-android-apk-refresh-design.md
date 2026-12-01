@@ -8,10 +8,10 @@ Android devices get their apps from storage's `os/android/APKs/`: sync copies th
 
 - Before Android APKs are used, storage holds the newest release of:
   - Eden: `https://stable.eden-emu.dev/latest/release.json` (one release in GitHub's API shape), asset `Eden-Android-v<version>-standard.apk`, stored under that name.
-  - Obtainium: GitHub `ImranR98/Obtainium`, asset `app-arm64-v8a-release.apk` (package `dev.imranr.obtainium`, the build already in storage; not the `-fdroid-` one), stored as `obtainium-<tag>.apk`.
+  - Obtainium: GitHub `ImranR98/Obtainium`, asset `app-arm64-v8a-release.apk` (package `dev.imranr.obtainium`, not the `-fdroid-` one), stored as `obtainium-<tag>.apk`.
   - The emulation pack: GitHub `RJNY/Obtainium-Emulation-Pack`, asset `obtainium-emulation-pack-v<version>.json` (not `-dual-screen-`), stored under that name.
-- Each refresh leaves one copy per app: the file it replaces (any stored file that source owns under another name, e.g. today's `obtainium.apk`) is deleted after the new one is stored, so sync never copies two versions and `config apply` never installs two.
-- `dawn-zero40-1.04.apk` is deleted from storage and its `never` rule is removed from `android-apks.json` (the user approved this deletion).
+- Each refresh leaves one copy per app: the file it replaces (any stored file that source owns under another name, e.g. a bare `obtainium.apk`) is deleted after the new one is stored, so sync never copies two versions and `config apply` never installs two.
+- The dawn-zero APK's `never` rule is removed from `android-apks.json` (the user approved this deletion).
 
 ## Non-goals
 
