@@ -372,7 +372,7 @@ def build(out_dir):
     _write_xml(theme(), os.path.join(dest, "theme.xml"))
     for ratio in RATIOS:
         _write_xml(layout(ratio), os.path.join(dest, *layout_file(ratio).split("/")))
-    names = systems.esde_names()
+    names = systems.theme_names()
     for folder, (_label, kind) in VARIANTS.items():
         target = os.path.join(dest, "systems", folder)
         os.makedirs(target)

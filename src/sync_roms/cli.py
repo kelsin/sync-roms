@@ -1789,6 +1789,13 @@ def sync_card(args):
         if any(changed) and clean_card and layout_name != "emudeck":  # EmuDeck's ES-DE is on this computer
             clean._clean_root = base
 
+    def esde_steps(dry_run):
+        """pixel_step, then frontend_step, so a new card's ES-DE themes are installed when the collections' art is
+        written; with esde_problem nothing is installed, so frontend_step goes first and its skip warning (given once)
+        names the gamelists and collections."""
+        for step in (frontend_step, pixel_step) if esde_problem else (pixel_step, frontend_step):
+            step(dry_run)
+
     def spruce_emu_step(dry_run):
         """On a spruce card: hide the BIOS zips in the ROM folders from PyUI's game list (Emu/<folder>/config.json)."""
         if layout_name != "spruce":
@@ -1866,8 +1873,7 @@ def sync_card(args):
                 stale_count = len(stale_files)
                 print(f"🧹 Media on the card for ROMs it doesn't have: {stale_count} file(s) to remove")
         if not guest:
-            frontend_step(True)
-            pixel_step(True)
+            esde_steps(True)
         spruce_emu_step(True)
         if not guest:
             spruce_fixes.run(layout_name, base, True)
@@ -2021,8 +2027,7 @@ def sync_card(args):
         print(ui.green(f"🧹 Removed empty system folder {os.path.relpath(folder, base)}"))
     cardfs.clear()
     if not guest:
-        frontend_step(False)
-        pixel_step(False)
+        esde_steps(False)
     spruce_emu_step(False)
     if not guest and spruce_fixes.run(layout_name, base, False) and clean_card:
         clean._clean_root = base

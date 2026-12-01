@@ -106,6 +106,18 @@ class SpriteSectionsTest(unittest.TestCase):
         self.assertTrue(all("dim" in i for i in items))
         mark3 = next(i for i in self.by_id["esde-consoles"]["items"] if i["img"].endswith("/mark3.png"))
         self.assertNotEqual(mark3["label"], "mark3")
+        self.assertEqual([self.by_id[sid]["title"] for sid in ("esde-shared", "esde-consoles", "esde-controllers")],
+                         ["ES-DE system icons (both variants)", "ES-DE system icons (Consoles variant)",
+                          "ES-DE system icons (Controllers variant)"])
+
+    def test_menu_sprites_esde_uses_list_its_files(self):
+        files = {i["img"].rsplit("/", 1)[-1][:-4]: i["files"] for i in self.by_id["menu"]["items"]}
+        for name, key in esde_systems.MENU.items():
+            esde = [f for f in files[key] if f.get("theme") == "Pixel ES-DE"]
+            self.assertEqual(esde, [{"path": f"systems/{d}/{name}.png", "size": list(build.ICON_SIZE),
+                                     "theme": "Pixel ES-DE"} for d in ("consoles", "controllers")], key)
+            self.assertTrue(any(f["path"].startswith("skin/ic-") for f in files[key]), key)
+        self.assertFalse(any(f.get("theme") == "Pixel ES-DE" for f in files["game-consoles"]))
 
     def test_image_paths_unique(self):
         paths = [p for s in self.sections for i in s["items"] for p in (i["img"], i.get("dim")) if p]

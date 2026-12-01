@@ -192,8 +192,9 @@ def _built_stale(theme, dest, keep):
 
 
 def _built_cards():
-    """The lower-case names the built themes draw a system picture for (both build every ES-DE system)."""
-    return {n.lower() for n in pixel_systems.esde_names()}
+    """The lower-case names the built themes draw a system picture for (both build every ES-DE system and special
+    entry)."""
+    return {n.lower() for n in pixel_systems.theme_names()}
 
 
 def _built_usable(theme, arts):
@@ -242,6 +243,14 @@ def install_built(theme, layout_name, base, arts, keep=False):
     if changed:
         cardfs.clear()  # the card changed: later steps list it afresh
     return changed
+
+
+def _built_targets(layout_name, base):
+    """The built themes collections get art in, whatever theme ES-DE uses: those with a copy sync installed (its build
+    marker), so picking one on the device shows the art without another sync, and the one ES-DE uses."""
+    current = _esde_theme(layout_name, base)
+    return [theme for name, theme in BUILT.items()
+            if name == current or os.path.exists(os.path.join(theme.module.dest(layout_name, base), theme.module.MARKER))]
 
 
 def describe_built(theme, layout_name, base, arts, keep=False):
@@ -384,23 +393,24 @@ def _esde_remove(dest, keep):
 
 
 def install_esde(layout_name, base, arts, keep=False):
-    """Put Art Book Next with the collections' art in the card's ES-DE and select it, and remove the art sync-roms gave
-    collections no longer in arts; when ES-DE uses Pixel or Zelda, the art goes there instead (`install_built`). Returns whether
-    anything changed."""
-    if not esde_wanted(layout_name, base):
-        return False
-    if _esde_theme(layout_name, base) in BUILT:
-        return install_built(BUILT[_esde_theme(layout_name, base)], layout_name, base, arts, keep)
+    """Give the installed Pixel and Zelda copies the collections' art (`install_built`, `_built_targets`); then, unless
+    ES-DE uses one of them or another theme, put Art Book Next with the art in the card's ES-DE and select it, and remove
+    the art sync-roms gave collections no longer in arts. Returns whether anything changed."""
+    built = False
+    for theme in _built_targets(layout_name, base):
+        built |= install_built(theme, layout_name, base, arts, keep)
+    if not esde_wanted(layout_name, base) or _esde_theme(layout_name, base) in BUILT:
+        return built
     dest = _esde_dir(layout_name, base)
     if not arts:  # nothing to add, so the theme is neither copied nor selected
-        return False if keep else _esde_remove(dest, ())
+        return built if keep else _esde_remove(dest, ()) or built
     commit = _stored_commit()
-    changed = False
+    changed = built
     if not commit:
         if not os.path.exists(os.path.join(dest, ESDE_MARKER)):
             ui.warn("Storage has no copy of Art Book Next for ES-DE, so collections have no art; "
                     "run `sync-roms themes update` to add one")
-            return False
+            return built
     elif commit != _card_commit(layout_name, base):
         print(f"🎨 Copying Art Book Next for ES-DE ({commit[:7]}) into {_shown(layout_name, base)}...")
         try:
@@ -410,7 +420,7 @@ def install_esde(layout_name, base, arts, keep=False):
                 _extract(path, dest, commit)
         except (*s3.ERRORS, *ARCHIVE_ERRORS, ValueError) as e:
             ui.warn(f"Couldn't install Art Book Next for the collections' art: {e}")
-            return False
+            return built
         changed = True
     for name in [n for n in arts if _theme_has(dest, n.lower())]:
         ui.warn(f"{name}: Art Book Next already has art of its own for that name; skipped")
@@ -425,10 +435,10 @@ def install_esde(layout_name, base, arts, keep=False):
 
 
 def describe_esde(layout_name, base, arts, keep=False):
-    if not esde_wanted(layout_name, base):
+    for theme in _built_targets(layout_name, base):
+        describe_built(theme, layout_name, base, arts, keep)
+    if not esde_wanted(layout_name, base) or _esde_theme(layout_name, base) in BUILT:
         return
-    if _esde_theme(layout_name, base) in BUILT:
-        return describe_built(BUILT[_esde_theme(layout_name, base)], layout_name, base, arts, keep)
     stale = [] if keep else _esde_stale(_esde_dir(layout_name, base), {n.lower() for n in arts})
     if stale:
         print(ui.dim(f"🎨 would remove the art for {', '.join(stale)} from {_shown(layout_name, base).replace(os.sep, '/')}"))

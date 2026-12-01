@@ -464,14 +464,57 @@ def lutro():
     return s
 
 
+# ---------------------------------------------------------------- ES-DE special entries
+
+def allgames():
+    """All Games: a stack of three game cartridges lying flat, each with its label and grip ridges, set a little
+    apart so the stack reads as a pile rather than the upright shelf of the Collections sprite."""
+    s = Sprite(22, 17)
+    for x, y, c in ((2, 0, "red"), (0, 6, "blue"), (1, 12, "green")):
+        s.rrect(x, y, 20, 5, c, 1)
+        s.rect(x + 3, y + 1, 9, 3, "cream")     # label
+        for rx in (14, 16):                     # grip ridges
+            s.rect(x + rx, y + 1, 1, 3, "dark")
+    return s
+
+
+def android_games():
+    """Android Games: a phone held sideways, a green-lit screen between a d-pad on the left and two face buttons
+    on the right."""
+    s = Sprite(24, 14)
+    s.rrect(0, 0, 24, 14, "dgray", 3)
+    s.rect(6, 2, 12, 10, "screen")
+    plus(s, 1, 4, 5, 1, "dark")                 # d-pad
+    s.rect(20, 4, 2, 2, "red")                  # face buttons
+    s.rect(19, 8, 2, 2, "yellow")
+    return s
+
+
+def emulators():
+    """Emulators: a chip with four pins along each side and a small gamepad on its top: the hardware made in
+    software."""
+    s = Sprite(22, 22)
+    for p in (4, 8, 12, 16):                    # pins
+        s.rect(p, 0, 2, 22, "gray")
+        s.rect(0, p, 22, 2, "gray")
+    s.rrect(2, 2, 18, 18, "dgray", 1)           # chip
+    s.rrect(4, 7, 14, 8, "periwinkle", 2)       # gamepad
+    plus(s, 5, 8, 5, 1, "dark")                 # its d-pad
+    s.rect(14, 8, 2, 2, "red")                  # its buttons
+    s.rect(12, 11, 2, 2, "red")
+    return s
+
+
 CONSOLES = {"3do": threedo_console, "cdimono1": cdi_console, "pcfx": pcfx_console,
             "atarijaguarcd": jaguarcd_console, "arcadia": arcadia_console, "gamecom": gamecom,
             "uzebox": uzebox_console, "model2": model2_board, "model3": model3_cab, "stv": stv_board,
-            "triforce": triforce_box, "type-x": typex_box, "daphne": daphne_cab, "lowresnx": lowresnx, "lutro": lutro}
+            "triforce": triforce_box, "type-x": typex_box, "daphne": daphne_cab, "lowresnx": lowresnx, "lutro": lutro,
+            "auto-allgames": allgames, "androidgames": android_games, "emulators": emulators}
 # Jaguar CD: an add-on that sits on a Jaguar and uses its pad, so the existing Jaguar pad is the honest one
 # Game.com: the handheld is its own controller, so both kinds draw it (as the PSP does)
 # Uzebox: takes SNES pads in its two ports, so the existing Super Famicom pad is the honest one
 CONTROLLERS = {"3do": threedo_pad, "cdimono1": cdi_pad, "pcfx": pcfx_pad, "atarijaguarcd": jaguar_pad,
                "arcadia": arcadia_pad, "gamecom": gamecom, "uzebox": sfc_pad, "model2": model2_stick,
                "model3": model3_stick, "stv": stv_stick, "triforce": triforce_stick, "type-x": typex_stick,
-               "daphne": daphne_stick, "lowresnx": lowresnx, "lutro": lutro}
+               "daphne": daphne_stick, "lowresnx": lowresnx, "lutro": lutro,
+               "auto-allgames": allgames, "androidgames": android_games, "emulators": emulators}

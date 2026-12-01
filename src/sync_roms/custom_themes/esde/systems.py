@@ -3,7 +3,7 @@ import json
 import os
 
 from ... import store
-from ..pixel import build, esde_extra, modern, variants
+from ..pixel import build, esde_extra, menu, modern, variants
 
 # ES-DE system name -> Pixel icon id (pixel/ids.py, or a drawing in pixel/extras.py)
 ICONS = {
@@ -30,6 +30,14 @@ EXTRA.update({name: {"CONSOLES": esde_extra.CONSOLES[name], "CONTROLLERS": esde_
               for name in esde_extra.CONSOLES})
 # ES-DE names still waiting for a drawing
 PENDING = set()
+# ES-DE's own top-menu entries, not systems.json systems: in the theme after the systems
+SPECIAL = ("auto-allgames", "auto-favorites", "auto-lastplayed", "custom-collections",
+           "androidapps", "androidgames", "emulators")
+# the specials drawn with a Pixel main-menu sprite: ES-DE name -> pixel.menu.SPRITES key
+MENU = {"auto-favorites": "favorite", "auto-lastplayed": "recent", "custom-collections": "collection",
+        "androidapps": "app"}
+# titles of the specials drawn in EXTRA, which systems.json doesn't name
+SPECIAL_TITLES = {"auto-allgames": "All Games", "androidgames": "Android Games", "emulators": "Emulators"}
 
 
 def esde_names():
@@ -45,9 +53,15 @@ def esde_names():
     return names
 
 
+def theme_names():
+    """Every name the theme draws: the systems.json folders, then ES-DE's special entries."""
+    return esde_names() + list(SPECIAL)
+
+
 def sprites(kind):
-    """{ES-DE name: draw function} for every mapped system, `kind` being "CONSOLES" or "CONTROLLERS"."""
+    """{ES-DE name: draw function} for every mapped system and special entry, `kind` "CONSOLES" or "CONTROLLERS"."""
     drawn = build.systems(kind)
     out = {name: drawn[icon] for name, icon in ICONS.items()}
     out.update({name: draws[kind] for name, draws in EXTRA.items()})
+    out.update({name: menu.SPRITES[key] for name, key in MENU.items()})
     return out
