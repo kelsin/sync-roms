@@ -1,5 +1,18 @@
 # Changelog
 
+## [5.0.0](https://github.com/kelsin/sync-roms/compare/v4.28.1...v5.0.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **site:** move page commands from collections to site, rebuild stale games page ([#741](https://github.com/kelsin/sync-roms/issues/741))
+
+### :video_game: Features
+
+* **collections:** add game art to the local collections page ([#740](https://github.com/kelsin/sync-roms/issues/740)) ([dc099a6](https://github.com/kelsin/sync-roms/commit/dc099a6e316bae9102873f1af13fde5202a4cad4))
+* **pages:** show a game's file name when hovering its name ([#742](https://github.com/kelsin/sync-roms/issues/742)) ([db4b4fb](https://github.com/kelsin/sync-roms/commit/db4b4fbef703a571d0b339c5a5c4c5c708cb5080))
+* **site:** move page commands from collections to site, rebuild stale games page ([#741](https://github.com/kelsin/sync-roms/issues/741)) ([29b60fc](https://github.com/kelsin/sync-roms/commit/29b60fc28e1d63005dc3ba7d943b35453bbc5f76))
+
 ## [4.28.1](https://github.com/kelsin/sync-roms/compare/v4.28.0...v4.28.1) (2026-12-01)
 
 
