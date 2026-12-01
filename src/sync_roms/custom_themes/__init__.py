@@ -122,7 +122,8 @@ def plan_publish(name, built, listing, state, downloaded):
             plan.changed.append(rel)
         else:
             plan.same.append(rel)
-    plan.stale = sorted(k for k in listing if k[len(prefix):] not in tree)
+    names = {s3.name_key(rel) for rel in tree}  # a case-only rename is the same file on a share
+    plan.stale = sorted(k for k in listing if s3.name_key(k[len(prefix):]) not in names)
     return plan
 
 
@@ -154,7 +155,8 @@ def publish(styles, dry_run=False):
             continue
         trees[name] = manifest.hash_tree(folder)
         recorded = (state.get(name) or {}).get("files", {})
-        gone = [prefix + rel for rel in recorded if rel not in trees[name] and prefix + rel not in listing]
+        names = {s3.name_key(rel) for rel in trees[name]}
+        gone = [prefix + rel for rel in recorded if s3.name_key(rel) not in names and prefix + rel not in listing]
         candidates = set(plan.stale) | inventory.uncached(gone)  # published by another machine since the cache
         plan.stale = sorted(k for k, t in _tags(sorted(candidates)).items() if t is not None)  # not gone behind the cache
         for rel in plan.new + plan.changed:

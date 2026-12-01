@@ -187,20 +187,21 @@ def _refresh(asset, archive, prog, state, prefix, listing):
         files = _files(os.path.join(out, *MEMBER_ROOT, folder))
         jobs = [(f"{prefix}{folder}/{rel}", path, os.path.getsize(path)) for rel, path in files.items()]
         print(f"🎨 {prog} {asset['name']} → {folder} ({len(jobs)} files, {ui.human_size(sum(j[2] for j in jobs))})")
-        mine = bool(old) and old["folder"] == folder
-        if not mine and (any(v["folder"] == folder for v in state.values())
-                         or any(k.startswith(f"{prefix}{folder}/") for k in listing)):
+        here = s3.name_key(f"{prefix}{folder}/")  # a case-only rename is the same folder, and file, on a share
+        mine = bool(old) and s3.name_key(f"{prefix}{old['folder']}/") == here
+        if not mine and (any(s3.name_key(f"{prefix}{v['folder']}/") == here for v in state.values())
+                         or any(s3.name_key(k).startswith(here) for k in listing)):
             raise ValueError(f"storage already has a folder {folder!r} that isn't this theme's; left alone")
         if not mine:  # claimed first, so a run that stops partway leaves a folder the next run knows as this theme's
             state[asset["name"]] = {"folder": folder, "updated_at": None, "size": None}
             _write_state(state)
-        keep = {j[0] for j in jobs}
+        keep = {s3.name_key(j[0]) for j in jobs}
         failures = upload.run_uploads(jobs, quiet=True)
         if failures:
             raise OSError(f"{failures} file(s) didn't upload; the next run retries")
     stale = [k for k in listing
-             if (k.startswith(f"{prefix}{folder}/") and k not in keep)
-             or (old and old["folder"] != folder and k.startswith(f"{prefix}{old['folder']}/"))]
+             if (s3.name_key(k).startswith(here) and s3.name_key(k) not in keep)
+             or (old and not mine and k.startswith(f"{prefix}{old['folder']}/"))]
     s3.delete_keys(stale)
     return {"updated_at": asset["updated_at"], "size": asset["size"], "folder": folder}
 

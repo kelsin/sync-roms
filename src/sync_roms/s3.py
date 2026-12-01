@@ -418,6 +418,12 @@ def list_with_etags(prefix):
             if not o["Key"].endswith("/")}
 
 
+def name_key(key):
+    """A key as storage tells names apart: a folder (a share may ignore case and Unicode form) finds any case or form
+    of a name, a bucket's keys are exact."""
+    return unicodedata.normalize("NFC", key).casefold() if runtime.ROOT else key
+
+
 def move_groups(moves):
     """(old key, new key) moves in groups that each run in order, so no move overwrites a file another still has to move:
     a chain (a → b, b → c) runs its last move first, and a cycle (a → b, b → a) first moves one file to a .part name

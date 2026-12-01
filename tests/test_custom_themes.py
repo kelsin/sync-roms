@@ -373,6 +373,16 @@ class PlanPublish(unittest.TestCase):
         plan = self.plan({P + "a.png": 3, "os/spruceos/themes/Pixel 2/x.png": 1}, self.state())
         self.assertEqual(plan.stale, [])
 
+    def test_case_only_rename_in_a_folder_isnt_stale(self):
+        with mock.patch.object(runtime, "ROOT", self.tmp.name):  # a share may ignore case: A.png is the new a.png
+            plan = self.plan({P + "A.png": 3, P + "D/b.png": 3, P + "c.png": 3}, self.state())
+        self.assertEqual(plan.stale, [])
+
+    def test_case_only_rename_in_a_bucket_is_stale(self):
+        with mock.patch.object(runtime, "ROOT", None):
+            plan = self.plan({P + "A.png": 3, P + "d/b.png": 3, P + "c.png": 3}, self.state())
+        self.assertEqual(plan.stale, [P + "A.png"])
+
     def test_downloaded_is_skipped(self):
         plan = self.plan({P + "a.png": 3}, {}, downloaded={"Pixel"})
         self.assertTrue(plan.skipped)
@@ -481,6 +491,14 @@ class Publish(PublishBase):
         self.assertFalse(os.path.exists(os.path.join(self.root, P, "old.png")))
         self.assertTrue(os.path.exists(sibling))
         self.assertNotIn("old.png", self.manifest()["Pixel"]["files"])
+
+    def test_recorded_case_only_rename_isnt_deleted(self):
+        custom_themes.publish(["Pixel"])
+        custom_themes.manifest.update(lambda d: d["Pixel"]["files"].update({"PREVIEW.png": ["x" * 64, 3]}))
+        with mock.patch.object(inventory, "uncached", set), mock.patch.object(inventory, "tag", return_value="t"), \
+                mock.patch.object(s3, "delete_keys", return_value=[]) as delete:  # a share finds preview.png as PREVIEW.png
+            self.assertEqual(custom_themes.publish(["Pixel"]), 0)
+        delete.assert_not_called()
 
     def test_adopts_existing_unmanifested_folder(self):
         self.put(P + "config.json", b"{}")
