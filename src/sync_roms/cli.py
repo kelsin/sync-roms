@@ -337,8 +337,8 @@ TOPICS = {
 
   Pick an external SD card (shown with its volume names; the boot disk and the disk holding storage
   are never offered), a filesystem (exFAT or FAT32), then a label: your card names, then the layout
-  names uppercased, or type your own. FAT32 labels are uppercase, at most 11 characters; exFAT at
-  most 15; longer ones are left out of the list, and a typed one with characters the filesystem
+  names uppercased, or type your own. Labels are at most 11 characters, and FAT32 labels are
+  uppercase; longer ones are left out of the list, and a typed one with characters the filesystem
   doesn't allow is asked again. Type the disk id (disk4) to confirm: --yes never skips that.
   --dry-run stops there and shows the command. Right before erasing, the card must still be the
   same disk (id, size and name). Then `sudo diskutil eraseDisk <FS> <LABEL> MBR <disk>` erases it

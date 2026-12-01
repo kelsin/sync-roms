@@ -688,7 +688,7 @@ Every command reads what storage holds (each file's name and size, and for a buc
 
 `sync-roms format [--dry-run]` erases an SD card as exFAT or FAT32 with a label you pick. macOS only.
 
-- You pick an external SD card (shown with its volume names), then a filesystem, then a label: your card names, then the layout names uppercased, or type your own. FAT32 labels are uppercase, at most 11 characters; exFAT at most 15. Longer ones are left out of the list, and a typed one with characters the filesystem doesn't allow is asked again.
+- You pick an external SD card (shown with its volume names), then a filesystem, then a label: your card names, then the layout names uppercased, or type your own. Labels are at most 11 characters, and FAT32 labels are uppercase. Longer ones are left out of the list, and a typed one with characters the filesystem doesn't allow is asked again.
 - The boot disk and the disk holding storage are never offered.
 - You confirm by typing the disk id (`disk4`). `--yes` never skips this. `--dry-run` stops here and shows the command.
 - Right before erasing, the card must still be the same disk (id, size and name).
