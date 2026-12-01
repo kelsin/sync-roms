@@ -1584,6 +1584,22 @@ def crash_spyro(p):  # a carved tribal mask under a fan of five feathers
         p.l([(x, 22), (x, 29)], 0)
 
 
+def darius(p):  # a mechanical coelacanth battleship, nose to the right: lobed fins, armour seams and a cockpit eye
+    p.pg([(-30, -6), (-54, -24), (-49, -3), (-58, 0), (-49, 3), (-54, 24), (-30, 6)], 1.5)
+    p.pg([(-8, -22), (-12, -42), (4, -42), (14, -21)], 3)
+    p.pg([(0, 20), (-4, 40), (10, 40), (16, 19)], 3)
+    body = rounded([(50, 2), (42, -10), (26, -20), (0, -24), (-22, -18), (-34, -8), (-44, -5), (-44, 5), (-34, 9),
+                    (-22, 17), (0, 22), (24, 18), (40, 12)], 5)
+    p.path(body, True, opaque=True)
+    with p.inside(body):
+        for x in (-22, -6, 10):
+            p.l([(x, -30), (x, 30)], 0)
+        p.l([(30, -30), (30, 30)], 0)
+    p.pg([(14, 6), (6, 26), (18, 28), (28, 9)], 3, opaque=True)
+    p.o(38, -5, 4.5, opaque=True)
+    p.o(38, -5, 1.4)
+
+
 def digimon(p):  # the digivice: a handheld with a round screen, side grips, three buttons and a lanyard loop
     p.rr(-22, -50, -6, -30, 7)
     for s in (-1, 1):
@@ -1628,6 +1644,45 @@ def doraemon(p):  # the cat bell hanging from its collar
     p.path(arc(0, 14, 19, 19, 215, 255))
 
 
+def double_dragon(p):  # two eastern dragon heads facing each other, mirrored: jaws open, fang, horn, mane, curving neck
+    def outline(*runs):  # smooth runs joined at sharp corners
+        pts = []
+        for run in runs:
+            pts += spline(run)[1 if pts else 0:]
+        return pts[:-1]
+
+    jaw, hinge, lip, nose, brow, nape = (-5, 3), (-26, -6), (-3, -14), (-8, -25), (-26, -31), (-43, -23)
+    notches = [nape, (-46, -13), (-49, -2), (-51, 9), (-52, 21), (-51, 33)]
+    tips = [(-62, -25), (-63, -10), (-63, 3), (-61, 16), (-59, 29)]
+    spikes = []
+    for a, t, b in zip(notches, tips, notches[1:]):  # each spike swept back, its top edge bowed out like a flame
+        spikes += [[a, ((a[0] + t[0]) / 2, (a[1] + t[1]) / 2 - 2.5), t],
+                   [t, ((t[0] + b[0]) / 2 + 1, (t[1] + b[1]) / 2 - 1), b]]
+    head = outline([(-22, 50), (-27, 38), (-31, 26), (-29, 15), (-22, 9), (-13, 7), jaw],
+                   [jaw, (-12, 1), (-20, -3), hinge],
+                   [hinge, (-18, -9), (-10, -12), lip],
+                   [lip, (-2, -19), (-4, -24), nose],
+                   [nose, (-13, -24), (-19, -25), brow],
+                   [brow, (-33, -31), (-39, -28), nape],
+                   *spikes,
+                   [(-51, 33), (-50, 42), (-46, 50)],
+                   [(-46, 50), (-22, 50)])
+    horn = spline([(-28, -28), (-44, -40), (-64, -46)])[:-1] + spline([(-64, -46), (-50, -36), (-40, -26)])
+    fang = [(-15, -10), (-11, -2), (-8, -13)]
+    eye = [(-34, -17), (-26, -24), (-17, -20), (-26, -14)]
+
+    def apart(q):  # a little space between the two snouts
+        return [(x - 2, y) for x, y in q]
+
+    for side in (apart, lambda q: mirror(apart(q))):
+        p.path(side(horn), True)
+        p.pg(side(fang), 1)
+        p.path(side(head), True, opaque=True)
+        p.pg(side(eye), 2)
+        p.l(side([(-25.5, -22.5), (-25.5, -15)]), 0)
+        p.path(side(arc(-9, -20, 2.2, 2.2, 150, 330)))
+
+
 def dynasty_warriors(p):  # a guan dao: a long polearm with a curved crescent blade, its tassel and a war banner
     p.l([(-2.5, -18), (-2.5, 52), (0, 60), (2.5, 52), (2.5, -18)], 1)
     blade = ([(-3, -22), (-3, -34), (-10, -39), (-3, -42), (-3, -50)]
@@ -1659,6 +1714,24 @@ def ganbare_goemon(p):  # goemon's kiseru pipe crossed behind a koban, the oval 
     p.pg(turn([(-7, -18), (3, -18), (3, -7), (-7, -7)], t, -2, 6), 1.5, opaque=True)
     p.pg(turn([(-6, 19), (2, 19), (2, 27), (-6, 27)], t, -2, 6), 1.5, opaque=True)
     p.sparkle(30, -36, 7)
+
+
+def ghosts_n_goblins(p):  # arthur's knight helmet, its plume and eye slits, over a crossed lance with a pennant
+    a = -50
+    p.pg(turn([(-64, -3), (60, -3), (60, 3), (-64, 3)], a), 1)
+    p.pg(turn([(58, -7), (84, 0), (58, 7)], a), 1.5, opaque=True)
+    p.pg(turn([(50, 3), (50, 15), (32, 3)], a), 1.5, opaque=True)
+    p.pg([(-5, -32), (-9, -46), (5, -50), (11, -44), (5, -32)], 2)
+    half = [(0, -36), (16, -32), (26, -18), (28, 4), (26, 24), (18, 36)]
+    helm = rounded(half + mirror(half)[:0:-1], 6)
+    p.path(helm, True, opaque=True)
+    p.pg([(-22, -6), (-5, -6), (-5, 3), (-22, 3)], 1.5)
+    p.pg([(22, -6), (5, -6), (5, 3), (22, 3)], 1.5)
+    with p.inside(helm):
+        p.l([(0, 3), (0, 40)], 0)
+        for y in (16, 24):
+            p.l([(-14, y), (-4, y)], 0)
+            p.l([(14, y), (4, y)], 0)
 
 
 def grand_theft_auto(p):  # a neon palm tree on an islet against a striped setting sun, its glow on the water
@@ -1723,6 +1796,20 @@ def harry_potter(p):  # round glasses with a lightning-bolt scar above them
     p.pg([(4, -44), (-7, -25), (-1, -25), (-6, -10), (8, -31), (1, -31), (6, -44)], 0.8)
 
 
+def hello_kitty_sanrio(p):  # hello kitty's ribbon bow: two loops with a fold in each, a centre knot and two tails with
+    # notched ends
+    for side in (lambda q: q, mirror):
+        p.pg(side([(3, 6), (12, 4), (31, 40), (22, 36), (15, 45)]), 1.5)
+    for side in (lambda q: q, mirror):
+        loop = spline(side([(4, -6), (16, -20), (32, -29), (45, -27), (51, -15), (50, 0), (44, 12), (32, 16),
+                            (16, 11), (4, 5)]), closed=True)
+        p.path(loop, True, opaque=True)
+        with p.inside(loop):
+            p.c(side([(0, -1), (20, -8), (38, -16), (56, -22)]))
+            p.c(side([(0, 2), (20, 4), (38, 4), (56, 4)]))
+    p.rr(-9, -11, 9, 11, 4, opaque=True)
+
+
 def indiana_jones(p):  # the fedora with its band, resting on a coiled bullwhip whose lash trails out
     cx, cy = -10, 16
     for rx, ry in ((32, 14), (25.5, 10.5), (19, 7)):
@@ -1751,6 +1838,22 @@ def james_bond_007(p):  # the gun-barrel view: rifling spiralling in to the bore
     for x in (-12, -1):
         p.o(x, 0, 3.4, 6.5)
     p.l([(7, -6.5), (15, -6.5), (9, 6.5)], 0.8)
+
+
+def koei_historical(p):  # a nobori war banner flying from a spear: a tall flag hung from a crossbar along the shaft,
+    # a crest of four diamonds in a ring on it, a band at its foot and a leaf-bladed spearhead on top
+    flag = [(-20, -37), (26, -37), (26, 38), (-20, 38)]
+    p.pg(flag, 1.5)
+    p.l([(-20, 26), (26, 26)], 0)
+    p.o(3, -8, 15)
+    for dx, dy in ((0, -6.5), (6.5, 0), (0, 6.5), (-6.5, 0)):
+        x, y = 3 + dx, -8 + dy
+        p.pg([(x, y - 3.8), (x + 3.8, y), (x, y + 3.8), (x - 3.8, y)], 0.8)
+    p.o(28.6, -37, 2.6, opaque=True)
+    p.pg([(-22.5, -42), (-17.5, -42), (-17.5, 56), (-22.5, 56)], 1.5, opaque=True)
+    p.rr(-24.5, -48, -15.5, -42, 1.5, opaque=True)
+    p.pg([(-20, -74), (-15.5, -62), (-17, -48), (-23, -48), (-24.5, -62)], 1.5)
+    p.l([(-20, -68), (-20, -52)], 0)
 
 
 def kunio_kun(p):  # kunio's face front on: spiky short hair, a headband, angry brows, a set mouth
@@ -1834,6 +1937,49 @@ def marvel(p):  # the infinity gauntlet: a stone on each finger's knuckle and a 
     p.o(0, 7, 5.5, 6.5)
     p.l([(-26, 26), (-31, 48), (31, 48), (26, 26)], 2)
     p.l([(-28, 35), (28, 35)])
+
+
+def medarot(p):  # metabee's head, front on: a forked rhinoceros-beetle horn, a visor with two round eyes, a vented
+    # mouthplate and the two antenna cannons on its crown
+    for s in (1, -1):
+        p.rr(s * 26 - 4, -51, s * 26 + 4, -21, 2, s * 33.7, opaque=True)
+        p.o(s * 34.3, -48.5, 5.5, opaque=True)
+        p.o(s * 34.3, -48.5, 2.2)
+    half = [(0, -58), (7, -66), (15, -74), (24, -79), (22, -71), (15, -60), (12, -46), (14, -32), (17, -22)]
+    p.pg(half + mirror(half)[:0:-1], 3, opaque=True)
+    p.l([(0, -58), (0, -30)], 0)
+    half = [(0, -30), (24, -28), (36, -14), (36, 10), (24, 26), (12, 38), (0, 38)]
+    head = rounded(half + mirror(half)[-2:0:-1], 6)
+    p.path(head, True, opaque=True)
+    visor = rounded([(30, -18), (32, 4), (8, 8), (0, 12), (-8, 8), (-32, 4), (-30, -18)], 4)
+    p.path(visor, True)
+    for s in (1, -1):
+        p.o(s * 16, -5, 7)
+        p.o(s * 16, -5, 2.2)
+    mouth = rounded([(-11, 18), (11, 18), (9, 30), (-9, 30)], 2.5)
+    p.path(mouth, True)
+    for x in (-4, 4):
+        p.l([(x, 21), (x, 27)], 0)
+
+
+def mega_man_battle_network(p):  # the PET: a handheld terminal with mega man's helmet on its screen, a d-pad, two buttons, a battle chip in its slot and an antenna
+    p.rr(-18, -54, 2, -30, 2)
+    p.rr(-12, -50, -4, -42, 1)
+    p.l([(16, -50), (16, -34)], 0)
+    p.o(16, -53, 3.4, opaque=True)
+    p.o(16, -53, 1.2)
+    body = rounded([(-28, -38), (28, -38), (28, 46), (-28, 46)], 12)
+    p.path(body, True, opaque=True)
+    p.rr(-20, -29, 20, 8, 5)
+    p.o(0, -10, 11.5)
+    for x in (-1, 1):
+        p.o(11.5 * x, -6, 2.6, 4.2, opaque=True)
+    p.path(spline([(-8.4, -1.3), (-8.7, -6.4), (-6.2, -11.4), (-3.4, -10.5), (0, -5.2), (3.4, -10.5), (6.2, -11.4),
+                   (8.7, -6.4), (8.4, -1.3), (4.4, 1.6), (0, 2.5), (-4.4, 1.6)], closed=True), True)
+    p.pg([(-14, 19), (-9, 19), (-9, 14), (-4, 14), (-4, 19), (1, 19), (1, 24), (-4, 24), (-4, 29), (-9, 29), (-9, 24),
+          (-14, 24)], 1)
+    for x, y in ((10, 30), (18, 20)):
+        p.o(x, y, 3.6)
 
 
 def monster_hunter(p):  # a hunting horn: a big curved horn with a mouthpiece, side ports and a carry strap
@@ -2041,6 +2187,29 @@ def one_piece(p):  # the straw hat with its ribbon band
         p.path(arc(0, 3, 30, 7, 0, 180))
 
 
+def persona(p):  # philemon's butterfly, wings open: big forewings, smaller hindwings, each with an inner band, a slim
+    # body and clubbed antennae
+    hind = [(-2, 5), (-22, 5), (-40, 14), (-44, 30), (-34, 44), (-18, 42), (-6, 28), (-2, 12)]
+    fore = [(-2, -8), (-14, -30), (-32, -46), (-50, -46), (-56, -34), (-48, -16), (-28, -4), (-2, 0)]
+
+    def toward(q, cx, cy, k):
+        return [(cx + (x - cx) * k, cy + (y - cy) * k) for x, y in q]
+
+    for side in (lambda q: q, mirror):
+        p.path(spline(side(hind), closed=True), True)
+        p.path(spline(side(toward(hind, -4, 6, 0.6)), closed=True), True)
+        p.path(spline(side(fore), closed=True), True, opaque=True)
+        p.path(spline(side(toward(fore, -4, -4, 0.62)), closed=True), True)
+        for c in ((-44, -36), (-38, 32)):
+            p.o(*side([c])[0], 2.2)
+            p.o(*side([c])[0], 0.8)
+        p.l(side([(-2, -26), (-8, -40), (-16, -48)]), 6)
+        p.o(*side([(-17.5, -50)])[0], 2.6, opaque=True)
+        p.o(*side([(-17.5, -50)])[0], 0.8)
+    p.o(0, 8, 3.8, 22, opaque=True)
+    p.o(0, -20, 4.6, opaque=True)
+
+
 def pixar(p):  # the luxo desk lamp, side on, bending its head down to look at the star ball
     p.pg([(-48, 44), (-14, 44), (-18, 37), (-44, 37)], 2)
     base, elbow, joint = (-31, 32), (-22, -14), (6, -32)
@@ -2119,6 +2288,51 @@ def sailor_moon(p):  # the moon stick: a heart-and-crescent-topped wand with sma
     p.sparkle(36, -64, 5.5)
 
 
+def sakura_wars(p):  # a cherry blossom set in a steam engine's gear: five notched petals with stamens, in front of
+    # the gear's toothed rim and inner ring
+    rim = []
+    for k in range(12):
+        a = 30 * k
+        rim += arc(0, 0, 41, 41, a - 15, a - 7)[:-1] + [
+            (49 * math.cos(math.radians(a + d)), 49 * math.sin(math.radians(a + d))) for d in (-5, 5)]
+        rim += arc(0, 0, 41, 41, a + 7, a + 15)[1:-1]
+    p.pg(rim, 1.5)
+    p.o(0, 0, 33)
+    half = [(0, -5), (7, -12), (14, -22), (15, -31), (10, -37), (4, -36), (0, -30)]
+    petal = half + mirror(half)[-2:0:-1]
+    for a in range(0, 360, 72):
+        p.path(turn(spline(petal, closed=True), a), True, opaque=True)
+    for a in range(0, 360, 72):
+        x, y = turn([(0, -18)], a)[0]
+        p.l([(x * 0.36, y * 0.36), (x * 0.86, y * 0.86)], 0)
+        p.o(x, y, 2.2)
+    p.o(0, 0, 6.5, opaque=True)
+    p.o(0, 0, 0.8)
+
+
+def sega_arcade(p):  # opa-opa, fantasy zone's round ship, side on and flying right: a big front window, feathered
+    # wings on top, two little feet, a jet nozzle at the back and its exhaust trail
+    def wing(dx, dy):  # a bird's wing pointing up and back: a smooth leading edge, three round feathers behind
+        flat = (spline([(0, 7), (10, 13), (24, 12), (38, 0)])[:-1] + arc(32, 0, 6, 6, 0, -180)[:-1]
+                + arc(19, 0, 7, 7, 0, -180)[:-1] + arc(5, 0, 7, 7, 0, -180)[:-1])
+        return [(x + dx, y + dy) for x, y in turn(flat, -118)]
+    p.path(wing(20, -20), True)
+    for x in (8, -14):
+        p.l([(x, 18), (x, 34)], 0)
+        p.pg([(x - 7, 34), (x + 6, 34), (x + 8, 40), (x - 7, 40)], 2.5, opaque=True)
+    p.rr(-40, -6, -26, 6, 2)
+    for y in (-8, 8):
+        p.l([(-48, y), (-60, y)], 0)
+    p.l([(-46, 0), (-66, 0)], 0)
+    body = arc(0, 0, 32, 27, 0, 360)
+    p.path(body, True, opaque=True)
+    with p.inside(body):
+        p.path(arc(-4, -4, 40, 20, 20, 160))
+    p.path(wing(-4, -14), True, opaque=True)
+    p.o(15, -2, 10.5, 11.5)
+    p.path(arc(15, -2, 6, 7, 200, 260))
+
+
 def shining_force(p):  # a cavalry lance with a swallowtail pennant, crossed behind a round shield with a star boss
     lance = lambda pts: turn([(x, y) for x, y in pts], 40)
     p.pg(lance([(-2.5, -34), (-30, -30), (-20, -25), (-30, -18), (-2.5, -22)]), 1.5)
@@ -2162,6 +2376,18 @@ def star_trek(p):  # the arrowhead delta badge in front of an orbit ring, a star
     p.sparkle(34, -38, 5)
 
 
+def suikoden(p):  # the stone tablet of promise: a wide stele with a rounded top on a base step, a carved border,
+    # a water rune near the top and columns of engraved names below it
+    p.path(arc(0, -14, 36, 32, 180, 360) + [(36, 40), (-36, 40)], True)
+    p.path(arc(0, -14, 29, 25, 180, 360) + [(29, 33), (-29, 33)], True)
+    p.rr(-44, 40, 44, 50, 2)
+    drop = arc(0, -23, 5, 5, -30, 210) + [(0, -33)]
+    p.path(drop, True)
+    for x in (-19.5, -6.5, 6.5, 19.5):
+        for y in range(-10, 29, 6):
+            p.l([(x - 3.5, y), (x + 3.5, y)], 0)
+
+
 def super_robot_wars(p):  # the rocket punch: a robot forearm and gauntlet launched forward, exhaust rings behind it
     for y in (-8, 8):
         p.l([(-56, y), (-48, y)], 0)
@@ -2201,6 +2427,27 @@ def tales_of(p):  # an exsphere: a faceted gem in an ornate hexagonal setting, a
     p.pg([(0, 34), (9, 44), (0, 54), (-9, 44)], 2, opaque=True)
     p.o(0, 44, 2.2)
     p.o(0, 44, 0.8)
+
+
+def tokusatsu(p):  # a sentai hero's helmet, front on: a glinting t-shaped visor, a crest gem on the brow, ear
+    # disks, the rim of its faceplate and two antennae
+    for side in (lambda q: q, mirror):
+        p.pg(side([(-6, -43), (-25, -70), (-11, -42)]), 1)
+    half = [(0, -46), (24, -43), (35, -28), (37, 0), (35, 24), (28, 40), (14, 46), (0, 46)]
+    helm = rounded(half + mirror(half)[-2:0:-1], 9)
+    p.path(helm, True, opaque=True)
+    half = [(0, -20), (28, -20), (30, -10), (23, -2), (7, -2), (7, 24), (0, 26)]
+    visor = rounded(half + mirror(half)[-2:0:-1], 2)
+    p.path(visor, True)
+    with p.inside(visor):
+        for x in (-22, -14):
+            p.l([(x - 8, 0), (x + 8, -24)], 0)
+    p.pg([(0, -38), (6, -31), (0, -24), (-6, -31)], 1)
+    with p.inside(helm):
+        p.path(arc(0, 4, 46, 30, 10, 170))
+    for x in (-1, 1):
+        p.o(37 * x, 6, 6, 9, opaque=True)
+        p.o(37 * x, 6, 2.2, 4)
 
 
 def tomb_raider(p):  # a stepped temple: stairs up its front to a shrine doorway, lit by two braziers
@@ -2446,36 +2693,48 @@ ART = {
     "batman": (batman, (70, 80, 110), -8, 0.95, (-4, 0)),
     "bubble-bobble": (bubble_bobble, (110, 140, 200), -6, 1.0, (-14, 12)),
     "crash-spyro": (crash_spyro, (90, 70, 40), -6, 1.0, (-10, 0)),
+    "darius": (darius, (34, 96, 150), -4, 0.9, (-30, 0)),
     "digimon": (digimon, (28, 120, 170), -6, 1.0, (-14, 0)),
     "doom-id-tech": (doom_id_tech, (90, 32, 40), -6, 1.0, (-10, 0)),
     "dusty-game-society": (dusty_game_society, (232, 112, 32), -6, 1.0, (-8, 0)),
     "doraemon": (doraemon, (20, 150, 240), -6, 1.0, (-12, 0)),
+    "double-dragon": (double_dragon, (188, 44, 60), 0, 0.7, (-32, 0)),
     "dynasty-warriors": (dynasty_warriors, (168, 44, 40), 20, 1.0, (-12, 6)),
     "ganbare-goemon": (ganbare_goemon, (120, 30, 170), 0, 1.0, (-4, 0)),
+    "ghosts-n-goblins": (ghosts_n_goblins, (70, 60, 100), 0, 0.78, (-14, 6)),
     "grand-theft-auto": (grand_theft_auto, (214, 64, 200), -6, 1.0, (-10, 0)),
     "gundam": (gundam, (52, 96, 132), -4, 0.95, (-30, 10)),
     "harry-potter": (harry_potter, (90, 20, 30), -6, 1.0, (-14, 0)),
+    "hello-kitty-sanrio": (hello_kitty_sanrio, (232, 112, 160), -6, 0.95, (-20, 0)),
     "indiana-jones": (indiana_jones, (70, 50, 20), -6, 1.0, (-10, 0)),
     "james-bond-007": (james_bond_007, (18, 18, 22), -6, 1.0, (-14, 0)),
+    "koei-historical": (koei_historical, (40, 104, 64), -6, 0.9, (-6, 0)),
     "kunio-kun": (kunio_kun, (180, 40, 150), -6, 1.0, (-10, 0)),
     "lego": (lego, (250, 200, 10), -4, 1.1, (-10, 8)),
     "looney-tunes": (looney_tunes, (214, 150, 96), -6, 1.0, (-14, 0)),
     "marvel": (marvel, (226, 32, 40), -6, 1.0, (-16, 0)),
+    "medarot": (medarot, (46, 120, 96), -6, 0.95, (-10, 22)),
+    "mega-man-battle-network": (mega_man_battle_network, (40, 110, 200), -6, 1.0, (-12, 0)),
     "monster-hunter": (monster_hunter, (110, 140, 40), -6, 1.0, (0, -45)),
     "mystery-dungeon": (mystery_dungeon, (130, 160, 110), -6, 1.0, (-2, 0)),
     "naruto": (naruto, (240, 136, 44), -6, 1.0, (-24, 0)),
     "nickelodeon": (nickelodeon, (150, 206, 20), -6, 1.0, (-20, 0)),
     "nintendo-wars": (nintendo_wars, (176, 56, 48), -4, 1.0, (4, 0)),
     "one-piece": (one_piece, (196, 60, 40), -8, 1.0, (-24, 0)),
+    "persona": (persona, (30, 60, 150), -6, 0.88, (-22, 0)),
     "pixar": (pixar, (26, 62, 80), -4, 1.0, (-14, 0)),
     "puyo-puyo": (puyo_puyo, (20, 180, 90), -6, 1.0, (-14, 14)),
     "rayman": (rayman, (150, 80, 200), -8, 1.3, (-8, 0)),
     "sailor-moon": (sailor_moon, (150, 120, 210), -10, 0.92, (-14, 18)),
+    "sakura-wars": (sakura_wars, (64, 52, 128), -6, 0.92, (-16, 0)),
+    "sega-arcade": (sega_arcade, (240, 130, 60), -6, 1.08, (-6, 6)),
     "shining-force": (shining_force, (200, 150, 50), -6, 1.0, (-6, 0)),
     "spider-man": (spider_man, (16, 40, 120), -6, 1.0, (-10, 0)),
     "star-trek": (star_trek, (40, 56, 140), -6, 1.0, (-14, 0)),
+    "suikoden": (suikoden, (30, 110, 140), -6, 0.95, (-34, 0)),
     "super-robot-wars": (super_robot_wars, (196, 70, 36), -6, 0.88, (-34, 0)),
     "tales-of": (tales_of, (188, 70, 92), -6, 1.0, (-6, -8)),
+    "tokusatsu": (tokusatsu, (40, 70, 160), -6, 0.95, (-22, 6)),
     "tomb-raider": (tomb_raider, (196, 150, 90), -6, 1.0, (-16, -34)),
     "tony-hawk": (tony_hawk, (226, 140, 36), -20, 1.08, (0, 0)),
     "transformers": (transformers, (178, 52, 64), -5, 0.95, (-30, 0)),
