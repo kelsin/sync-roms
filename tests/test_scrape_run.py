@@ -793,6 +793,13 @@ class Pico8RecordTest(RunBase):
     def metadata_all(self):
         return {"pico8": self.metadata("pico8")}
 
+    def test_art_made_from_the_cart_is_remade_from_a_scraped_miximage(self):
+        self.put("scrapes/pico8/metadata.json", json.dumps({"a.p8.png": {"name": "BBS Title"}}).encode())
+        self.put("scrapes/pico8/onion/a.p8.png", b"cart onion")
+        self.assertEqual(self.scrape("a.p8.png", media=("mixrbv2",)), 0)
+        self.assertIn("scrapes/pico8/miximages/a.p8.png", self.stored())
+        self.assertNotEqual(self.read("scrapes/pico8/onion/a.p8.png"), b"cart onion")
+
     def test_pico8_cart_without_scraped_art_gets_art_from_the_cart(self):
         self.put("pico8/foo.p8.png", image_bytes((128, 128)))
         self.client.games["foo.p8.png"] = game(1, "Foo", media=())
