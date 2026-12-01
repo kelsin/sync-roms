@@ -666,9 +666,11 @@ def run_batch(system, batch, started, shrink, outcomes, listing, index, pending,
                         cart = _download_cart(rom, rom_size, started.tmp)
                         if cart:
                             found["cart"] = cart
+                    # art made from a lesser stored picture is remade from a better one downloaded now
+                    better = bool(set(scrape_plan.ONION_ART) & set(kept[rom]))
                     rom_jobs += [(key, src, os.path.getsize(src), box)
                                  for key, src, box in scrape_files.derived_art(name, stem, found)
-                                 if src and (replace or key not in listing)]
+                                 if src and (replace or key not in listing or better and src in files.values())]
                 jobs[rom], done[rom] = rom_jobs, (how, meta)
         scrape_state.mark_notgames(name, notgames)
         todo = [j for js in jobs.values() for j in js]

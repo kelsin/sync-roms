@@ -1311,6 +1311,14 @@ class SystemsTest(RunBase):
         self.assertEqual(self.read("scrapes/gba/spruce/a.qoi"), b"old spruce")
         self.assertIn("scrapes/gba/spruce_med/a.qoi", self.stored())
 
+    def test_fill_media_remakes_art_from_a_downloaded_cover(self):
+        self.put("gba/a.zip")
+        self.put("scrapes/gba/miximages/a.png", b"mix")
+        self.put("scrapes/gba/onion/a.png", b"old onion")
+        self.assertEqual(self.run_scrape(fill_media=True), 0)
+        self.assertIn("scrapes/gba/covers/a.png", self.stored())
+        self.assertNotEqual(self.read("scrapes/gba/onion/a.png"), b"old onion")  # made from the cover
+
     def test_a_small_source_makes_only_the_large_spruce_size(self):
         self.put("gba/a.zip")
         self.real_art()
