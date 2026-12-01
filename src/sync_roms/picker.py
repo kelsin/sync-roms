@@ -399,7 +399,7 @@ class _ListModel:
         self.state = list(self.session["sel"]) if "sel" in self.session else list(self.start)
         self.view_mode = self.session.get("view_mode", 0)  # multi: 0 all rows, 1 only rows that are on, 2 only rows changed
         self.revealed = self.session.get("revealed", False)
-        self.restore = self.session.get("row")
+        self.restore = self.session.get("row") if self.session.get("row") is not None else cursor  # a label index
         self.query = self.session.get("query", "")
         self.qpos, self.typing = len(self.query), False
         self.cur, self.top = cursor or 0, self.session.get("top", 0)

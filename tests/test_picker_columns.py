@@ -111,6 +111,12 @@ class Sorting(unittest.TestCase):
                               sort_value=lambda i, c: values.get(c, [None] * 4)[i], sort=picker.Sort(("year", "name")))
         self.assertEqual(m.vis[m.cur], 2)
 
+    def test_the_cursor_argument_names_a_row_when_rows_above_are_hidden(self):
+        m = picker._ListModel("t", LABELS, False, None, "", 2, None, None, "", (), None, None, True,
+                              [True, False, False, False], None, True, None, None, None, None)
+        self.assertEqual(m.vis, [1, 2, 3])
+        self.assertEqual(m.vis[m.cur], 2)
+
     def test_a_query_still_puts_the_cursor_on_top(self):
         m = model()
         m.key("G")
