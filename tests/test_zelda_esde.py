@@ -18,7 +18,7 @@ from sync_roms.custom_themes.zelda_esde import systems as zelda_systems  # noqa:
 
 class Cards(unittest.TestCase):
     def test_every_esde_system_has_a_card(self):
-        for name in esde_systems.esde_names():
+        for name in esde_systems.theme_names():
             path = zelda_systems.card_path(name)
             self.assertTrue(os.path.isfile(path), name)
             with Image.open(path) as img:
@@ -59,7 +59,7 @@ class Build(unittest.TestCase):
             self.assertIsNotNone(carousel, ratio)
             if ratio != "5:3_vertical":
                 self.assertEqual(carousel.findtext("type"), "horizontal", ratio)
-        for name in esde_systems.esde_names():
+        for name in esde_systems.theme_names():
             path = os.path.join(self.dest, "systems", f"{name}.png")
             self.assertTrue(os.path.isfile(path), name)
             with Image.open(path) as img:

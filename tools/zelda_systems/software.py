@@ -184,19 +184,6 @@ def android(p):  # Google Android: a smartphone
     p.o(0, 43, 2.2)  # home
 
 
-def androidapps(p):  # Android apps: the Android robot
-    head = arc(0, -14, 26, 24, 180, 360)
-    p.path(head + [(26, -11), (-26, -11)], True)
-    for s in (-1, 1):
-        p.l([(s * 13, -34), (s * 20, -46)], 0)  # antennae
-        p.o(s * 11, -24, 2.4)
-        p.o(s * 11, -24, 0.9)
-        p.rr(s * 31 - 5.5, -7, s * 31 + 5.5, 24, 5.4)  # arms
-        p.rr(s * 10 - 5.5, 24, s * 10 + 5.5, 46, 5.4)  # legs
-    p.path([(-26, -7), (26, -7)] + rounded([(26, -7), (26, 32), (-26, 32), (-26, -7)], 6, closed=False)[1:], True,
-           True)  # body, over the legs' tops
-
-
 def kodi(p):  # Kodi logo: four pieces in a diamond, edges at 45 degrees
     p.pg([(-24, -2), (-24, 30), (-40, 14)], 2)  # the left wedge
     p.pg([(-22, -8), (6, -36), (20, -22), (-8, 6)], 2.5)  # the long piece
@@ -320,6 +307,6 @@ def cavestory(p):  # Cave Story: a little pixel hero in a cap
 
 
 DRAWINGS = {"dos": dos, "pc": pc, "windows": windows, "steam": steam, "epic": epic, "lutris": lutris,
-            "desktop": desktop, "android": android, "androidapps": androidapps, "kodi": kodi, "moonlight": moonlight,
+            "desktop": desktop, "android": android, "kodi": kodi, "moonlight": moonlight,
             "flash": flash, "doom": doom, "quake": quake, "scummvm": scummvm, "ags": ags, "easyrpg": easyrpg,
             "solarus": solarus, "stratagus": stratagus, "cavestory": cavestory}
