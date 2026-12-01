@@ -603,6 +603,15 @@ class FinalReviewTest(RunBase):
         self.assertEqual(self.client.downloads, [])
         self.assertEqual(self.stored(), set())
 
+    def test_a_batch_of_notgames_writes_notgames_json_once(self):
+        for rom in ("a.zip", "b.zip", "c.zip"):
+            self.put(f"gba/{rom}")
+            self.client.games[rom] = dict(game(1, "ZZZ(notgame):Test Cart"), id=1)
+        with mock.patch.object(s3, "put_text", wraps=s3.put_text) as put:
+            self.assertEqual(self.run_scrape(), 0)
+        self.assertEqual([c.args[0] for c in put.call_args_list].count("scrapes/notgames.json"), 1)
+        self.assertEqual(set(scrape_state.notgames()), {"gba/a.zip", "gba/b.zip", "gba/c.zip"})
+
     def test_run_scrape_offers_review_on_tty(self):
         self.put("gba/a.zip")
         self.client.games["a.zip"] = dict(game(1, "ZZZ(notgame):Test Cart"), id=1)

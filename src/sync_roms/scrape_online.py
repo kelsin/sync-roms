@@ -638,12 +638,13 @@ def run_batch(system, batch, started, shrink, outcomes, listing, index, pending,
         halt = KeyboardInterrupt() if interrupted else next((p for s, p in results if s == "stop"), _unreachable.error)
         jobs = {}  # ROM -> its upload jobs
         done = {}
+        notgames = {}  # ROM -> what ScreenScraper said, marked in one write
         for (rom, rom_size, _), (status, payload) in zip(batch, results):
             if status in ("unknown", "notgame") and rom in forced:
                 failed += 1
                 outcomes[rom] = None
             elif status == "notgame":
-                scrape_state.mark_notgame(name, rom, payload[1])
+                notgames[rom] = payload[1]
                 outcomes[rom] = None
             elif status == "unknown":
                 if payload[0] == "manual":  # the saved match's game is gone: don't retry it on every run
@@ -669,6 +670,7 @@ def run_batch(system, batch, started, shrink, outcomes, listing, index, pending,
                                  for key, src, box in scrape_files.derived_art(name, stem, found)
                                  if src and (replace or key not in listing)]
                 jobs[rom], done[rom] = rom_jobs, (how, meta)
+        scrape_state.mark_notgames(name, notgames)
         todo = [j for js in jobs.values() for j in js]
         try:
             try:

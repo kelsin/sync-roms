@@ -76,6 +76,20 @@ class ReviewTest(ReviewBase):
         self.assertEqual(self.added, [{"gb": ["b.zip", "c.zip"]}])
         self.assertEqual(self.pending(), ["gb/a.zip"])
 
+    def test_ignore_all_across_systems_writes_each_file_once(self):
+        scrape_state.mark_unknown("gb", "u.zip")
+        scrape_state.mark_unknown("nes", "v.zip")
+        scrape_state.mark_unknown("nes", "w.zip")
+        scrape_state.flush_unknown()
+        keys = [*KEYS, "gb/u.zip", "nes/v.zip", "nes/w.zip"]
+        self.answers("I")
+        self.patch(ui, "confirm", lambda *a, **k: True)
+        with mock.patch.object(s3, "put_text", wraps=s3.put_text) as put, contextlib.redirect_stdout(self.out):
+            scrape_review.review({"gb": GB}, keys, {k: 1024 for k in keys})
+        self.assertEqual(sorted(c.args[0] for c in put.call_args_list),
+                         ["scrapes/gb/unknown.json", "scrapes/nes/unknown.json", "scrapes/notgames.json"])
+        self.assertEqual((self.pending(), scrape_state.unknown()), ([], set()))
+
     def test_ignore_all_declined_asks_again(self):
         self.answers("I", "k", "k", "k")
         self.patch(ui, "confirm", lambda *a, **k: False)
@@ -383,7 +397,7 @@ class ReviewCommandTest(ReviewBase):
 
     def test_review_command_bucket_without_cache_lists_sizes(self):
         scrape_state.unknown()  # the scrape state is the storage folder's, read before the switch
-        self.patch(scrape_review, "_clear", lambda key: None)  # it would be written to the bucket
+        self.patch(scrape_state, "clear_reviewed", lambda keys: None)  # it would be written to the bucket
         self.patch(runtime, "ROOT", None)
         self.patch(runtime, "_mirror_root", None)
         self.patch(inventory, "current", lambda: None)

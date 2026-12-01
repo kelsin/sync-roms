@@ -338,22 +338,48 @@ def unkeep(keys):
             _change_notgames(lambda data: _without_kept(data, keys))
 
 
+def mark_notgames(system, infos):
+    """Mark ROMs non-games ({rom: info}), in one write (a new mark: its kept-for-later mark goes)."""
+    marks = {f"{system}/{rom}": info for rom, info in infos.items()}
+
+    def change(data):
+        data.update(marks)
+        _without_kept(data, set(marks))
+    if marks:
+        _change_notgames(change)
+
+
 def mark_notgame(system, rom, info):
     """Mark a ROM a non-game (a new mark: its kept-for-later mark goes)."""
-    def change(data):
-        data[f"{system}/{rom}"] = info
-        _without_kept(data, {f"{system}/{rom}"})
-    _change_notgames(change)
+    mark_notgames(system, {rom: info})
+
+
+def _clear_notgames(keys):
+    """Take ROMs ("system/rom") off the non-games, and their kept-for-later marks with them, in one write."""
+    with _lock:
+        hit = keys & (set(notgames()) | kept())
+        if hit:
+            def change(data):
+                for k in hit:
+                    data.pop(k, None)
+                _without_kept(data, hit)
+            _change_notgames(change)
 
 
 def clear_notgame(system, rom):
     """Take a ROM off the non-games, and its kept-for-later mark with it."""
-    def change(data):
-        data.pop(f"{system}/{rom}", None)
-        _without_kept(data, {f"{system}/{rom}"})
+    _clear_notgames({f"{system}/{rom}"})
+
+
+def clear_reviewed(keys):
+    """Take ROMs ("system/rom") off the review lists (non-games, kept-for-later and unknown): one write of the non-games
+    and one of each system's unknown ledger."""
+    keys = set(keys)
     with _lock:
-        if f"{system}/{rom}" in _notgames() or f"{system}/{rom}" in kept():
-            _change_notgames(change)
+        _clear_notgames(keys)
+        for key in sorted(keys):
+            _mark(UNKNOWN, *key.split("/", 1), _GONE)
+        _flush(UNKNOWN)
 
 
 class _Snapshot:

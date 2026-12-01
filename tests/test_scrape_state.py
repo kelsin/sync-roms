@@ -129,6 +129,34 @@ class ScrapeStateTest(StorageDir):
         self.assertEqual(scrape_state.kept(), set())
         self.assertEqual(scrape_state.notgames(), {"gb/b.zip": INFO})
 
+    def test_mark_notgames_is_one_write(self):
+        scrape_state.keep("gb", "a.zip")
+        with mock.patch.object(s3, "put_text", wraps=s3.put_text) as put:
+            scrape_state.mark_notgames("gb", {"a.zip": INFO, "b.zip": INFO, "c.zip": INFO})
+        self.assertEqual([c.args[0] for c in put.call_args_list], ["scrapes/notgames.json"])
+        self.assertEqual(self.stored("scrapes/notgames.json"),
+                         {"gb/a.zip": INFO, "gb/b.zip": INFO, "gb/c.zip": INFO, "kept": []})
+        self.assertEqual(scrape_state.kept(), set())
+
+    def test_clear_reviewed_writes_each_file_once(self):
+        scrape_state.mark_notgames("gb", {"a.zip": INFO, "b.zip": INFO})
+        scrape_state.mark_notgames("nes", {"c.zip": INFO})
+        scrape_state.keep("nes", "k.zip")
+        for system, rom in (("gb", "u.zip"), ("gb", "v.zip"), ("nes", "w.zip"), ("nes", "x.zip")):
+            scrape_state.mark_unknown(system, rom)
+        scrape_state.flush_unknown()
+        with mock.patch.object(s3, "put_text", wraps=s3.put_text) as put:
+            scrape_state.clear_reviewed(["gb/a.zip", "gb/b.zip", "nes/c.zip", "nes/k.zip", "gb/u.zip", "gb/v.zip",
+                                         "nes/w.zip", "nes/none.zip"])
+        self.assertEqual(sorted(c.args[0] for c in put.call_args_list),
+                         ["scrapes/gb/unknown.json", "scrapes/nes/unknown.json", "scrapes/notgames.json"])
+        self.assertEqual((scrape_state.notgames(), scrape_state.kept(), scrape_state.unknown()), ({}, set(), {"nes/x.zip"}))
+        self.new_run()
+        self.assertEqual((scrape_state.notgames(), scrape_state.kept(), scrape_state.unknown()), ({}, set(), {"nes/x.zip"}))
+        with mock.patch.object(s3, "put_text", wraps=s3.put_text) as put:
+            scrape_state.clear_reviewed(["gb/a.zip", "nes/none.zip"])  # nothing to clear: nothing written
+        put.assert_not_called()
+
     def test_unknown_and_nomedia_round_trip_per_system(self):
         scrape_state.mark_unknown("gba", "a.zip")
         scrape_state.mark_nomedia("nes", "b.zip", {"manuals", "fanart"})
