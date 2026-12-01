@@ -40,7 +40,7 @@ def auto_lastplayed(p):  # Last Played: a clock
     p.o(0, 0, 3.5, opaque=True)  # the hub over them
 
 
-def custom_collections(p):  # Custom Collections: a shelf of upright cartridges
+def custom_collections(p):  # Collections: a shelf of upright cartridges
     # (x, width, height, notch, ridges) per cartridge, standing on the shelf at y 30
     carts = [(-48, 22, 56, False, True), (-21, 20, 48, True, False), (4, 22, 60, False, True),
              (31, 20, 46, True, False)]
