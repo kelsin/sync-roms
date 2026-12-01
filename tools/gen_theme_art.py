@@ -2376,24 +2376,16 @@ def star_trek(p):  # the arrowhead delta badge in front of an orbit ring, a star
     p.sparkle(34, -38, 5)
 
 
-def suikoden(p):  # a true rune's seal: the five-point star of destiny inside a double ring, rune letters written
-    # around it between the rings
-    p.o(0, 0, 47)
-    p.o(0, 0, 35)
-    p.pg(star(0, 0, 35, 14), 0.8)
-    p.o(0, 0, 2.2)
-    p.o(0, 0, 0.8)
-    runes = [  # letters about 7 units tall, upright toward the rim
-        [[(0, 3.5), (0, -3.5)], [(-3, -3.5), (0, 0), (3, -3.5)]],
-        [[(-2.5, -3.5), (2.5, -1.2), (-2.5, 1.2), (2.5, 3.5)]],
-        [[(-3, -3.5), (3, 3.5)], [(3, -3.5), (-3, 3.5)]],
-        [[(0, -3.5), (3, 0), (0, 3.5), (-3, 0), (0, -3.5)]],
-        [[(-2, 3.5), (-2, -3.5), (2.5, -1.5), (-2, 0.5)]],
-    ]
-    for i in range(10):
-        a = -90 + 18 + 36 * i
-        for g in runes[i % 5]:
-            p.l(turn([(x, y - 41) for x, y in g], a + 90), 0)
+def suikoden(p):  # the stone tablet of promise: a wide stele with a rounded top on a base step, a carved border,
+    # a water rune near the top and columns of engraved names below it
+    p.path(arc(0, -14, 36, 32, 180, 360) + [(36, 40), (-36, 40)], True)
+    p.path(arc(0, -14, 29, 25, 180, 360) + [(29, 33), (-29, 33)], True)
+    p.rr(-44, 40, 44, 50, 2)
+    drop = arc(0, -23, 5, 5, -30, 210) + [(0, -33)]
+    p.path(drop, True)
+    for x in (-19.5, -6.5, 6.5, 19.5):
+        for y in range(-10, 29, 6):
+            p.l([(x - 3.5, y), (x + 3.5, y)], 0)
 
 
 def super_robot_wars(p):  # the rocket punch: a robot forearm and gauntlet launched forward, exhaust rings behind it
@@ -2706,7 +2698,7 @@ ART = {
     "doom-id-tech": (doom_id_tech, (90, 32, 40), -6, 1.0, (-10, 0)),
     "dusty-game-society": (dusty_game_society, (232, 112, 32), -6, 1.0, (-8, 0)),
     "doraemon": (doraemon, (20, 150, 240), -6, 1.0, (-12, 0)),
-    "double-dragon": (double_dragon, (196, 60, 40), 0, 0.7, (-32, 0)),
+    "double-dragon": (double_dragon, (188, 44, 60), 0, 0.7, (-32, 0)),
     "dynasty-warriors": (dynasty_warriors, (168, 44, 40), 20, 1.0, (-12, 6)),
     "ganbare-goemon": (ganbare_goemon, (120, 30, 170), 0, 1.0, (-4, 0)),
     "ghosts-n-goblins": (ghosts_n_goblins, (70, 60, 100), 0, 0.78, (-14, 6)),
@@ -2716,7 +2708,7 @@ ART = {
     "hello-kitty-sanrio": (hello_kitty_sanrio, (232, 112, 160), -6, 0.95, (-20, 0)),
     "indiana-jones": (indiana_jones, (70, 50, 20), -6, 1.0, (-10, 0)),
     "james-bond-007": (james_bond_007, (18, 18, 22), -6, 1.0, (-14, 0)),
-    "koei-historical": (koei_historical, (150, 40, 36), -6, 0.9, (-6, 0)),
+    "koei-historical": (koei_historical, (40, 104, 64), -6, 0.9, (-6, 0)),
     "kunio-kun": (kunio_kun, (180, 40, 150), -6, 1.0, (-10, 0)),
     "lego": (lego, (250, 200, 10), -4, 1.1, (-10, 8)),
     "looney-tunes": (looney_tunes, (214, 150, 96), -6, 1.0, (-14, 0)),
@@ -2739,7 +2731,7 @@ ART = {
     "shining-force": (shining_force, (200, 150, 50), -6, 1.0, (-6, 0)),
     "spider-man": (spider_man, (16, 40, 120), -6, 1.0, (-10, 0)),
     "star-trek": (star_trek, (40, 56, 140), -6, 1.0, (-14, 0)),
-    "suikoden": (suikoden, (30, 110, 140), -6, 0.95, (-24, 0)),
+    "suikoden": (suikoden, (30, 110, 140), -6, 0.95, (-34, 0)),
     "super-robot-wars": (super_robot_wars, (196, 70, 36), -6, 0.88, (-34, 0)),
     "tales-of": (tales_of, (188, 70, 92), -6, 1.0, (-6, -8)),
     "tokusatsu": (tokusatsu, (40, 70, 160), -6, 0.95, (-22, 6)),
