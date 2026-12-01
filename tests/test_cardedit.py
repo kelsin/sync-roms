@@ -2260,6 +2260,18 @@ class SetFlow(Flow):
             self.run_set(step)
         self.assertEqual(seen, [(0, False), (22, False)])
 
+    def test_an_off_systems_picks_do_not_change_the_all_games_status(self):
+        sps = [mock.Mock(bucket=b, system={"bucket": b}) for b in ("gba", "gb")]
+        work = {"others": budget.Usage(0, 0, False), "picked": [], "off": {"gba"}, "fetch": 0,
+                "costs": {"gba": {"gba/A": 100}, "gb": {"gb/B": 7}}, "partial": {"gba": False, "gb": False}}
+        seen = []
+        with mock.patch.object(cardedit, "status_of", side_effect=lambda u, c, fetch=None, count=True: seen.append((u.bytes, u.count, fetch))), \
+                mock.patch.object(budget, "fetch_bytes", side_effect=lambda system, keys, f: len(keys)), \
+                mock.patch.object(budget, "bios_usage", return_value=budget.Usage(0, 0, False)) as bios:
+            cardedit._status(work, [(sps[0], {"gba/A": True}), (sps[1], {"gb/B": True})], 1000, lambda s, keys: set(keys))
+        self.assertEqual(seen, [(7, 1, 1)])
+        self.assertEqual(bios.call_args[0][0], [sps[1].system])
+
     def test_a_multi_disc_game_switches_all_its_discs(self):
         self.files["psx/"] = {k: 10 for k in DISCS[1:3]}  # two discs, no playlist
         discs = {"id": "md", "name": "Discs", "description": "", "games": [

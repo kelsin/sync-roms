@@ -48,6 +48,13 @@ class Budget(DataDir):
         for games in ([g("gba/A.zip")], {"full_system": True}):
             self.assertEqual(tuple(self.usage({"games": {"gba": games}, "systems_off": ["gba"]}, "onion")), (0, 0, False))
 
+    def test_card_fetch_bytes_leaves_an_off_system_out(self):
+        every = lambda s, keys: set(keys)  # noqa: E731
+        for games in ([g("gba/A.zip")], {"full_system": True}):
+            card = {"layout": "other", "games": {"gba": games}}
+            self.assertGreater(budget.card_fetch_bytes(card, [GBA], every), 0)
+            self.assertEqual(budget.card_fetch_bytes({**card, "systems_off": ["gba"]}, [GBA], every), 0)
+
     def test_card_usage_has_no_bios_for_an_off_system(self):
         self.cache["BIOS/"] = {"BIOS/gba_bios.bin": 16}
         gba = {**GBA, "bios": {"files": ["gba_bios.bin"]}}

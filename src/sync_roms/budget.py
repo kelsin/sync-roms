@@ -127,8 +127,9 @@ def fetch_bytes(system, keys, to_fetch):
 
 def card_fetch_bytes(card, systems, to_fetch):
     """fetch_bytes over every system the card syncs: how much of its ROMs a sync would download."""
-    merged, by_id = _merged(card, systems), _collections_by_id()
-    return sum(fetch_bytes(s, _system_keys(card, s, merged[s["bucket"]], by_id), to_fetch) for s in systems)
+    merged, by_id, off = _merged(card, systems), _collections_by_id(), store.systems_off(card)
+    return sum(fetch_bytes(s, _system_keys(card, s, merged[s["bucket"]], by_id), to_fetch)
+               for s in systems if s["bucket"] not in off)
 
 
 def bios_usage(systems):

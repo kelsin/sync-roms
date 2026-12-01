@@ -821,7 +821,7 @@ def _work_out(picks, shown, others, card_usages, to_fetch, variant=None):
     parts = list(usages.values())  # without BIOS: it is added once, with the shown systems', in _status
     costs = {sp.bucket: budget.game_costs(card, sp.system, [r[1] for r in sp.rows]) for sp in shown}
     return {"others": budget.Usage(sum(p.bytes for p in parts), sum(p.count for p in parts), any(p.partial for p in parts)),
-            "picked": [x for x in others if budget.picked(usages[x["bucket"]])],
+            "picked": [x for x in others if budget.picked(usages[x["bucket"]])], "off": store.systems_off(card),
             "costs": {b: c for b, (c, _) in costs.items()}, "partial": {b: p for b, (_, p) in costs.items()},
             "fetch": budget.card_fetch_bytes(card, others, to_fetch) if to_fetch else None}
 
@@ -829,7 +829,7 @@ def _work_out(picks, shown, others, card_usages, to_fetch, variant=None):
 def _status(work, now, capacity, to_fetch):
     """A games list's status_of: _work_out's rest of the card plus the shown systems as they are now, now being
     [(SystemPicks, {bucket key: synced})], with the BIOS of every system with something picked counted once."""
-    picked = [(sp, [k for k, st in states.items() if st]) for sp, states in now]
+    picked = [(sp, [k for k, st in states.items() if st and sp.bucket not in work["off"]]) for sp, states in now]
     bios = budget.bios_usage(work["picked"] + [sp.system for sp, keys in picked if keys])
     mine = sum(work["costs"][sp.bucket].get(k, 0) for sp, keys in picked for k in keys)
     partial = work["others"].partial or bios.partial or any(keys and work["partial"][sp.bucket] for sp, keys in picked)
