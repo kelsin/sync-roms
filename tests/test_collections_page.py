@@ -267,6 +267,40 @@ class Public(PageSetup):
         with open(os.path.join(out, "index.html"), encoding="utf-8") as f:
             self.assertNotIn("Super Mario World (USA).zip", f.read())
 
+    def encodes(self, encode):
+        return sum(1 for c in encode.call_args_list if c.args[0] == self.thumb.return_value)
+
+    def cached_thumb(self, tag="abc"):
+        from PIL import Image
+        folder = os.path.join(store.cache_dir(), "preview-cache", "snes")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, f"smw.{tag}.webp")
+        Image.new("RGB", (300, 150), "red").save(path)
+        return path
+
+    def test_finished_pictures_are_kept_and_not_encoded_again(self):
+        self.thumb.return_value = self.cached_thumb()
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        with mock.patch.object(collections_page, "webp_bytes", wraps=collections_page.webp_bytes) as encode:
+            collections_page.write_public(self.enterContext(tempfile.TemporaryDirectory()))
+            self.assertEqual(self.encodes(encode), 2)
+            out = self.enterContext(tempfile.TemporaryDirectory())
+            collections_page.write_public(out)
+            self.assertEqual(self.encodes(encode), 2)
+        h = hashlib.sha1(SMW.encode()).hexdigest()[:16]
+        self.assertTrue(os.path.exists(os.path.join(out, "art", "games", f"{h}-l.webp")))
+
+    def test_a_replaced_image_is_encoded_again_and_old_pictures_go(self):
+        folder = os.path.dirname(self.cached_thumb("one"))
+        self.thumb.return_value = os.path.join(folder, "smw.one.webp")
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        collections_page.write_public(self.enterContext(tempfile.TemporaryDirectory()))
+        self.thumb.return_value = self.cached_thumb("two")
+        with mock.patch.object(collections_page, "webp_bytes", wraps=collections_page.webp_bytes) as encode:
+            collections_page.write_public(self.enterContext(tempfile.TemporaryDirectory()))
+        self.assertEqual(self.encodes(encode), 2)
+        self.assertEqual([f for f in os.listdir(folder) if ".pg-" in f and f.startswith("smw.one.")], [])
+
     def test_unreadable_art_is_skipped(self):
         bad = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "bad.png")
         with open(bad, "wb") as f:

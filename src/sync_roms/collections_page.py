@@ -64,19 +64,51 @@ def _art(art_id, art_dir=None):
     return out
 
 
+def _finished(path):
+    """{suffix: file} where the finished pictures of the cached thumbnail at path are kept (beside it, named for its
+    version, so a replaced image or a changed width or quality makes new ones), or None when path isn't in the cache."""
+    cache = os.path.join(store.cache_dir(), "preview-cache") + os.sep
+    if not path.startswith(cache) or not path.endswith(".webp"):
+        return None
+    return {suffix: f"{path[:-len('.webp')]}.pg-{suffix}{width}q{QUALITY}.webp" for suffix, width in GAME_WIDTHS}
+
+
 def _game_art(bucket, art_dir):
     """The game's picture paths `{"s": "art/games/<hash>-s.webp", "l": "art/games/<hash>-l.webp"}` (files written in
-    art_dir/games), or None when it has no scraped picture. The name is a hash of the bucket key, so it tells nothing of the ROM."""
+    art_dir/games), or None when it has no scraped picture. The name is a hash of the bucket key, so it tells nothing of the ROM.
+    The encoded pictures are kept in preview-cache/ beside the thumbnail, so an image that hasn't changed isn't encoded again."""
     path = previews.game_thumb(bucket)
     if not path:
         return None
     name = hashlib.sha1(bucket.encode()).hexdigest()[:16]
-    try:
-        datas = [(suffix, webp_bytes(path, width)) for suffix, width in GAME_WIDTHS]
-    except Exception:  # noqa: BLE001 -- art is cosmetic: an unreadable image just gets none
-        return None
-    if any(data is None for _, data in datas):
-        return None
+    kept = _finished(path)
+    datas = None
+    if kept:
+        try:
+            datas = []
+            for suffix, _ in GAME_WIDTHS:
+                with open(kept[suffix], "rb") as f:
+                    datas.append((suffix, f.read()))
+        except OSError:
+            datas = None
+    if datas is None:
+        try:
+            datas = [(suffix, webp_bytes(path, width)) for suffix, width in GAME_WIDTHS]
+        except Exception:  # noqa: BLE001 -- art is cosmetic: an unreadable image just gets none
+            return None
+        if any(data is None for _, data in datas):
+            return None
+        if kept:
+            try:
+                for suffix, data in datas:
+                    store.replace_file(kept[suffix], data)
+                folder, thumb = os.path.split(path)
+                stem = thumb.rsplit(".", 2)[0]
+                for old in os.listdir(folder):  # finished pictures of the image's older versions
+                    if old.startswith(stem + ".") and ".pg-" in old and os.path.join(folder, old) not in kept.values():
+                        os.remove(os.path.join(folder, old))
+            except OSError:
+                pass  # only the cache is lost: the pictures are encoded again next time
     folder = os.path.join(art_dir, "games")
     os.makedirs(folder, exist_ok=True)
     for suffix, data in datas:
@@ -88,9 +120,9 @@ def _game_art(bucket, art_dir):
 def _game_arts(buckets, art_dir):
     """{bucket: _game_art} for the distinct buckets, made in parallel."""
     buckets = sorted(set(buckets))
-    print(f"🖼️  Game art for {len(buckets)} games…", flush=True)
+    print(f"🖼️  Preparing pictures for {len(buckets)} games (reading each from storage or the local cache and resizing it; nothing is uploaded yet)…", flush=True)
     total, done = len(buckets), [0]
-    bar = ui.ProgressBar(total, lambda: done[0] / max(total, 1))
+    bar = ui.ProgressBar(total, lambda: done[0] / max(total, 1), unit="games")
     results = {}
     try:
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
