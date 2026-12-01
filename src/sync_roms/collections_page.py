@@ -292,14 +292,14 @@ def DEFAULT_PATH():
     return os.path.join(store.data_dir(), "share", "collections", "collections", "index.html")
 
 
-SITE_GAMES = "../games/"
+SITE_GAMES = "../games/index.html"
 REDIRECT = ('<!doctype html>\n<meta charset="utf-8">\n<title>Collections</title>\n'
             '<meta http-equiv="refresh" content="0; url={url}">\n<a href="{url}">Continue</a>\n')
 
 
 def write_redirect(site):
-    """The site's index.html, sending to games/, unless it already does."""
-    html = REDIRECT.format(url="games/")
+    """The site's index.html, sending to games/index.html (a folder link opens as a listing from disk), unless it already does."""
+    html = REDIRECT.format(url="games/index.html")
     path = os.path.join(site, "index.html")
     try:
         with open(path, encoding="utf-8") as f:
@@ -326,7 +326,7 @@ def fill(html, data):
     return html.replace('id="page-data">{}<', f'id="page-data">{block}<', 1)
 
 
-def render(data=None, games="games/", art_dir=None):
+def render(data=None, games="games/index.html", art_dir=None):
     """The page: the template with its style and script inlined and data (default page_data(art_dir=art_dir)) in its
     data block. With art_dir the games' pictures are files there (`art/games/`, named in the data relative to the page)."""
     files = template_files()
@@ -398,12 +398,12 @@ def _write_local(path, games, only_if_changed):
     return True
 
 
-def write_page(path, games="games/"):
+def write_page(path, games="games/index.html"):
     """Write the page to path (folders made, atomically) with its pictures in `art/` beside it; games is its link to the local games page."""
     _write_local(path, games, False)
 
 
-def update_page(path, games="games/"):
+def update_page(path, games="games/index.html"):
     """Write the page unless path already holds exactly it and its pictures. True when written (missing or out of date)."""
     return _write_local(path, games, True)
 

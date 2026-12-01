@@ -233,8 +233,8 @@ class RomLinks(PageSetup):
     def test_render_links_to_the_local_games_page(self):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
         usersettings.save_settings({})
-        self.assertIn('"games": "games/"', collections_page.render())
-        self.assertIn('"games": "../games/"', collections_page.render(games="../games/"))
+        self.assertIn('"games": "games/index.html"', collections_page.render())
+        self.assertIn('"games": "../games/index.html"', collections_page.render(games="../games/index.html"))
 
     def test_public_data_has_no_urls(self):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
@@ -540,8 +540,11 @@ class CommandTest(helpers.Cmd):
         self.enterContext(mock.patch.object(tags, "load", tag_data))
         self.opened = self.enterContext(mock.patch("webbrowser.open", return_value=True))
 
+        self.games_links = []
+
         def write_local(page, games_dir=None, collections_url="../"):
             games_dir = games_dir or os.path.join(os.path.dirname(page), "games")
+            self.games_links.append((games_dir, collections_url))
             os.makedirs(games_dir, exist_ok=True)
             with open(os.path.join(games_dir, "index.html"), "w") as f:
                 f.write("games")
@@ -560,11 +563,13 @@ class CommandTest(helpers.Cmd):
         self.assertEqual(path, os.path.join(store.data_dir(), "share", "collections", "collections", "index.html"))
         site = os.path.dirname(os.path.dirname(path))
         with open(os.path.join(site, "index.html"), encoding="utf-8") as f:
-            self.assertIn('url=games/"', f.read())
+            self.assertIn('url=games/index.html"', f.read())
         self.assertTrue(os.path.exists(os.path.join(site, "games", "index.html")))
+        self.assertEqual(self.games_links, [(os.path.join(site, "games"), "../collections/index.html")])
         with open(path, encoding="utf-8") as f:
             html = f.read()
         self.assertIn("Plumber Picks", html)
+        self.assertIn('"games": "../games/index.html"', html)
         self.assertNotIn('id="page-data">{}<', html)
         self.opened.assert_called_once_with(pathlib.Path(os.path.join(site, "index.html")).as_uri())
 
@@ -576,6 +581,14 @@ class CommandTest(helpers.Cmd):
             self.assertIn("Plumber Picks", f.read())
         self.assertFalse(os.path.exists(collections_page.DEFAULT_PATH()))
         self.opened.assert_called_once_with(pathlib.Path(out).as_uri())
+
+    def test_out_links_the_pages_to_their_index_files(self):
+        self.save("Plumber Picks")
+        out = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "my page.html")
+        self.assertEqual(self.page("--out", out), 0)
+        self.assertEqual(self.games_links, [(os.path.join(os.path.dirname(out), "games"), "../my%20page.html")])
+        with open(out, encoding="utf-8") as f:
+            self.assertIn('"games": "games/index.html"', f.read())
 
     def test_script_tag_escaped(self):
         self.save("</script><b>")
