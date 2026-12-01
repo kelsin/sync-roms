@@ -1644,22 +1644,43 @@ def doraemon(p):  # the cat bell hanging from its collar
     p.path(arc(0, 14, 19, 19, 215, 255))
 
 
-def double_dragon(p):  # two dragon heads rising from coiled necks, jaws open, facing each other and mirrored
-    horn = [(-34, -18), (-56, -32), (-50, -16), (-42, -8)]
-    frill = [(-50, 26), (-59, 29), (-51, 38)]
-    neck = [(-42, 8), (-30, 10), (-29, 30), (-32, 46), (-50, 46), (-52, 28), (-48, 12)]
-    lower = [(-42, 6), (-22, 5), (-10, 5), (-3, 9), (-8, 16), (-22, 20), (-42, 20)]
-    upper = [(-42, -8), (-34, -22), (-20, -26), (-8, -22), (-3, -15), (-4, -9), (-12, -7), (-24, -3), (-42, 3)]
-    fang = [(-12, -7), (-10, 3), (-17, -5)]
-    for side in (lambda q: q, mirror):
-        p.pg(side(horn), 1.5)
-        p.pg(side(frill), 1.5)
-        p.pg(side(neck), 4, opaque=True)
-        p.pg(side(lower), 3, opaque=True)
-        p.pg(side(upper), 3, opaque=True)
-        p.pg(side(fang), 1, opaque=True)
-        p.o(*side([(-24, -14)])[0], 2.4)
-        p.o(*side([(-8, -17)])[0], 1.4)
+def double_dragon(p):  # two eastern dragon heads facing each other, mirrored: jaws open, fang, horn, mane, curving neck
+    def outline(*runs):  # smooth runs joined at sharp corners
+        pts = []
+        for run in runs:
+            pts += spline(run)[1 if pts else 0:]
+        return pts[:-1]
+
+    jaw, hinge, lip, nose, brow, nape = (-5, 3), (-26, -6), (-3, -14), (-8, -25), (-26, -31), (-43, -23)
+    notches = [nape, (-46, -13), (-49, -2), (-51, 9), (-52, 21), (-51, 33)]
+    tips = [(-62, -25), (-63, -10), (-63, 3), (-61, 16), (-59, 29)]
+    spikes = []
+    for a, t, b in zip(notches, tips, notches[1:]):  # each spike swept back, its top edge bowed out like a flame
+        spikes += [[a, ((a[0] + t[0]) / 2, (a[1] + t[1]) / 2 - 2.5), t],
+                   [t, ((t[0] + b[0]) / 2 + 1, (t[1] + b[1]) / 2 - 1), b]]
+    head = outline([(-22, 50), (-27, 38), (-31, 26), (-29, 15), (-22, 9), (-13, 7), jaw],
+                   [jaw, (-12, 1), (-20, -3), hinge],
+                   [hinge, (-18, -9), (-10, -12), lip],
+                   [lip, (-2, -19), (-4, -24), nose],
+                   [nose, (-13, -24), (-19, -25), brow],
+                   [brow, (-33, -31), (-39, -28), nape],
+                   *spikes,
+                   [(-51, 33), (-50, 42), (-46, 50)],
+                   [(-46, 50), (-22, 50)])
+    horn = spline([(-28, -28), (-44, -40), (-64, -46)])[:-1] + spline([(-64, -46), (-50, -36), (-40, -26)])
+    fang = [(-15, -10), (-11, -2), (-8, -13)]
+    eye = [(-34, -17), (-26, -24), (-17, -20), (-26, -14)]
+
+    def apart(q):  # a little space between the two snouts
+        return [(x - 2, y) for x, y in q]
+
+    for side in (apart, lambda q: mirror(apart(q))):
+        p.path(side(horn), True)
+        p.pg(side(fang), 1)
+        p.path(side(head), True, opaque=True)
+        p.pg(side(eye), 2)
+        p.l(side([(-25.5, -22.5), (-25.5, -15)]), 0)
+        p.path(side(arc(-9, -20, 2.2, 2.2, 150, 330)))
 
 
 def dynasty_warriors(p):  # a guan dao: a long polearm with a curved crescent blade, its tassel and a war banner
@@ -2503,7 +2524,7 @@ ART = {
     "doom-id-tech": (doom_id_tech, (90, 32, 40), -6, 1.0, (-10, 0)),
     "dusty-game-society": (dusty_game_society, (232, 112, 32), -6, 1.0, (-8, 0)),
     "doraemon": (doraemon, (20, 150, 240), -6, 1.0, (-12, 0)),
-    "double-dragon": (double_dragon, (196, 60, 40), 0, 0.72, (-34, 0)),
+    "double-dragon": (double_dragon, (196, 60, 40), 0, 0.7, (-32, 0)),
     "dynasty-warriors": (dynasty_warriors, (168, 44, 40), 20, 1.0, (-12, 6)),
     "ganbare-goemon": (ganbare_goemon, (120, 30, 170), 0, 1.0, (-4, 0)),
     "ghosts-n-goblins": (ghosts_n_goblins, (70, 60, 100), 0, 0.78, (-14, 6)),
