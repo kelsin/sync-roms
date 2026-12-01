@@ -265,14 +265,16 @@ def card_locked_games(entry, collections_by_id, excluded=None):
     excluded: {system bucket: [keys]} whose keys a collection's games leave out (surprises are never left out)."""
     from . import surprise  # surprise imports store
     ids = entry.get("collections") if isinstance(entry, dict) else None
-    locked = {}
+    locked, have = {}, {}
 
     def add(game, label, skip=()):
         parsed = _game_keys(game)
         if parsed:
             seen = locked.setdefault(parsed[0], [])
+            keys = have.setdefault(parsed[0], set())
             for key in parsed[1]:
-                if key not in skip and all(g["bucket"] != key for g in seen):
+                if key not in skip and key not in keys:
+                    keys.add(key)
                     seen.append({"title": game.get("title"), "bucket": key, "from": label})
 
     from . import themeart  # here: themeart imports store

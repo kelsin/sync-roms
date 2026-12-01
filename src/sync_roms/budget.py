@@ -68,9 +68,10 @@ def _merged(card, systems):
     return {s["bucket"]: s for s in store.merge_lists([{"bucket": s["bucket"]} for s in systems], [card.get("games") or {}])}
 
 
-def _system_keys(card, system, games, collections_by_id):
+def _system_keys(card, system, games, locked):
     """The keys the card syncs of a system (games: its _merged entry), or None for a full system whose sizes aren't
-    cached yet."""
+    cached yet.
+    locked: store.card_locked_games of the card, computed once by the caller (None for a full system)."""
     bucket = system["bucket"]
     if games["full_system"]:
         sizes = inventory.cached(f"{bucket}/")
@@ -79,15 +80,18 @@ def _system_keys(card, system, games, collections_by_id):
         return sorted(k for k in sizes if not k.endswith("/"))  # sync installs every file: exclusions don't apply
     skip = (card.get("excluded") or {}).get(bucket, ())
     keys = [g["bucket"] for g in games["games"] if g.get("bucket") and g["bucket"] not in skip]
-    locked = store.card_locked_games(card, collections_by_id, card.get("excluded") or {})
-    keys += [g["bucket"] for g in locked.get(bucket, ()) if g["bucket"] not in keys]
+    seen = set(keys)
+    for g in locked.get(bucket, ()):
+        if g["bucket"] not in seen:
+            seen.add(g["bucket"])
+            keys.append(g["bucket"])
     return keys
 
 
-def _system_usage(card, system, games, collections_by_id):
+def _system_usage(card, system, games, locked):
     if system["bucket"] in store.systems_off(card):
         return Usage(0, 0, False)
-    keys = _system_keys(card, system, games, collections_by_id)
+    keys = _system_keys(card, system, games, locked)
     if keys is None:
         return Usage(0, 0, True)
     if not keys:
@@ -100,18 +104,23 @@ def _collections_by_id():
     return {c["id"]: c for c in colls.load_collections()}
 
 
+def _locked(card, by_id):
+    return store.card_locked_games(card, by_id, card.get("excluded") or {})
+
+
 def system_usage(card, system):
     """Usage of one system on a card: its direct picks and full system, minus the card's exclusions
     (a full system ignores them, as sync does). Sizes not cached yet count as 0 and make the usage partial; a picked
     game not in storage (absent from a cached listing) counts as 0 and is not partial; a system with nothing picked is
     0 and not partial."""
-    return _system_usage(card, system, _merged(card, [system])[system["bucket"]], _collections_by_id())
+    by_id = _collections_by_id()
+    return _system_usage(card, system, _merged(card, [system])[system["bucket"]], _locked(card, by_id))
 
 
 def system_usages(card, systems):
     """{system bucket: Usage} for each of the systems."""
-    merged, by_id = _merged(card, systems), _collections_by_id()
-    return {s["bucket"]: _system_usage(card, s, merged[s["bucket"]], by_id) for s in systems}
+    merged, locked = _merged(card, systems), _locked(card, _collections_by_id())
+    return {s["bucket"]: _system_usage(card, s, merged[s["bucket"]], locked) for s in systems}
 
 
 def fetch_bytes(system, keys, to_fetch):
@@ -127,8 +136,8 @@ def fetch_bytes(system, keys, to_fetch):
 
 def card_fetch_bytes(card, systems, to_fetch):
     """fetch_bytes over every system the card syncs: how much of its ROMs a sync would download."""
-    merged, by_id, off = _merged(card, systems), _collections_by_id(), store.systems_off(card)
-    return sum(fetch_bytes(s, _system_keys(card, s, merged[s["bucket"]], by_id), to_fetch)
+    merged, locked, off = _merged(card, systems), _locked(card, _collections_by_id()), store.systems_off(card)
+    return sum(fetch_bytes(s, _system_keys(card, s, merged[s["bucket"]], locked), to_fetch)
                for s in systems if s["bucket"] not in off)
 
 

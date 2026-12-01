@@ -178,6 +178,14 @@ class Budget(DataDir):
         self.assertEqual(usages, {"gba": budget.system_usage(card, GBA), "gb": budget.system_usage(card, gb)})
         self.assertEqual(tuple(usages["gba"]), (100 + 3 + 200 + 400, 3, False))
 
+    def test_system_usages_computes_locked_games_once(self):
+        gb = {"bucket": "gb", "name": "GB"}
+        card = {"layout": "onion", "games": {"gba": [g("gba/A.zip")], "gb": [g("gb/T.gb")]}}
+        real, calls = store.card_locked_games, []
+        with mock.patch.object(store, "card_locked_games", lambda *a: calls.append(a) or real(*a)):
+            budget.system_usages(card, [GBA, gb])
+        self.assertEqual(len(calls), 1)
+
     def test_capacity(self):
         self.assertEqual(budget.card_capacity({"size": "512 GB"}), 512 * 10 ** 9)
         self.assertEqual(budget.card_capacity({"size": "1 TB"}), 10 ** 12)
