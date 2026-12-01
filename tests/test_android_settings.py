@@ -805,6 +805,11 @@ class ApkRules(helpers.DataDir):
         self.assertEqual(self.rule("retroid-pocket-nova", "", package=gba), "not a dual-screen device")
         self.assertIsNone(self.rule("full", "", package=gba))
 
+    def test_stable_eden_needs_switch(self):
+        eden = "dev.eden.eden_emulator"
+        self.assertIsNone(self.rule("retroid-pocket-nova", "", package=eden))
+        self.assertEqual(self.rule("retroid-pocket-mini", "", package=eden), "device doesn't play Switch")
+
     def test_file_names_do_not_match_package_rules(self):
         self.assertIsNone(self.rule("retroid-pocket-mini", "Eden-1.apk"))
         self.assertIsNone(self.rule("retroid-pocket-nova", "gba-ds.apk"))

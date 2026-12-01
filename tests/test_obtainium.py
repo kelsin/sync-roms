@@ -127,14 +127,54 @@ class Device(helpers.DataDir):
         self.assertIn("needs a terminal", self.out.getvalue())
         self.assertIn("would send", self.out.getvalue())
 
-    def test_apply_returns_fitting_ids(self):
+    def test_apply_returns_only_ids_recorded_as_imported(self):
+        self.assertEqual(obtainium.apply("S", "card", False, True), [])
+        self.assertEqual(obtainium.apply("S", "card", False, False), ["a", "b"])
         self.assertEqual(obtainium.apply("S", "card", False, True), ["a", "b"])
+        self.confirm = False
+        store.write_cards({"card": {}})
+        self.assertEqual(obtainium.apply("S", "card", False, False), [])
+        self.terminal = False
+        self.assertEqual(obtainium.apply("S", "card", False, False), [])
+        self.terminal = True
         self.text = None
         self.assertEqual(obtainium.apply("S", "card", False, False), [])
         self.text = '{"nope": 1}'
         self.assertEqual(obtainium.apply("S", "card", False, False), [])
         self.installed = None
         self.assertIsNone(obtainium.apply("S", "card", False, False))
+
+    def test_non_string_name_author_settings_skipped(self):
+        self.text = json.dumps({"apps": [entry("a"), entry("n", name=5), {**entry("m"), "author": 1},
+                                         {**entry("s"), "additionalSettings": {}}, {**entry("ok"), "author": "me", "additionalSettings": "{}"}]})
+        self.run_apply()
+        self.assertIn("skipped 3 entries", self.err.getvalue())
+        self.assertEqual(sorted(self.record()), ["a", "ok"])
+
+    def test_duplicate_ids_keep_first_warn_once(self):
+        self.text = json.dumps({"apps": [entry("a", "first"), entry("a", "second"), entry("a", "third"), entry("b")]})
+        apps = obtainium.load()
+        self.assertEqual([a["name"] for a in apps], ["first", "b"])
+        self.assertEqual(self.err.getvalue().count("duplicate"), 1)
+
+    def test_link_batches_under_limit(self):
+        big = {"apps": [entry(f"app{i}", additionalSettings="x" * 30000) for i in range(7)]}
+        self.text = json.dumps(big)
+        self.run_apply()
+        pushes = [c for c in self.calls if c[0] == "push"]
+        self.assertGreater(len(pushes), 1)
+        self.assertEqual(self.asked, len(pushes))
+        for script in self.scripts:
+            self.assertLess(len(script), 100000 + 200)
+        self.assertEqual(len(self.record()), 7)
+
+    def test_batch_declined_records_only_confirmed(self):
+        big = {"apps": [entry(f"app{i}", additionalSettings="x" * 30000) for i in range(7)]}
+        self.text = json.dumps(big)
+        answers = iter([True, False, False, False, False, False])
+        with mock.patch.object(ui, "confirm", lambda q, default=True: next(answers)):
+            self.run_apply()
+        self.assertTrue(0 < len(self.record()) < 7)
 
     def test_missing_list(self):
         self.text = None
@@ -196,7 +236,7 @@ class Cleanup(helpers.DataDir):
         self.out = io.StringIO()
         quiet.enter_context(contextlib.redirect_stdout(self.out))
         self.addCleanup(quiet.close)
-        self.listing = {"a": "com.android.vending", "b": "null", "ob": obtainium.PACKAGE, "org.es_de.frontend": "null",
+        self.listing = {"a": "com.sideload.store", "b": "null", "play": "com.android.vending", "ob": obtainium.PACKAGE, "org.es_de.frontend": "null",
                         "good": obtainium.PACKAGE}
         self.calls, self.waits = [], []
         self.answers, self.terminal, self.error = [True, True], True, None
@@ -228,7 +268,7 @@ class Cleanup(helpers.DataDir):
 
     def test_installers_parses_null(self):
         self.assertEqual(obtainium.installers("S")["b"], "null")
-        self.assertEqual(obtainium.installers("S")["a"], "com.android.vending")
+        self.assertEqual(obtainium.installers("S")["play"], "com.android.vending")
 
     def test_installers_parses_uid_and_single_spacing(self):
         text = "package:a uid:10001 installer=com.x\npackage:b installer=null uid:5\npackage:c  installer=\njunk\n"
@@ -244,7 +284,6 @@ class Cleanup(helpers.DataDir):
     def test_replaced_not_offered_when_stale_wait_skipped(self):
         self.listing.update({"old.app": "x", "new.app": "y"})
         self.answers = [True]
-        self.wait = lambda what, check: False
         with mock.patch.object(obtainium.android, "wait_for", lambda what, check: False), \
                 mock.patch.object(store, "repo_json", lambda n: {"replaces": {"old.app": "new.app"}}):
             obtainium.cleanup("S", ["new.app"], False)
@@ -254,9 +293,28 @@ class Cleanup(helpers.DataDir):
     def test_stale_excludes_esde_obtainium_and_obtainium_installed(self):
         obtainium.cleanup("S", ["a", "b", "ob", "good", "org.es_de.frontend", obtainium.PACKAGE, "absent"], False)
         self.assertEqual(self.uninstalls(), [("pm", "uninstall", "-k", "a"), ("pm", "uninstall", "-k", "b")])
-        self.assertIn("a: installed by com.android.vending, so Obtainium can't update it silently", self.out.getvalue())
+        self.assertIn("a: installed by com.sideload.store, so Obtainium can't update it silently", self.out.getvalue())
         self.assertEqual(len(self.waits), 1)
         self.assertIn("install a, b from Obtainium", self.waits[0][0])
+
+    def test_play_store_apps_left_out_of_stale_offer(self):
+        obtainium.cleanup("S", ["play", "a"], False)
+        self.assertEqual(self.uninstalls(), [("pm", "uninstall", "-k", "a")])
+        self.assertNotIn("play", self.out.getvalue())
+
+    def test_questions_warn_about_signatures_and_data(self):
+        asked = []
+        self.listing.update({"old.app": "x", "new.app": "y"})
+        self.answers = [False, False]
+        def ask(q, default=True):
+            asked.append(q)
+            return self.answers.pop(0)
+        with mock.patch.object(ui, "confirm", ask), \
+                mock.patch.object(store, "repo_json", lambda n: {"replaces": {"old.app": "new.app"}}):
+            obtainium.cleanup("S", ["a"], False)
+        self.assertIn("signed differently", asked[0])
+        self.assertIn("full uninstall", asked[0])
+        self.assertIn("data", asked[1])
 
     def test_wait_check_needs_obtainium_installer(self):
         obtainium.cleanup("S", ["a"], False)

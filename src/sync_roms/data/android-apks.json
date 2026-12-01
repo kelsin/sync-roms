@@ -1,7 +1,8 @@
 {
-  "note": "Eden Nightly only where the device plays Switch and gba-ds only on dual-screen devices (rules by package id, for the entries of an Obtainium list); MiXplorer only on devices without Google Play (`config apply` checks for it; the others can install MiXplorer Silver from Play). `replaces` maps an old app's package to the one that replaces it. `releases` keeps Obtainium at its newest version in storage before Android APKs are used.",
+  "note": "Eden (Nightly or stable) only where the device plays Switch and gba-ds only on dual-screen devices (rules by package id, for the entries of an Obtainium list); MiXplorer only on devices without Google Play (`config apply` checks for it; the others can install MiXplorer Silver from Play). `replaces` maps an old app's package to the one that replaces it. `releases` keeps Obtainium at its newest version in storage before Android APKs are used.",
   "apks": [
     {"package": "dev.eden.eden_emulator.nightly", "systems": ["switch"]},
+    {"package": "dev.eden.eden_emulator", "systems": ["switch"]},
     {"package": "io.github.kyannon.gbads", "dualscreen": true},
     {"prefix": "mixplorer", "no_play_store": true}
   ],
