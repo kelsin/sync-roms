@@ -83,14 +83,14 @@ def send(serial, url):
 
 def apply(serial, card_name, play_store, dry_run):
     """Send the list's new and changed entries that fit the device; an adb error warns and returns. Returns the ids of
-    the entries that fit (also when nothing was sent), or None when there was no list to read or Obtainium isn't installed."""
+    the entries that fit (also when nothing was sent; none when the list can't be read), or None when Obtainium isn't installed or adb failed."""
     from . import android_settings
     try:
         if adb.installed_version(serial, PACKAGE) is None:
             return
         apps = load()
         if apps is None:
-            return
+            return []
         reason = android_settings.apk_rules(card_name, play_store=play_store)
         sent = store.saved_card(card_name).get("obtainium_sent")
         sent = sent if isinstance(sent, dict) else {}
@@ -125,38 +125,39 @@ def installers(serial):
     """{package: installer} for every installed package; the installer is "null" when none is recorded."""
     found = {}
     for line in adb.shell(serial, "pm", "list", "packages", "-i").splitlines():
-        package, _, installer = line.strip().partition("  installer=")
-        if package.startswith("package:"):
-            found[package[len("package:"):]] = installer or "null"
+        words = line.split()
+        if words and words[0].startswith("package:"):
+            found[words[0][len("package:"):]] = next((w[len("installer="):] for w in words if w.startswith("installer=")), "") or "null"
     return found
 
 
 def cleanup(serial, ids, dry_run):
     """Offer to uninstall the listed apps something else installed (Obtainium can't update those silently, and reinstalls
-    them) and the old apps a newer one replaces. Nothing is uninstalled on a dry run, with --yes or without a terminal."""
+    them) and the old apps a newer one replaces, once the new one is installed. Nothing is uninstalled on a dry run, with
+    --yes or without a terminal."""
     try:
         have = installers(serial)
         stale = [i for i in ids if i in have and have[i] != PACKAGE and i not in (ESDE, PACKAGE)]
-        replaced = [(old, new) for old, new in store.repo_json("android-apks").get("replaces", {}).items() if old in have and new in have]
-        if not stale and not replaced:
+        replaces = store.repo_json("android-apks").get("replaces", {})
+        pairs = [(old, new) for old, new in replaces.items() if old in have and new in have]
+        if not stale and not pairs:
             return
+        live = not dry_run and not ui.ASSUME_YES and ui.has_terminal()
         for i in stale:
             print(f"{i}: installed by {have[i]}, so Obtainium can't update it silently")
-        for old, new in replaced:
-            print(f"{old}: replaced by {new}")
-        if dry_run:
-            print(ui.dim("🧪 Dry run: would offer to uninstall these"))
-            return
-        if ui.ASSUME_YES or not ui.has_terminal():
-            print(ui.dim("uninstalling these needs a terminal: run config apply in one"))
-            return
-        if stale and ui.confirm("Uninstall these so Obtainium can install them?", default=False):
+        if stale and live and ui.confirm(f"Uninstall {', '.join(stale)} so Obtainium can install them?", default=False):
             for i in stale:
                 adb.shell(serial, "pm", "uninstall", "-k", i)
             android.wait_for(f"install {', '.join(stale)} from Obtainium",
                              lambda: all(installers(serial).get(i) == PACKAGE for i in stale))
-        if replaced and ui.confirm("Uninstall the old apps that a newer one replaces?", default=False):
-            for old, _ in replaced:
+            have = installers(serial)
+            pairs = [(old, new) for old, new in pairs if old in have and new in have]
+        for old, new in pairs:
+            print(f"{old}: replaced by {new}")
+        if not live:
+            print(ui.dim("🧪 Dry run: would offer to uninstall these" if dry_run else "uninstalling these needs a terminal: run config apply in one"))
+        elif pairs and ui.confirm(f"Uninstall {', '.join(o for o, _ in pairs)}, replaced by a newer app?", default=False):
+            for old, _ in pairs:
                 adb.shell(serial, "pm", "uninstall", old)
     except adb.AdbError as e:
         ui.warn(f"Couldn't clear old installs: {e}")

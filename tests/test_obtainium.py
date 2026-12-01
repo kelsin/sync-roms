@@ -129,9 +129,11 @@ class Device(helpers.DataDir):
 
     def test_apply_returns_fitting_ids(self):
         self.assertEqual(obtainium.apply("S", "card", False, True), ["a", "b"])
-        self.assertEqual(obtainium.apply("S", "card", False, False), ["a", "b"])
-        self.assertEqual(obtainium.apply("S", "card", False, False), ["a", "b"])
         self.text = None
+        self.assertEqual(obtainium.apply("S", "card", False, False), [])
+        self.text = '{"nope": 1}'
+        self.assertEqual(obtainium.apply("S", "card", False, False), [])
+        self.installed = None
         self.assertIsNone(obtainium.apply("S", "card", False, False))
 
     def test_missing_list(self):
@@ -197,7 +199,7 @@ class Cleanup(helpers.DataDir):
         self.listing = {"a": "com.android.vending", "b": "null", "ob": obtainium.PACKAGE, "org.es_de.frontend": "null",
                         "good": obtainium.PACKAGE}
         self.calls, self.waits = [], []
-        self.answers, self.terminal = [True, True], True
+        self.answers, self.terminal, self.error = [True, True], True, None
         for obj, name, fn in ((adb, "shell", self.shell), (ui, "has_terminal", lambda: self.terminal),
                               (ui, "confirm", self.ask), (obtainium.android, "wait_for", self.wait)):
             self.enterContext(mock.patch.object(obj, name, fn))
@@ -205,6 +207,10 @@ class Cleanup(helpers.DataDir):
 
     def shell(self, serial, *words, check=True):
         self.calls.append(words)
+        if self.error:
+            raise adb.AdbError(self.error)
+        if words[:3] == ("pm", "uninstall", "-k"):
+            self.listing.pop(words[3], None)
         if words[:3] == ("pm", "list", "packages"):
             return "".join(f"package:{p}  installer={i}\n" for p, i in self.listing.items())
         return ""
@@ -223,6 +229,27 @@ class Cleanup(helpers.DataDir):
     def test_installers_parses_null(self):
         self.assertEqual(obtainium.installers("S")["b"], "null")
         self.assertEqual(obtainium.installers("S")["a"], "com.android.vending")
+
+    def test_installers_parses_uid_and_single_spacing(self):
+        text = "package:a uid:10001 installer=com.x\npackage:b installer=null uid:5\npackage:c  installer=\njunk\n"
+        with mock.patch.object(adb, "shell", lambda *a, **k: text):
+            self.assertEqual(obtainium.installers("S"), {"a": "com.x", "b": "null", "c": "null"})
+
+    def test_adb_error_warns(self):
+        self.error = "boom"
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            obtainium.cleanup("S", ["a"], False)
+        self.assertIn("boom", err.getvalue())
+
+    def test_replaced_not_offered_when_stale_wait_skipped(self):
+        self.listing.update({"old.app": "x", "new.app": "y"})
+        self.answers = [True]
+        self.wait = lambda what, check: False
+        with mock.patch.object(obtainium.android, "wait_for", lambda what, check: False), \
+                mock.patch.object(store, "repo_json", lambda n: {"replaces": {"old.app": "new.app"}}):
+            obtainium.cleanup("S", ["new.app"], False)
+        self.assertEqual(self.uninstalls(), [("pm", "uninstall", "-k", "new.app")])
+        self.assertEqual(self.answers, [])
 
     def test_stale_excludes_esde_obtainium_and_obtainium_installed(self):
         obtainium.cleanup("S", ["a", "b", "ob", "good", "org.es_de.frontend", obtainium.PACKAGE, "absent"], False)
@@ -267,7 +294,8 @@ class Cleanup(helpers.DataDir):
                 obtainium.cleanup("S", ["a"], setup == "dry")
             self.assertEqual(self.uninstalls(), [], setup)
             self.assertEqual(self.waits, [], setup)
-            self.assertIn("installed by", self.out.getvalue()) if setup == "dry" else None
+            if setup == "dry":
+                self.assertIn("installed by", self.out.getvalue())
             self.assertTrue(self.out.getvalue(), setup)
 
     def test_nothing_to_clear_is_quiet(self):
