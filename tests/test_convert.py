@@ -7,7 +7,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 from helpers import touch  # noqa: E402
-from sync_roms import convert  # noqa: E402
+from sync_roms import convert, inventory, runtime  # noqa: E402
 
 LAYOUTS = {
     "knulli": {"roms_dir": "roms", "bios_dir": "bios",
@@ -33,6 +33,11 @@ K, N, O = LAYOUTS["knulli"], LAYOUTS["nextui"], LAYOUTS["onion"]
 class ConvertTest(unittest.TestCase):
     def setUp(self):
         self.base = os.path.realpath(self.enterContext(tempfile.TemporaryDirectory()))
+        self.storage = self.enterContext(tempfile.TemporaryDirectory())  # empty storage folder, as runtime.ROOT
+        for name, value in (("ROOT", self.storage), ("BUCKET", None), ("ENDPOINT", None), ("_mirror_root", None)):
+            self.enterContext(mock.patch.object(runtime, name, value))
+        inventory.reset()
+        self.addCleanup(inventory.reset)
 
     def p(self, *parts):
         return os.path.join(self.base, *parts)
@@ -158,6 +163,18 @@ class ConvertTest(unittest.TestCase):
         touch(self.p("roms", "s", "g.zip"))
         moves, _ = convert.plan_roms(self.base, systems, "knulli", K, "nextui", N)
         self.assertEqual(len(moves), 1)
+
+    def test_shared_old_folder_sends_each_rom_to_its_own_system(self):
+        """Onion keeps NGP and NGPC in one folder; spruce splits them, by which storage folder holds each ROM."""
+        systems = [{"bucket": "ngp", "folders": {"onion": "NGP", "spruce": "NGP"}, "bios": {"files": []}},
+                   {"bucket": "ngpc", "folders": {"onion": "NGP", "spruce": "NGPC"}, "bios": {"files": []}}]
+        for key in ("ngp/a.ngp", "ngpc/b.ngc"):
+            touch(os.path.join(self.storage, *key.split("/")))
+        for f in ("a.ngp", "b.ngc"):
+            touch(self.p("Roms", "NGP", f))
+        moves, skipped = convert.plan_roms(self.base, systems, "onion", O, "spruce", {"roms_dir": "Roms", "bios_dir": "BIOS"})
+        self.assertEqual(moves, [(self.p("Roms", "NGP", "b.ngc"), self.p("Roms", "NGPC", "b.ngc"))])
+        self.assertEqual(skipped, [])
 
     def test_shared_bios_tag_moves_once(self):
         systems = [{"bucket": "a", "folders": {"knulli": "a", "nextui": "A (T)"}, "bios": {"files": ["b.bin"]}},

@@ -4,7 +4,7 @@ import os
 import shutil
 import time
 
-from sync_roms import commands, downloads, frontend, m3u, muos_saves, saves, scrape_plan, store, ui
+from sync_roms import commands, downloads, frontend, m3u, muos_saves, s3, saves, scrape_plan, store, ui
 
 PLAYLIST_NOTE = "playlist paths differ between layouts; sync rewrites it"
 PICKLES_NOTE = "muOS uses Pickles' saves and states, not RetroArch's; left in place"
@@ -84,43 +84,64 @@ def _flat(files, bucket, layout):
 
 
 def _old_rom_dirs(base, systems, old_name, old):
-    """(system, folder, path as spelled on disk) of each old-layout ROM folder on the card, once: its first system's."""
-    seen = set()
+    """([systems sharing it], folder, path as spelled on disk) of each old-layout ROM folder on the card, once."""
+    groups = {}
     for system in systems:
         folder = system["folders"].get(old_name)
-        path = _exact_dir(base, *old["roms_dir"].split("/"), *folder.split("/")) if folder and folder not in seen else None
+        if folder:
+            groups.setdefault(folder, []).append(system)
+    for folder, group in groups.items():
+        path = _exact_dir(base, *old["roms_dir"].split("/"), *folder.split("/"))
         if path:
-            seen.add(folder)
-            yield system, folder, path
+            yield group, folder, path
+
+
+def _by_system(group, files, old, old_folder):
+    """[(system, its files)] of a folder's files: each the first sharing system's whose storage folder holds it, else
+    the first system's (also when storage can't be listed, with a warning)."""
+    owner = {}
+    if len(group) > 1:
+        for system in group:
+            try:
+                stored = store.folder_keys(system["bucket"])
+            except s3.ERRORS as e:
+                ui.warn(f"can't list {system['bucket']}/ in storage ({e}): ROMs in {old_folder} not found elsewhere "
+                        f"go to {group[0]['bucket']}'s folder")
+                continue
+            for rel, flat in _flat(files, system["bucket"], old).items():
+                if rel not in owner and f"{system['bucket']}/{flat}" in stored:
+                    owner[rel] = system["bucket"]
+    out = [(system, [rel for rel in files if owner.get(rel, group[0]["bucket"]) == system["bucket"]]) for system in group]
+    return [(system, mine) for system, mine in out if mine]
 
 
 def plan_roms(base, systems, old_name, old, new_name, new):
-    """([(src, dst)], [(label, reason)]): each system's ROMs moved from its old-layout folder to its new one.
-    A system with no folder in the new layout, and a playlist that sync must rewrite, stay where they are."""
+    """([(src, dst)], [(label, reason)]): each system's ROMs moved from its old-layout folder to its new one (a folder
+    systems share split by which storage folder holds each ROM). A system with no folder in the new layout, and a
+    playlist that sync must rewrite, stay where they are."""
     moves, skipped = [], []
     new_root = new["roms_dir"]
     playlists_differ = bool(old.get("disc_dir")) != bool(new.get("disc_dir"))
-    for system, old_folder, src_dir in _old_rom_dirs(base, systems, old_name, old):
-        new_folder = system["folders"].get(new_name)
-        files, _ = _scan(src_dir, old.get("disc_dir"), old_name in scrape_plan.ONION_LAYOUTS, downloads.layout_files(old_name, system),
+    for group, old_folder, src_dir in _old_rom_dirs(base, systems, old_name, old):
+        files, _ = _scan(src_dir, old.get("disc_dir"), old_name in scrape_plan.ONION_LAYOUTS, downloads.layout_files(old_name, group[0]),
                          saves.beside_roms(old))
-        if not files:
-            continue
-        if not new_folder:
-            skipped.append((system["bucket"], f"no folder in the {new_name} layout"))
-            continue
-        keys = {f"{system['bucket']}/{flat}": rel for rel, flat in _flat(files, system["bucket"], old).items()}
-        disc_dir = new.get("disc_dir")
-        discs = m3u.disc_keys(keys) if disc_dir else ()
-        folders = m3u.game_folders(keys) if new.get("disc_folders") else None
-        for key, rel in keys.items():
-            if playlists_differ and rel.lower().endswith(".m3u"):
-                skipped.append((f"{old_folder}/{rel}", PLAYLIST_NOTE))
+        for system, files in _by_system(group, files, old, old_folder):
+            new_folder = system["folders"].get(new_name)
+            if not new_folder:
+                skipped.append((system["bucket"], f"no folder in the {new_name} layout"))
                 continue
-            dst = os.path.join(base, new_root, new_folder, *downloads.rom_rel(key, disc_dir, discs, folders).split("/"))
-            src = os.path.join(src_dir, *rel.split("/"))
-            if src != dst:
-                moves.append((src, dst))
+            keys = {f"{system['bucket']}/{flat}": rel for rel, flat in _flat(files, system["bucket"], old).items()}
+            disc_dir = new.get("disc_dir")
+            discs = m3u.disc_keys(keys) if disc_dir else ()
+            folders = m3u.game_folders(keys) if new.get("disc_folders") else None
+            for key, rel in keys.items():
+                if playlists_differ and rel.lower().endswith(".m3u"):
+                    skipped.append((f"{old_folder}/{rel}", PLAYLIST_NOTE))
+                    continue
+                dst = os.path.join(base, new_root, new_folder, *downloads.rom_rel(key, disc_dir, discs, folders).split("/"))
+                src = os.path.join(src_dir, *rel.split("/"))
+                if src != dst:
+                    moves.append((src, dst))
     return moves, skipped
 
 
