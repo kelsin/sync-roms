@@ -49,7 +49,7 @@ class GamesPage(helpers.DataDir):
         self.listing([*DISCS, "psvita/1001 Spikes [PCSE00349] [USA] [PATCH] [v1.02] [NoNpDRM].zip", "ports/p.zip"])
         data = games_page.page_data()
         self.assertEqual(data["systems"], [["psx", "PlayStation"]])
-        self.assertEqual(data["games"], [{"t": "G", "s": 0}])
+        self.assertEqual(data["games"], [{"t": "G", "s": 0, "f": ["G.m3u", "G (Disc 1).chd", "G (Disc 2).chd"]}])
 
     def test_ignored_left_out(self):
         self.listing(["snes/Kept.zip"])  # inventory.files already left the ignored snes/Gone.zip out
@@ -92,7 +92,8 @@ class GamesPage(helpers.DataDir):
         self.assertEqual(data["flags"]["Ja"], "\U0001F1EF\U0001F1F5")
         row = next(g for g in data["games"] if g["s"] == 1)
         self.assertEqual(row, {"t": "Seiken Densetsu 3", "s": 1, "y": "1995", "g": [0], "c": [1],
-                               "l": ["En", "Ja"], "lr": 1, "tr": 1, "n": 1})
+                               "l": ["En", "Ja"], "lr": 1, "tr": 1, "n": 1,
+                               "f": ["Seiken Densetsu 3 (Japan) [T-En by X].zip"]})
 
     def test_genres_dedup_case(self):
         self.listing(["snes/A.zip", "snes/B.zip", "snes/C.zip"])
@@ -109,7 +110,7 @@ class GamesPage(helpers.DataDir):
 
     def test_bare_row(self):
         self.listing(["snes/Game.zip"])
-        self.assertEqual(self.rows(), [{"t": "Game", "s": 0}])
+        self.assertEqual(self.rows(), [{"t": "Game", "s": 0, "f": ["Game.zip"]}])
 
     def test_games_sorted_by_title(self):
         self.listing(["snes/The Zebra.zip", "psx/Apple.chd", "snes/banana.zip"])
@@ -118,7 +119,7 @@ class GamesPage(helpers.DataDir):
     def test_collection_through_disc(self):
         self.listing(DISCS)
         self.save("c", [{"system": "psx", "bucket": "psx/G (Disc 1).chd"}])
-        self.assertEqual(self.rows(), [{"t": "G", "s": 0, "c": [0]}])
+        self.assertEqual(self.rows(), [{"t": "G", "s": 0, "c": [0], "f": ["G.m3u", "G (Disc 1).chd", "G (Disc 2).chd"]}])
 
     def test_collection_through_files(self):
         self.listing(["snes/A.zip"])
@@ -131,9 +132,7 @@ class GamesPage(helpers.DataDir):
         self.save("c", [{"system": "snes", "bucket": SEIKEN}])
         text = json.dumps(games_page.page_data(), ensure_ascii=False)
         for key in keys:
-            self.assertNotIn(key, text)
-            self.assertNotIn(key.partition("/")[2], text)
-            self.assertNotIn(os.path.splitext(key)[1], text)
+            self.assertNotIn(key, text)  # file names only, never the folder
         self.assertNotIn("psx/", text)
         self.assertNotIn("snes/", text)
 
@@ -155,8 +154,9 @@ class GamesPage(helpers.DataDir):
         self.enterContext(mock.patch.object(collections_page, "_game_arts", arts))
         rows = {g["t"]: g for g in self.rows(art_dir=art_dir)}
         self.assertEqual(seen, {"buckets": ["snes/A.zip", "snes/B.zip"], "folder": art_dir})
-        self.assertEqual(rows["A"], {"t": "A", "s": 0, "img": {"s": "art/games/h-s.webp", "l": "art/games/h-l.webp"}})
-        self.assertEqual(rows["B"], {"t": "B", "s": 0})
+        self.assertEqual(rows["A"], {"t": "A", "s": 0, "img": {"s": "art/games/h-s.webp", "l": "art/games/h-l.webp"},
+                                      "f": ["A.zip"]})
+        self.assertEqual(rows["B"], {"t": "B", "s": 0, "f": ["B.zip"]})
 
     def test_without_art_dir_no_img(self):
         self.listing(["snes/A.zip"])
@@ -186,6 +186,12 @@ class RomLinks(GamesPage):
         self.assertEqual(rows["Game (USA)"]["u"], [f"{self.BASE}/snes/Game%20(USA).sfc"])
         for row in games_page.page_data()["games"]:
             self.assertNotIn("u", row)
+
+    def test_file_names_for_the_tooltip(self):
+        self.listing(["snes/Game (USA).sfc"])
+        self.assertEqual(games_page.page_data()["games"][0]["f"], ["Game (USA).sfc"])
+        self.assertEqual(games_page.page_data(local=True)["games"][0]["f"], ["snes/Game (USA).sfc"])
+        self.assertEqual(games_page.page_data(base=self.BASE)["games"][0]["f"], ["snes/Game (USA).sfc"])
 
     def test_public_page_never_has_urls(self):
         usersettings.save_settings({"rom_base": self.BASE})
