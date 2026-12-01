@@ -235,6 +235,31 @@ class ScrapeIndex(DataDir):
         self.tree = inventory.Tree("s", 0, {**SIZES, **SCRAPES, "scrapes/gba/onion/B.png": 4}, {})  # reset or update
         self.assertEqual(self.costs("gba/B.zip"), {"gba/B.zip": 204})
 
+    def test_a_system_listing_is_read_once_per_cache(self):
+        every = lambda s, keys: set(keys)  # noqa: E731
+        self.assertEqual(budget.fetch_bytes(GBA, ["gba/A.zip", "gba/B.zip"], every), 300)
+        self.assertEqual(budget.fetch_bytes(GBA, ["gba/C.zip"], every), 400)
+        self.costs("gba/A.zip")
+        self.assertEqual(self.asked.count("gba/"), 1)
+
+    def test_a_patch_refreshes_the_kept_listing(self):
+        every = lambda s, keys: set(keys)  # noqa: E731
+        self.assertEqual(budget.fetch_bytes(GBA, ["gba/D.zip"], every), 0)
+        inventory.wrote("gba/D.zip", 50)
+        self.assertEqual(budget.fetch_bytes(GBA, ["gba/D.zip"], every), 50)
+        self.assertEqual(self.costs("gba/D.zip"), {"gba/D.zip": 50})
+
+    def test_vita_extras_are_scanned_only_for_vita(self):
+        from sync_roms import vita
+        every = lambda s, keys: set(keys)  # noqa: E731
+        with mock.patch.object(vita, "extras", wraps=vita.extras) as scan:
+            budget.fetch_bytes(GBA, ["gba/A.zip"], every)
+            self.costs("gba/A.zip")
+            self.assertEqual(scan.call_count, 0)
+            self.tree = inventory.Tree("s", 1, {G: 1000, DLC: 300, **SIZES}, {})
+            self.assertEqual(budget.fetch_bytes(VITA, [G], every), 1300)
+            self.assertEqual(scan.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,15 +8,39 @@ Usage = namedtuple("Usage", "bytes count partial")
 
 
 # each system's scrapes listing indexed by ROM, and each ROM's scrape bytes per (layout, system), for one cache version
-_scrapes = {"version": None, "by_stem": {}, "costs": {}}
+_scrapes = {"version": None, "by_stem": {}, "costs": {}, "sizes": {}}
+
+
+def _fresh():
+    """inventory.version(), after emptying every _scrapes memo when it changed (or there is no cache)."""
+    version = inventory.version()
+    if version is None or version != _scrapes["version"]:
+        _scrapes.update(version=version, by_stem={}, costs={}, sizes={})
+    return version
+
+
+def _sizes(bucket):
+    """inventory.cached(f"{bucket}/"), kept for the cache version (never stored without a cache). Read-only: callers
+    must not change it."""
+    version = _fresh()
+    kept = _scrapes["sizes"]
+    if bucket in kept:
+        return kept[bucket]
+    sizes = inventory.cached(f"{bucket}/")
+    if sizes is not None and version is not None:
+        kept[bucket] = sizes
+    return sizes
+
+
+def _extras(system, keys, sizes):
+    """vita.extras for the Vita system, {} for any other (only Vita has them)."""
+    return vita.extras(keys, sizes) if system["bucket"] == vita.BUCKET else {}
 
 
 def _scrapes_by_stem(bucket):
     """The scrape_plan.scrape_index ({ROM stem: {media type: (key, size)}}) of the system's scrapes listing, or None
     when it isn't cached. Kept for the run until the cache changes (a patch, or a cache read again or rebuilt)."""
-    version = inventory.version()
-    if version is None or version != _scrapes["version"]:
-        _scrapes.update(version=version, by_stem={}, costs={})
+    version = _fresh()
     kept = _scrapes["by_stem"]  # read once: the full-size worker in cardedit may reset it from another thread
     if bucket in kept:
         return kept[bucket]
@@ -44,11 +68,11 @@ def game_costs(card, system, keys):
     if portmaster.skip(system, layout):
         return dict.fromkeys(keys, 0), False
     bucket = system["bucket"]
-    sizes = inventory.cached(f"{bucket}/")
+    sizes = _sizes(bucket)
     partial = sizes is None and bool(keys)
     sizes = sizes or {}
     sized = [k for k in keys if k in sizes]
-    extras = vita.extras(sized, sizes)
+    extras = _extras(system, sized, sizes)
     listed = set(sized)
     roms = {k: sizes[k] + sum(sizes[e] for e in extras.get(k, ()) if e not in listed) for k in sized}
     if layout not in scrape_plan.SCRAPE_LAYOUTS or not keys:
@@ -74,7 +98,7 @@ def _system_keys(card, system, games, locked):
     locked: store.card_locked_games of the card, computed once by the caller (None for a full system)."""
     bucket = system["bucket"]
     if games["full_system"]:
-        sizes = inventory.cached(f"{bucket}/")
+        sizes = _sizes(bucket)
         if sizes is None:
             return None
         return sorted(k for k in sizes if not k.endswith("/"))  # sync installs every file: exclusions don't apply
@@ -128,9 +152,10 @@ def fetch_bytes(system, keys, to_fetch):
     from the size cache."""
     if not keys:
         return 0
-    sizes = inventory.cached(f"{system['bucket']}/") or {}
+    sizes = _sizes(system["bucket"]) or {}
     keys = list(keys)
-    keys += [e for k in vita.extras(keys, sizes).values() for e in k if e not in keys]
+    have = set(keys)
+    keys += [e for k in _extras(system, keys, sizes).values() for e in k if e not in have]
     return sum(sizes.get(k, 0) for k in to_fetch(system, keys))
 
 

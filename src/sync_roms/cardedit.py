@@ -973,8 +973,9 @@ def _games_pass(title, shown, picks, sps, files_of, start, work, capacity, to_fe
         moved = switched(state)
         now = []
         for b, sp in sps.items():
-            states = dict(bases[b])
+            states = bases[b]
             if b in moved:
+                states = dict(states)
                 states.update(sp.changes(moved[b][0], bases[b], moved[b][1]))
             now.append((sp, states))
         return _status(work, now, capacity, to_fetch)
