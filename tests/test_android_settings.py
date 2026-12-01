@@ -485,6 +485,44 @@ class Apply(helpers.DataDir):
         self.assertEqual(self.run_apply(), 0)
         self.assertIn(("install", "mixplorer-1.apk", False), self.calls)
 
+    def test_apply_skips_package_rule_apk_by_manifest_package(self):
+        self.apk_setup(name="gba-ds-v1-android.apk", package="io.github.kyannon.gbads")
+        self.use_device("retroid-pocket-nova")
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn("install", self.names())
+        self.assertIn("gba-ds-v1-android.apk: skipped (not a dual-screen device)", self.run_dry())
+        self.use_device("retroid-pocket-duo")
+        self.assertEqual(self.run_apply(), 0)
+        self.assertIn(("install", "gba-ds-v1-android.apk", False), self.calls)
+
+    def use_device(self, device):
+        store.write_cards({"card": {"raofflineproxy": False, "device": device, "layout": "esde"}})
+
+    def run_dry(self):
+        self.out.truncate(0)
+        self.out.seek(0)
+        self.run_apply(dry_run=True)
+        return self.out.getvalue()
+
+    def test_apply_skips_apk_replaced_by_an_installed_app(self):
+        self.apk_setup(name="eden-stable.apk", package="dev.eden.eden_emulator")
+        self.packages["dev.eden.eden_emulator.nightly"] = 1
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn("install", self.names())
+        del self.packages["dev.eden.eden_emulator.nightly"]
+        self.assertEqual(self.run_apply(), 0)
+        self.assertIn(("install", "eden-stable.apk", False), self.calls)
+
+    def test_apply_installs_free_mixplorer_without_silver(self):
+        self.apk_setup(name="mixplorer-1.apk", package="com.mixplorer")
+        self.packages["com.mixplorer.silver"] = 1
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn("install", self.names())
+        self.assertIn("replaced by com.mixplorer.silver", self.run_dry())
+        del self.packages["com.mixplorer.silver"]
+        self.assertEqual(self.run_apply(), 0)
+        self.assertIn(("install", "mixplorer-1.apk", False), self.calls)
+
     def test_apply_asks_obtainium_to_check_for_updates_last(self):
         refresh = ("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "obtainium://refresh")
         self.files[self.cfg_path] = RIGHT_CFG
@@ -743,7 +781,7 @@ class ApkRules(helpers.DataDir):
         self.assertEqual(self.rule("retroid-pocket-nova", "", package=gba), "not a dual-screen device")
         self.assertIsNone(self.rule("full", "", package=gba))
 
-    def test_file_names_no_longer_match_package_rules(self):
+    def test_file_names_do_not_match_package_rules(self):
         self.assertIsNone(self.rule("retroid-pocket-mini", "Eden-1.apk"))
         self.assertIsNone(self.rule("retroid-pocket-nova", "gba-ds.apk"))
 

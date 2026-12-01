@@ -323,6 +323,7 @@ def apk_entries(serial, volume, card_name, listing, tmp):
         return
     installed = {line[8:].strip() for line in adb.shell(serial, "pm", "list", "packages").splitlines() if line.startswith("package:")}
     reason = apk_rules(card_name, play_store=PLAY_STORE in installed)
+    replaces = store.repo_json("android-apks")["replaces"]
     for key, size in sorted(listing.items()):
         name = posixpath.basename(key)
         if key.endswith("/") or not name.lower().endswith(".apk"):
@@ -337,6 +338,14 @@ def apk_entries(serial, volume, card_name, listing, tmp):
         except (ValueError, KeyError, zipfile.BadZipFile, *s3.ERRORS) as e:
             ui.warn(f"Can't read {name}: {e}; skipping it")
             _forget(tmp, name)
+            continue
+        skip = reason(name, pkg)
+        new_pkg = replaces.get(pkg)
+        if not skip and new_pkg in installed:
+            skip = f"replaced by {new_pkg}"
+        if skip:
+            _forget(tmp, name)
+            yield (name, key, size, f"skipped ({skip})", pkg, None, None, None, None)
             continue
         old = adb.installed_version(serial, pkg) if pkg in installed else None
         if pkg not in installed:
