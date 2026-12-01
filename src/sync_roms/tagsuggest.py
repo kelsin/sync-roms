@@ -48,7 +48,7 @@ def pool(system):
         covered.add(key)
         covered.update(rec.get("files", ()))
     out = {}
-    for unit in surprise.units(system, inventory.files(f"{bucket}/", sizes=False), set(system["bios"]["files"])):
+    for unit in surprise.units(system, inventory.files(f"{bucket}/", sizes=False), surprise.bios_names(system)):
         if not covered.intersection(unit):
             out[unit[0]] = _title(unit[0])
     return out

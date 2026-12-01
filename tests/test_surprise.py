@@ -65,6 +65,16 @@ class SurpriseRulesTest(unittest.TestCase):
         with mock.patch.object(surprise.names, "title", lambda k: "Neo Geo (World)"):
             self.assertFalse(surprise.is_candidate("fbneo/[BIOS] neogeo.zip", fbneo, set()))
 
+    def test_arcade_bios_zips_with_folders_are_not_candidates(self):
+        systems = {s["bucket"]: s for s in store.repo_json("systems")}
+        fbneo = systems["fbneo"]
+        keys = ["fbneo/neogeo.zip", "fbneo/pgm.zip", "fbneo/mslug.zip"]
+        got = surprise.units(fbneo, keys, surprise.bios_names(fbneo))
+        self.assertEqual(got, [["fbneo/mslug.zip"]])
+        naomi = systems["naomi"]
+        self.assertEqual(surprise.units(naomi, ["naomi/naomi.zip", "naomi/game.zip"], surprise.bios_names(naomi)),
+                         [["naomi/game.zip"]])
+
     def test_multi_disc_game_is_one_unit_playlist_first(self):
         psx = {"bucket": "psx", "bios": {"files": []}}
         keys = {"psx/FF7 (USA) (Disc 1).chd", "psx/FF7 (USA) (Disc 2).chd", "psx/FF7 (USA).m3u",
