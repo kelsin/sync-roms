@@ -192,7 +192,7 @@ class PixelOptions(unittest.TestCase):
         self.assertEqual(colors["configKeys"], recolor.CONFIG_KEYS)
         self.assertEqual(colors["igmKeys"], recolor.IGM_KEYS)
         self.assertEqual(colors["defaultPalette"], "SNES")
-        self.assertEqual(len(colors["palettes"]), 41)
+        self.assertEqual(len(colors["palettes"]), 42)
         self.assertEqual([p["name"] for p in colors["palettes"]], palettes.names())
         self.assertEqual(colors["palettes"][0], {"name": "Gruvbox", "colors": {
             "text": "#EBDBB2", "list": "#FBF1C7", "selected": "#FBF1C7", "accent": "#D65D0E", "dim": "#7C6F64",

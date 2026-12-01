@@ -52,6 +52,7 @@ class Build(unittest.TestCase):
         self.assertEqual(root.findtext("themeName"), "Zelda")
         self.assertEqual([el.text for el in root.findall("aspectRatio")], list(esde_build.RATIOS))
         self.assertEqual(root.findall("variant") + root.findall("colorScheme"), [])
+        self.assertEqual([el.text for el in root.findall("fontSize")], list(esde_build.FONT_SIZES))
 
     def test_build_writes_layout_per_ratio(self):
         for ratio in esde_build.RATIOS:
@@ -111,6 +112,20 @@ class Build(unittest.TestCase):
             view = self.layout(ratio).find("view[@name='gamelist']")
             for field, kind, _metadata in esde_build.METADATA:
                 self.assertIsNotNone(view.find(f"{kind}[@name='zelda{field}']"), (ratio, field))
+
+    def test_list_font_size_follows_the_theme_font_size(self):
+        caps = ET.parse(os.path.join(self.dest, "capabilities.xml")).getroot()
+        self.assertEqual([el.text for el in caps.findall("fontSize")], list(esde_build.FONT_SIZES))
+        theme = ET.parse(os.path.join(self.dest, "theme.xml")).getroot()
+        for ratio in esde_build.RATIOS:
+            variable = esde_build.list_size_variable(ratio, "zelda")
+            textlist = self.layout(ratio).find("view[@name='gamelist']/textlist[@name='zeldaList']")
+            self.assertEqual(textlist.findtext("fontSize"), "${%s}" % variable)
+            ref = esde_build.font_reference(ratio)
+            medium = float(theme.find("fontSize[@name='medium']/variables").findtext(variable)) * ref
+            large = float(theme.find("fontSize[@name='large']/variables").findtext(variable)) * ref
+            self.assertAlmostEqual(medium, esde_build.GAMELIST_LAYOUTS[ratio].list, delta=0.01)
+            self.assertAlmostEqual(large, esde_build.LARGE_LIST[ratio], delta=0.01)
 
     def test_font_paths_exist(self):
         for path in (self.dest + "/theme.xml",):

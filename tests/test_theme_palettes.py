@@ -20,7 +20,7 @@ from sync_roms.custom_themes.pixel.build import build_theme  # noqa: E402
 GRAY = (80, 73, 69)
 NAMES = ["Gruvbox", "Arcade", "Candy", "Mint", "Game Boy", "Pocket",
          "GBA Indigo", "GBA Glacier", "GBA Fuchsia", "GBA Flame", "GBA Cobalt", "GBA Platinum", "Virtual Boy", "Famicom", "NES", "SNES", "Genesis",
-         "Dreamcast", "PlayStation", "Neo Geo", "PICO-8", "Commodore", "Amber CRT", "Green CRT", "Nord", "Dracula",
+         "Dreamcast", "GameCube", "PlayStation", "Neo Geo", "PICO-8", "Commodore", "Amber CRT", "Green CRT", "Nord", "Dracula",
          "Solarized", "Synthwave", "Sunset", "Ocean", "Sakura", "Forest", "Grape",
          "Jigglypuff", "Pikachu", "Snorlax", "Bulbasaur", "Charmander", "Squirtle", "Eevee", "Monochrome"]
 
@@ -70,7 +70,7 @@ def palette_base(path):
 
 class Palettes(unittest.TestCase):
     def test_palettes_data(self):
-        self.assertEqual(len(palettes.PALETTES), 41)
+        self.assertEqual(len(palettes.PALETTES), 42)
         self.assertEqual(palettes.names(), NAMES)
         self.assertEqual(list(palettes.PALETTES), NAMES)
         for name, p in palettes.PALETTES.items():
@@ -214,7 +214,7 @@ class PaletteSheet(helpers.StorageDir):
     def test_render_sheet_size(self):
         from sync_roms.custom_themes import palette_sheet
         img = palette_sheet.render_sheet(palettes.PALETTES.values())
-        self.assertEqual(len(palettes.PALETTES), 41)
+        self.assertEqual(len(palettes.PALETTES), 42)
         self.assertEqual(img.size, (5 * 320 + 6 * 8, 9 * 240 + 10 * 8))
         self.assertEqual(img.getpixel((0, 0)), (28, 28, 28))
 
