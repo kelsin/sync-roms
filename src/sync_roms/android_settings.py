@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_ps2, android_releases, android_syncthing, apk, applied, bezels, inventory, obtainium, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_handheld, android_ps2, android_releases, android_syncthing, apk, applied, bezels, inventory, obtainium, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
@@ -476,6 +476,18 @@ def _proxy_part(serial, target, dry_run, failed):
         failed.append("RAOfflineProxy")
 
 
+def _handheld_part(serial, device_id, dry_run, failed):
+    """System settings, Do Not Disturb and lock screen for the device (plus Retroid and AYN vendor ones); an adb error warns and counts as a failure."""
+    try:
+        handheld = android_handheld.entries(serial, device_id)
+        if not dry_run:
+            android_handheld.apply(serial, handheld)
+        applied.show(handheld, dry_run)
+    except adb.AdbError as e:
+        ui.warn(f"Handheld settings: {e}")
+        failed.append("Handheld settings")
+
+
 def apply(target, layout, systems, dry_run, device_id=None):
     """Set the wanted RetroArch and ES-DE settings on the device; 0, or 1 when a write failed. adb errors propagate."""
     serial = target.serial
@@ -498,6 +510,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
         esde_entries = [g[0] for g in gamelists]
         if dry_run:
             applied.show(ra_entries + esde_entries, True)
+            _handheld_part(serial, device_id, True, failed)
             _apk_part(serial, target, tmp, True, failed)
             _obtainium_import(serial, target, True)
             _proxy_part(serial, target, True, failed)
@@ -509,6 +522,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
             _write_retroarch(serial, pkg, cfg_remote, tmp, failed, overlay, device_id)
         if any(applied.changed(e) for e in esde_entries):
             _write_esde(serial, target.volume, gamelists, tmp, failed)
+        _handheld_part(serial, device_id, False, failed)
         _apk_part(serial, target, tmp, False, failed)
         _obtainium_import(serial, target, False)
         _proxy_part(serial, target, False, failed)
