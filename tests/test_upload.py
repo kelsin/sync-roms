@@ -1226,3 +1226,35 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
         self.assertEqual(self.read_json("scrapes/gba/matches.json"), {"b.gba": 1, "a.gba": 2})
         with open(os.path.join(self.root, "scrapes/gba/covers/b.png"), "rb") as f:
             self.assertEqual(f.read(), b"a")
+
+
+class RefreshEtagsTest(unittest.TestCase):
+    def test_scrape_uploaded_refreshes_the_etags_of_uploaded_files(self):
+        tree = inventory.Tree("s3://b", 0, {"gba/new.gba": 5, "gba/old.gba": 7}, {"gba/old.gba": '"o"'})
+        seen = []
+        with mock.patch.object(inventory, "current", return_value=tree), \
+                mock.patch.object(runtime, "ROOT", None), \
+                mock.patch.object(s3, "list_with_etags",
+                                  lambda prefix: {"new.gba": (5, '"real"'), "gone.gba": (1, '"g"')}), \
+                mock.patch("sync_roms.commands.run", lambda step: seen.append(dict(tree.etags)) or 0), \
+                contextlib.redirect_stdout(io.StringIO()):
+            upload.scrape_uploaded("gba")
+        self.assertEqual(seen[0], {"gba/new.gba": '"real"', "gba/old.gba": '"o"'})
+        self.assertEqual(tree.version, 1)
+
+    def test_a_file_replaced_elsewhere_gets_its_listed_size_with_its_etag(self):
+        tree = inventory.Tree("s3://b", 0, {"gba/foo.zip": 9_000_000}, {"gba/foo.zip": '"old"'})
+        with mock.patch.object(inventory, "current", return_value=tree), mock.patch.object(runtime, "ROOT", None), \
+                mock.patch.object(s3, "list_with_etags", lambda prefix: {"foo.zip": (100, '"new"')}):
+            inventory.refresh_etags("gba/")
+            self.assertEqual(inventory.known("gba/foo.zip"), (100, '"new"'))
+
+    def test_no_cache_or_folder_storage_lists_nothing(self):
+        def boom(prefix):
+            raise AssertionError("listed")
+        with mock.patch.object(inventory, "current", return_value=None), mock.patch.object(s3, "list_with_etags", boom):
+            inventory.refresh_etags("gba/")
+        tree = inventory.Tree("/x", 0, {"gba/a": 1}, {})
+        with mock.patch.object(inventory, "current", return_value=tree), mock.patch.object(runtime, "ROOT", "/x"), \
+                mock.patch.object(s3, "list_with_etags", boom):
+            inventory.refresh_etags("gba/")

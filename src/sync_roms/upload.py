@@ -251,6 +251,10 @@ def scrape_uploaded(bucket):
     from . import commands
     yes = ["--yes"] if ui.ASSUME_YES else []
     try:
+        inventory.refresh_etags(bucket + "/")  # the scrape looks the new ROMs up by hash, which needs their ETags
+    except s3.ERRORS:
+        pass
+    try:
         for step in (["scrape", bucket, "--all", *yes], ["scrape", "art", bucket, "--for", "both"]):
             print(ui.bold("\n▶ sync-roms " + " ".join(step)))
             code = commands.run(step)

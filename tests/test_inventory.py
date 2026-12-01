@@ -613,6 +613,18 @@ class PatchTest(helpers.StorageFolder):
         self.assertEqual((files.get("gba/other.zip"), files.get("gba/z.zip")), (8, 9))
         self.assertIsNone(inventory.current().dirs["gba"])
 
+    def test_flush_keeps_refreshed_etags_when_another_process_saved_since_the_load(self):
+        self.build()
+        inventory.current()
+        inventory.wrote("gba/a.zip", 5)  # an upload records no ETag
+        with mock.patch.object(runtime, "ROOT", None), mock.patch.object(inventory, "source", return_value=self.root.name), \
+                mock.patch.object(s3, "list_with_etags", lambda prefix: {"a.zip": (5, '"e"')}):
+            inventory.refresh_etags("gba/")
+        self.other_process_saves()
+        inventory.flush()
+        with open(inventory.path()) as f:
+            self.assertEqual(json.load(f)["etags"].get("gba/a.zip"), '"e"')
+
     def test_flush_leaves_a_cache_another_process_saved_for_other_storage(self):
         self.build()
         inventory.current()

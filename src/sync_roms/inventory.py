@@ -187,6 +187,30 @@ def etags(prefix):
                        if not k.endswith("/")}, prefix)
 
 
+def refresh_etags(prefix):
+    """Read the real ETags of the bucket files under prefix into the cache (one listing), for the files it holds: a file
+    sync-roms uploaded is recorded without one. Nothing without a cache of a bucket."""
+    global _dirty
+    if runtime.ROOT or current() is None:
+        return
+    listing = s3.list_with_etags(prefix)
+
+    def change(tree):
+        for name, (size, etag) in listing.items():
+            if prefix + name in tree.files:  # the size too: an ETag beside a stale size breaks a ranged download
+                tree.files[prefix + name], tree.etags[prefix + name] = size, etag
+        return ()
+
+    with _lock:
+        tree = current()
+        if tree is None:
+            return
+        change(tree)
+        tree.changed()
+        _patches.append((change, []))  # replayed by flush onto a newer file; no keys: folder mtimes stay trusted
+        _dirty = True
+
+
 def known(key):
     """(size, ETag) of one bucket object from the cache, or None when the cache doesn't have both (never reads storage)."""
     with _lock:
