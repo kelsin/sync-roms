@@ -866,6 +866,14 @@ class SyncFlowTest(unittest.TestCase):
         self.assertNotIn("Zelda", out)
         self.assertFalse(self.after)
 
+    def test_a_first_sync_gives_the_new_es_de_themes_the_collection_art(self):
+        def arts(d):
+            return [os.path.exists(os.path.join(esde_pixel.dest("esde", d), "systems", "consoles", "favs.png")),
+                    os.path.exists(os.path.join(esde_zelda.dest("esde", d), "systems", "favs.png"))]
+        self.run_sync(cards={"collections": ["favs"]}, colls=[{**FAVS, "art": "rpg"}], files=["ROMs/gba/Game.zip"],
+                      plan=[], after=arts)
+        self.assertEqual(self.after, [True, True])
+
     def put_pixel(self, card_dir):
         """The card with the ES-DE themes already current, as an earlier sync left it."""
         with contextlib.redirect_stdout(io.StringIO()):
