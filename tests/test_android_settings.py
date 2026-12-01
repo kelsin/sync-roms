@@ -472,13 +472,14 @@ class Apply(helpers.DataDir):
 
     def test_apply_dry_run_lists_every_apk(self):
         self.apk_setup()
-        self.apks[APKS + "dawn-zero.apk"] = apk_zip("com.dawn", 1)
+        self.apks[APKS + "skipme.apk"] = apk_zip("com.skip", 1)
+        self.enterContext(mock.patch.object(store, "repo_json", never_rule(store.repo_json)))
         self.apks[APKS + "obtainium.json"] = b"{}"
         self.assertEqual(self.run_apply(dry_run=True), 0)
         self.assertEqual([c[0] for c in self.calls if c[0] in ("install",)], [])
         shown = self.out.getvalue()
         self.assertIn("app.apk: would install", shown)
-        self.assertIn("dawn-zero.apk: skipped (not needed)", shown)
+        self.assertIn("skipme.apk: skipped (not needed)", shown)
         self.assertNotIn("obtainium", shown)
 
     def test_apply_skips_unreadable_apk(self):
@@ -658,13 +659,24 @@ def apk_zip(package="com.example.app", version=65):
     return out.getvalue()
 
 
+def never_rule(repo_json):
+    """store.repo_json with a `never` rule for `skipme` added to android-apks (no shipped rule is `never`)."""
+    def patched(name):
+        data = repo_json(name)
+        if name == "android-apks":
+            data = {**data, "apks": [{"prefix": "skipme", "never": True}, *data["apks"]]}
+        return data
+    return patched
+
+
 class ApkRules(helpers.DataDir):
     def rule(self, device, name, **card):
         self.write_json("cards.json", {"c": {"device": device, "layout": "esde", **card}})
         return android_settings.apk_rules("c")(name)
 
     def test_never(self):
-        self.assertEqual(self.rule("full", "dawn-zero-1.apk"), "not needed")
+        self.enterContext(mock.patch.object(store, "repo_json", never_rule(store.repo_json)))
+        self.assertEqual(self.rule("full", "skipme-1.apk"), "not needed")
 
     def test_tier(self):
         for name in ("gamenative-1.apk", "DroidDeck.apk"):
