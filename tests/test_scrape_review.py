@@ -76,6 +76,20 @@ class ReviewTest(ReviewBase):
         self.assertEqual(self.added, [{"gb": ["b.zip", "c.zip"]}])
         self.assertEqual(self.pending(), ["gb/a.zip"])
 
+    def test_ignore_all_across_systems_writes_each_file_once(self):
+        scrape_state.mark_unknown("gb", "u.zip")
+        scrape_state.mark_unknown("nes", "v.zip")
+        scrape_state.mark_unknown("nes", "w.zip")
+        scrape_state.flush_unknown()
+        keys = [*KEYS, "gb/u.zip", "nes/v.zip", "nes/w.zip"]
+        self.answers("I")
+        self.patch(ui, "confirm", lambda *a, **k: True)
+        with mock.patch.object(s3, "put_text", wraps=s3.put_text) as put, contextlib.redirect_stdout(self.out):
+            scrape_review.review({"gb": GB}, keys, {k: 1024 for k in keys})
+        self.assertEqual(sorted(c.args[0] for c in put.call_args_list),
+                         ["scrapes/gb/unknown.json", "scrapes/nes/unknown.json", "scrapes/notgames.json"])
+        self.assertEqual((self.pending(), scrape_state.unknown()), ([], set()))
+
     def test_ignore_all_declined_asks_again(self):
         self.answers("I", "k", "k", "k")
         self.patch(ui, "confirm", lambda *a, **k: False)
@@ -383,7 +397,7 @@ class ReviewCommandTest(ReviewBase):
 
     def test_review_command_bucket_without_cache_lists_sizes(self):
         scrape_state.unknown()  # the scrape state is the storage folder's, read before the switch
-        self.patch(scrape_review, "_clear", lambda key: None)  # it would be written to the bucket
+        self.patch(scrape_state, "clear_reviewed", lambda keys: None)  # it would be written to the bucket
         self.patch(runtime, "ROOT", None)
         self.patch(runtime, "_mirror_root", None)
         self.patch(inventory, "current", lambda: None)
@@ -459,6 +473,28 @@ class UnknownReviewTest(ReviewBase):
     def test_review_command_drops_unknown_with_metadata(self):
         self.assertEqual(self.run_cmd({"u.zip": {}}), [KEYS])
         self.assertEqual(scrape_state.unknown(), set())
+
+
+class Pico8UnknownTest(ReviewBase):
+    def run_cmd(self, listing):
+        self.patch(s3, "read_root", lambda: "/storage")
+        self.patch(inventory, "stat", lambda keys: {k: 1 for k in keys})
+        self.patch(inventory, "files", lambda prefix, sizes=True: listing)
+        self.patch(scrape_online, "load_metadata", lambda name: {"a.p8.png": {}, "b.p8.png": {}})
+        self.patch(scrape_review, "_systems", lambda name: {"gb": GB})
+        seen = []
+        self.patch(scrape_review, "review", lambda systems, keys, sizes, client=None: seen.append(keys) or 0)
+        with mock.patch.object(sys.stdin, "isatty", lambda: True), contextlib.redirect_stdout(self.out):
+            scrape_review.review_command(argparse.Namespace(system="pico8"))
+        return seen
+
+    def test_bbs_only_cart_keeps_unknown_mark(self):
+        for rom in ("a.p8.png", "b.p8.png"):
+            scrape_state.mark_unknown("pico8", rom)
+        scrape_state.flush_unknown()
+        seen = self.run_cmd({"scrapes/pico8/miximages/b.p8.png": 5, "scrapes/pico8/metadata.json": 9})
+        self.assertEqual(seen, [["pico8/a.p8.png"]])
+        self.assertEqual(scrape_state.unknown(), {"pico8/a.p8.png"})
 
 
 class ReviewRunTest(RunBase):

@@ -2,10 +2,12 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401  (isolates HOME before sync_roms is imported)
-from sync_roms import cdn, usersettings
+from sync_roms import cdn, collections_page, usersettings
 
 PNG = b"\x89PNG fake a"
 PNG2 = b"\x89PNG fake b"
@@ -85,6 +87,18 @@ class CdnTest(unittest.TestCase):
         self.write("img/a/x.png")
         self.write("art/y.webp", PNG2)
         self.cdn.offload(self.page, ("img", "art"))
+        self.assertEqual(len(self.client.puts), 2)
+
+    def test_second_offload_lists_the_bucket_no_more_and_skips_uploaded_keys(self):
+        lists = []
+        real = self.client.list_objects_v2
+        self.client.list_objects_v2 = lambda **kw: (lists.append(kw), real(**kw))[1]
+        self.write("img/a/x.png")
+        self.cdn.offload(self.page, ("img",))
+        self.write("img/a/x.png")
+        self.write("img/b/y.png", PNG2)
+        self.cdn.offload(self.page, ("img",))
+        self.assertEqual(len(lists), 1)
         self.assertEqual(len(self.client.puts), 2)
 
     def test_same_picture_in_two_places_uploads_once(self):
@@ -171,6 +185,37 @@ class CdnTest(unittest.TestCase):
         with self.assertRaises(OSError):
             self.cdn.offload(self.page, ("img",))
         self.assertTrue(os.path.exists(os.path.join(self.page, "img/p0.png")))
+
+    def test_ctrl_c_stops_queued_uploads(self):
+        for i in range(200):
+            self.write(f"img/p{i}.png", PNG + str(i).encode())
+        self.html(json.dumps("img/p0.png"))
+        put = self.client.put_object
+
+        def slow(**kw):
+            time.sleep(0.02)
+            put(**kw)
+
+        self.client.put_object = lambda Bucket, Key, Body, ContentType, CacheControl: slow(
+            Bucket=Bucket, Key=Key, Body=Body, ContentType=ContentType, CacheControl=CacheControl)
+        with mock.patch.object(cdn.ui, "wait_drawing", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.cdn.offload(self.page, ("img",))
+        self.assertLess(len(self.client.puts), 200)
+
+    def test_ctrl_c_stops_queued_game_arts(self):
+        ran = []
+
+        def art(bucket, art_dir):
+            time.sleep(0.02)
+            ran.append(bucket)
+
+        buckets = [f"gba/{i}.gba" for i in range(200)]
+        with mock.patch.object(collections_page, "_game_art", art), \
+                mock.patch.object(collections_page.concurrent.futures, "wait", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                collections_page._game_arts(buckets, self._tmp.name)
+        self.assertLess(len(ran), 200)
 
     def test_from_settings_none_when_unset(self):
         usersettings.save_settings({"cdn_bucket": "b", "cdn_url": "https://u"})

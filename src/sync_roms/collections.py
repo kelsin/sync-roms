@@ -70,11 +70,11 @@ def _file_data(collection):
     return data
 
 
-def save_collection(collection):
+def save_collection(collection, backup=False):
     """Write collection (a dict with id, name, optional description and art, games) to its file, its fields in that
-    order."""
+    order; backup keeps the earlier file as <id>.json.bak."""
     os.makedirs(collections_dir(), exist_ok=True)
-    store.write_json(os.path.join(collections_dir(), collection["id"] + ".json"), _file_data(collection), **store.PRETTY)
+    store.write_json(os.path.join(collections_dir(), collection["id"] + ".json"), _file_data(collection), backup=backup, **store.PRETTY)
 
 
 def delete_collection(collection_id):
@@ -84,8 +84,9 @@ def delete_collection(collection_id):
     os.remove(path)
 
 
-def collection_problem(name, existing_ids):
-    """Why name can't be a new collection's name, or None."""
+def collection_problem(name, existing_ids, check_file=True):
+    """Why name can't be a new collection's name, or None. An unreadable file of its id is a problem unless check_file
+    is off (import backs it up first)."""
     sid = store.slug(name)
     if not sid:
         return "A collection needs a name with letters or digits."
@@ -93,6 +94,8 @@ def collection_problem(name, existing_ids):
         return "Surprise is used by the Surprise option."
     if sid in existing_ids:
         return f"There is already a collection with the id {sid}."
+    if check_file and os.path.exists(os.path.join(collections_dir(), sid + ".json")) and sid not in {c["id"] for c in load_collections()}:
+        return f"There is already a file collections/{sid}.json that couldn't be read; fix or remove it first."
     return None
 
 

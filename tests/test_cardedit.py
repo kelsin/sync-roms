@@ -569,6 +569,16 @@ class Flow(DataDir):
         self.assertEqual(opened.call_args.args[1]["id"], "favs")
         self.assertEqual(self.read("cards.json")["c"]["collections"], ["favs"])
 
+    def test_opening_a_collection_after_toggling_another_on_counts_the_toggle(self):
+        self.favs_two()
+        collections.save_collection({"id": "zed", "name": "Zed", "games": [
+            {"title": "Red", "system": "gb", "bucket": "gb/Red.gb"}]})
+        self.card()
+        with mock.patch.object(cardedit, "edit_set") as opened:
+            self.run_card(returns((cardedit.COLLECTIONS_KEY, 0)), returns((" ", 0)), returns(1), returns(None))
+        self.assertEqual(opened.call_args.args[1]["id"], "zed")
+        self.assertTrue(cardedit.budget.picked(opened.call_args.args[4]["gba"]))
+
     def test_enter_on_a_collection_not_on_the_card_does_not_add_it(self):
         self.favs()
         self.card()
@@ -1101,8 +1111,14 @@ class Flow(DataDir):
             self.assertIsNone(cardedit.edit_card("c"))
         self.assertEqual(len(script.calls), 1)  # no system list again
 
+    def device_plays_psx(self):
+        """The device plays psx too, as the variants on it need."""
+        self.enterContext(mock.patch.dict(DEVICE, systems=PSX_DEVICE["systems"]))
+
     def with_variants(self, *variants):
         """tags.json with gba/Ruby.zip tagged and given the variants."""
+        if any(v["bucket"].startswith("psx/") for v in variants):
+            self.device_plays_psx()
         storage_tags(self, {"tags": {"pk": {"name": "Pokemon", "emoji": "🔴"}}, "declined": {},
                             "games": {"gba/Ruby.zip": {"tags": ["pk"], "variants": list(variants)}}})
 
@@ -1197,6 +1213,36 @@ class Flow(DataDir):
         self.assertEqual(store.card_games("c"), {"gba": [g("gba/Zelda.zip")], "gb": [g("gb/Red.gb")],
                                                  "psx": [g("psx/x.chd")]})
         self.assertEqual(store.card_excluded("c"), {"gba": ["gba/Ruby.zip"]})
+
+    def test_variant_line_follows_a_toggle_made_in_the_list(self):
+        self.with_variants({"bucket": "gba/Zelda.zip", "note": "GBA: the other"})
+        self.card()
+
+        def toggle(labels, kw):
+            sel = list(kw["session"]["sel"])
+            self.assertTrue(kw["row_note"](labels.index("Ruby.zip")).endswith("(v adds it)"))
+            sel[labels.index("Zelda.zip")] = True
+            kw["status"](sel)  # the list reports each state it shows
+            self.assertTrue(kw["row_note"](labels.index("Ruby.zip")).endswith("✅ on the card (v removes it)"))
+            return sel
+        self.run_system(toggle)
+
+    def test_v_leaves_a_variant_the_device_does_not_play_alone(self):
+        self.with_variants({"bucket": "nds/x.nds", "note": "DS: x"})
+        self.card(games={"gba": [g("gba/Zelda.zip")]})
+        before = store.card_games("c")
+
+        def press_v(labels, kw):
+            self.assertNotIn("v adds it", kw["row_note"](labels.index("Ruby.zip")))
+            return (cardedit.VARIANT_KEY, labels.index("Ruby.zip"))
+
+        def unchanged(labels, kw):
+            self.assertEqual(kw["extras"][labels.index("Ruby.zip")][-2][0], "")
+            return kw["session"]["sel"]
+        with mock.patch.object(edit, "note") as note:
+            self.run_system(press_v, unchanged)
+        note.assert_called_once()
+        self.assertEqual(store.card_games("c"), before)
 
     def test_v_counts_the_variant_in_the_status(self):
         self.with_variants(self.RED)
@@ -1317,6 +1363,7 @@ class Flow(DataDir):
 
     def test_the_variants_list_reopens_on_the_same_variant_or_the_nearest_after_s_or_c(self):
         x, y = {"bucket": "psx/x.chd", "note": "PS1: x"}, {"bucket": "psx/y.chd", "note": "PS1: y"}
+        self.device_plays_psx()
         storage_tags(self, {"tags": {"pk": {"name": "Pokemon", "emoji": "🔴"}}, "declined": {},
                             "games": {"gba/Ruby.zip": {"tags": ["pk"], "variants": [self.RED, x, y]},
                                       "psx/x.chd": {"tags": ["pk"]}, "psx/y.chd": {"tags": ["pk"]}}})
@@ -1896,6 +1943,28 @@ class DiscFlow(Flow):
         self.card(games={"gb": {"full_system": True}})
         self.assertEqual(cardedit.match_counts("c", setup, [GB], memo), {"gb": None})
 
+    def test_match_counts_recount_only_the_system_whose_picks_changed(self):
+        self.card()
+        self.tag_pokemon(("gba/Ruby.zip", "gb/Red.gb", "gb/Blue.gb"))
+        tagui.FILTER.required.add("pk")
+        self.addCleanup(tagui.FILTER.clear)
+        memo, setup, listed = {}, (DEVICE, "esde"), []
+        real = cardedit.cardpicks.CardPicks.system
+
+        def listing(self, system):
+            listed.append(system["bucket"])
+            return real(self, system)
+        with mock.patch.object(cardedit.cardpicks.CardPicks, "system", listing):
+            gba = cardedit.match_counts("c", setup, [GBA, GB], memo)["gba"]
+            self.assertEqual(sorted(listed), ["gb", "gba"])
+            listed.clear()
+            self.card(games={"gb": [g("gb/Blue.gb")]})  # one system's picks change
+            self.assertEqual(cardedit.match_counts("c", setup, [GBA, GB], memo), {"gba": gba, "gb": 2})
+            self.assertEqual(listed, ["gb"])
+            listed.clear()
+            self.assertEqual(cardedit.match_counts("c", setup, [GBA, GB], memo), {"gba": gba, "gb": 2})
+            self.assertEqual(listed, [])
+
     def test_f_drops_the_match_count_of_the_system_it_makes_full_at_once(self):
         self.card()
         self.tag_pokemon()
@@ -2260,6 +2329,18 @@ class SetFlow(Flow):
             self.run_set(step)
         self.assertEqual(seen, [(0, False), (22, False)])
 
+    def test_an_off_systems_picks_do_not_change_the_all_games_status(self):
+        sps = [mock.Mock(bucket=b, system={"bucket": b}) for b in ("gba", "gb")]
+        work = {"others": budget.Usage(0, 0, False), "picked": [], "off": {"gba"}, "fetch": 0,
+                "costs": {"gba": {"gba/A": 100}, "gb": {"gb/B": 7}}, "partial": {"gba": False, "gb": False}}
+        seen = []
+        with mock.patch.object(cardedit, "status_of", side_effect=lambda u, c, fetch=None, count=True: seen.append((u.bytes, u.count, fetch))), \
+                mock.patch.object(budget, "fetch_bytes", side_effect=lambda system, keys, f: len(keys)), \
+                mock.patch.object(budget, "bios_usage", return_value=budget.Usage(0, 0, False)) as bios:
+            cardedit._status(work, [(sps[0], {"gba/A": True}), (sps[1], {"gb/B": True})], 1000, lambda s, keys: set(keys))
+        self.assertEqual(seen, [(7, 1, 1)])
+        self.assertEqual(bios.call_args[0][0], [sps[1].system])
+
     def test_a_multi_disc_game_switches_all_its_discs(self):
         self.files["psx/"] = {k: 10 for k in DISCS[1:3]}  # two discs, no playlist
         discs = {"id": "md", "name": "Discs", "description": "", "games": [
@@ -2606,6 +2687,25 @@ class GamesStatus(unittest.TestCase):
         self.assertTrue(row.startswith("+0 −0 · 💾 123.4 GB / 512 GB · 388.6 GB free · ⬇️  12.3 GB to download"), row)
         self.assertNotIn("row", row)
         self.assertNotIn("3700", row)
+
+
+class FullSizesTest(unittest.TestCase):
+    def test_a_stale_worker_stops_once_a_new_one_starts(self):
+        systems = [{"bucket": "gba"}, {"bucket": "gb"}]
+        sizes, workers, versions = cardedit.FullSizes({}, systems), [], iter([1, 2])
+        worked = []
+
+        def usage(card, s):
+            worked.append(s["bucket"])
+            sizes.update()  # the cache changed while the first worker ran: update starts another
+            return budget.Usage(1, 1, False)
+        with mock.patch.object(cardedit, "_spawn", workers.append), \
+                mock.patch.object(inventory, "version", lambda: next(versions, 2)), \
+                mock.patch.object(budget, "full_usage", usage):
+            sizes.update()
+            workers.pop(0)()
+        self.assertEqual(worked, ["gba"])  # the old worker stopped before gb
+        self.assertEqual(len(workers), 1)
 
 
 class Poll(unittest.TestCase):

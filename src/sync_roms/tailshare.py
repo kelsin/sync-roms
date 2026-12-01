@@ -147,9 +147,9 @@ def share():
     """Write the page when missing or out of date, run its local server and have tailscale serve proxy to it. Returns (link, built,
     started): started when the server or the serve entry had to be set up."""
     page = collections_page.DEFAULT_PATH()
-    built = collections_page.update_page(page, collections_page.SITE_GAMES)
     games_dir = os.path.join(SHARE_DIR(), "games")
-    built = games_page.update_local(page, games_dir, "../collections/") or built
+    built = games_page.update_local(page, games_dir, "../collections/index.html")  # strict: first, so a failure leaves the collections page as it was
+    built = collections_page.update_page(page, collections_page.SITE_GAMES) or built
     collections_page.write_redirect(SHARE_DIR())
     found = serving()
     running = _running()

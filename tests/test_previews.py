@@ -4,12 +4,13 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import previews, runtime, s3, store, themeart  # noqa: E402
+from sync_roms import mirroring, previews, runtime, s3, store, themeart  # noqa: E402
 
 
 def listing(*keys):
@@ -85,8 +86,7 @@ class PreviewsTests(unittest.TestCase):
         shutil.rmtree(os.path.join(store.cache_dir(), "previews"), ignore_errors=True)
         self.addCleanup(shutil.rmtree, os.path.join(store.cache_dir(), "previews"), ignore_errors=True)
 
-        def fake(job):
-            self.assertIsNone(runtime._mirror_root)  # read past the mirror
+        def fake(job, storage=False):
             os.makedirs(os.path.dirname(job[1]), exist_ok=True)
             with open(job[1], "wb") as f:
                 f.write(b"x")
@@ -97,13 +97,39 @@ class PreviewsTests(unittest.TestCase):
                     mock.patch.object(s3, "download", side_effect=fake) as dl:
                 self.assertEqual(previews.game("gba/G.zip"), path)
                 self.assertEqual(runtime._mirror_root, tmp)
-        dl.assert_called_once_with((key, path, None))
+        dl.assert_called_once_with((key, path, None), storage=True)  # read past the mirror
+
+    def test_a_preview_download_never_switches_the_mirror_for_other_threads(self):
+        key = "scrapes/gba/covers/G.png"
+        shutil.rmtree(os.path.join(store.cache_dir(), "previews"), ignore_errors=True)
+        self.addCleanup(shutil.rmtree, os.path.join(store.cache_dir(), "previews"), ignore_errors=True)
+        started, release = threading.Event(), threading.Event()
+
+        def fake(job, storage=False):
+            started.set()
+            release.wait(5)
+            os.makedirs(os.path.dirname(job[1]), exist_ok=True)
+            with open(job[1], "wb") as f:
+                f.write(b"x")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.files(key), mock.patch.object(runtime, "_mirror_root", tmp), \
+                    mock.patch.object(runtime, "ROOT", None), mock.patch.object(s3, "download", side_effect=fake):
+                thread = threading.Thread(target=previews.game, args=("gba/G.zip",))
+                thread.start()
+                self.assertTrue(started.wait(5))
+                seen = runtime._mirror_root  # the main thread's reads while the preview downloads
+                with mirroring.storage_reads():  # e.g. reload_changes, overlapping the download
+                    release.set()
+                    thread.join(5)
+                self.assertEqual(seen, tmp)
+                self.assertEqual(runtime._mirror_root, tmp)
 
     def test_bucket_downloads_once_into_previews(self):
         key = "scrapes/gba/covers/G.png"
         path = os.path.join(store.cache_dir(), "previews", key)
 
-        def fake(job):
+        def fake(job, storage=False):
             os.makedirs(os.path.dirname(job[1]), exist_ok=True)
             with open(job[1], "wb") as f:
                 f.write(b"x")
@@ -111,7 +137,7 @@ class PreviewsTests(unittest.TestCase):
         with self.files(key), self.root(None), mock.patch.object(s3, "download", side_effect=fake) as dl:
             self.assertEqual(previews.game("gba/G.zip"), path)
             self.assertEqual(previews.game("gba/G.zip"), path)
-        dl.assert_called_once_with((key, path, None))
+        dl.assert_called_once_with((key, path, None), storage=False)
 
     def test_bucket_download_error_is_none(self):
         with self.files("scrapes/gba/covers/G.png"), self.root(None), \
@@ -189,6 +215,54 @@ class GameThumbTests(unittest.TestCase):
         self.thumb()
         self.assertTrue(os.path.exists(other))
 
+    def test_old_versions_files_go_and_the_folder_is_listed_once(self):
+        folder = os.path.join(store.cache_dir(), "preview-cache", "scrapes/gba/covers")
+        old = self.thumb()
+        old_finished = old[:-len(".webp")] + ".pg-s96q80.webp"
+        other = os.path.join(folder, "H.s1.webp")
+        other_finished = os.path.join(folder, "H.s1.pg-s96q80.webp")
+        for path in (old_finished, other, other_finished):
+            open(path, "wb").close()
+        self.write((300, 300))
+        size = os.path.getsize(self.source)
+        with mock.patch.object(previews.inventory, "files", return_value={self.KEY: size}), \
+                mock.patch.object(previews.inventory, "known", return_value=None), \
+                mock.patch.object(s3, "read_root", return_value=self.root), \
+                mock.patch.object(previews.os, "listdir", wraps=os.listdir) as listdir:
+            previews.reset()
+            new = previews.game_thumb("gba/G.zip")
+            previews.remove_older(folder, {os.path.basename(new)}, "G.", lambda n: n.startswith("G.") and ".pg-" in n)
+            listdir.assert_called_once_with(folder)
+        for gone in (old, old_finished):
+            self.assertFalse(os.path.exists(gone))
+        for stay in (new, other, other_finished):
+            self.assertTrue(os.path.exists(stay))
+
+    def test_remove_older_checks_only_the_names_under_its_prefix(self):
+        folder = os.path.join(store.cache_dir(), "preview-cache", "scrapes/gba/many")
+        os.makedirs(folder)
+        stems = [f"Game {i:03}" for i in range(200)] + ["Game", "Game. Deluxe"]
+        for stem in stems:
+            for name in (f"{stem}.s1.webp", f"{stem}.s1.pg-s96q80.webp"):
+                open(os.path.join(folder, name), "wb").close()
+        checked = []
+
+        def is_old(name):
+            checked.append(name)
+            return name.startswith("Game.") and name[len("Game."):].count(".") == 1
+
+        previews.remove_older(folder, set(), "Game 150.", lambda n: checked.append(n) or False)
+        self.assertEqual(sorted(checked), ["Game 150.s1.pg-s96q80.webp", "Game 150.s1.webp"])
+        checked.clear()
+        previews.remove_older(folder, {"Game.s2.webp"}, "Game.", is_old)
+        self.assertEqual(sorted(checked), ["Game. Deluxe.s1.pg-s96q80.webp", "Game. Deluxe.s1.webp",
+                                           "Game.s1.pg-s96q80.webp", "Game.s1.webp"])
+        names = set(os.listdir(folder))
+        self.assertNotIn("Game.s1.webp", names)
+        self.assertIn("Game.s1.pg-s96q80.webp", names)
+        self.assertIn("Game. Deluxe.s1.webp", names)
+        self.assertEqual(len(names), 2 * len(stems) - 1)
+
     def test_corrupt_or_missing_source_is_none(self):
         with open(self.source, "wb") as f:
             f.write(b"not a picture")
@@ -216,15 +290,38 @@ class GameThumbTests(unittest.TestCase):
         with Image.open(path) as image:
             self.assertEqual(image.size, (300, 450))
 
+    def test_a_bucket_image_is_read_current_not_from_the_download_cache(self):
+        import io
+        from PIL import Image
+        stale = os.path.join(store.cache_dir(), "previews", "scrapes/gba/covers/G.png")
+        os.makedirs(os.path.dirname(stale))
+        Image.new("RGB", (600, 900), "red").save(stale)  # an earlier download of the replaced cover
+        blue = io.BytesIO()
+        Image.new("RGB", (300, 300), "blue").save(blue, "PNG")
+        client = mock.Mock()
+        client.get_object.return_value = {"Body": io.BytesIO(blue.getvalue())}
+        with mock.patch.object(runtime, "ROOT", None), mock.patch.object(runtime, "_mirror_root", None), \
+                mock.patch.object(previews.inventory, "files", return_value={self.KEY: 9}), \
+                mock.patch.object(previews.inventory, "known", return_value=(9, '"new"')), \
+                mock.patch.object(s3, "s3_client", return_value=client):
+            previews.reset()
+            path = previews.game_thumb("gba/G.zip")
+        with Image.open(path) as image:
+            self.assertEqual((image.size, image.convert("RGB").getpixel((0, 0))[2] > 200), ((300, 300), True))
+
     def test_no_art_is_none(self):
         with mock.patch.object(previews.inventory, "files", return_value={}):
             self.assertIsNone(previews.game_thumb("gba/G.zip"))
 
-    def test_without_a_tag_the_source_is_shown_as_is(self):
+    def test_without_a_tag_the_thumbnail_is_kept_under_the_source_file_version(self):
         with mock.patch.object(previews.inventory, "files", return_value={self.KEY: None}), \
                 mock.patch.object(previews.inventory, "known", return_value=None), \
                 mock.patch.object(s3, "read_root", return_value=self.root):
-            self.assertEqual(previews.game_thumb("gba/G.zip"), self.source)
+            path = previews.game_thumb("gba/G.zip")
+            self.assertTrue(path.startswith(os.path.join(store.cache_dir(), "preview-cache")))
+            self.assertRegex(os.path.basename(path), r"^G\.m[0-9-]+\.webp$")
+            with mock.patch.object(previews, "_source_bytes", side_effect=AssertionError("read")):
+                self.assertEqual(previews.game_thumb("gba/G.zip"), path)
 
 
 class PreviewImageTests(unittest.TestCase):

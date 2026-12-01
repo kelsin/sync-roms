@@ -1,4 +1,5 @@
 """Images the list editors show beside the highlighted row."""
+import bisect
 import io
 import os
 import shutil
@@ -6,7 +7,7 @@ import tarfile
 import tempfile
 import threading
 
-from . import inventory, mirroring, runtime, s3, scrape_plan, store, themeart
+from . import inventory, runtime, s3, scrape_plan, store, themeart
 
 GAME_MEDIA = ("covers", "miximages", "titlescreens", "screenshots")
 GAME_WIDTH = 300  # px: a game's picture is drawn this wide, at the right of its list, between the borders (filter_list preview_width)
@@ -16,9 +17,42 @@ OUTLINES = "_inc/systems/artwork-outline/"
 _outlines = []  # [folder or None] once resolved this run
 
 
+_LISTINGS = {}  # {cache folder: the file names in it, sorted}, listed once per run
+_listings_lock = threading.Lock()
+
+
 def reset():
     _indexes.clear()
     _outlines.clear()
+    with _listings_lock:
+        _LISTINGS.clear()
+
+
+def remove_older(folder, keep, prefix, is_old):
+    """Delete the files in a cache folder whose names start with prefix and that is_old(name) says are of older
+    versions, except the names in keep. The folder is listed once per run, sorted (the names keep are added), and only
+    the names under prefix are checked, so a cold build isn't quadratic in a big folder."""
+    with _listings_lock:
+        if folder not in _LISTINGS:
+            try:
+                _LISTINGS[folder] = sorted(os.listdir(folder))
+            except FileNotFoundError:
+                _LISTINGS[folder] = []
+        names = _LISTINGS[folder]
+        for name in keep:
+            i = bisect.bisect_left(names, name)
+            if i == len(names) or names[i] != name:
+                names.insert(i, name)
+        lo = hi = bisect.bisect_left(names, prefix)
+        while hi < len(names) and names[hi].startswith(prefix):
+            hi += 1
+        old = {n for n in names[lo:hi] if n not in keep and is_old(n)}
+        names[lo:hi] = [n for n in names[lo:hi] if n not in old]
+        for name in old:
+            try:
+                os.remove(os.path.join(folder, name))
+            except FileNotFoundError:
+                pass
 
 
 def collection(art_id):
@@ -71,8 +105,7 @@ def _source(image):
         if runtime.ROOT:
             path = s3.safe_join(runtime.ROOT, image)
             return path if os.path.isfile(path) else None
-        with mirroring.storage_reads():
-            return _download(image)
+        return _download(image, storage=True)
     return _download(image)
 
 
@@ -87,7 +120,8 @@ def _read(path):
 
 
 def _source_bytes(image):
-    """The bytes of the storage file image, from the places _source looks in, in its order; None when it is missing."""
+    """The bytes of the storage file image, from the places _source looks in, in its order; None when a folder lacks it
+    (a bucket raises)."""
     root = s3.read_root()
     if root:
         data = _read(s3.safe_join(root, image))
@@ -96,15 +130,14 @@ def _source_bytes(image):
         # the mirror only holds scrapes for listed ROMs: look in storage itself
         if runtime.ROOT:
             return _read(s3.safe_join(runtime.ROOT, image))
-        with mirroring.storage_reads():
-            return _read(_download(image))
-    return _read(_download(image))
+        return s3.get_bytes(image, storage=True)  # read, not downloaded: a cached download outlives a re-scraped image
+    return s3.get_bytes(image)
 
 
 def game_thumb(key):
     """A local GAME_WIDTH px wide WebP of the game's scraped image (see game), or None. It is kept in preview-cache/
     under the image's storage version (its ETag when known, else its size), so a game seen before loads from local disk
-    without touching storage and a replaced image gets a new one. Without either the image itself is returned."""
+    without touching storage and a replaced image gets a new one. Without either, the source file's modification time and size name it."""
     try:
         found = _image(key)
         if not found:
@@ -113,7 +146,11 @@ def game_thumb(key):
         known = inventory.known(image)
         tag = known[1].strip('"') if known else (None if size is None else f"s{size}")
         if not tag:
-            return _source(image)
+            # no version known (a storage folder without a cache): the source file's own, so it is read once
+            src = _source(image)
+            if src is None:
+                return None
+            tag = "m" + inventory.path_tag(src).replace(".", "")
         folder, name = os.path.split(s3.safe_join(os.path.join(store.cache_dir(), "preview-cache"), image))
         stem = os.path.splitext(name)[0]
         path = os.path.join(folder, f"{stem}.{tag}.webp")
@@ -131,10 +168,10 @@ def game_thumb(key):
         out = io.BytesIO()
         picture.save(out, "WEBP", quality=85)
         store.replace_file(path, out.getvalue())
-        for old in os.listdir(folder):  # the same image's thumbnails of older versions (tags have no dots)
-            if old != os.path.basename(path) and old.startswith(stem + ".") and old.endswith(".webp") \
-                    and "." not in old[len(stem) + 1:-len(".webp")]:
-                os.remove(os.path.join(folder, old))
+        # the same image's thumbnails of older versions (tags have no dots)
+        remove_older(folder, {os.path.basename(path)}, stem + ".",
+                     lambda old: old.startswith(stem + ".") and old.endswith(".webp")
+                     and "." not in old[len(stem) + 1:-len(".webp")])
         return path
     except Exception:  # noqa: BLE001 -- previews are cosmetic: an unreadable or corrupt image just shows none
         return None
@@ -145,10 +182,10 @@ def game_pane(keys):
     return {"preview": lambda i: game_thumb(keys[i]) if i < len(keys) else None, "preview_width": GAME_WIDTH}
 
 
-def _download(image):
+def _download(image, storage=False):
     path = os.path.join(store.cache_dir(), "previews", image)
     if not os.path.exists(path):
-        s3.download((image, path, None))
+        s3.download((image, path, None), storage=storage)
     return path
 
 

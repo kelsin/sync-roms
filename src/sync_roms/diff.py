@@ -58,19 +58,25 @@ def file_md5(path):
 
 
 def local_fingerprint(path):
-    """A local zip's fingerprint, else ("raw", size, None): match_content hashes a raw file only when a storage file could match it."""
-    try:
-        return zip_fingerprint(path)
-    except zipfile.BadZipFile:
-        return ("raw", os.path.getsize(path), None)
+    """A local .zip's fingerprint, else ("raw", size, None): match_content hashes a raw file only when a storage file
+    could match it. Only .zip files are read as zips, as bucket_fingerprint does, so a .pk3 or .apk matches its copy."""
+    if path.lower().endswith(".zip"):
+        try:
+            return zip_fingerprint(path)
+        except zipfile.BadZipFile:
+            pass
+    return ("raw", os.path.getsize(path), None)
 
 
 def bucket_fingerprint(key, size, etag):
+    etag = etag.strip('"')
+    raw = ("raw", size, None if "-" in etag else etag)  # a multipart upload's ETag isn't an md5
+    if not key.lower().endswith(".zip"):
+        return raw
     try:
         return zip_fingerprint(RangeReader(key, size))
     except (zipfile.BadZipFile, *s3.ERRORS):
-        etag = etag.strip('"')
-        return ("raw", size, None if "-" in etag else etag)  # a multipart upload's ETag isn't an md5
+        return raw
 
 
 SAMPLE_CHUNK = 1 << 20  # same_bytes reads chunks this big
@@ -142,9 +148,13 @@ def match_content(local, remote, local_print, remote_print, differs=None, md5=No
         left_remote = sorted(p for p, (size, _) in remote.items() if p not in local or local[p] != size or p in suspect)
         if not left_local or not left_remote:  # nothing on the other side to match a file with: no need to read any
             return [], left_local, left_remote
-        remote_prints = list(ex.map(counted(lambda p: remote_print(p, *remote[p]), "Reading storage files", len(left_remote)),
-                                    left_remote))
         local_prints = list(ex.map(counted(local_print, "Reading local files", len(left_local)), left_local))
+        # a storage file is read only when it could match a leftover: any zip can match a local zip, a raw file only one of its size
+        zips = any(fp[0] == "zip" for fp in local_prints)
+        raw_sizes = {fp[1] for fp in local_prints if fp[0] == "raw"}
+        read = [p for p in left_remote if zips or remote[p][0] in raw_sizes]
+        read_prints = dict(zip(read, ex.map(counted(lambda p: remote_print(p, *remote[p]), "Reading storage files", len(read)), read)))
+        remote_prints = [read_prints.get(p, ("raw", remote[p][0], None)) for p in left_remote]
         if md5:
             sizes = {fp[1] for fp in remote_prints if fp[0] == "raw" and fp[2] is not None}
             hashed = [i for i, fp in enumerate(local_prints) if fp[0] == "raw" and fp[2] is None and fp[1] in sizes]

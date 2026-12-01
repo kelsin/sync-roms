@@ -382,6 +382,28 @@ class FolderMtimeTest(helpers.StorageFolder):
         self.assertEqual([e["Key"] for e in errors], ["gba/a.zip", "BIOS/x.bin"])
         self.assertEqual(inventory.current().files, files)
 
+    def test_a_batch_delete_stats_each_folder_once_before_and_after_and_unlinks_in_parallel(self):
+        self.update()
+        gba, stats, threads = os.path.join(self.root.name, "gba"), [], set()
+        real_stat, real_remove = os.stat, os.remove
+
+        def stat(p, *a, **kw):
+            if str(p) == gba:
+                stats.append(p)
+            return real_stat(p, *a, **kw)
+
+        def remove(p, *a, **kw):
+            threads.add(threading.current_thread())
+            return real_remove(p, *a, **kw)
+        with mock.patch.object(os, "stat", side_effect=stat), mock.patch.object(os, "remove", side_effect=remove):
+            errors, out = quiet(s3.delete_keys, ["gba/a.zip", "gba/b.zip"])
+        self.assertEqual(errors, [])
+        self.assertIn("deleted 2/2", out)
+        self.assertEqual(len(stats), 2)  # trusted() before the batch, _patch after it
+        self.assertNotIn(threading.main_thread(), threads)
+        self.assertEqual(inventory.current().dirs["gba"], self.mtime("gba"))
+        self.assertNotIn("gba/a.zip", inventory.current().files)
+
     def test_another_os_error_deleting_is_still_an_error(self):
         self.update()
         with mock.patch.object(os, "remove", side_effect=PermissionError("denied")):
@@ -576,6 +598,65 @@ class PatchTest(helpers.StorageFolder):
         inventory.current().etags["gba/a.zip"] = '"aa"'
         inventory.wrote("gba/a.zip", 7)
         self.assertEqual(inventory.etags("gba/")["a.zip"], (7, "-"))
+
+    def test_a_tags_write_keeps_the_version_and_a_rom_or_ignore_list_write_changes_it(self):
+        from sync_roms import tags
+        helpers.storage_tags(self, None, root=self.root.name)
+        self.build()
+        before = inventory.version()
+        tags.change_game_tags("gba/a.zip", add={"x"})
+        self.assertEqual(inventory.version(), before)  # no listing depends on tags.json
+        self.assertIn(tags.KEY, inventory.files(""))  # the listing still sees the write
+        inventory.wrote(ignore.KEY, 2)
+        self.assertNotEqual(inventory.version(), before)  # the ignore list changes what listings leave out
+        before = inventory.version()
+        s3.write_file("gba/new.zip", lambda tmp: helpers.touch(tmp, b"12345"))
+        self.assertNotEqual(inventory.version(), before)
+
+    def other_process_saves(self, **changes):
+        """Rewrite the cache file behind the module's back, as another sync-roms process would."""
+        with open(inventory.path()) as f:
+            data = json.load(f)
+        data.update(changes)
+        data["files"] = {**data["files"], "gba/other.zip": 8}
+        with open(inventory.path(), "w") as f:
+            json.dump(data, f)
+        os.utime(inventory.path(), ns=(1, 1))  # a stat that differs, however coarse the clock
+
+    def test_flush_keeps_what_another_process_saved_since_the_load(self):
+        self.build()
+        inventory.current()
+        self.other_process_saves()
+        inventory.wrote("gba/z.zip", 9)
+        inventory.flush()
+        self.assertIn("gba/other.zip", inventory.current().files)
+        inventory.reset()
+        files = inventory.files("gba/")
+        self.assertEqual((files.get("gba/other.zip"), files.get("gba/z.zip")), (8, 9))
+        self.assertIsNone(inventory.current().dirs["gba"])
+
+    def test_flush_keeps_refreshed_etags_when_another_process_saved_since_the_load(self):
+        self.build()
+        inventory.current()
+        inventory.wrote("gba/a.zip", 5)  # an upload records no ETag
+        with mock.patch.object(runtime, "ROOT", None), mock.patch.object(inventory, "source", return_value=self.root.name), \
+                mock.patch.object(s3, "list_with_etags", lambda prefix: {"a.zip": (5, '"e"')}):
+            inventory.refresh_etags("gba/")
+        self.other_process_saves()
+        inventory.flush()
+        with open(inventory.path()) as f:
+            self.assertEqual(json.load(f)["etags"].get("gba/a.zip"), '"e"')
+
+    def test_flush_leaves_a_cache_another_process_saved_for_other_storage(self):
+        self.build()
+        inventory.current()
+        self.other_process_saves(source="/elsewhere")
+        inventory.wrote("gba/z.zip", 9)
+        with mock.patch.object(ui, "warn") as warned:
+            inventory.flush()
+        self.assertIn(inventory.UPDATE_HINT, warned.call_args[0][0])
+        with open(inventory.path()) as f:
+            self.assertEqual(json.load(f)["source"], "/elsewhere")
 
     def test_without_a_cache_patches_do_nothing(self):
         inventory.wrote("gba/z.zip", 9)

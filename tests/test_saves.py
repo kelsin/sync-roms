@@ -1,3 +1,4 @@
+import datetime
 import contextlib
 import json
 import os
@@ -223,10 +224,21 @@ class ScanTest(unittest.TestCase):
         real = self.p("real")
         helpers.touch(os.path.join(real, "Game.srm"), "s")
         os.makedirs(self.p("Emulation/saves/retroarch"))
-        os.symlink(real, self.p("Emulation/saves/retroarch/saves"))
+        os.makedirs(self.p("Emulation/saves/retroarch/saves"))
+        os.symlink(real, self.p("Emulation/saves/retroarch/saves/mGBA"))
         helpers.touch(self.p("Emulation/roms/gba/Game.zip"), "r")
         games, _ = saves.scan(self.base, "emudeck", LAYOUTS["emudeck"], SYSTEMS)
         self.assertIn(("gba", "Game"), games)
+
+
+    def test_emudeck_core_folders(self):
+        helpers.touch(self.p("Emulation/roms/gba/Game.zip"), "r")
+        helpers.touch(self.p("Emulation/saves/retroarch/saves/mGBA/Game.srm"), "s")
+        games, _ = saves.scan(self.base, "emudeck", LAYOUTS["emudeck"], SYSTEMS)
+        self.assertEqual([x["core"] for x in games[("gba", "Game")]], ["mGBA"])
+        system = next(s for s in SYSTEMS if s["folders"].get("emudeck") == "gba")
+        self.assertEqual(saves.target_dir(self.base, "emudeck", LAYOUTS["emudeck"], system, "save", "mGBA"),
+                         self.p("Emulation/saves/retroarch/saves/mGBA"))
 
 
 class StashTest(unittest.TestCase):
@@ -539,6 +551,7 @@ class StashCommandTest(CommandTest):
         self.assertEqual(sorted(by_core, key=str), [None, "mgba"])
         self.assertEqual(self.read_file(by_core[None]["dir"], "Game.srm"), "save")
         self.assertEqual(by_core[None]["system"], "gba")
+        self.assertEqual({s["game"] for s in by_core.values()}, {"Game"})
 
     def test_stash_end_to_end(self):
         base = self.onion_card()
@@ -577,6 +590,24 @@ class StashCommandTest(CommandTest):
         self.assertEqual(code, 0, err)
         self.assertEqual(sorted(str(s["core"]) for s in saves.load_stashes()), ["None", "gpSP"])
         self.assertIn("the core they were made with", out)
+
+    def test_one_run_gives_every_stash_the_same_time(self):
+        base = self.onion_card()
+        helpers.touch(os.path.join(base, "Saves/CurrentProfile/states/Game.state"), "loose")
+        ticks = iter(range(100))
+
+        class Clock(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):  # every call is a second later
+                return cls(2030, 1, 1) + datetime.timedelta(seconds=next(ticks))
+
+        self.lists([True, False], lambda labels: [True] * len(labels))
+        with mock.patch.object(saves.datetime, "datetime", Clock):
+            code, _, err = self.run_cmd("saves", "stash", base)
+        self.assertEqual(code, 0, err)
+        stashes = saves.load_stashes()
+        self.assertEqual(len(stashes), 2)
+        self.assertEqual(len({s["stashed"] for s in stashes}), 1)
 
     def test_nothing_chosen(self):
         base = self.onion_card()
@@ -1083,7 +1114,7 @@ class AndroidCommandTest(CommandTest):
         self.lists([True], [True])
         code, out, err = self.run_cmd("saves", "stash", "POCKETNOVA")
         self.assertEqual(code, 0, err)
-        self.resolve.assert_called_once_with("POCKETNOVA", mock.ANY, "ROMs")
+        self.resolve.assert_called_once_with("POCKETNOVA", mock.ANY, "ROMs", False)
         [stash] = saves.load_stashes()
         self.assertEqual((stash["card"], stash["core"]), ("POCKETNOVA", "mGBA"))
         self.session.close.assert_called_once()
@@ -1146,6 +1177,7 @@ class AndroidCommandTest(CommandTest):
                 mock.patch.object(android, "read_folders", return_value=self.session.folders), \
                 mock.patch.object(adb, "is_dir", side_effect=lambda s, p: (_ for _ in ()).throw(
                     adb.AdbError("device offline")) if p == self.session.folders.saves else False), \
+                mock.patch.object(adb, "shell", return_value=""), \
                 mock.patch.object(adb, "pull") as pull, mock.patch.object(adb, "push") as push:
             code, _, err = self.run_cmd("saves", "apply", "POCKETNOVA")
         self.assertEqual(code, 1)

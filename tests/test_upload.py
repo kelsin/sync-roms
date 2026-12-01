@@ -445,6 +445,22 @@ class RenameChainTest(unittest.TestCase):
             failed = s3.move_keys(moves)
         return failed, out.getvalue(), self.stored()
 
+    def test_done_gets_only_the_moves_that_went_through(self):
+        for name in ("a.gba", "b.gba", "x.gba", "p.gba", "q.gba"):
+            with open(os.path.join(self.folder, name), "wb") as f:
+                f.write(name.encode())
+        real_replace, done = os.replace, []
+
+        def replace(src, dst):
+            if os.path.basename(src) == "x.gba":
+                raise OSError("busy")
+            real_replace(src, dst)
+
+        moves = [*self.SWAP, ("gba/x.gba", "gba/y.gba"), ("gba/p.gba", "gba/q.gba"), ("gba/q.gba", "gba/r.gba")]
+        with mock.patch.object(s3.os, "replace", replace), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(s3.move_keys(moves, done), 1)
+        self.assertEqual(sorted(done), sorted([*self.SWAP, ("gba/p.gba", "gba/q.gba"), ("gba/q.gba", "gba/r.gba")]))
+
     SWAP = [("gba/a.gba", "gba/b.gba"), ("gba/b.gba", "gba/a.gba")]
     CYCLE = [("gba/a.gba", "gba/b.gba"), ("gba/b.gba", "gba/c.gba"), ("gba/c.gba", "gba/a.gba")]
 
@@ -810,6 +826,7 @@ class AbortKeepsCacheTest(StorageFolder):
     def abort(self, run, release):
         def hard_exit():
             release.set()
+            inventory.flush()  # as downloads.hard_exit does
             raise SystemExit(130)
 
         with contextlib.ExitStack() as st:
@@ -1103,3 +1120,141 @@ class UploadPreparesFirstTest(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()):
                 upload.upload_command(args)
         self.assertEqual(order, [("prepare", os.path.abspath(root), True, True), "pick"])
+
+
+class ReplaceMovesReferencesTest(helpers.StorageDir):
+    """upload --replace moves what names a renamed ROM (tags, picks, collections, surprises, metadata, media, its
+    manual match) onto its new name."""
+
+    def setUp(self):
+        super().setUp()
+        from sync_roms import names, scrape_state
+        for reset in (inventory.reset, names.reset, scrape_state.reset):
+            reset()
+            self.addCleanup(reset)
+        self.enterContext(mock.patch.object(runtime, "WORKERS", 1))
+
+    def replace(self, local):
+        with tempfile.TemporaryDirectory() as root:
+            for rel, data in local.items():
+                with open(os.path.join(root, rel), "wb") as f:
+                    f.write(data)
+            with mock.patch.object(ui, "confirm", lambda *a, **k: True), contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(upload.replace_command(argparse.Namespace(dry_run=False), root, SYSTEMS[0]), 0)
+
+    def test_a_renamed_rom_keeps_every_reference(self):
+        from sync_roms import scrape_state, tags
+        old, new = "gba/Old (USA).gba", "gba/New (USA).gba"
+        self.put(old, b"X" * 5)
+        self.put("scrapes/gba/covers/Old (USA).png", b"cover")
+        self.put("scrapes/gba/miximages/Old (USA).png", b"mix")
+        self.put("scrapes/gba/metadata.json", b'{"Old (USA).gba": {"name": "Old", "qualifier": "Q"}}')
+        self.put("scrapes/gba/matches.json", b'{"Old (USA).gba": 123}')
+        helpers.storage_tags(self, {"tags": {"p": {"name": "P", "emoji": "🎲"}}, "declined": {old: ["p"]},
+                                    "games": {old: {"tags": ["p"]}}}, self.root)
+        game = {"title": "Old (USA)", "bucket": old}
+        self.write_data("cards.json", data={"c": {"games": {"gba": [game]}, "excluded": {"gba": [old]},
+                                                  "surprises": [{"system": "gba", "bucket": old, "title": "Old (USA)"}]}})
+        self.write_data("collections", "mine.json", data={"name": "Mine", "games": [{"system": "gba", **game}]})
+        self.replace({"New (USA).gba": b"X" * 5})
+        self.assertFalse(os.path.exists(os.path.join(self.root, old)))
+        card = self.read_data("cards.json")["c"]
+        self.assertEqual(card["games"]["gba"], [{"title": "New (USA)", "bucket": new}])
+        self.assertEqual(card["excluded"], {"gba": [new]})
+        self.assertEqual(card["surprises"], [{"system": "gba", "bucket": new, "title": "New (USA)"}])
+        self.assertEqual(self.read_data("collections", "mine.json")["games"][0]["bucket"], new)
+        with open(os.path.join(self.root, tags.KEY), encoding="utf-8") as f:
+            data = tags.parse(f.read())
+        self.assertEqual((data["games"], data["declined"]), ({new: {"tags": ["p"]}}, {new: ["p"]}))
+        self.assertEqual(self.read_json("scrapes/gba/metadata.json"), {"New (USA).gba": {"name": "Old", "qualifier": "Q"}})
+        for kind in ("covers", "miximages"):
+            self.assertFalse(os.path.exists(os.path.join(self.root, f"scrapes/gba/{kind}/Old (USA).png")))
+            self.assertTrue(os.path.exists(os.path.join(self.root, f"scrapes/gba/{kind}/New (USA).png")))
+        self.assertEqual(self.read_json("scrapes/gba/matches.json"), {"New (USA).gba": 123})
+        scrape_state.reset()
+        self.assertEqual(scrape_state.manual_match("gba", "New (USA).gba"), 123)
+
+    def test_a_rewritten_collection_keeps_its_earlier_file_as_a_backup(self):
+        self.put("gba/Old (USA).gba", b"X" * 5)
+        original = {"name": "Mine", "games": [{"title": "Broken", "bucket": "gba/b.gba"},
+                                              {"system": "gba", "title": "Old (USA)", "bucket": "gba/Old (USA).gba"}]}
+        self.write_data("collections", "mine.json", data=original)
+        self.replace({"New (USA).gba": b"X" * 5})
+        self.assertEqual([g["bucket"] for g in self.read_data("collections", "mine.json")["games"]], ["gba/New (USA).gba"])
+        self.assertEqual(self.read_data("collections", "mine.json.bak"), original)
+
+    def test_renaming_only_a_playlists_discs_keeps_its_title(self):
+        d1, d2 = "gba/Game (Disc 1).chd", "gba/Game (Disc 2).chd"
+        self.put(d1, b"A" * 3)
+        self.put(d2, b"B" * 4)
+        self.put("gba/Game.m3u", b"Game (Disc 1).chd\nGame (Disc 2).chd\n")
+        game = {"title": "Game", "bucket": "gba/Game.m3u", "files": [d1, d2]}
+        self.write_data("cards.json", data={"c": {"games": {"gba": [game]}}})
+        self.write_data("collections", "mine.json", data={"name": "Mine", "games": [{"system": "gba", **game}]})
+        self.replace({"Game (Disc 1) (USA).chd": b"A" * 3, "Game (Disc 2) (USA).chd": b"B" * 4,
+                      "Game.m3u": b"Game (Disc 1) (USA).chd\nGame (Disc 2) (USA).chd\n"})
+        moved = {"title": "Game", "bucket": "gba/Game.m3u",
+                 "files": ["gba/Game (Disc 1) (USA).chd", "gba/Game (Disc 2) (USA).chd"]}
+        self.assertEqual(self.read_data("cards.json")["c"]["games"]["gba"], [moved])
+        self.assertEqual(self.read_data("collections", "mine.json")["games"], [{"system": "gba", **moved}])
+
+    def test_a_swap_swaps_references(self):
+        from sync_roms import tags
+        self.put("gba/a.gba", b"A" * 3)
+        self.put("gba/b.gba", b"B" * 4)
+        self.put("scrapes/gba/covers/a.png", b"a")
+        self.put("scrapes/gba/covers/b.png", b"b")
+        self.put("scrapes/gba/metadata.json", b'{"a.gba": {"name": "A"}, "b.gba": {"name": "B"}}')
+        self.put("scrapes/gba/matches.json", b'{"a.gba": 1, "b.gba": 2}')
+        helpers.storage_tags(self, {"tags": {"p": {"name": "P", "emoji": "🎲"}, "q": {"name": "Q", "emoji": "🎯"}},
+                                    "declined": {}, "games": {"gba/a.gba": {"tags": ["p"]}, "gba/b.gba": {"tags": ["q"]}}},
+                             self.root)
+        self.replace({"b.gba": b"A" * 3, "a.gba": b"B" * 4})
+        with open(os.path.join(self.root, tags.KEY), encoding="utf-8") as f:
+            self.assertEqual(tags.parse(f.read())["games"], {"gba/b.gba": {"tags": ["p"]}, "gba/a.gba": {"tags": ["q"]}})
+        self.assertEqual(self.read_json("scrapes/gba/metadata.json"), {"b.gba": {"name": "A"}, "a.gba": {"name": "B"}})
+        self.assertEqual(self.read_json("scrapes/gba/matches.json"), {"b.gba": 1, "a.gba": 2})
+        with open(os.path.join(self.root, "scrapes/gba/covers/b.png"), "rb") as f:
+            self.assertEqual(f.read(), b"a")
+
+
+class ReplaceWritersDocumentedTest(unittest.TestCase):
+    def test_claude_md_lists_upload_replace_as_a_writer_of_tags_and_scrapes(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CLAUDE.md")
+        with open(path, encoding="utf-8") as f:
+            rows = {line.split("|")[1].strip(): line.split("|")[3] for line in f if line.startswith("| `")}
+        for row in ("`scrapes/`", "`tags.json`"):
+            self.assertIn("`upload --replace`", rows[row], row)
+
+
+class RefreshEtagsTest(unittest.TestCase):
+    def test_scrape_uploaded_refreshes_the_etags_of_uploaded_files(self):
+        tree = inventory.Tree("s3://b", 0, {"gba/new.gba": 5, "gba/old.gba": 7}, {"gba/old.gba": '"o"'})
+        seen = []
+        with mock.patch.object(inventory, "current", return_value=tree), \
+                mock.patch.object(runtime, "ROOT", None), \
+                mock.patch.object(s3, "list_with_etags",
+                                  lambda prefix: {"new.gba": (5, '"real"'), "gone.gba": (1, '"g"')}), \
+                mock.patch("sync_roms.commands.run", lambda step: seen.append(dict(tree.etags)) or 0), \
+                contextlib.redirect_stdout(io.StringIO()):
+            upload.scrape_uploaded("gba")
+        self.assertEqual(seen[0], {"gba/new.gba": '"real"', "gba/old.gba": '"o"'})
+        self.assertEqual(tree.version, 1)
+
+    def test_a_file_replaced_elsewhere_gets_its_listed_size_with_its_etag(self):
+        tree = inventory.Tree("s3://b", 0, {"gba/foo.zip": 9_000_000}, {"gba/foo.zip": '"old"'})
+        with mock.patch.object(inventory, "current", return_value=tree), mock.patch.object(runtime, "ROOT", None), \
+                mock.patch.object(s3, "list_with_etags", lambda prefix: {"foo.zip": (100, '"new"')}):
+            inventory.refresh_etags("gba/")
+            self.assertEqual(inventory.known("gba/foo.zip"), (100, '"new"'))
+
+    def test_no_cache_or_folder_storage_lists_nothing(self):
+        def boom(prefix):
+            raise AssertionError("listed")
+        with mock.patch.object(inventory, "current", return_value=None), mock.patch.object(s3, "list_with_etags", boom):
+            inventory.refresh_etags("gba/")
+        tree = inventory.Tree("/x", 0, {"gba/a": 1}, {})
+        with mock.patch.object(inventory, "current", return_value=tree), mock.patch.object(runtime, "ROOT", "/x"), \
+                mock.patch.object(s3, "list_with_etags", boom):
+            inventory.refresh_etags("gba/")

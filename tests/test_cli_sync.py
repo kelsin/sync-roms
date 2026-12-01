@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 
 from helpers import MANIFEST, SYSTEM, DataDir, list_sizes, storage_tags, touch  # noqa: E402
-from sync_roms import bbs, cli, commands, downloads, inventory, s3, scrape_plan, splore, store, usersettings  # noqa: E402
+from sync_roms import bbs, cli, commands, downloads, esde_pixel, esde_zelda, inventory, s3, scrape_plan, splore, store, usersettings  # noqa: E402
 
 REAL_LOAD_CARDS = store.load_cards
 REAL_LOAD_MANIFEST = store.load_manifest
@@ -38,7 +38,9 @@ class SyncSmokeTest(DataDir):
                         (cli.picker, {"saved_setup": lambda *a: (None, "esde")}),
                         (cli.downloads, {"run_downloads": lambda *a: 0}),
                         (cli.clean, {"eject": lambda: None}),
-                        (cli.surprise, {"run_surprise": lambda *a, **k: [], "fill_surprises": lambda *a, **k: []})) + tuple(patches):
+                        (cli.surprise, {"run_surprise": lambda *a, **k: [], "fill_surprises": lambda *a, **k: []}),
+                        (esde_pixel, {"step": lambda *a, **k: False}),  # building both themes takes most of a sync's time
+                        (esde_zelda, {"step": lambda *a, **k: False})) + tuple(patches):
                     for name, value in kw.items():
                         st.enter_context(mock.patch.object(target, name, value))
                 st.enter_context(mock.patch.object(cli.clean, "_clean_root", None))
@@ -425,6 +427,21 @@ class SyncSmokeTest(DataDir):
         self.assertEqual([(k, os.path.relpath(p, os.path.dirname(os.path.dirname(os.path.dirname(p))))) for k, p, _ in bios],
                          [("BIOS/gamate.zip", os.path.join("ROMs", "gamate", "gamate.zip"))])
         self.assertFalse([q for q in asked if q.startswith("Delete these")], asked)
+
+    def test_a_rom_files_bios_owns_its_path_over_a_same_named_rom(self):
+        """A ROM in storage with the name of a rom_files BIOS file gets no job of its own: only the BIOS one fills the path."""
+        gamate = {"name": "Gamate", "bucket": "gamate", "folders": {"esde": "gamate"},
+                  "bios": {"files": [], "rom_files": ["gamate.zip"]}, "games": [{"bucket": "gamate/gamate.zip"}, {"bucket": "gamate/Game.zip"}]}
+        manifest = {**MANIFEST, "systems": [gamate]}
+        got = []
+        listing = {"gamate/": {"gamate/gamate.zip": 9, "gamate/Game.zip": 5}, "BIOS/": {"BIOS/gamate.zip": 3}}
+        patches = ((store, {"load_manifest": lambda names=(): manifest}),
+                   (cli, {"free_space": lambda path: 10**9}),
+                   (cli.downloads, {"run_downloads": lambda todo, label, *a: got.extend((label, k) for k, _, _ in todo) or 0}),
+                   (cli.s3, {"list_sizes": lambda prefix, sizes=True: listing.get(prefix, {})}),
+                   (cli.ui, {"choose": lambda q, *a, **k: "n"}))
+        self.run_sync(False, patches=patches)
+        self.assertEqual(sorted(got), [("BIOS", "BIOS/gamate.zip"), ("ROMs", "gamate/Game.zip")])
 
     def test_rom_files_alone_are_extras_and_do_not_count_as_roms(self):
         """With no games to sync, a system's ROM-folder BIOS file is removed and doesn't pull in its BIOS."""
@@ -1531,6 +1548,32 @@ class SyncSmokeTest(DataDir):
         Settings.asked.clear()
         self.assertEqual(self.run_sync(False, patches=((usersettings, {"load_settings": Settings}),)), 0)
         self.assertIn("eject", Settings.asked)
+
+    def test_card_settings_that_cannot_be_written_are_a_failure_and_the_card_is_not_ejected(self):
+        layouts = {"knulli": {"label": "Knulli", "roms_dir": "roms", "bios_dir": "bios"}}
+        manifest = {**MANIFEST, "layouts": layouts, "systems": [{**SYSTEM, "folders": {"knulli": "gba"}}]}
+        put = cli.cardfs._put
+
+        def fail_conf(path, new):
+            if path.endswith("knulli.conf"):
+                raise OSError("disk full")
+            put(path, new)
+        for games in (SYSTEM["games"], []):  # a sync, and a card with nothing to sync
+            with self.subTest(games=bool(games)), tempfile.TemporaryDirectory() as card:
+                conf = os.path.join(card, "system", "knulli.conf")
+                os.makedirs(os.path.dirname(conf))
+                with open(conf, "w") as f:
+                    f.write("a=1\n")
+                manifest["systems"][0] = {**manifest["systems"][0], "games": games}
+                patches = ((store, {"load_manifest": lambda names=(), m=manifest: m}),
+                           (cli.picker, {"saved_setup": lambda *a: (None, "knulli")}),
+                           (cli, {"free_space": lambda path: 10**9}),
+                           (cli.cardfs, {"_put": fail_conf}),
+                           (usersettings, {"load_settings": lambda: {"ra_username": "bob"}}))
+                with mock.patch.object(cli.clean, "_eject_root", None):
+                    self.assertEqual(self.run_sync(False, patches=patches, card_dir=card), 1)
+                    self.assertIn("disk full", self.err.getvalue() + self.out.getvalue())
+                    self.assertIsNone(cli.clean._eject_root)
 
     def test_vita_game_syncs_its_dlc_and_newest_update_and_drops_the_old_update(self):
         game = "psvita/G [PCSE00349] [USA] [NoNpDRM].zip"

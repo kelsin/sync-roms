@@ -337,8 +337,8 @@ TOPICS = {
 
   Pick an external SD card (shown with its volume names; the boot disk and the disk holding storage
   are never offered), a filesystem (exFAT or FAT32), then a label: your card names, then the layout
-  names uppercased, or type your own. FAT32 labels are uppercase, at most 11 characters; exFAT at
-  most 15; longer ones are left out of the list, and a typed one with characters the filesystem
+  names uppercased, or type your own. Labels are at most 11 characters, and FAT32 labels are
+  uppercase; longer ones are left out of the list, and a typed one with characters the filesystem
   doesn't allow is asked again. Type the disk id (disk4) to confirm: --yes never skips that.
   --dry-run stops there and shows the command. Right before erasing, the card must still be the
   same disk (id, size and name). Then `sudo diskutil eraseDisk <FS> <LABEL> MBR <disk>` erases it
@@ -422,7 +422,7 @@ TOPICS = {
   another layout's card fails: pass its mounted folder. stash lists the card's games that have
   RetroArch saves (.srm and .rtc) or states (.state, .stateN, .state.auto and their .png), then
   their files, and copies them to ~/.sync-roms/saves/<system>/<game>/<time>-<card>/ (with
-  stash.json). On layouts sorted by core and flat folders a save whose game isn't on the card is
+  stash.json). On layouts sorted by core a save whose game isn't on the card is
   skipped; on Knulli and ROCKNIX the folder gives the system (on ROCKNIX, where saves sit beside the
   ROMs, a save or state whose game isn't in the system's ROM folder is skipped too). apply lists the
   stashes of systems the card syncs (one per game, with each one's label from `saves manage`) and
@@ -444,7 +444,7 @@ TOPICS = {
   spruce    Saves                        saves/<core>     states/<core>
   muos      MUOS/pickles                 sram/<core>      state/<core>
                                                           (Pickles, not RetroArch)
-  emudeck   Emulation/saves/retroarch    saves            states
+  emudeck   Emulation/saves/retroarch    saves/<core>     states/<core>
   nextui    (card root)                  Saves/<TAG>      .userdata/shared/<TAG>-<core>
                                                           (MinUI .sav naming)
 
@@ -1135,11 +1135,11 @@ def sync_card(args):
     tree = inventory.current()
     age = f"  ·  cache updated {inventory._ago(max(0, inventory._clock() - tree.updated))}" if tree and tree.updated else ""
     print(ui.bold("🎮 sync-roms") + ui.dim(f"  {s3.access()}{age}"))
+    card = os.path.basename(base) or base
     mirror = usersettings.load_settings().get("mirror")
-    if mirror:
+    if mirror and not (args.guest or guests.is_guest(store.saved_card(card))):  # a guest sync reads storage itself
         mirroring.use_mirror(mirror, args.dry_run)
     print("📄 Reading the card's games list...")
-    card = os.path.basename(base) or base
     mirrored_theme = spruce_themes.current(card)  # the card's theme when the mirror was refreshed
     manifest = store.load_manifest([card])
     systems, layouts = manifest["systems"], manifest["layouts"]
@@ -1328,6 +1328,7 @@ def sync_card(args):
                 reload_changes()
 
     splore_failed = 0
+    splore_keep = set()  # a dry run: the card files the real Splore step would rename away or add
     pico8_system = next((s for s in systems if s["bucket"] == "pico8"), None)
     if layout_name == "spruce" and not guest and pico8_system and (pico8_system.get("full_system") or store.listed(pico8_system)):
         # the carts Splore cached on the card go to storage (and the new ones into the card's games) before the editor
@@ -1343,7 +1344,7 @@ def sync_card(args):
         with mirroring.storage_reads():  # storage's pico8/ itself: the mirror holds only the carts the cards pick
             before = held() if full else None
             splore_failed = splore.run(card, base, os.path.join(roms_dir, pico8_system["folders"][layout_name]),
-                                       pico8_system, args.dry_run)
+                                       pico8_system, args.dry_run, splore_keep)
             stale = ["pico8"] if full and (before is None or held() != before) else []
         if not args.dry_run:
             reload_changes(stale)
@@ -1358,6 +1359,7 @@ def sync_card(args):
             """F in the card editor turned the card into a guest card: this sync is a guest sync from here."""
             nonlocal guest
             guest = True
+            runtime._mirror_root = None  # a guest sync reads storage itself: the mirror holds only the user's own cards' games
             reseed(reload=False)  # run_surprise only returns after the editor, then the picks are reloaded
 
         # surprises come in two steps: which ones to replace first (then the card editor, which shows the ones kept), and
@@ -1421,6 +1423,12 @@ def sync_card(args):
             if onion_surprise.write_list(card, layout_name, base, roms_dir, systems, args.dry_run) and clean_card:
                 clean._clean_root = base
             failed += stage_spruce(args.dry_run)
+            if not args.dry_run:
+                try:
+                    cardfs.flush()  # the settings stage_spruce recorded, before the sync is reported done
+                except OSError as e:
+                    failed += 1
+                    ui.failure(ui.red(f"  ❌ card settings: {e}"))
         if guest or not port_picks:  # a card whose only picks are ports had them staged above
             print(ui.yellow(f"👋 {card} has nothing to sync. Add games with `sync-roms edit`."))
         spruce_os.remind(spruce_staged)
@@ -1479,7 +1487,7 @@ def sync_card(args):
     if guest:  # no sweep of a friend's card: only what the card editor deselected
         extras = list(deselected)
     for dest in [] if guest else sorted({dest_of(s) for s in systems if (s["bucket"] in chosen_ids or not available(s)) and not portmaster.owns_folder(s)} | dropped_dests):
-        extras += downloads.find_extras(dest, dest_keys[dest], onion, disc_dir, dest_discs[dest], dest_bios[dest] | own_files[dest] | (pico8.keep_in(dest, card, layout_name) if dest in pico8_dests else set()), renames=renames, folders=dest_folders[dest], skip_saves=saves.beside_roms(layout))
+        extras += downloads.find_extras(dest, dest_keys[dest], onion, disc_dir, dest_discs[dest], dest_bios[dest] | own_files[dest] | (pico8.keep_in(dest, card, layout_name) | splore_keep if dest in pico8_dests else set()), renames=renames, folders=dest_folders[dest], skip_saves=saves.beside_roms(layout))
 
     # BIOS for every system with ROMs already on the card too, even when this sync doesn't touch that system
     off = store.systems_off(store.saved_card(card)) if guest else set()  # x skips a system of a guest card, BIOS too
@@ -1496,6 +1504,8 @@ def sync_card(args):
     for k, folder, rel in sorted(bios_dests):
         if k in bios_have:
             downloads.add_job(bios_jobs, k, folder, rel, bios_have[k])
+    bios_paths = {p for _, p, _ in bios_jobs}  # a BIOS file owns its card path over a same-named ROM in storage
+    rom_jobs = [j for j in rom_jobs if j[1] not in bios_paths]
     ui.report_missing([k for k in bios_keys if k not in bios_have], "BIOS file(s)")
     # Android cards also get storage's os/android/APKs/ files (APKs, the Obtainium app list) in an APKs/ folder to install from
     apk_dir = os.path.join(base, "APKs")
@@ -1530,17 +1540,20 @@ def sync_card(args):
     theme_jobs = downloads.with_sizes(theme_jobs)
     # spruce cards get the PyUI themes of the default list and the card's current theme in Themes/
     theme_plan = None
+    theme_todo = None
     if layout_name == "spruce" and not guest:
         theme_names = spruce_themes.default_list()
         with mirroring.storage_reads() if spruce_themes.current(card) != mirrored_theme else contextlib.nullcontext():
             theme_plan = spruce_themes.plan(card, base, theme_names, args.no_delete)
             theme_jobs = downloads.with_sizes(theme_plan["jobs"])
+            theme_todo = spruce_themes.todo(theme_jobs)  # compares config contents with storage's
 
     rom_todo, bios_todo = downloads.plan_downloads(rom_jobs, disc_dir), downloads.plan_downloads(bios_jobs)
     apk_todo = downloads.plan_downloads(apk_jobs)
     bezel_todo = downloads.plan_downloads(bezel_jobs)
     driver_todo = downloads.plan_downloads(driver_jobs)
-    theme_todo = spruce_themes.todo(theme_jobs) if theme_plan else downloads.plan_downloads(theme_jobs)
+    if not theme_plan:
+        theme_todo = downloads.plan_downloads(theme_jobs)
     if guest:  # never overwrite a file on a friend's card
         rom_todo, bios_todo = guests.new_files(rom_todo), guests.new_files(bios_todo)
     if args.dry_run:  # the real run moves these first, so they are already there and not extras
@@ -2020,6 +2033,11 @@ def sync_card(args):
         failures.append(("frontend settings", str(e)))
     if not guest:
         failed += stage_spruce(False)  # last: the 7z is large, and the card's other writes come first
+        try:
+            cardfs.flush()  # the settings it recorded, before the card is reported done
+        except OSError as e:
+            failed += 1
+            failures.append(("card settings", str(e)))
     if failures:
         report_failures(failures)
     if not failed and not args.no_eject and usersettings.load_settings().get("eject", True) is not False:

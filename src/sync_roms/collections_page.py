@@ -76,45 +76,46 @@ def _finished(path):
 
 def _game_art(bucket, art_dir):
     """The game's picture paths `{"s": "art/games/<hash>-s.webp", "l": "art/games/<hash>-l.webp"}` (files written in
-    art_dir/games), or None when it has no scraped picture. The name is a hash of the bucket key, so it tells nothing of the ROM.
-    The encoded pictures are kept in preview-cache/ beside the thumbnail, so an image that hasn't changed isn't encoded again."""
+    art_dir/games), or None when it has no scraped picture. The name is a hash of the bucket key and the thumbnail's file
+    name (which carries the image's version), so it tells nothing of the ROM and a new picture changes the page.
+    The encoded pictures are kept in preview-cache/ beside the thumbnail (and linked from there), so an image that hasn't
+    changed isn't encoded again."""
     path = previews.game_thumb(bucket)
     if not path:
         return None
-    name = hashlib.sha1(bucket.encode()).hexdigest()[:16]
+    name = hashlib.sha1((bucket + "\0" + os.path.basename(path)).encode()).hexdigest()[:16]
     kept = _finished(path)
     datas = None
-    if kept:
+    if not kept or not all(os.path.exists(f) for f in kept.values()):
         try:
-            datas = []
-            for suffix, _ in GAME_WIDTHS:
-                with open(kept[suffix], "rb") as f:
-                    datas.append((suffix, f.read()))
-        except OSError:
-            datas = None
-    if datas is None:
-        try:
-            datas = [(suffix, webp_bytes(path, width)) for suffix, width in GAME_WIDTHS]
+            datas = {suffix: webp_bytes(path, width) for suffix, width in GAME_WIDTHS}
         except Exception:  # noqa: BLE001 -- art is cosmetic: an unreadable image just gets none
             return None
-        if any(data is None for _, data in datas):
+        if None in datas.values():
             return None
         if kept:
             try:
-                for suffix, data in datas:
+                for suffix, data in datas.items():
                     store.replace_file(kept[suffix], data)
                 folder, thumb = os.path.split(path)
                 stem = thumb.rsplit(".", 2)[0]
-                for old in os.listdir(folder):  # finished pictures of the image's older versions
-                    if old.startswith(stem + ".") and ".pg-" in old and os.path.join(folder, old) not in kept.values():
-                        os.remove(os.path.join(folder, old))
+                # finished pictures of the image's older versions
+                previews.remove_older(folder, {os.path.basename(f) for f in kept.values()}, stem + ".",
+                                      lambda old: old.startswith(stem + ".") and ".pg-" in old)
             except OSError:
                 pass  # only the cache is lost: the pictures are encoded again next time
     folder = os.path.join(art_dir, "games")
     os.makedirs(folder, exist_ok=True)
-    for suffix, data in datas:
-        with open(os.path.join(folder, f"{name}-{suffix}.webp"), "wb") as f:
-            f.write(data)
+    for suffix, _ in GAME_WIDTHS:
+        dest = os.path.join(folder, f"{name}-{suffix}.webp")
+        if datas:
+            with open(dest, "wb") as f:
+                f.write(datas[suffix])
+            continue
+        try:
+            os.link(kept[suffix], dest)
+        except OSError:  # another file system: copied instead
+            shutil.copyfile(kept[suffix], dest)
     return {suffix: f"art/games/{name}-{suffix}.webp" for suffix, _ in GAME_WIDTHS}
 
 
@@ -129,12 +130,16 @@ def _game_arts(buckets, art_dir):
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
             futures = {pool.submit(_game_art, b, art_dir): b for b in buckets}
             pending = set(futures)
-            while pending:
-                finished, pending = concurrent.futures.wait(pending, timeout=ui.POLL)
-                for future in finished:
-                    results[futures[future]] = future.result()
-                done[0] = len(results)
-                bar.draw(done[0])
+            try:
+                while pending:
+                    finished, pending = concurrent.futures.wait(pending, timeout=ui.POLL)
+                    for future in finished:
+                        results[futures[future]] = future.result()
+                    done[0] = len(results)
+                    bar.draw(done[0])
+            except KeyboardInterrupt:  # the queued pictures must not run on
+                pool.shutdown(wait=False, cancel_futures=True)
+                raise
     finally:
         bar.clear()
     return {b: results[b] for b in buckets}
@@ -176,16 +181,21 @@ def _sizes(systems, strict=False):
 
 
 def _metadata(systems, strict=False):
-    """{system: scraped metadata.json}; {} when storage isn't reachable (with strict, the error raised) or a file is
-    malformed."""
+    """{system: scraped metadata.json}; {} when storage isn't reachable (with strict, the error raised); a malformed
+    file is {} for its own system, with a warning."""
+    out = {}
     try:
-        return {system: scrape_plan.load_metadata(system) for system in sorted(systems)}
+        for system in sorted(systems):
+            try:
+                out[system] = scrape_plan.load_metadata(system)
+            except ValueError as e:
+                ui.warn(f"{system}: metadata.json is malformed ({e}), so its games have no scraped names or years.")
+                out[system] = {}
     except (SystemExit, *s3.ERRORS):
         if strict:
             raise
         return {}  # the tags and sizes already warned about unreachable storage
-    except ValueError:
-        return {}  # the tags and sizes already warned about unreachable storage
+    return out
 
 
 def _years(metadata):
@@ -287,14 +297,14 @@ def DEFAULT_PATH():
     return os.path.join(store.data_dir(), "share", "collections", "collections", "index.html")
 
 
-SITE_GAMES = "../games/"
+SITE_GAMES = "../games/index.html"
 REDIRECT = ('<!doctype html>\n<meta charset="utf-8">\n<title>Collections</title>\n'
             '<meta http-equiv="refresh" content="0; url={url}">\n<a href="{url}">Continue</a>\n')
 
 
 def write_redirect(site):
-    """The site's index.html, sending to games/, unless it already does."""
-    html = REDIRECT.format(url="games/")
+    """The site's index.html, sending to games/index.html (a folder link opens as a listing from disk), unless it already does."""
+    html = REDIRECT.format(url="games/index.html")
     path = os.path.join(site, "index.html")
     try:
         with open(path, encoding="utf-8") as f:
@@ -321,7 +331,7 @@ def fill(html, data):
     return html.replace('id="page-data">{}<', f'id="page-data">{block}<', 1)
 
 
-def render(data=None, games="games/", art_dir=None):
+def render(data=None, games="games/index.html", art_dir=None):
     """The page: the template with its style and script inlined and data (default page_data(art_dir=art_dir)) in its
     data block. With art_dir the games' pictures are files there (`art/games/`, named in the data relative to the page)."""
     files = template_files()
@@ -334,10 +344,12 @@ def render(data=None, games="games/", art_dir=None):
     return fill(html, data)
 
 
-def _same_tree(a, b):
-    """True when folders a and b hold the same files with the same bytes (a missing folder counts as empty)."""
+def _same_files(a, b):
+    """True when folders a and b hold the same files, subfolders left out, with the same bytes (a missing folder counts
+    as empty). The games' pictures in art/games/ are named by version, so the same page means the same ones: only the
+    collections' art (named by id) needs comparing."""
     def files(root):
-        return sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
+        return sorted(e.name for e in os.scandir(root) if e.is_file()) if os.path.isdir(root) else []
     names = files(a)
     if names != files(b):
         return False
@@ -348,13 +360,35 @@ def _same_tree(a, b):
     return True
 
 
+MARKER = ".sync-roms-page"  # in every art/ and games/ folder the local pages write: only those are ever replaced
+
+
+def check_ours(folder, allowed):
+    """ui.fail unless folder is missing, holds MARKER or holds only files allowed (relative path, `/`-separated) accepts
+    (a folder written before the marker), so a page written next to the user's own art/ or games/ never deletes them."""
+    if not os.path.isdir(folder) or os.path.exists(os.path.join(folder, MARKER)):
+        return
+    for d, _, fs in os.walk(folder):
+        for f in fs:
+            if not allowed(os.path.relpath(os.path.join(d, f), folder).replace(os.sep, "/")):
+                ui.fail(f"{folder} wasn't made by sync-roms and would be replaced: write the page somewhere else with --out")
+
+
+def _art_file(rel):
+    """True for a file the local page writes in its art/: `<id>-<kind>.webp` or `games/<hash>-<s|l>.webp`."""
+    return rel.endswith(".webp") and (rel.count("/") == 0 or (rel.count("/") == 1 and rel.startswith("games/")))
+
+
 def _write_local(path, games, only_if_changed):
     """Write the local page and its pictures (`art/` beside it, replaced whole); True when written."""
     folder = os.path.dirname(os.path.abspath(path))
+    check_ours(os.path.join(folder, "art"), _art_file)
     os.makedirs(folder, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder) as staging:
         art_dir = os.path.join(staging, "art")
         html = render(games=games, art_dir=art_dir)
+        if os.path.isdir(art_dir):
+            store.write_text(os.path.join(art_dir, MARKER), "")
         existing = os.path.join(folder, "art")
         if only_if_changed:
             try:
@@ -362,7 +396,7 @@ def _write_local(path, games, only_if_changed):
                     unchanged = f.read() == html
             except (OSError, ValueError):
                 unchanged = False
-            if unchanged and _same_tree(art_dir, existing):
+            if unchanged and _same_files(art_dir, existing):
                 return False
         shutil.rmtree(existing, ignore_errors=True)
         if os.path.isdir(art_dir):
@@ -371,12 +405,12 @@ def _write_local(path, games, only_if_changed):
     return True
 
 
-def write_page(path, games="games/"):
+def write_page(path, games="games/index.html"):
     """Write the page to path (folders made, atomically) with its pictures in `art/` beside it; games is its link to the local games page."""
     _write_local(path, games, False)
 
 
-def update_page(path, games="games/"):
+def update_page(path, games="games/index.html"):
     """Write the page unless path already holds exactly it and its pictures. True when written (missing or out of date)."""
     return _write_local(path, games, True)
 

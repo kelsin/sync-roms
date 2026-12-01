@@ -7,7 +7,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import adb, android, android_settings, settings_apply, steamos_settings, store, ui, usersettings  # noqa: E402
+from sync_roms import adb, android, android_settings, settings_apply, spruce_settings, spruce_wifi, steamos_settings, store, ui, usersettings  # noqa: E402
 
 CATALOG = {"layouts": {"esde": {"roms_dir": "ROMs"}, "spruce": {"roms_dir": "Roms"}, "onion": {"roms_dir": "Roms"},
                        "emudeck": {"roms_dir": "Emulation/roms"}},
@@ -145,6 +145,29 @@ class Apply(helpers.Cmd):
         code, _, err = self.run_cmd("config", "apply", "a")
         self.assertEqual(code, 1)
         self.assertIn("Lost the connection to the device: gone", err)
+
+    def test_apply_guest_spruce_card_refused(self):
+        base, cfg = self.spruce(value="Disabled")
+        self.cards["s"]["guest"] = True
+        helpers.write_json(self.path("cards.json"), self.cards)
+        with mock.patch.object(spruce_settings, "install") as ss, mock.patch.object(spruce_wifi, "install") as sw:
+            for extra in ((), ("--dry-run",)):
+                code, _, err = self.run_cmd("config", "apply", base, *extra)
+                self.assertEqual(code, 2)
+                self.assertIn("is a guest card", err)
+        ss.assert_not_called()
+        sw.assert_not_called()
+        self.assertEqual(self.mode(cfg), "Disabled")
+
+    def test_apply_guest_android_card_refused(self):
+        self.card("a", "esde", "retroid-pocket-5")
+        self.cards["a"]["guest"] = True
+        helpers.write_json(self.path("cards.json"), self.cards)
+        self._target()
+        code, _, err = self.run_cmd("config", "apply", "a")
+        self.assertEqual(code, 2)
+        self.assertIn("is a guest card", err)
+        self.apply.assert_not_called()
 
     def test_apply_unsaved_card_refused(self):
         code, _, err = self.run_cmd("config", "apply", "nope")

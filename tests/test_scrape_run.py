@@ -603,6 +603,15 @@ class FinalReviewTest(RunBase):
         self.assertEqual(self.client.downloads, [])
         self.assertEqual(self.stored(), set())
 
+    def test_a_batch_of_notgames_writes_notgames_json_once(self):
+        for rom in ("a.zip", "b.zip", "c.zip"):
+            self.put(f"gba/{rom}")
+            self.client.games[rom] = dict(game(1, "ZZZ(notgame):Test Cart"), id=1)
+        with mock.patch.object(s3, "put_text", wraps=s3.put_text) as put:
+            self.assertEqual(self.run_scrape(), 0)
+        self.assertEqual([c.args[0] for c in put.call_args_list].count("scrapes/notgames.json"), 1)
+        self.assertEqual(set(scrape_state.notgames()), {"gba/a.zip", "gba/b.zip", "gba/c.zip"})
+
     def test_run_scrape_offers_review_on_tty(self):
         self.put("gba/a.zip")
         self.client.games["a.zip"] = dict(game(1, "ZZZ(notgame):Test Cart"), id=1)
@@ -750,9 +759,9 @@ class TranslatedRecordTest(RunBase):
 class Pico8RecordTest(RunBase):
     PICO = {**GBA, "bucket": "pico8"}
 
-    def scrape(self, rom, **kw):
+    def scrape(self, rom, media=("box-2D", "ss"), **kw):
         self.put(f"pico8/{rom}")
-        self.client.games[rom] = {**game(1, "One"), "synopsis": [{"langue": "en", "text": "A cart"}]}
+        self.client.games[rom] = {**game(1, "One", media), "synopsis": [{"langue": "en", "text": "A cart"}]}
         with contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.err):
             return scrape_online.run_scrape(self.client, {"pico8": self.PICO}, {"pico8": [(rom, 1, "e")]}, set(), ask=False, **kw)
 
@@ -771,6 +780,25 @@ class Pico8RecordTest(RunBase):
     def test_a_cart_with_no_entry_gets_the_scraped_one(self):
         self.assertEqual(self.scrape("a.p8.png"), 0)
         self.assertEqual(self.metadata("pico8")["a.p8.png"]["name"], "One")
+
+    def test_offered_miximage_with_no_usable_file_is_not_looked_up_again(self):
+        self.client.download = lambda url, dest, limit=None, stop=None: open(dest, "wb").write(b"NOMEDIA")
+        self.assertEqual(self.scrape("a.p8.png", media=("mixrbv2",)), 0)
+        self.assertIn("miximages", scrape_state.snapshot().not_offered("pico8", "a.p8.png"))
+        roms = {"pico8": ["a.p8.png"]}
+        self.assertEqual(scrape_online.find_candidates([self.PICO], roms, self.metadata_all(), listings={"pico8": {}})["pico8"], [])
+        self.assertEqual(scrape_online.find_candidates([self.PICO], roms, self.metadata_all(), retry=True,
+                                                       listings={"pico8": {}})["pico8"], ["a.p8.png"])
+
+    def metadata_all(self):
+        return {"pico8": self.metadata("pico8")}
+
+    def test_art_made_from_the_cart_is_remade_from_a_scraped_miximage(self):
+        self.put("scrapes/pico8/metadata.json", json.dumps({"a.p8.png": {"name": "BBS Title"}}).encode())
+        self.put("scrapes/pico8/onion/a.p8.png", b"cart onion")
+        self.assertEqual(self.scrape("a.p8.png", media=("mixrbv2",)), 0)
+        self.assertIn("scrapes/pico8/miximages/a.p8.png", self.stored())
+        self.assertNotEqual(self.read("scrapes/pico8/onion/a.p8.png"), b"cart onion")
 
     def test_pico8_cart_without_scraped_art_gets_art_from_the_cart(self):
         self.put("pico8/foo.p8.png", image_bytes((128, 128)))
@@ -899,6 +927,47 @@ class MatchReplaceTest(MatchBase):
         self.assertIn("would take gba/a.zip off ignored.json", self.out.getvalue())
         self.assertEqual(self.ignored_file(), before)
         self.assertEqual(self.metadata(), {})
+
+    def test_match_translated_declined_puts_rom_back_on_ignore_list(self):
+        self.put("gba/a.zip")
+        self.ignore_a()
+        self.client.games["x"] = game(7, "Seven")
+        self.confirm.return_value = False
+        self.assertEqual(self.run_match(translated=True), 0)
+        self.assertEqual(json.loads(self.ignored_file()), {"gba": ["a.zip"], "gb": ["x.zip"]})
+
+    def test_match_translated_cancelled_search_puts_rom_back_on_ignore_list(self):
+        self.put("gba/a.zip")
+        self.ignore_a()
+        with mock.patch.object(scrape_online, "resolve_manual", side_effect=screenscraper.NotFound("cancelled")):
+            self.assertEqual(self.run_match(translated=True), 0)
+        self.assertEqual(json.loads(self.ignored_file()), {"gba": ["a.zip"], "gb": ["x.zip"]})
+
+    def test_match_translated_interrupt_puts_rom_back_on_ignore_list(self):
+        self.put("gba/a.zip")
+        self.ignore_a()
+        with mock.patch.object(scrape_online, "resolve_manual", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.run_match(translated=True)
+        self.assertEqual(json.loads(self.ignored_file()), {"gba": ["a.zip"], "gb": ["x.zip"]})
+
+    def test_match_translated_failed_scrape_puts_rom_back_on_ignore_list(self):
+        self.put("gba/a.zip")
+        self.ignore_a()
+        self.client.games["x"] = game(7, "Seven")
+        with mock.patch.object(scrape_online, "run_scrape", return_value=1):  # quota out, unreachable, ...
+            self.assertEqual(self.run_match(translated=True), 1)
+        self.assertEqual(json.loads(self.ignored_file()), {"gba": ["a.zip"], "gb": ["x.zip"]})
+        self.assertIsNone(scrape_state.manual_match("gba", "a.zip"))
+
+    def test_match_translated_interrupted_scrape_puts_rom_back_on_ignore_list(self):
+        self.put("gba/a.zip")
+        self.ignore_a()
+        self.client.games["x"] = game(7, "Seven")
+        with mock.patch.object(scrape_online, "run_scrape", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.run_match(translated=True)
+        self.assertEqual(json.loads(self.ignored_file()), {"gba": ["a.zip"], "gb": ["x.zip"]})
 
     def test_match_ignored_without_translated_still_fails(self):
         self.put("gba/a.zip")
@@ -1118,7 +1187,7 @@ class FillMediaLedgerTest(RunBase):
         self.assertNotIn("fanart", not_offered)
         self.assertIn("manuals", not_offered)
 
-    def test_offered_type_not_downloaded_is_not_recorded_as_not_offered(self):
+    def test_offered_type_skipped_by_the_run_is_not_recorded_as_not_offered(self):
         self.put("gba/a.zip")
         self.put("gba/b.zip")
         for i, rom in enumerate(("a.zip", "b.zip", "c.zip"), 1):
@@ -1132,7 +1201,7 @@ class FillMediaLedgerTest(RunBase):
         self.assertFalse(any("/manuals/" in k for k in self.stored()))
         self.client.lookups.clear()
         self.assertEqual(self.run_scrape(fill_media=True), 0)
-        self.assertEqual(sorted(self.client.lookups), ["a.zip", "b.zip", "c.zip"])
+        self.assertEqual(self.client.lookups, ["c.zip"])  # a and b's manuals gave no file: recorded, not asked again
 
 
 class MatchRoundTwoTest(MatchBase):
@@ -1301,6 +1370,14 @@ class SystemsTest(RunBase):
         self.assertEqual(self.run_scrape(), 0)
         self.assertEqual(self.read("scrapes/gba/spruce/a.qoi"), b"old spruce")
         self.assertIn("scrapes/gba/spruce_med/a.qoi", self.stored())
+
+    def test_fill_media_remakes_art_from_a_downloaded_cover(self):
+        self.put("gba/a.zip")
+        self.put("scrapes/gba/miximages/a.png", b"mix")
+        self.put("scrapes/gba/onion/a.png", b"old onion")
+        self.assertEqual(self.run_scrape(fill_media=True), 0)
+        self.assertIn("scrapes/gba/covers/a.png", self.stored())
+        self.assertNotEqual(self.read("scrapes/gba/onion/a.png"), b"old onion")  # made from the cover
 
     def test_a_small_source_makes_only_the_large_spruce_size(self):
         self.put("gba/a.zip")
@@ -1691,6 +1768,25 @@ class ProgressTest(RunBase):
         err = self.err.getvalue()
         self.assertIn("gba/a.zip: ScreenScraper request failed (HTTP 500); skipped", err)
         self.assertIn("Interrupted. 0 ROM(s) scraped this run are saved and 2 are left", err)
+
+
+class OfferReviewTest(unittest.TestCase):
+    def offer(self, assume_yes):
+        out = io.StringIO()
+        with mock.patch.object(ui, "ASSUME_YES", assume_yes), mock.patch.object(sys.stdin, "isatty", return_value=True), \
+                mock.patch.object(ui, "confirm", return_value=True), mock.patch.object(scrape_review, "review") as review, \
+                contextlib.redirect_stdout(out):
+            scrape_online._offer_review(None, [], {"gba": []}, ["gba/a.zip"])
+        return review, out.getvalue()
+
+    def test_yes_prints_the_hint_and_never_opens_the_review(self):
+        review, out = self.offer(True)
+        review.assert_not_called()
+        self.assertIn("sync-roms scrape review gba", out)
+
+    def test_terminal_without_yes_reviews(self):
+        review, _ = self.offer(False)
+        review.assert_called_once()
 
 
 class MediaKeysTest(unittest.TestCase):

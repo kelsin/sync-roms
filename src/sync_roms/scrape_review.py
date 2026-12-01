@@ -6,7 +6,7 @@ import os
 import re
 import sys
 
-from . import ignore, inventory, s3, scrape_online, scrape_state, screenscraper, ui
+from . import ignore, inventory, s3, scrape_online, scrape_plan, scrape_state, screenscraper, ui
 
 PROMPT = "[i]gnore · [s]earch · [t]ranslated · [k]eep for later · [b] undo last ignore · [q]uit · [I]gnore all the rest  (k): "
 NOTHING = "No non-game or unknown ROMs to review ✨"
@@ -36,14 +36,6 @@ def _show(key, size, info, pos):
     print(f"   ScreenScraper: {said or '(no details)'}", file=out)
     if info.get("desc"):
         print(ui.dim(f"   {info['desc']}"), file=out)
-
-
-def _clear(key):
-    """Take a ROM off the review lists (non-games and unknown)."""
-    name, rom = key.split("/", 1)
-    scrape_state.clear_notgame(name, rom)
-    scrape_state.clear_unknown(name, rom)
-    scrape_state.flush_unknown()
 
 
 def _search(system, rom, client, translated=False):
@@ -114,7 +106,7 @@ def review(systems, keys, sizes, client=None):
                     if client is None:
                         client = scrape_online.make_client()
                     if _search(systems[name], rom, client, translated=answer == "t"):
-                        _clear(key)
+                        scrape_state.clear_reviewed([key])
                         searched.add(key)
                         i += 1
                         break
@@ -128,8 +120,7 @@ def review(systems, keys, sizes, client=None):
                 name, rom = key.split("/", 1)
                 entries.setdefault(name, []).append(rom)
             ignore.add(entries)
-            for key in queued:
-                _clear(key)
+            scrape_state.clear_reviewed(queued)
             print(ui.green(f"🙈 Ignored {len(queued)} ROM(s)"))
 
 
@@ -138,14 +129,22 @@ def _systems(name):
 
 
 def _scraped(keys):
-    """The keys of unknown ROMs that have a metadata entry by now (from another scrape, say)."""
+    """The keys of unknown ROMs that have a metadata entry by now (from another scrape, say). A pico8 cart also needs a
+    scraped picture: the BBS gives every cart an entry, so it alone says nothing about ScreenScraper knowing the cart."""
     out = set()
     for system in sorted({k.split("/", 1)[0] for k in keys}):
         try:
             have = scrape_online.load_metadata(system)
         except ValueError:  # an unreadable metadata.json: keep its ROMs to review
             continue
-        out |= {k for k in keys if k.split("/", 1)[0] == system and k.split("/", 1)[1] in have}
+        pictures = None
+        if system == "pico8":
+            try:
+                pictures = scrape_plan.scrape_index(scrape_plan.scrape_listing(system, sizes=True))
+            except s3.ERRORS:  # storage unreachable: keep its marks
+                continue
+        out |= {k for k in keys if k.split("/", 1)[0] == system and k.split("/", 1)[1] in have
+                and (pictures is None or scrape_online.PICO8_PICTURES & set(pictures.get(os.path.splitext(k.split("/", 1)[1])[0], ())))}
     return out
 
 
@@ -158,9 +157,9 @@ def review_command(args):
         return not args.system or k.split("/", 1)[0] == args.system
     notgames = {k for k in scrape_state.notgames() if mine(k)}
     unknown = {k for k in scrape_state.unknown() if mine(k)} - notgames
-    for key in _scraped(unknown):
-        _clear(key)
-        unknown.discard(key)
+    scraped = _scraped(unknown)
+    scrape_state.clear_reviewed(scraped)
+    unknown -= scraped
     keys = sorted(notgames | unknown)
     if not keys:
         print(ui.green(NOTHING))
@@ -176,9 +175,7 @@ def review_command(args):
     if not sizes and inventory.current() is None and s3.read_root() and not os.path.isdir(s3.read_root()):
         ui.fail(f"{s3.read_root()} isn't there (is the share mounted?); nothing reviewed", 3)  # keep every mark
     uncached = inventory.uncached(k for k in keys if k not in sizes)  # in storage all the same: their marks stay
-    for key in keys:
-        if key not in sizes and key not in uncached:
-            _clear(key)
+    scrape_state.clear_reviewed(k for k in keys if k not in sizes and k not in uncached)
     if uncached:
         print(ui.yellow(f"⚠️  {len(uncached)} ROM(s) are in storage but not in the storage cache, so they aren't reviewed: "
                         f"run {inventory.UPDATE_HINT}"), file=_out())

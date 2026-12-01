@@ -399,7 +399,7 @@ class _ListModel:
         self.state = list(self.session["sel"]) if "sel" in self.session else list(self.start)
         self.view_mode = self.session.get("view_mode", 0)  # multi: 0 all rows, 1 only rows that are on, 2 only rows changed
         self.revealed = self.session.get("revealed", False)
-        self.restore = self.session.get("row")
+        self.restore = self.session.get("row") if self.session.get("row") is not None else cursor  # a label index
         self.query = self.session.get("query", "")
         self.qpos, self.typing = len(self.query), False
         self.cur, self.top = cursor or 0, self.session.get("top", 0)
@@ -598,6 +598,7 @@ class _ListModel:
         if any(self.outside) and self.on_revert:
             self.on_revert()
             self.outside = (0, 0)
+            self.laid_out = None
         self.notice = "Reverted this list to how it was when opened"
 
     def tick(self):
@@ -642,7 +643,6 @@ class _ListModel:
         Returns the list's result once it is done, else KEEP."""
         self.notice = ""
         got = self.act(k)
-        self.laid_out = None  # a hotkey or a note may have changed extras in place
         self.update()
         return got
 
@@ -668,6 +668,7 @@ class _ListModel:
         if self.note is not None:
             if k == "enter":
                 self.notice = self.on_note(self.note_row, self.note[0].strip())
+                self.laid_out = None  # the note may have changed extras in place
                 self.note = None
             elif k in ("escape", "ctrl+g"):
                 self.note = None
@@ -709,6 +710,7 @@ class _ListModel:
         if hot in self.hotkeys and (vis or self.multi):
             handled = self.on_hotkey and self.on_hotkey(hot, vis[cur] if vis else None)
             if handled:
+                self.laid_out = None  # the hotkey may have changed extras in place
                 if isinstance(handled, str):  # a message to show
                     self.notice = handled
                 return KEEP

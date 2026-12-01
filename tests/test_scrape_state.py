@@ -129,6 +129,34 @@ class ScrapeStateTest(StorageDir):
         self.assertEqual(scrape_state.kept(), set())
         self.assertEqual(scrape_state.notgames(), {"gb/b.zip": INFO})
 
+    def test_mark_notgames_is_one_write(self):
+        scrape_state.keep("gb", "a.zip")
+        with mock.patch.object(s3, "put_text", wraps=s3.put_text) as put:
+            scrape_state.mark_notgames("gb", {"a.zip": INFO, "b.zip": INFO, "c.zip": INFO})
+        self.assertEqual([c.args[0] for c in put.call_args_list], ["scrapes/notgames.json"])
+        self.assertEqual(self.stored("scrapes/notgames.json"),
+                         {"gb/a.zip": INFO, "gb/b.zip": INFO, "gb/c.zip": INFO, "kept": []})
+        self.assertEqual(scrape_state.kept(), set())
+
+    def test_clear_reviewed_writes_each_file_once(self):
+        scrape_state.mark_notgames("gb", {"a.zip": INFO, "b.zip": INFO})
+        scrape_state.mark_notgames("nes", {"c.zip": INFO})
+        scrape_state.keep("nes", "k.zip")
+        for system, rom in (("gb", "u.zip"), ("gb", "v.zip"), ("nes", "w.zip"), ("nes", "x.zip")):
+            scrape_state.mark_unknown(system, rom)
+        scrape_state.flush_unknown()
+        with mock.patch.object(s3, "put_text", wraps=s3.put_text) as put:
+            scrape_state.clear_reviewed(["gb/a.zip", "gb/b.zip", "nes/c.zip", "nes/k.zip", "gb/u.zip", "gb/v.zip",
+                                         "nes/w.zip", "nes/none.zip"])
+        self.assertEqual(sorted(c.args[0] for c in put.call_args_list),
+                         ["scrapes/gb/unknown.json", "scrapes/nes/unknown.json", "scrapes/notgames.json"])
+        self.assertEqual((scrape_state.notgames(), scrape_state.kept(), scrape_state.unknown()), ({}, set(), {"nes/x.zip"}))
+        self.new_run()
+        self.assertEqual((scrape_state.notgames(), scrape_state.kept(), scrape_state.unknown()), ({}, set(), {"nes/x.zip"}))
+        with mock.patch.object(s3, "put_text", wraps=s3.put_text) as put:
+            scrape_state.clear_reviewed(["gb/a.zip", "nes/none.zip"])  # nothing to clear: nothing written
+        put.assert_not_called()
+
     def test_unknown_and_nomedia_round_trip_per_system(self):
         scrape_state.mark_unknown("gba", "a.zip")
         scrape_state.mark_nomedia("nes", "b.zip", {"manuals", "fanart"})
@@ -337,8 +365,8 @@ class CleanTest(unittest.TestCase):
     def test_clean_keeps_the_scrape_state_files(self):
         existing = {f"scrapes/gba/{n}.json": 5 for n in ("matches", "unknown", "nomedia", "hashes")}
         existing["scrapes/notgames.json"] = 5
-        delete, rewrites, per, warnings = scrape_files.plan_clean(existing, {"gba": set()}, {})
-        self.assertEqual((delete, rewrites, warnings), ([], [], []))
+        delete, drops, per, warnings = scrape_files.plan_clean(existing, {"gba": set()}, {})
+        self.assertEqual((delete, drops, warnings), ([], {}, []))
 
     def test_clean_scrapes_removes_spruce_art_of_a_gone_rom(self):
         existing = {f"scrapes/gba/{t}/gone.qoi": 5 for t in ("spruce", "spruce_med", "spruce_small")}
@@ -372,8 +400,8 @@ class CleanBadMetadataTest(StorageDir):
         for text in ("{nope", "[]", '["a.zip"]', "5", '"a.zip"', "null"):
             with self.subTest(text=text):
                 self.assertEqual(scrape_files.metadata_roms({self.META: text}), set())
-                delete, rewrites, per, warnings = scrape_files.plan_clean({self.META: 9}, {"gba": {"a.zip"}}, {self.META: text})
-                self.assertEqual((delete, rewrites, dict(per)), ([], [], {}))
+                delete, drops, per, warnings = scrape_files.plan_clean({self.META: 9}, {"gba": {"a.zip"}}, {self.META: text})
+                self.assertEqual((delete, drops, dict(per)), ([], {}, {}))
                 self.assertEqual(warnings, [f"{self.META} isn't valid JSON, skipped"])
 
 
@@ -431,6 +459,17 @@ class CleanStaleCacheTest(StorageDir):
         self.assertEqual(entries, ["a.zip", "new.zip"])  # gone.zip is in neither: dropped
         self.assertIn("1 ROM(s) are in storage but not in the storage cache", said)
         self.assertIn("sync-roms cache update", said)
+
+    def test_clean_removes_only_the_planned_entries_from_a_fresh_read(self):
+        def confirm(*a, **k):  # another machine scrapes a game while the question is up
+            self.put(self.META, json.dumps({"a.zip": {"name": "A"}, "gone.zip": {"name": "Gone"},
+                                            "new.zip": {"name": "New"}, "late.zip": {"name": "Late"}}).encode())
+            return True
+        with mock.patch.object(scrape_files.store, "load_manifest", return_value={"systems": [{"bucket": "gba"}]}), \
+                mock.patch.object(scrape_files.ui, "confirm", confirm), \
+                mock.patch.object(scrape_files.ui, "has_terminal", return_value=True), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(scrape_files.clean_scrapes(mock.Mock(dry_run=False)), 0)
+        self.assertEqual(sorted(self.read_json(self.META)), ["a.zip", "late.zip", "new.zip"])
 
     def test_clean_drops_the_entry_of_an_ignored_rom_the_cache_lacks(self):
         with mock.patch.object(ignore, "_keys", frozenset({"gba/new.zip"})):

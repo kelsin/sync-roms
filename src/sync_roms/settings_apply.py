@@ -2,7 +2,7 @@
 or over adb to an Android device."""
 import os
 
-from . import adb, android, android_settings, applied, knulli_conf, picker, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_syncthing, spruce_wifi, steamos_settings, store, ui
+from . import adb, android, android_settings, applied, guest, knulli_conf, picker, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_syncthing, spruce_wifi, steamos_settings, store, ui
 
 
 VOLUMES = "/Volumes"
@@ -45,6 +45,8 @@ def run(card_arg, dry_run):
         saved = store.saved_card(name, cards)
         if not saved:
             ui.fail(f"No card named {name!r}. Set it up with `sync-roms cards new {name} --device ID|full --layout NAME`", 2)
+        if guest.is_guest(saved):
+            ui.fail(f"{name!r} is a guest card: config apply never writes a friend's card", 2)
         if android.is_android(saved):
             ui.fail(f"Android cards are applied over adb: run `sync-roms config apply {name}` without a folder", 2)
         layout = saved.get("layout")
@@ -66,7 +68,9 @@ def run(card_arg, dry_run):
     if not card_arg:
         adb.require(mounted=True)
     try:
-        target = android.resolve(card_arg, cards, catalog["layouts"]["esde"]["roms_dir"])
+        target = android.resolve(card_arg, cards, catalog["layouts"]["esde"]["roms_dir"], dry_run)
+        if guest.is_guest(cards[target.card]):
+            ui.fail(f"{target.card!r} is a guest card: config apply never writes a friend's card", 2)
         setup = picker.saved_setup(cards[target.card], catalog["devices"], catalog["layouts"], target.card)
         if not setup:
             ui.fail(f"{target.card!r} has no usable layout. Set it with `sync-roms cards set {target.card} --layout NAME`", 2)

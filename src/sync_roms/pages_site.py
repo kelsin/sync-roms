@@ -144,7 +144,7 @@ def _reset_clone(start_empty):
     git("fetch", "-q", "--prune", "origin", cwd=clone)  # --prune: a former repo's main isn't taken for this one's
     has_main = git("rev-parse", "-q", "--verify", "refs/remotes/origin/main", cwd=clone, check=False) is not None
     if has_main:
-        git("checkout", "-q", "-B", "main", "origin/main", cwd=clone)
+        git("checkout", "-q", "-f", "-B", "main", "origin/main", cwd=clone)
         git("reset", "-q", "--hard", "origin/main", cwd=clone)
     elif start_empty:  # an empty repo: start main afresh, dropping a local commit an earlier failed push left
         git("symbolic-ref", "HEAD", "refs/heads/main", cwd=clone)

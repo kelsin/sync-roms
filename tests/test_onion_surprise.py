@@ -6,6 +6,7 @@ import stat
 import sys
 import unittest
 import zipfile
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
@@ -348,6 +349,19 @@ class List(helpers.StorageDir):
         self.write()
         self.assertTrue(self.changed)
         self.assertFalse(os.path.exists(path))
+
+    def test_write_list_failure_keeps_the_old_file(self):
+        self.emu("GBA", "../../Roms/GBA")
+        self.rom("GBA", "Golden Sun (USA).gba")
+        path = os.path.join(self.roms, "surprise.json")
+        with open(path, "w") as f:
+            f.write("old\n")
+        store.update_card("c", surprises=[self.surprise()])
+        with mock.patch("os.replace", side_effect=OSError("No space left")):
+            self.write()
+        self.assertFalse(self.changed)
+        with open(path) as f:
+            self.assertEqual(f.read(), "old\n")
 
     def test_write_list_skips_malformed_surprises(self):
         self.emu("GBA", "../../Roms/GBA")

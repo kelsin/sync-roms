@@ -218,13 +218,30 @@ def forget_match(system, rom):
 
 def move_match(system, old, new):
     """Give the ROM new the match saved for old, in one write: when it fails, old's match is still in storage."""
+    move_matches(system, [(old, new)])
+
+
+def move_matches(system, moves):
+    """move_match for each (old, new) of moves, all at once (so chains and swaps work), in one write."""
     with _lock:
-        value = _get(MATCHES, system, old)
-        if value is None:
+        values = {old: _get(MATCHES, system, old) for old, _ in moves}
+        changes = {old: _GONE for old, value in values.items() if value is not None}
+        changes.update({new: values[old] for old, new in moves if _game_id(values[old])})
+        if not changes:
             return
-        changes = {old: _GONE, **({new: value} if _game_id(value) else {})}
         _apply(_ledger(MATCHES, system), changes)
         _write(_key(system, MATCHES), lambda data: _apply(data, changes))
+
+
+def move_roms(system, moves):
+    """Hand each renamed ROM's scrape state over, for (old, new) of moves: new gets old's manual match, and the rest of
+    old's state (non-game, kept for later, unknown, not-offered media, hashes) is forgotten: it was about another file."""
+    move_matches(system, moves)
+    clear_reviewed(f"{system}/{old}" for old, _ in moves)
+    for old, _ in moves:
+        mark_nomedia(system, old, ())
+        forget_hashes(system, old)
+    flush()
 
 
 def is_unknown(system, rom):
@@ -265,8 +282,8 @@ def unknown():
 
 
 def mark_nomedia(system, rom, types):
-    """Remember the media types ScreenScraper's last answer for a ROM didn't offer (none forgets it); the ledger is
-    written by flush."""
+    """Remember the media types ScreenScraper's last answer for a ROM didn't offer or gave no usable file for (none
+    forgets it); the ledger is written by flush."""
     with _lock:
         _mark(NOMEDIA, system, rom, sorted(types) or _GONE)
 
@@ -332,22 +349,48 @@ def unkeep(keys):
             _change_notgames(lambda data: _without_kept(data, keys))
 
 
+def mark_notgames(system, infos):
+    """Mark ROMs non-games ({rom: info}), in one write (a new mark: its kept-for-later mark goes)."""
+    marks = {f"{system}/{rom}": info for rom, info in infos.items()}
+
+    def change(data):
+        data.update(marks)
+        _without_kept(data, set(marks))
+    if marks:
+        _change_notgames(change)
+
+
 def mark_notgame(system, rom, info):
     """Mark a ROM a non-game (a new mark: its kept-for-later mark goes)."""
-    def change(data):
-        data[f"{system}/{rom}"] = info
-        _without_kept(data, {f"{system}/{rom}"})
-    _change_notgames(change)
+    mark_notgames(system, {rom: info})
+
+
+def _clear_notgames(keys):
+    """Take ROMs ("system/rom") off the non-games, and their kept-for-later marks with them, in one write."""
+    with _lock:
+        hit = keys & (set(notgames()) | kept())
+        if hit:
+            def change(data):
+                for k in hit:
+                    data.pop(k, None)
+                _without_kept(data, hit)
+            _change_notgames(change)
 
 
 def clear_notgame(system, rom):
     """Take a ROM off the non-games, and its kept-for-later mark with it."""
-    def change(data):
-        data.pop(f"{system}/{rom}", None)
-        _without_kept(data, {f"{system}/{rom}"})
+    _clear_notgames({f"{system}/{rom}"})
+
+
+def clear_reviewed(keys):
+    """Take ROMs ("system/rom") off the review lists (non-games, kept-for-later and unknown): one write of the non-games
+    and one of each system's unknown ledger."""
+    keys = set(keys)
     with _lock:
-        if f"{system}/{rom}" in _notgames() or f"{system}/{rom}" in kept():
-            _change_notgames(change)
+        _clear_notgames(keys)
+        for key in sorted(keys):
+            _mark(UNKNOWN, *key.split("/", 1), _GONE)
+        _flush(UNKNOWN)
 
 
 class _Snapshot:

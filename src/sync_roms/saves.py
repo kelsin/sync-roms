@@ -189,6 +189,8 @@ def scan(base, layout_name, layout, systems, retroarch_dir=None):
                 if shared:  # a NextUI state keeps the ROM's extension ("Game.zip.state")
                     found = (stems.get(stem) or stems.get(retroarch_name(stem)[:-4], set())) & shared
                 else:
+                    if _minui(layout) and stem not in stems and (alt := retroarch_name(stem)[:-4]) in stems:
+                        stem = alt  # a NextUI state keeps the ROM's extension ("Game.gba.state")
                     found = {system} if system else stems.get(stem, set())
                     if system and in_rom_folders and system not in stems.get(stem, set()):
                         found = set()
@@ -387,7 +389,8 @@ def _card(args, what):
     if not args.card:
         adb.require(mounted=True)
     try:
-        target = android.resolve(args.card, cards, catalog["layouts"]["esde"]["roms_dir"])
+        target = android.resolve(args.card, cards, catalog["layouts"]["esde"]["roms_dir"],
+                                 getattr(args, "dry_run", False))
     except adb.AdbError as e:
         ui.fail(f"Lost the connection to the device: {e}", 1)
     device, layout_name = _saved_setup(cards, target.card, catalog)
@@ -505,8 +508,9 @@ def _stash(args, base, card, layout_name, layout, catalog):
     for (system, stem), e in picked:
         # a Pickles stash holds one ROM dir: same-named saves of two folders stay apart
         groups.setdefault((system, stem, e["core"], e.get("rel")), []).append(e)
+    now = datetime.datetime.now()  # one time for the run, so its stashes stay one run
     for (system, stem, core, _), entries in groups.items():
-        folder = write_stash(card, layout_name, system, stem, core, entries, dry_run=args.dry_run)
+        folder = write_stash(card, layout_name, system, stem, core, entries, now=now, dry_run=args.dry_run)
         if args.dry_run:
             print(ui.dim(f"  {folder}: {', '.join(e['name'] for e in entries)}"))
     done = f"{len(picked)} file(s) of {len({(k[0], k[1], k[3]) for k in groups})} game(s)"

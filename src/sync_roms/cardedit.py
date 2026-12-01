@@ -107,21 +107,25 @@ def _picks_stamp(name):
 def match_counts(name, setup, systems, memo):
     """{system bucket: rows its games list shows} while a tag filter is on, else None; None for a system that is full
     or can't be listed. Counted as the list groups its rows (discs and records under their lead), so it equals the
-    list's own count. memo: a dict the caller keeps; the counts are worked out again only when the filter, the tags,
-    the card's picks (_picks_stamp) or the storage cache changed."""
+    list's own count. memo: a dict the caller keeps; every count is worked out again when the filter, the tags or the
+    storage cache changed, and a system's alone when its picks (its _picks_stamp entry) did."""
     if not tagui.FILTER.describe():
         return None
     data = tags.load()  # kept in the memo and compared with `is`: an id could be reused by a replacement
-    stamp = (inventory.version(), frozenset(tagui.FILTER.required), frozenset(tagui.FILTER.excluded), tagui.FILTER.untagged,
-             _picks_stamp(name))
+    stamp = (inventory.version(), frozenset(tagui.FILTER.required), frozenset(tagui.FILTER.excluded), tagui.FILTER.untagged)
     if memo.get("stamp") != stamp or memo.get("tags") is not data:
-        picks, out = cardpicks.CardPicks(name, setup), {}
-        for s in systems:
+        memo["stamp"], memo["tags"], memo["counts"], memo["sys"] = stamp, data, {}, {}
+    mine = {bucket: entry for bucket, *entry in _picks_stamp(name)}
+    stale = [s for s in systems if s["bucket"] not in memo["counts"] or memo["sys"].get(s["bucket"]) != mine.get(s["bucket"])]
+    if stale:
+        picks, out = cardpicks.CardPicks(name, setup), dict(memo["counts"])
+        for s in stale:
             try:
                 out[s["bucket"]] = None if picks.full(s["bucket"]) else len(shown_rows(picks.system(s), tagui.FILTER.keep))
             except s3.ERRORS:
                 out[s["bucket"]] = None
-        memo["stamp"], memo["tags"], memo["counts"] = stamp, data, out
+            memo["sys"][s["bucket"]] = mine.get(s["bucket"])
+        memo["counts"] = out
     return memo["counts"]
 
 
@@ -208,12 +212,14 @@ class FullSizes:
 
     def __init__(self, card, systems):
         self.card, self.systems = card, systems
-        self.version, self.done, self.sizes = LOADING, None, {}
+        self.version, self.done, self.sizes, self.gen = LOADING, None, {}, 0
 
-    def _load(self, done):
+    def _load(self, done, gen):
         try:
             with ui.silent_thread():
                 for s in self.systems:
+                    if gen != self.gen:  # a newer worker took over
+                        return
                     done.put((s["bucket"], budget.full_usage(self.card, s)))
         except (Exception, SystemExit):  # storage can't be read: the rest stay not worked out
             pass
@@ -224,7 +230,8 @@ class FullSizes:
         changed, version = False, inventory.version()
         if version != self.version:
             self.version, self.done, self.sizes, changed = version, queue.Queue(), {}, True
-            _spawn(lambda done=self.done: self._load(done))
+            self.gen += 1
+            _spawn(lambda done=self.done, gen=self.gen: self._load(done, gen))
         while True:
             try:
                 bucket, usage = self.done.get_nowait()
@@ -377,8 +384,11 @@ def _card_list(name, setup, to_fetch, card_match, on_guest):
             elif key == CLEAR_KEY:
                 tagui.handle_key(CLEAR_KEY, ())
             elif key == COLLECTIONS_KEY:
+                before = store.saved_card(name).get("collections")
                 chosen = pick_collections(name, {s["bucket"] for s in can_play(catalog["systems"], setup)},
                                           lambda: card_status(name, setup, systems, to_fetch), setup)
+                if chosen and store.saved_card(name).get("collections") != before:  # its toggles change every count
+                    usages, version = budget.system_usages(card_entry(name, setup), playable), inventory.version()
                 if chosen:
                     edit_set(name, chosen, setup, to_fetch, usages)
                 changed = ALL
@@ -821,7 +831,7 @@ def _work_out(picks, shown, others, card_usages, to_fetch, variant=None):
     parts = list(usages.values())  # without BIOS: it is added once, with the shown systems', in _status
     costs = {sp.bucket: budget.game_costs(card, sp.system, [r[1] for r in sp.rows]) for sp in shown}
     return {"others": budget.Usage(sum(p.bytes for p in parts), sum(p.count for p in parts), any(p.partial for p in parts)),
-            "picked": [x for x in others if budget.picked(usages[x["bucket"]])],
+            "picked": [x for x in others if budget.picked(usages[x["bucket"]])], "off": store.systems_off(card),
             "costs": {b: c for b, (c, _) in costs.items()}, "partial": {b: p for b, (_, p) in costs.items()},
             "fetch": budget.card_fetch_bytes(card, others, to_fetch) if to_fetch else None}
 
@@ -829,7 +839,7 @@ def _work_out(picks, shown, others, card_usages, to_fetch, variant=None):
 def _status(work, now, capacity, to_fetch):
     """A games list's status_of: _work_out's rest of the card plus the shown systems as they are now, now being
     [(SystemPicks, {bucket key: synced})], with the BIOS of every system with something picked counted once."""
-    picked = [(sp, [k for k, st in states.items() if st]) for sp, states in now]
+    picked = [(sp, [k for k, st in states.items() if st and sp.bucket not in work["off"]]) for sp, states in now]
     bios = budget.bios_usage(work["picked"] + [sp.system for sp, keys in picked if keys])
     mine = sum(work["costs"][sp.bucket].get(k, 0) for sp, keys in picked for k in keys)
     partial = work["others"].partial or bios.partial or any(keys and work["partial"][sp.bucket] for sp, keys in picked)
@@ -861,7 +871,7 @@ def _variant_mark(picks, key, on_card=None):
     """The row column marking a game one of whose variants is on the card (blank otherwise). on_card: picks.on_card,
     or a quicker answer from states already worked out."""
     on_card = on_card or picks.on_card
-    on = any(on_card(v["bucket"]) for v in picks.variants.get(key, ()))
+    on = any(on_card(v["bucket"]) for v in picks.variants.get(key, ()) if picks.plays(v["bucket"]))
     return ("  🔀 variant", "cyan") if on else ("", "dim")
 
 
@@ -873,7 +883,10 @@ def _locked_note(sp, key):
 def _toggle_variant(picks, key, title):
     """v on a game row: toggle its variant on the card, picked from a list when it has several. The variant's system
     bucket, or None when none was."""
-    found = picks.variants.get(key, [])
+    found = [v for v in picks.variants.get(key, []) if picks.plays(v["bucket"])]
+    if not found and picks.variants.get(key):
+        edit.note("ℹ️  This card's device doesn't play the variant's system.")
+        return None
     if len(found) > 1:
         all_found, frozen, at = found, None, None  # at: the highlighted variant's place in all_found
         while True:  # t edits the highlighted variant's tags, then the list opens again on its row
@@ -943,6 +956,11 @@ def _games_pass(title, shown, picks, sps, files_of, start, work, capacity, to_fe
         """picks.on_card, from this pass's states where the key's system has them."""
         b = key.partition("/")[0]
         return bases[b].get(key, False) if b in bases else picks.on_card(key)
+    live = [session["sel"]]  # the list's latest states, which status() is given on every change
+
+    def note_on_card(key):
+        """on_card, from the list's live states for the rows shown in this pass."""
+        return live[0][index[key]] if key in index else on_card(key)
     tag_marks = tagui.column(keys)
     extras = [(_row_extras(sp, work, k) + [_variant_mark(picks, k, on_card)]
                if sp else [("", "dim")] * 2 + [languages.column(k)] + [("", "dim")] * 2) + [tag]
@@ -970,11 +988,13 @@ def _games_pass(title, shown, picks, sps, files_of, start, work, capacity, to_fe
         return out
 
     def status(state):
+        live[0] = state
         moved = switched(state)
         now = []
         for b, sp in sps.items():
-            states = dict(bases[b])
+            states = bases[b]
             if b in moved:
+                states = dict(states)
                 states.update(sp.changes(moved[b][0], bases[b], moved[b][1]))
             now.append((sp, states))
         return _status(work, now, capacity, to_fetch)
@@ -987,7 +1007,7 @@ def _games_pass(title, shown, picks, sps, files_of, start, work, capacity, to_fe
         result = picker.filter_list(
             title, [r[3] for r in shown], multi=True, initial=[start[k] for k in keys], **cols.kwargs(extras), status=status,
             row_note=lambda i: edit.variant_line(keys[i], picks.variants, picks.parents, picks.system_names,
-                                                 picks.on_card),
+                                                 note_on_card, picks.plays),
             session=session, note_text=lambda i: edit.note_text(sp_of[i].games, keys[i]),
             on_note=lambda i, text: edit.save_note(
                 sp_of[i].games, keys[i], text,

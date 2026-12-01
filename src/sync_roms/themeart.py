@@ -445,8 +445,8 @@ def describe_esde(layout_name, base, arts, keep=False):
 
 def update_storage(dry_run=False):
     """Replace storage's Art Book Next archive with one of the theme's latest commit. Returns an exit code."""
-    if runtime.ROOT and not os.path.isdir(runtime.ROOT):
-        ui.warn(f"The storage folder {runtime.ROOT} isn't there (is it mounted?)")
+    if problem := s3.root_problem():
+        ui.warn(problem)
         return 1
     try:
         with github.get(f"https://api.github.com/repos/{ESDE_REPO}/commits/HEAD", "application/vnd.github.sha") as r:
@@ -651,14 +651,14 @@ def install_spruce(base, arts, owned, keep=False):
     and remove the pictures of each collection in owned that has none now. Other files there are left alone.
     Returns whether files changed."""
     changed = False
+    for path in _spruce_stale(base, arts, owned, keep):  # before the art is written: a card that ignores case has one file for Favs and favs
+        os.remove(path)
+        changed = True
     for folder in SPRUCE_FOLDERS:
         for name, png in arts.items():
             for size in SPRUCE_SIZES:
                 with open(_spruce_source(png, size, folder), "rb") as f:
                     changed |= cardfs.write_bytes(os.path.join(base, folder, size, f"{name}.png"), f.read())
-    for path in _spruce_stale(base, arts, owned, keep):
-        os.remove(path)
-        changed = True
     return changed
 
 

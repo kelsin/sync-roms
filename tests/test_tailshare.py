@@ -40,8 +40,10 @@ class Tailscale(helpers.DataDir):
         self.enterContext(mock.patch.object(tailshare.subprocess, "run", self.run_cmd))
         self.html = "page"
         self.games_html = "../collections/"
+        self.games_links = []
 
         def update_local(page, games_dir, collections_url="../"):
+            self.games_links.append(collections_url)
             path = os.path.join(games_dir, "index.html")
             try:
                 with open(path) as f:
@@ -150,10 +152,32 @@ class Share(Tailscale):
         self.assertEqual(tailshare.share(), (LINK, True, False))
         self.assertEqual(self.writes, [])
 
+    def test_share_fails_before_replacing_the_collections_page_when_the_games_page_cannot_be_built(self):
+        art = os.path.join(os.path.dirname(self.page), "art")
+        os.makedirs(art)
+        with open(self.page, "w") as f:
+            f.write("old")
+        with open(os.path.join(art, "a.webp"), "w") as f:
+            f.write("art")
+
+        def unreachable(*a, **kw):
+            raise OSError("storage unreachable")
+        with mock.patch.object(games_page, "update_local", unreachable):
+            with self.assertRaises(OSError):
+                tailshare.share()
+        with open(self.page) as f:
+            self.assertEqual(f.read(), "old")
+        self.assertEqual(os.listdir(art), ["a.webp"])
+        self.assertEqual(self.writes, [])
+
     def test_share_writes_the_redirect_to_the_games_page(self):
         tailshare.share()
         with open(os.path.join(tailshare.SHARE_DIR(), "index.html"), encoding="utf-8") as f:
-            self.assertIn('url=games/"', f.read())
+            self.assertIn('url=games/index.html"', f.read())
+
+    def test_share_links_the_pages_to_their_index_files(self):
+        tailshare.share()
+        self.assertEqual(self.games_links, ["../collections/index.html"])
 
     def test_trailing_slash_mount_counts(self):
         self.running()

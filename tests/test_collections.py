@@ -217,6 +217,20 @@ class Selection(DataDir):
         gba = next(s for s in store.load_manifest(store.all_card_names())["systems"] if s["bucket"] == "gba")
         self.assertEqual(sorted(g["bucket"] for g in gba["games"]), ["gba/Ruby.zip", "gba/Zelda.zip"])
 
+    def test_every_card_keeps_its_own_excluded_and_systems_off_in_the_mirror_list(self):
+        self.write_json("cards.json", {
+            "a": {"collections": ["favs"], "excluded": {"gba": ["gba/Ruby.zip", "gba/B.zip"]}, "systems_off": ["nes"],
+                  "games": {"nes": [{"bucket": "nes/N.zip"}], "snes": {"full_system": True}}},
+            "b": {"games": {"gba": [{"bucket": "gba/B.zip"}]}},
+            "c": {"games": {"snes": [{"bucket": "snes/S.zip"}]}, "systems_off": ["snes"]}})
+        by = {s["bucket"]: s for s in store.load_manifest(store.all_card_names())["systems"]}
+        self.assertEqual([g["bucket"] for g in by["gba"]["games"]], ["gba/B.zip"])
+        self.assertEqual([g["bucket"] for g in by["psx"]["games"]],
+                         ["psx/FF7.m3u", "psx/FF7 (Disc 1).chd", "psx/FF7 (Disc 2).chd"])
+        self.assertEqual(by["nes"]["games"], [])
+        self.assertTrue(by["snes"]["full_system"])
+        self.assertEqual(by["snes"]["games"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

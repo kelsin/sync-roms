@@ -265,14 +265,16 @@ def card_locked_games(entry, collections_by_id, excluded=None):
     excluded: {system bucket: [keys]} whose keys a collection's games leave out (surprises are never left out)."""
     from . import surprise  # surprise imports store
     ids = entry.get("collections") if isinstance(entry, dict) else None
-    locked = {}
+    locked, have = {}, {}
 
     def add(game, label, skip=()):
         parsed = _game_keys(game)
         if parsed:
             seen = locked.setdefault(parsed[0], [])
+            keys = have.setdefault(parsed[0], set())
             for key in parsed[1]:
-                if key not in skip and all(g["bucket"] != key for g in seen):
+                if key not in skip and key not in keys:
+                    keys.add(key)
                     seen.append({"title": game.get("title"), "bucket": key, "from": label})
 
     from . import themeart  # here: themeart imports store
@@ -357,28 +359,23 @@ def load_catalog():
 def load_manifest(card_names=(), keep_off=False):
     """Systems, devices and layouts from the repo, joined with the games of the named cards (their picks and full
     systems, plus the games of their collections and, with Surprise on, their current surprises) and the
-    device-system overlay. No cards means no games. A one-card manifest empties the card's systems_off, unless
-    keep_off."""
+    device-system overlay. No cards means no games. Each card's excluded games leave its own list and collections,
+    and its systems_off bring nothing from it, unless keep_off."""
     cards = load_cards()
     manifest = {name: repo_json(name) for name in ("layouts", "systems", "devices")}
-    lists = [card_games(n, cards) for n in card_names]
-    merge_lists(manifest["systems"], lists)
-    if len(card_names) == 1:
-        excluded = card_excluded(card_names[0], cards)
-        for s in manifest["systems"]:
-            skip = excluded.get(s["bucket"], ())
-            s["games"] = [g for g in s["games"] if g.get("bucket") not in skip]
     from . import collections
     by_id = {c["id"]: c for c in collections.load_collections()}
-    one = card_names[0] if len(card_names) == 1 else None
+    lists, locked = [], []
     for n in card_names:
-        merge_locked(manifest["systems"], card_locked_games(cards.get(n) or {}, by_id,
-                                                            card_excluded(n, cards) if n == one else None))
-    if one and not keep_off:
-        off = systems_off(cards.get(one))
-        for s in manifest["systems"]:
-            if s["bucket"] in off:
-                s["games"], s["full_system"] = [], False
+        ex, off = card_excluded(n, cards), set() if keep_off else systems_off(cards.get(n))
+        lists.append({system: [g for g in games if not isinstance(g, dict) or g.get("bucket") not in ex.get(system, ())]
+                      if isinstance(games, list) else games
+                      for system, games in card_games(n, cards).items() if system not in off})
+        locked.append({system: games for system, games in card_locked_games(cards.get(n) or {}, by_id, ex).items()
+                       if system not in off})
+    merge_lists(manifest["systems"], lists)
+    for one in locked:
+        merge_locked(manifest["systems"], one)
     apply_device_overlay(manifest["devices"], manifest["systems"], load_overlay())
     return manifest
 

@@ -227,7 +227,7 @@ def save(working, found):
             colls.delete_collection(cid)
             colls.remove_from_cards(cid)
         else:
-            colls.save_collection({"id": cid, **working[cid]})
+            colls.save_collection({"id": cid, **working[cid]}, backup=True)
     edit.note(ui.green(f"💖 Saved to {colls.collections_dir()}"))
     return True
 

@@ -39,24 +39,32 @@ def _records(bucket):
     return sorted(k for k in tags.load()["games"] if k.partition("/")[0] == bucket)
 
 
-def pool(system):
-    """{key: title} of every game of the system that has no record and isn't a file of a tagged game (see the module
-    docstring)."""
-    bucket = system["bucket"]
+def covered_keys():
+    """The keys of every record and the files toggled with them."""
     covered = set()
     for key, rec in tags.load()["games"].items():
         covered.add(key)
         covered.update(rec.get("files", ()))
-    out = {}
-    for unit in surprise.units(system, inventory.files(f"{bucket}/", sizes=False), set(system["bios"]["files"])):
-        if not covered.intersection(unit):
-            out[unit[0]] = _title(unit[0])
-    return out
+    return covered
 
 
-def untagged(system):
-    """How many games of the system's pool have no tags."""
-    return sum(1 for k in pool(system) if tags.record(k) is None)
+def _pool_keys(system, covered=None):
+    """The first key of each of the system's games that has no record and isn't a file of a tagged game."""
+    if covered is None:
+        covered = covered_keys()
+    units = surprise.units(system, inventory.files(f"{system['bucket']}/", sizes=False), surprise.bios_names(system))
+    return [unit[0] for unit in units if not covered.intersection(unit)]
+
+
+def pool(system):
+    """{key: title} of every game of the system that has no record and isn't a file of a tagged game (see the module
+    docstring)."""
+    return {k: _title(k) for k in _pool_keys(system)}
+
+
+def untagged(system, covered=None):
+    """How many games of the system's pool have no tags (covered: covered_keys(), when counting several systems)."""
+    return len(_pool_keys(system, covered))
 
 
 def _genre_tags(mapping, genre):

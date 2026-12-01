@@ -73,10 +73,36 @@ def missing(e):
         isinstance(e, ClientError) and e.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"))
 
 
+_root_checked = None  # the storage folder check_root found holding storage (or new and empty), so it isn't listed again
+
+
 def check_root():
-    """Raise FileNotFoundError when the storage folder is set but missing (an unmounted share, not a missing file)."""
-    if runtime.ROOT and not os.path.isdir(runtime.ROOT):
-        raise FileNotFoundError(f"{runtime.ROOT} is missing")
+    """Raise FileNotFoundError when the storage folder is set but missing, or empty, not a mount point and known to have
+    held storage (the storage cache of this folder lists files): an unmounted share whose mount point folder stays,
+    not a missing file. An empty folder without that is new storage (the shared-file mirror isn't evidence: its tags
+    come from whatever storage was used before)."""
+    global _root_checked
+    root = runtime.ROOT
+    if root and not os.path.isdir(root):
+        raise FileNotFoundError(f"{root} is missing")
+    if not root or root == _root_checked:
+        return
+    from . import inventory  # imported here: it imports this module
+    with os.scandir(root) as entries:
+        empty = all(junk(e.name) for e in entries)
+    tree = inventory.current()
+    if empty and not os.path.ismount(root) and tree and tree.files:
+        raise FileNotFoundError(f"{root} is empty")
+    _root_checked = root
+
+
+def root_problem():
+    """The message for a storage folder check_root refuses (missing, or an empty unmounted share), else None."""
+    try:
+        check_root()
+    except FileNotFoundError as e:
+        return f"The storage folder {e} (is the share mounted?)"
+    return None
 
 
 def read_root():
@@ -305,13 +331,15 @@ def _download_known(key, f, known, callback, wrote):
     return False
 
 
-def download(job, callback=None, wrote=None):
-    """callback(bytes) is called as data arrives, wrote(bytes) as it is written to disk."""
+def download(job, callback=None, wrote=None, storage=False):
+    """callback(bytes) is called as data arrives, wrote(bytes) as it is written to disk. storage reads storage itself,
+    past the mirror, without switching the mirror off for the other threads (mirroring.storage_reads does)."""
     key, path, size = job
+    root = runtime.ROOT if storage else read_root()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
-        if read_root():
-            with open(safe_join(read_root(), key), "rb") as fin, open(path + ".part", "wb") as f:
+        if root:
+            with open(safe_join(root, key), "rb") as fin, open(path + ".part", "wb") as f:
                 out = FlushingWriter(f, wrote, os.fstat(fin.fileno()).st_size)
                 while chunk := fin.read(1024 * 1024):
                     if callback:
@@ -343,10 +371,11 @@ def get_text(key):
     return s3_client().get_object(Bucket=runtime.BUCKET, Key=key)["Body"].read().decode("utf-8")
 
 
-def get_bytes(key):
-    """A storage file's bytes, through the local mirror when a sync has one."""
-    if read_root():
-        with open(safe_join(read_root(), key), "rb") as f:
+def get_bytes(key, storage=False):
+    """A storage file's bytes, through the local mirror when a sync has one (storage: from storage itself, as in download)."""
+    root = runtime.ROOT if storage else read_root()
+    if root:
+        with open(safe_join(root, key), "rb") as f:
             return f.read()
     return s3_client().get_object(Bucket=runtime.BUCKET, Key=key)["Body"].read()
 
@@ -389,6 +418,12 @@ def list_with_etags(prefix):
             if not o["Key"].endswith("/")}
 
 
+def name_key(key):
+    """A key as storage tells names apart: a folder (a share may ignore case and Unicode form) finds any case or form
+    of a name, a bucket's keys are exact."""
+    return unicodedata.normalize("NFC", key).casefold() if runtime.ROOT else key
+
+
 def move_groups(moves):
     """(old key, new key) moves in groups that each run in order, so no move overwrites a file another still has to move:
     a chain (a → b, b → c) runs its last move first, and a cycle (a → b, b → a) first moves one file to a .part name
@@ -422,9 +457,9 @@ def parked(group):
     return group[0][1] if len(group) > 1 and group[-1][0] == group[0][1] else None
 
 
-def move_keys(moves):
+def move_keys(moves, done=None):
     """Move storage objects server-side: copy each (old key, new key), then delete the old one, in the order
-    move_groups gives. Returns the failure count."""
+    move_groups gives. Returns the failure count; done, a list, gets the moves that went through."""
     from . import inventory
     client = None if runtime.ROOT else s3_client(runtime.WRITE_PROFILE)
 
@@ -466,7 +501,7 @@ def move_keys(moves):
 
     groups = move_groups(moves)
     total, i, shown, left = sum(map(len, groups)), 0, 0, {}  # left: {parked key: error} of cycles that stopped part-way
-    failed, futs = 0, []
+    failed, futs, ok = 0, [], set()
     print(ui.bold(f"\n🚚 Moving {len(moves)} renamed file(s)"))
     ex = ThreadPoolExecutor(runtime.WORKERS)
     try:
@@ -476,6 +511,7 @@ def move_keys(moves):
                 i += 1
                 prog = ui.dim(f"[{i}/{total}]")
                 if error is None:
+                    ok.add(job)
                     print(f"  {prog} ✅ {job[0]} → {job[1]}")
                 else:
                     failed += 1
@@ -502,13 +538,25 @@ def move_keys(moves):
         except KeyboardInterrupt:
             print(ui.red("🛑 Aborted"))
             tell_parked(True)
-            inventory.flush()  # hard_exit skips the flush as sync-roms exits
             downloads.hard_exit()
         tell_parked(False)
         raise
     finally:
         ex.shutdown(wait=True, cancel_futures=True)
+    if done is not None:  # a cycle's first move went through both of its steps, by way of its parked name
+        done += [(old, new) for old, new in moves if (old, new) in ok or {(old, old + ".part"), (old + ".part", new)} <= ok]
     return failed
+
+
+def _remove(key):
+    """Delete a storage folder file: None when it is gone, else the error's message."""
+    try:
+        try:
+            os.remove(safe_join(runtime.ROOT, key))
+        except FileNotFoundError:  # already gone, as a bucket delete of a missing object succeeds
+            check_root()  # unless the share is unmounted
+    except OSError as e:
+        return str(e)
 
 
 def delete_keys(keys):
@@ -518,16 +566,11 @@ def delete_keys(keys):
     for i in range(0, len(keys), 1000):
         batch = keys[i:i + 1000]
         if runtime.ROOT:
-            for k in batch:
-                try:
-                    before = inventory.trusted([k])
-                    try:
-                        os.remove(safe_join(runtime.ROOT, k))
-                    except FileNotFoundError:  # already gone, as a bucket delete of a missing object succeeds
-                        check_root()  # unless the share is unmounted
-                    inventory.removed([k], before)
-                except OSError as e:
-                    errors.append({"Key": k, "Message": str(e)})
+            before = inventory.trusted(batch)
+            with ThreadPoolExecutor(STAT_WORKERS) as ex:  # each unlink is a round trip on a network share
+                results = list(zip(batch, ex.map(_remove, batch)))
+            errors += [{"Key": k, "Message": m} for k, m in results if m is not None]
+            inventory.removed([k for k, m in results if m is None], before)
             print(ui.dim(f"  deleted {min(i + 1000, len(keys))}/{len(keys)}"))
             continue
         out = s3_client(runtime.WRITE_PROFILE).delete_objects(

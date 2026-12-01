@@ -48,6 +48,13 @@ class Budget(DataDir):
         for games in ([g("gba/A.zip")], {"full_system": True}):
             self.assertEqual(tuple(self.usage({"games": {"gba": games}, "systems_off": ["gba"]}, "onion")), (0, 0, False))
 
+    def test_card_fetch_bytes_leaves_an_off_system_out(self):
+        every = lambda s, keys: set(keys)  # noqa: E731
+        for games in ([g("gba/A.zip")], {"full_system": True}):
+            card = {"layout": "other", "games": {"gba": games}}
+            self.assertGreater(budget.card_fetch_bytes(card, [GBA], every), 0)
+            self.assertEqual(budget.card_fetch_bytes({**card, "systems_off": ["gba"]}, [GBA], every), 0)
+
     def test_card_usage_has_no_bios_for_an_off_system(self):
         self.cache["BIOS/"] = {"BIOS/gba_bios.bin": 16}
         gba = {**GBA, "bios": {"files": ["gba_bios.bin"]}}
@@ -171,6 +178,14 @@ class Budget(DataDir):
         self.assertEqual(usages, {"gba": budget.system_usage(card, GBA), "gb": budget.system_usage(card, gb)})
         self.assertEqual(tuple(usages["gba"]), (100 + 3 + 200 + 400, 3, False))
 
+    def test_system_usages_computes_locked_games_once(self):
+        gb = {"bucket": "gb", "name": "GB"}
+        card = {"layout": "onion", "games": {"gba": [g("gba/A.zip")], "gb": [g("gb/T.gb")]}}
+        real, calls = store.card_locked_games, []
+        with mock.patch.object(store, "card_locked_games", lambda *a: calls.append(a) or real(*a)):
+            budget.system_usages(card, [GBA, gb])
+        self.assertEqual(len(calls), 1)
+
     def test_capacity(self):
         self.assertEqual(budget.card_capacity({"size": "512 GB"}), 512 * 10 ** 9)
         self.assertEqual(budget.card_capacity({"size": "1 TB"}), 10 ** 12)
@@ -219,6 +234,31 @@ class ScrapeIndex(DataDir):
         self.assertEqual(self.costs("gba/B.zip"), {"gba/B.zip": 200})
         self.tree = inventory.Tree("s", 0, {**SIZES, **SCRAPES, "scrapes/gba/onion/B.png": 4}, {})  # reset or update
         self.assertEqual(self.costs("gba/B.zip"), {"gba/B.zip": 204})
+
+    def test_a_system_listing_is_read_once_per_cache(self):
+        every = lambda s, keys: set(keys)  # noqa: E731
+        self.assertEqual(budget.fetch_bytes(GBA, ["gba/A.zip", "gba/B.zip"], every), 300)
+        self.assertEqual(budget.fetch_bytes(GBA, ["gba/C.zip"], every), 400)
+        self.costs("gba/A.zip")
+        self.assertEqual(self.asked.count("gba/"), 1)
+
+    def test_a_patch_refreshes_the_kept_listing(self):
+        every = lambda s, keys: set(keys)  # noqa: E731
+        self.assertEqual(budget.fetch_bytes(GBA, ["gba/D.zip"], every), 0)
+        inventory.wrote("gba/D.zip", 50)
+        self.assertEqual(budget.fetch_bytes(GBA, ["gba/D.zip"], every), 50)
+        self.assertEqual(self.costs("gba/D.zip"), {"gba/D.zip": 50})
+
+    def test_vita_extras_are_scanned_only_for_vita(self):
+        from sync_roms import vita
+        every = lambda s, keys: set(keys)  # noqa: E731
+        with mock.patch.object(vita, "extras", wraps=vita.extras) as scan:
+            budget.fetch_bytes(GBA, ["gba/A.zip"], every)
+            self.costs("gba/A.zip")
+            self.assertEqual(scan.call_count, 0)
+            self.tree = inventory.Tree("s", 1, {G: 1000, DLC: 300, **SIZES}, {})
+            self.assertEqual(budget.fetch_bytes(VITA, [G], every), 1300)
+            self.assertEqual(scan.call_count, 1)
 
 
 if __name__ == "__main__":

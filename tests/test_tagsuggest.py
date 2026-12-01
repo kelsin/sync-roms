@@ -62,6 +62,10 @@ class Suggest(unittest.TestCase):
         self.assertEqual(set(pool), {HERO_DX, HERO_EU, SHMUP, KICK, KICK_WORLD})  # a Beta isn't a candidate
         self.assertEqual(tagsuggest.untagged(SYSTEMS[0]), 5)
 
+    def test_untagged_doesnt_read_scraped_metadata(self):
+        with mock.patch.object(tagsuggest.scrape_plan, "load_metadata", side_effect=AssertionError("read")):
+            self.assertEqual(tagsuggest.untagged(SYSTEMS[0]), 5)
+
     def test_pool_skips_tagged_and_ignored_games_and_suggestions_skip_declined_ones(self):
         self.assertNotIn(HERO, tagsuggest.pool(SYSTEMS[0]))  # tagged
         helpers.touch(os.path.join(self.root, ignore.KEY), json.dumps({"nes": ["Kick (World).zip"]}))

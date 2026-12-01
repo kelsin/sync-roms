@@ -176,6 +176,20 @@ class Apply(helpers.DataDir):
         self.assertEqual(read(self.gba), before)
         self.assertIn('sort_savefiles_enable = "true"', read(self.cfg))
 
+    def test_apply_esde_rereads_gamelist_changed_while_waiting(self):
+        self.running["es-de"] = True
+        fresh = '<?xml version="1.0"?>\n<gameList>\n<game><playcount>7</playcount></game>\n</gameList>\n'
+
+        def confirm(*a, **k):
+            write(self.gba, fresh)  # ES-DE saved its gamelist as it quit
+            return True
+        with mock.patch.object(ui, "confirm", side_effect=confirm):
+            code, _, _ = self.run_apply(False)
+        self.assertEqual(code, 0)
+        text = read(self.gba)
+        self.assertIn("<playcount>7</playcount>", text)
+        self.assertIn("<label>mGBA</label>", text)
+
     def test_apply_esde_not_serving_card_skips_gamelists(self):
         write(os.path.join(self.esde, "settings", "es_settings.xml"),
               '<?xml version="1.0"?>\n<string name="ROMDirectory" value="/elsewhere" />\n')

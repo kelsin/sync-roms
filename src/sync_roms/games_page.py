@@ -133,7 +133,7 @@ def write_local(page_path, games_dir=None, collections_url="../"):
 
 def update_local(page_path, games_dir, collections_url="../"):
     """Build the local games page as write_local does, unless games_dir already holds exactly that index.html (pictures are
-    named by content, so the same page means the same pictures). True when written (missing or out of date)."""
+    named by their image's version, so the same page means the same pictures). True when written (missing or out of date)."""
     return _write(games_dir, collections_url, collections_page.rom_base() or None, only_if_changed=True, local=True)
 
 
@@ -142,6 +142,9 @@ def _write(out_dir, collections_url, base, local=False, only_if_changed=False):
     for name in TEMPLATE_FILES:
         with open(os.path.join(TEMPLATE_DIR, name), encoding="utf-8") as f:
             files[name] = f.read()
+    if local:
+        collections_page.check_ours(out_dir, lambda rel: rel in ("index.html", "page.css", "page.js") or (
+            rel.startswith("art/games/") and rel.count("/") == 2 and rel.endswith(".webp")))
     parent = os.path.dirname(os.path.abspath(out_dir))
     os.makedirs(parent, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent) as staging:
@@ -165,4 +168,6 @@ def _write(out_dir, collections_url, base, local=False, only_if_changed=False):
     store.write_text(os.path.join(out_dir, "index.html"), html)
     for name in ("page.css", "page.js"):
         store.write_text(os.path.join(out_dir, name), files[name])
+    if local:
+        store.write_text(os.path.join(out_dir, collections_page.MARKER), "")
     return True

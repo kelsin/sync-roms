@@ -238,6 +238,12 @@ class CardCmd(Cmd):
 
 
 class GamesTest(CardCmd):
+    def test_add_takes_the_game_out_of_the_cards_excluded_list(self):
+        store.update_card("SD", excluded={"gba": ["gba/X.zip"]})
+        self.assertEqual(self.run_cmd("games", "add", "gba", "X.zip")[0], 0)
+        self.assertEqual(store.card_excluded("SD"), {})
+        self.assertEqual([g["bucket"] for g in self.games()["gba"]], ["gba/X.zip"])
+
     def test_add_remove_and_dry_run(self):
         self.assertEqual(self.run_cmd("games", "add", "gba", "A.zip", "gba/B.zip")[0], 0)
         self.assertEqual([g["bucket"] for g in self.games()["gba"]], ["gba/A.zip", "gba/B.zip"])
@@ -742,6 +748,21 @@ class PlainCommands(unittest.TestCase):
                     mock.patch.object(external, "install_tools_command", return_value=installed):
                 self.assertEqual(self.run_cli("doctor", "--fix"), expect)
 
+    def test_doctor_reports_unlistable_root(self):
+        """A storage folder that can't be listed gets doctor's own `can't list` line, and the checks after it run."""
+        from sync_roms import external, s3
+        out = io.StringIO()
+        with mock.patch.object(runtime, "ROOT", self.tmp), mock.patch.object(s3, "_root_checked", None), \
+                mock.patch.object(commands, "check_data", lambda: []), \
+                mock.patch.object(external, "find_tool", lambda tool: "/bin/tool"), \
+                mock.patch.object(os, "scandir", side_effect=PermissionError("denied")), \
+                mock.patch.object(os, "listdir", side_effect=PermissionError("denied")), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(cli.run(["doctor"]), 1)
+        self.assertIn(f"storage folder: {self.tmp}", out.getvalue())
+        self.assertIn(f"can't list {self.tmp}: denied", out.getvalue())
+        self.assertIn("data files in", out.getvalue())
+
     def test_global_flags_any_position(self):
         from sync_roms import upload
         for argv in (["upload", "/x", "--root", "/r"], ["--root", "/r", "upload", "/x"]):
@@ -1026,6 +1047,21 @@ class DownloadsTest(unittest.TestCase):
             self.assertEqual(len(os.listdir(os.path.join(root, "gba"))), 12)
         self.assertEqual([line for line in out.getvalue().split("\n") if line.startswith("\x1b[2m")],
                          [f"\x1b[2m     gba/{i:02}.zip\x1b[0m" for i in range(10)] + ["\x1b[2m     … and 2 more\x1b[0m"])
+
+
+class MirrorCardsTest(DataDir):
+    def test_mirror_leaves_out_guest_cards_games(self):
+        store.write_cards({"mine": {"device": "full", "layout": "esde", "games": {"gba": [{"bucket": "gba/Mine.zip"}]}},
+                           "friend": {"device": "full", "layout": "esde", "guest": True,
+                                      "games": {"gba": [{"bucket": "gba/Seeded.zip"}]}}})
+        manifests = []
+        with tempfile.TemporaryDirectory() as root:
+            with mock.patch.object(mirroring, "mirror_wanted", side_effect=lambda m: manifests.append(m) or {}), \
+                    mock.patch.object(mirroring.downloads, "run_downloads", return_value=0), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                mirroring.refresh_mirror(root)
+        gba = next(s for s in manifests[0]["systems"] if s["bucket"] == "gba")
+        self.assertEqual([g["bucket"] for g in gba["games"]], ["gba/Mine.zip"])
 
 
 def etag(data):

@@ -126,7 +126,8 @@ def damaged(path):
 
 
 def hard_exit():
-    """Leave at once, without waiting for in-flight downloads (a second ^C)."""
+    """Save the storage cache's patches, then leave at once, without waiting for in-flight downloads (a second ^C)."""
+    inventory.flush()
     os._exit(130)
 
 

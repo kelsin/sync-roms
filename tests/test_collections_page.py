@@ -136,6 +136,22 @@ class Page(PageSetup):
         self.assertEqual([g["title"] for g in collections_page.page_data()["collections"][0]["games"]],
                          ["Super Mario World", "X"])
 
+    def test_malformed_metadata_drops_only_its_system(self):
+        def load(system, fresh=False):
+            return scrape_plan.parse_metadata('["x"]' if system == "gba" else json.dumps(
+                {"Super Mario World (USA).zip": {"name": "Super Mario World"}}), f"scrapes/{system}/metadata.json")
+        self.enterContext(mock.patch.object(scrape_plan, "load_metadata", load))
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "Super Mario World (USA)"},
+                         {"system": "gba", "bucket": "gba/x.gba", "title": "X"}])
+        for strict in (False, True):
+            with mock.patch.object(collections_page.ui, "warn") as warn:
+                meta = collections_page._metadata(["snes", "gba"], strict=strict)
+            self.assertEqual(meta["snes"]["Super Mario World (USA).zip"]["name"], "Super Mario World")
+            self.assertEqual(meta["gba"], {})
+            self.assertIn("gba: metadata.json is malformed", warn.call_args.args[0])
+        games = {g["title"] for g in collections_page.page_data()["collections"][0]["games"]}
+        self.assertEqual(games, {"Super Mario World", "X"})
+
     def test_unreachable_storage_means_no_years(self):
         self.enterContext(mock.patch.object(scrape_plan, "load_metadata", side_effect=SystemExit(2)))
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "S"}])
@@ -186,6 +202,11 @@ class Page(PageSetup):
         self.assertEqual(collections_page.page_data()["systems"]["zzz"], "zzz")
 
 
+def art_name(bucket, thumb):
+    """The 16 hex digits a game's pictures are named with."""
+    return hashlib.sha1((bucket + "\0" + os.path.basename(thumb)).encode()).hexdigest()[:16]
+
+
 def page_json(path):
     """The parsed page-data block of a written page."""
     with open(path, encoding="utf-8") as f:
@@ -217,8 +238,8 @@ class RomLinks(PageSetup):
     def test_render_links_to_the_local_games_page(self):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
         usersettings.save_settings({})
-        self.assertIn('"games": "games/"', collections_page.render())
-        self.assertIn('"games": "../games/"', collections_page.render(games="../games/"))
+        self.assertIn('"games": "games/index.html"', collections_page.render())
+        self.assertIn('"games": "../games/index.html"', collections_page.render(games="../games/index.html"))
 
     def test_public_data_has_no_urls(self):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
@@ -253,7 +274,7 @@ class Public(PageSetup):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
         out = self.enterContext(tempfile.TemporaryDirectory())
         collections_page.write_public(out)
-        h = hashlib.sha1(SMW.encode()).hexdigest()[:16]
+        h = art_name(SMW, self.thumb.return_value)
         data = page_json(os.path.join(out, "index.html"))
         self.assertEqual(data["collections"][0]["games"][0]["img"],
                          {"s": f"art/games/{h}-s.webp", "l": f"art/games/{h}-l.webp"})
@@ -272,7 +293,7 @@ class Public(PageSetup):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
         page = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "collections", "index.html")
         collections_page.write_page(page)
-        h = hashlib.sha1(SMW.encode()).hexdigest()[:16]
+        h = art_name(SMW, self.thumb.return_value)
         self.assertEqual(page_json(page)["collections"][0]["games"][0]["img"],
                          {"s": f"art/games/{h}-s.webp", "l": f"art/games/{h}-l.webp"})
         self.assertTrue(os.path.exists(os.path.join(os.path.dirname(page), "art", "games", f"{h}-l.webp")))
@@ -281,15 +302,50 @@ class Public(PageSetup):
         self.assertTrue(collections_page.update_page(page))
         self.assertFalse(os.path.exists(os.path.join(os.path.dirname(page), "art", "games")))
 
+    def test_never_replaces_folders_it_did_not_make(self):
+        self.thumb.return_value = self.png()
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        out = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name in ("art", "games"):
+            (out / name).mkdir()
+            (out / name / "my-photo.jpg").write_text("mine")
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            collections_page.write_page(str(out / "x.html"))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            games_page.write_local(str(out / "x.html"))
+        for name in ("art", "games"):
+            self.assertEqual((out / name / "my-photo.jpg").read_text(), "mine")
+        self.assertFalse((out / "x.html").exists())
+        (out / "art" / "my-photo.jpg").unlink()
+        (out / "games" / "my-photo.jpg").unlink()
+        for _ in range(2):  # its own folders (empty, then marked) are replaced
+            collections_page.write_page(str(out / "x.html"))
+            games_page.write_local(str(out / "x.html"))
+        self.assertTrue((out / "art" / collections_page.MARKER).exists())
+        self.assertTrue((out / "games" / collections_page.MARKER).exists())
+
+    def test_replaces_unmarked_folders_holding_only_page_files(self):
+        out = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (out / "art" / "games").mkdir(parents=True)
+        (out / "art" / "mario-box.webp").write_bytes(b"x")
+        (out / "art" / "games" / "0123-s.webp").write_bytes(b"x")
+        (out / "games" / "art" / "games").mkdir(parents=True)
+        for name in ("index.html", "page.css", "page.js", "art/games/0123-l.webp"):
+            (out / "games" / name).write_text("old")
+        collections_page.write_page(str(out / "x.html"))
+        games_page.write_local(str(out / "x.html"))
+        self.assertFalse((out / "art").exists())  # no art now: the old folder went
+        self.assertNotEqual((out / "games" / "index.html").read_text(), "old")
+
     def encodes(self, encode):
         return sum(1 for c in encode.call_args_list if c.args[0] == self.thumb.return_value)
 
-    def cached_thumb(self, tag="abc"):
+    def cached_thumb(self, tag="abc", colour="red"):
         from PIL import Image
         folder = os.path.join(store.cache_dir(), "preview-cache", "snes")
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, f"smw.{tag}.webp")
-        Image.new("RGB", (300, 150), "red").save(path)
+        Image.new("RGB", (300, 150), colour).save(path)
         return path
 
     def test_finished_pictures_are_kept_and_not_encoded_again(self):
@@ -301,7 +357,7 @@ class Public(PageSetup):
             out = self.enterContext(tempfile.TemporaryDirectory())
             collections_page.write_public(out)
             self.assertEqual(self.encodes(encode), 2)
-        h = hashlib.sha1(SMW.encode()).hexdigest()[:16]
+        h = art_name(SMW, self.thumb.return_value)
         self.assertTrue(os.path.exists(os.path.join(out, "art", "games", f"{h}-l.webp")))
 
     def test_a_replaced_image_is_encoded_again_and_old_pictures_go(self):
@@ -314,6 +370,39 @@ class Public(PageSetup):
             collections_page.write_public(self.enterContext(tempfile.TemporaryDirectory()))
         self.assertEqual(self.encodes(encode), 2)
         self.assertEqual([f for f in os.listdir(folder) if ".pg-" in f and f.startswith("smw.one.")], [])
+
+    def test_a_new_picture_version_rewrites_the_local_page(self):
+        self.thumb.return_value = self.cached_thumb("one")
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        page = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "index.html")
+        collections_page.write_page(page)
+        self.assertFalse(collections_page.update_page(page))
+        self.thumb.return_value = self.cached_thumb("two", "blue")
+        self.assertTrue(collections_page.update_page(page))
+        img = page_json(page)["collections"][0]["games"][0]["img"]
+        self.assertEqual(img["l"], f"art/games/{art_name(SMW, self.thumb.return_value)}-l.webp")
+        with open(os.path.join(os.path.dirname(page), img["l"]), "rb") as f, \
+                open(self.thumb.return_value[:-len(".webp")] + ".pg-l300q80.webp", "rb") as kept:
+            self.assertEqual(f.read(), kept.read())
+        self.assertFalse(collections_page.update_page(page))
+
+    def test_changed_collection_art_rewrites_the_local_page(self):
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        page = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "index.html")
+        with mock.patch.object(collections_page, "_art", lambda art_id, art_dir: self.collection_art(art_dir, b"one")):
+            collections_page.write_page(page)
+            self.assertFalse(collections_page.update_page(page))
+        with mock.patch.object(collections_page, "_art", lambda art_id, art_dir: self.collection_art(art_dir, b"two")):
+            self.assertTrue(collections_page.update_page(page))
+        with open(os.path.join(os.path.dirname(page), "art", "c-box.webp"), "rb") as f:
+            self.assertEqual(f.read(), b"two")
+
+    @staticmethod
+    def collection_art(art_dir, data):
+        os.makedirs(art_dir, exist_ok=True)
+        with open(os.path.join(art_dir, "c-box.webp"), "wb") as f:
+            f.write(data)
+        return {"box": "art/c-box.webp"}
 
     def test_unreadable_art_is_skipped(self):
         bad = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "bad.png")
@@ -489,8 +578,11 @@ class CommandTest(helpers.Cmd):
         self.enterContext(mock.patch.object(tags, "load", tag_data))
         self.opened = self.enterContext(mock.patch("webbrowser.open", return_value=True))
 
+        self.games_links = []
+
         def write_local(page, games_dir=None, collections_url="../"):
             games_dir = games_dir or os.path.join(os.path.dirname(page), "games")
+            self.games_links.append((games_dir, collections_url))
             os.makedirs(games_dir, exist_ok=True)
             with open(os.path.join(games_dir, "index.html"), "w") as f:
                 f.write("games")
@@ -509,11 +601,13 @@ class CommandTest(helpers.Cmd):
         self.assertEqual(path, os.path.join(store.data_dir(), "share", "collections", "collections", "index.html"))
         site = os.path.dirname(os.path.dirname(path))
         with open(os.path.join(site, "index.html"), encoding="utf-8") as f:
-            self.assertIn('url=games/"', f.read())
+            self.assertIn('url=games/index.html"', f.read())
         self.assertTrue(os.path.exists(os.path.join(site, "games", "index.html")))
+        self.assertEqual(self.games_links, [(os.path.join(site, "games"), "../collections/index.html")])
         with open(path, encoding="utf-8") as f:
             html = f.read()
         self.assertIn("Plumber Picks", html)
+        self.assertIn('"games": "../games/index.html"', html)
         self.assertNotIn('id="page-data">{}<', html)
         self.opened.assert_called_once_with(pathlib.Path(os.path.join(site, "index.html")).as_uri())
 
@@ -525,6 +619,14 @@ class CommandTest(helpers.Cmd):
             self.assertIn("Plumber Picks", f.read())
         self.assertFalse(os.path.exists(collections_page.DEFAULT_PATH()))
         self.opened.assert_called_once_with(pathlib.Path(out).as_uri())
+
+    def test_out_links_the_pages_to_their_index_files(self):
+        self.save("Plumber Picks")
+        out = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "my page.html")
+        self.assertEqual(self.page("--out", out), 0)
+        self.assertEqual(self.games_links, [(os.path.join(os.path.dirname(out), "games"), "../my%20page.html")])
+        with open(out, encoding="utf-8") as f:
+            self.assertIn('"games": "games/index.html"', f.read())
 
     def test_script_tag_escaped(self):
         self.save("</script><b>")

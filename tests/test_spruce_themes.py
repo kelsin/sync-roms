@@ -126,6 +126,40 @@ class Themes(helpers.StorageDir):
         self.assertTrue(self.exists(f"{PREFIX}{FOLDER}/config.json"))
         self.assertEqual(self.state()[NAME]["folder"], FOLDER)
 
+    def test_case_only_rename_in_a_folder_keeps_the_file(self):
+        self.put(runtime.SPRUCE_THEMES_STATE, json.dumps({NAME: {"updated_at": "old", "size": 10, "folder": FOLDER}}).encode())
+        self.put(f"{PREFIX}{FOLDER}/skin/BG-title.png")
+        self.archives[NAME] = (FOLDER, {"skin/bg-title.png": b"n"})
+        deleted = []
+        with mock.patch.object(s3, "delete_keys", deleted.extend):
+            self.assertEqual(self.run_update([asset()]), 0)
+        self.assertEqual(deleted, [])  # a share that ignores case holds the new file under the old name
+
+    def test_folder_renamed_only_in_case_isnt_swept(self):
+        self.put(runtime.SPRUCE_THEMES_STATE, json.dumps({NAME: {"updated_at": "old", "size": 10, "folder": FOLDER.lower()}}).encode())
+        self.put(f"{PREFIX}{FOLDER.lower()}/config.json")
+        self.archives[NAME] = (FOLDER, {"config.json": b"{}"})
+        deleted = []
+        with mock.patch.object(s3, "delete_keys", deleted.extend):
+            self.assertEqual(self.run_update([asset()]), 0, self.warned)
+        self.assertEqual(deleted, [])
+        self.assertEqual(self.state()[NAME]["folder"], FOLDER)
+
+    def test_case_only_rename_in_a_bucket_is_swept(self):
+        def unpack(archive, out):
+            self.put(os.path.join(out, "mnt", "SDCARD", "Themes", FOLDER, "skin", "bg-title.png"))
+            return FOLDER
+        archive = os.path.join(self.tmp.name, "a.7z")
+        with open(archive, "wb"):
+            pass
+        old = f"{PREFIX}{FOLDER}/skin/BG-title.png"
+        deleted = []
+        with mock.patch.object(s3, "delete_keys", deleted.extend), mock.patch.object(runtime, "ROOT", None), \
+                mock.patch.object(spruce_themes, "_unpack", unpack), \
+                mock.patch("sync_roms.upload.run_uploads", return_value=0), contextlib.redirect_stdout(io.StringIO()):
+            spruce_themes._refresh(asset(), archive, "", {NAME: {"folder": FOLDER}}, PREFIX, {old: 3})
+        self.assertEqual(deleted, [old])  # a bucket's keys are exact: the old name is another object
+
     def test_malformed_state_entry_is_ignored(self):
         self.put(runtime.SPRUCE_THEMES_STATE, json.dumps({"Bad.7z": {"size": 1}}).encode())
         self.assertEqual(self.run_update([]), 0)
@@ -303,7 +337,7 @@ class Pick(helpers.StorageDir):
         bodies = {"e1": b"old", "e2": b"new"}
         etag = ["e1"]
 
-        def download(job):
+        def download(job, storage=False):
             os.makedirs(os.path.dirname(job[1]), exist_ok=True)
             with open(job[1], "wb") as f:
                 f.write(bodies[etag[0]])
@@ -363,6 +397,11 @@ class Card(helpers.StorageDir):
         self.saved(spruce_theme="B")
         self.assertEqual(spruce_themes.wanted("c", ["A", "Z"]), ["A"])
         self.assertTrue(any("B" in w for w in self.warned))
+
+    def test_wanted_uses_given_listing(self):
+        self.themes(A=None)
+        with mock.patch.object(spruce_themes, "available", side_effect=AssertionError("listed again")):
+            self.assertEqual(spruce_themes.wanted("c", ["A", "Z"], have=["A"]), ["A"])
 
     def test_new_theme_recorded(self):
         self.themes(A=None)

@@ -8,24 +8,11 @@ RENAME_KEY = "r"
 PREFIX_KEY = "p"
 
 
-def _plain(game):
-    """A collection or surprise game as (system, {"title", "bucket", "files"?, "note"?}), or None when it isn't usable."""
-    if not isinstance(game, dict):
-        return None
-    system, bucket = game.get("system"), game.get("bucket")
-    if not (isinstance(system, str) and system and isinstance(bucket, str) and bucket):
-        return None
-    plain = {"title": game.get("title"), "bucket": bucket}
-    for key in ("files", "note"):
-        if game.get(key):
-            plain[key] = game[key]
-    return system, plain
-
-
 def export_entry(entry, collections_by_id):
     """A card as shared: its KEPT fields, with its collections' games and every surprise (on or off) flattened into
-    `games` under their system, skipping buckets already listed there. A collection game the card unticked
-    (in `excluded`) isn't flattened and stays excluded; a surprise is always flattened and leaves `excluded`. A full system gets none; unknown ids and malformed games are skipped. The input is not changed."""
+    `games` under their system, one entry per key (the bucket key with its note, then each of its files, as sync locks
+    them), skipping keys already listed there. A collection game's key the card unticked (in `excluded`) isn't
+    flattened and stays excluded; a surprise is always flattened and leaves `excluded`. A full system gets none; unknown ids and malformed games are skipped. The input is not changed."""
     out = {k: copy.deepcopy(entry[k]) for k in KEPT if k in entry}
     games = out.setdefault("games", {})
     if not isinstance(games, dict):
@@ -36,18 +23,25 @@ def export_entry(entry, collections_by_id):
         picks += [(g, True) for g in (collections_by_id.get(cid) or {}).get("games", [])]
     picks += [(g, False) for g in entry.get("surprises") or []]
     for game, from_collection in picks:
-        parsed = _plain(game)
+        parsed = store._game_keys(game)
         if not parsed:
             continue
-        system, plain = parsed
-        if from_collection and isinstance(unticked.get(system), list) and plain["bucket"] in unticked[system]:
+        system, keys = parsed
+        if from_collection and isinstance(unticked.get(system), list):
+            keys = [k for k in keys if k not in unticked[system]]
+        if not keys:
             continue
         have = games.setdefault(system, [])
-        if isinstance(have, list) and all(g.get("bucket") != plain["bucket"] for g in have if isinstance(g, dict)):
+        for key in keys:
+            if not (isinstance(have, list) and all(g.get("bucket") != key for g in have if isinstance(g, dict))):
+                continue
+            plain = {"title": game.get("title"), "bucket": key}
+            if key == game["bucket"] and game.get("note"):
+                plain["note"] = game["note"]
             have.append(plain)
             excluded = out.get("excluded")
             if isinstance(excluded, dict) and isinstance(excluded.get(system), list):
-                excluded[system] = [b for b in excluded[system] if b != plain["bucket"]]
+                excluded[system] = [b for b in excluded[system] if b != key]
                 if not excluded[system]:
                     del excluded[system]
                 if not excluded:

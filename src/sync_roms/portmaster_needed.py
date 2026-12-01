@@ -68,6 +68,18 @@ def remove_card(entries, folder, card):
         del entries[folder]
 
 
+def forget_missing_cards(entries):
+    """Take card names that are no longer in cards.json out of every entry (an entry with none left goes); whether
+    any went."""
+    known = set(store.load_cards())
+    changed = False
+    for folder, entry in list(entries.items()):
+        for card in [c for c in entry.get("cards") or [] if isinstance(c, str) and c not in known]:
+            changed = True
+            remove_card(entries, folder, card)
+    return changed
+
+
 def prune(entries):
     """Drop the entries whose game data storage now has; their titles. Nothing is dropped when storage can't be read."""
     try:
@@ -134,9 +146,11 @@ def done_command(card, ports, undo):
 def needed_command():
     """Print every port waiting for game data, with the cards that want it."""
     entries = load() or {}  # an unreadable file is left as it is: nothing is pruned from it or saved
+    changed = forget_missing_cards(entries)
     gone = prune(entries)
     if gone:
         print(ui.green(f"Game data now in storage: {', '.join(gone)}"))
+    if changed or gone:
         save(entries)
     if not entries:
         print("No ports are waiting for game data")

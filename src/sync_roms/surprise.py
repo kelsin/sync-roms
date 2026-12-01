@@ -131,6 +131,12 @@ def past_keys(bucket):
     return {k for k in recent(load_history(), datetime.date.today(), ttl_days()) if k.startswith(bucket + "/")}
 
 
+def bios_names(system):
+    """The file names of a system's BIOS files and BIOS ROM-folder zips (their paths carry folders)."""
+    bios = system["bios"]
+    return {posixpath.basename(f) for f in bios.get("files", []) + bios.get("rom_files", [])}
+
+
 def is_candidate(key, system, bios):
     """Whether the bucket key is a full English game: no BIOS, prototype, beta, demo, hack, re-release or compilation."""
     base = posixpath.basename(key)
@@ -228,7 +234,7 @@ def _pools(chosen_systems, taken, tag_keys=None):
             except s3.ERRORS as e:
                 ui.warn(f"Couldn't list {bucket} for surprises: {e}")
                 continue
-            found = units(s, keys, set(s["bios"]["files"]))
+            found = units(s, keys, bios_names(s))
             pools[bucket] = [u for u in found if not taken.intersection(u)
                              and (tag_keys is None or tag_keys.intersection(u))]
     return pools

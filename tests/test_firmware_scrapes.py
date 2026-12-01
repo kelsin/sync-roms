@@ -38,6 +38,20 @@ class ArcadeGamelistTest(unittest.TestCase):
         self.assertEqual(entries, {"1942.zip": {"name": "1942", "desc": "d"}})
 
 
+class SharedStemTest(unittest.TestCase):
+    def test_roms_sharing_a_stem_plan_each_media_file_once(self):
+        listing = {"scrapes/psx/covers/Game (USA).png": 5, "scrapes/psx/miximages/Game (USA).png": 6}
+        meta = {"Game (USA).cue": {"name": "G"}, "Game (USA).bin": {"name": "G"}}
+        for layout in ("esde", "muos"):
+            jobs, entries, _ = scrape_plan.plan_scrapes(layout, ["Game (USA).cue", "Game (USA).bin"], listing, meta,
+                                                        "/m", "/r", lambda rom: True)
+            paths = [p for _, p, _ in jobs]
+            self.assertTrue(paths, layout)
+            self.assertEqual(len(paths), len(set(paths)), layout)
+            if layout == "esde":  # gamelist entries stay per ROM
+                self.assertEqual(sorted(entries), ["Game (USA).bin", "Game (USA).cue"])
+
+
 class MuosPlanTest(unittest.TestCase):
     def plan(self, rels, root, **kw):
         return scrape_plan.plan_scrapes("muos", rels, LISTING, kw.get("meta", META), root, "/card/ROMS/gba", lambda rom: True)
@@ -419,7 +433,7 @@ class EsdeExtrasCleanTest(unittest.TestCase):
     def test_clean_leaves_old_esde_objects_alone(self):
         existing = {"scrapes/esde/themes/t/theme.xml": 1, "scrapes/esde/settings.json": 1,
                     "scrapes/esde/collections/custom-Fav.cfg": 1}
-        self.assertEqual(scrape_files.plan_clean(existing, {}, {})[:2], ([], []))
+        self.assertEqual(scrape_files.plan_clean(existing, {}, {})[:2], ([], {}))
 
 
 class EsdeExtrasSyncTest(unittest.TestCase):
@@ -673,6 +687,18 @@ class NextUIMediaTest(unittest.TestCase):
             self.assertEqual([os.path.relpath(p, base) for _, p, _ in plan["jobs"]],
                              [os.path.join("Roms", "Game Boy Advance (GBA)", ".media", "Game.png")])
             self.assertEqual(scrape_plan.apply_scrape_plan({**plan, "jobs": []}, base), (0, False))
+
+    def test_a_multi_disc_game_plans_art_only_for_its_playlist(self):
+        psx = {"name": "PlayStation", "bucket": "psx", "folders": {"nextui": "Sony PlayStation (PS)"}}
+        rels = ["Game.m3u", "Game (Disc 1).chd", "Game (Disc 2).chd"]
+        listing = {f"scrapes/psx/onion/{os.path.splitext(r)[0]}.png": 5 for r in rels}
+        with tempfile.TemporaryDirectory() as base:
+            plan = self.build(psx, rels, listing, base)
+            roms = os.path.join(base, "Roms", "Sony PlayStation (PS)")
+            self.assertEqual([os.path.relpath(p, roms) for _, p, _ in plan["jobs"]], [os.path.join(".media", "Game.png")])
+            for rel in ("Game/Game.m3u", "Game/Game (Disc 1).chd", "Game/Game (Disc 2).chd", ".media/Game.png"):
+                touch(os.path.join(roms, rel))
+            self.assertEqual(scrape_plan.stale_media("nextui", [psx], os.path.join(base, "Roms"), None, base), [])
 
     def test_a_pico8_cart_with_no_picture_is_its_own_art(self):
         with tempfile.TemporaryDirectory() as base:

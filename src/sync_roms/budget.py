@@ -8,15 +8,39 @@ Usage = namedtuple("Usage", "bytes count partial")
 
 
 # each system's scrapes listing indexed by ROM, and each ROM's scrape bytes per (layout, system), for one cache version
-_scrapes = {"version": None, "by_stem": {}, "costs": {}}
+_scrapes = {"version": None, "by_stem": {}, "costs": {}, "sizes": {}}
+
+
+def _fresh():
+    """inventory.version(), after emptying every _scrapes memo when it changed (or there is no cache)."""
+    version = inventory.version()
+    if version is None or version != _scrapes["version"]:
+        _scrapes.update(version=version, by_stem={}, costs={}, sizes={})
+    return version
+
+
+def _sizes(bucket):
+    """inventory.cached(f"{bucket}/"), kept for the cache version (never stored without a cache). Read-only: callers
+    must not change it."""
+    version = _fresh()
+    kept = _scrapes["sizes"]
+    if bucket in kept:
+        return kept[bucket]
+    sizes = inventory.cached(f"{bucket}/")
+    if sizes is not None and version is not None:
+        kept[bucket] = sizes
+    return sizes
+
+
+def _extras(system, keys, sizes):
+    """vita.extras for the Vita system, {} for any other (only Vita has them)."""
+    return vita.extras(keys, sizes) if system["bucket"] == vita.BUCKET else {}
 
 
 def _scrapes_by_stem(bucket):
     """The scrape_plan.scrape_index ({ROM stem: {media type: (key, size)}}) of the system's scrapes listing, or None
     when it isn't cached. Kept for the run until the cache changes (a patch, or a cache read again or rebuilt)."""
-    version = inventory.version()
-    if version is None or version != _scrapes["version"]:
-        _scrapes.update(version=version, by_stem={}, costs={})
+    version = _fresh()
     kept = _scrapes["by_stem"]  # read once: the full-size worker in cardedit may reset it from another thread
     if bucket in kept:
         return kept[bucket]
@@ -44,11 +68,11 @@ def game_costs(card, system, keys):
     if portmaster.skip(system, layout):
         return dict.fromkeys(keys, 0), False
     bucket = system["bucket"]
-    sizes = inventory.cached(f"{bucket}/")
+    sizes = _sizes(bucket)
     partial = sizes is None and bool(keys)
     sizes = sizes or {}
     sized = [k for k in keys if k in sizes]
-    extras = vita.extras(sized, sizes)
+    extras = _extras(system, sized, sizes)
     listed = set(sized)
     roms = {k: sizes[k] + sum(sizes[e] for e in extras.get(k, ()) if e not in listed) for k in sized}
     if layout not in scrape_plan.SCRAPE_LAYOUTS or not keys:
@@ -68,26 +92,30 @@ def _merged(card, systems):
     return {s["bucket"]: s for s in store.merge_lists([{"bucket": s["bucket"]} for s in systems], [card.get("games") or {}])}
 
 
-def _system_keys(card, system, games, collections_by_id):
+def _system_keys(card, system, games, locked):
     """The keys the card syncs of a system (games: its _merged entry), or None for a full system whose sizes aren't
-    cached yet."""
+    cached yet.
+    locked: store.card_locked_games of the card, computed once by the caller (None for a full system)."""
     bucket = system["bucket"]
     if games["full_system"]:
-        sizes = inventory.cached(f"{bucket}/")
+        sizes = _sizes(bucket)
         if sizes is None:
             return None
         return sorted(k for k in sizes if not k.endswith("/"))  # sync installs every file: exclusions don't apply
     skip = (card.get("excluded") or {}).get(bucket, ())
     keys = [g["bucket"] for g in games["games"] if g.get("bucket") and g["bucket"] not in skip]
-    locked = store.card_locked_games(card, collections_by_id, card.get("excluded") or {})
-    keys += [g["bucket"] for g in locked.get(bucket, ()) if g["bucket"] not in keys]
+    seen = set(keys)
+    for g in locked.get(bucket, ()):
+        if g["bucket"] not in seen:
+            seen.add(g["bucket"])
+            keys.append(g["bucket"])
     return keys
 
 
-def _system_usage(card, system, games, collections_by_id):
+def _system_usage(card, system, games, locked):
     if system["bucket"] in store.systems_off(card):
         return Usage(0, 0, False)
-    keys = _system_keys(card, system, games, collections_by_id)
+    keys = _system_keys(card, system, games, locked)
     if keys is None:
         return Usage(0, 0, True)
     if not keys:
@@ -100,18 +128,23 @@ def _collections_by_id():
     return {c["id"]: c for c in colls.load_collections()}
 
 
+def _locked(card, by_id):
+    return store.card_locked_games(card, by_id, card.get("excluded") or {})
+
+
 def system_usage(card, system):
     """Usage of one system on a card: its direct picks and full system, minus the card's exclusions
     (a full system ignores them, as sync does). Sizes not cached yet count as 0 and make the usage partial; a picked
     game not in storage (absent from a cached listing) counts as 0 and is not partial; a system with nothing picked is
     0 and not partial."""
-    return _system_usage(card, system, _merged(card, [system])[system["bucket"]], _collections_by_id())
+    by_id = _collections_by_id()
+    return _system_usage(card, system, _merged(card, [system])[system["bucket"]], _locked(card, by_id))
 
 
 def system_usages(card, systems):
     """{system bucket: Usage} for each of the systems."""
-    merged, by_id = _merged(card, systems), _collections_by_id()
-    return {s["bucket"]: _system_usage(card, s, merged[s["bucket"]], by_id) for s in systems}
+    merged, locked = _merged(card, systems), _locked(card, _collections_by_id())
+    return {s["bucket"]: _system_usage(card, s, merged[s["bucket"]], locked) for s in systems}
 
 
 def fetch_bytes(system, keys, to_fetch):
@@ -119,16 +152,18 @@ def fetch_bytes(system, keys, to_fetch):
     from the size cache."""
     if not keys:
         return 0
-    sizes = inventory.cached(f"{system['bucket']}/") or {}
+    sizes = _sizes(system["bucket"]) or {}
     keys = list(keys)
-    keys += [e for k in vita.extras(keys, sizes).values() for e in k if e not in keys]
+    have = set(keys)
+    keys += [e for k in _extras(system, keys, sizes).values() for e in k if e not in have]
     return sum(sizes.get(k, 0) for k in to_fetch(system, keys))
 
 
 def card_fetch_bytes(card, systems, to_fetch):
     """fetch_bytes over every system the card syncs: how much of its ROMs a sync would download."""
-    merged, by_id = _merged(card, systems), _collections_by_id()
-    return sum(fetch_bytes(s, _system_keys(card, s, merged[s["bucket"]], by_id), to_fetch) for s in systems)
+    merged, locked, off = _merged(card, systems), _locked(card, _collections_by_id()), store.systems_off(card)
+    return sum(fetch_bytes(s, _system_keys(card, s, merged[s["bucket"]], locked), to_fetch)
+               for s in systems if s["bucket"] not in off)
 
 
 def bios_usage(systems):

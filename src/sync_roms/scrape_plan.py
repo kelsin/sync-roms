@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
-from . import cardfs, downloads, frontend, inventory, portmaster, runtime, s3, shared, store, ui
+from . import cardfs, downloads, frontend, inventory, m3u, portmaster, runtime, s3, shared, store, ui
 
 
 # --- Scraped data (media, metadata) --------------------------------
@@ -178,10 +178,16 @@ def plan_scrapes(layout_name, rom_rels, listing, meta, media_root, rom_dir, pres
     """
     index = scrape_index(listing) if index is None else index
     jobs, entries, texts = [], {}, []
+    seen = set()  # ROMs sharing a stem (.cue and .bin) would plan the same file twice
 
     def add(key, root, rel, size):
         try:
-            jobs.append((key, join(root, rel), size))
+            path = join(root, rel)
+            if path is not None:  # scrape_cost joins to None: only sizes matter there
+                if path in seen:
+                    return
+                seen.add(path)
+            jobs.append((key, path, size))
         except ValueError as e:
             print(ui.yellow(f"  ⚠️  skipping {e}"))
     for rom in sorted(rom_rels):
@@ -420,7 +426,7 @@ def media_root_of(layout_name, system, base, es_dir):
 
 def gamelist_path(layout_name, system, es_dir, rom_dir):
     """The system's gamelist file in the layout, or None when the layout has none."""
-    if not GAMELIST_FILES[layout_name]:
+    if not GAMELIST_FILES.get(layout_name):
         return None
     gl = os.path.join(es_dir, "gamelists", esde_name(system, layout_name)) if layout_name in frontend.ESDE_LAYOUTS else rom_dir
     return os.path.join(gl, GAMELIST_FILES[layout_name])
@@ -439,7 +445,12 @@ def build_scrape_plan(layout_name, systems, data, rom_rels, dest_of, es_dir, pre
         rom_dir = dest_of(s)
         media_root = media_root_of(layout_name, s, base, es_dir)
         carts = s["bucket"] == "pico8" and layout_name in CART_LAYOUTS
-        jobs, entries, texts = plan_scrapes(layout_name, rom_rels.get(s["bucket"], ()), listing, meta,
+        rels = rom_rels.get(s["bucket"], ())
+        if layout_name == "nextui":  # a multi-disc game's discs sit in its folder, and only its playlist or cue is the entry
+            folders = m3u.game_folders([f"{s['bucket']}/{r}" for r in rels])
+            rels = [r for r in rels if (key := f"{s['bucket']}/{r}") not in folders
+                    or (key.lower().endswith((".m3u", ".cue")) and os.path.splitext(os.path.basename(key))[0] == folders[key])]
+        jobs, entries, texts = plan_scrapes(layout_name, rels, listing, meta,
                                             media_root, rom_dir, lambda rom, d=rom_dir: present(os.path.join(d, rom)))
         if layout_name == "spruce":  # old PNGs are removed, so say when storage has the sources but no QOI
             index = scrape_index(listing)

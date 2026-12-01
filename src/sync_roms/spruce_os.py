@@ -43,6 +43,15 @@ def install(card, layout_name, base, dry_run, wrote=None, keep=False):
     target = os.path.join(base, name)
     if not (os.path.isfile(target) and os.path.getsize(target) == size):
         free = downloads.free_space(base)
+        if previous and not keep and free < size + MARGIN:  # the old 7z is about to go, so its room counts
+            try:
+                freed = os.path.getsize(previous)
+            except OSError:
+                freed = 0
+            if free + freed >= size + MARGIN:
+                with contextlib.suppress(OSError):
+                    os.remove(previous)
+                free += freed
         if free < size + MARGIN:
             ui.warn(f"Not enough room to stage spruceOS {name}: it needs {ui.human_size(size + MARGIN)}, "
                     f"the card has {ui.human_size(free)} free")

@@ -320,7 +320,9 @@ def run(args):
         ui.failure(ui.red("❌ flash needs macOS"))
         return 1
     usersettings.ensure_bucket()
-    listing = inventory.files(PREFIX)
+    listing = {}
+    for prefix in (KNULLI, BASEOS, MUOS, ROCKNIX, OAKMOSS):  # only the image folders, not all of os/
+        listing.update(inventory.files(prefix))
     available = [f for f in FIRMWARES if images(listing, f)]
     if not available:
         ui.failure(ui.red("❌ no Knulli, BaseOS, muOS, ROCKNIX or OakMoss images in storage's os/"))

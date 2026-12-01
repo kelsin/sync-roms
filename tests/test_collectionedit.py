@@ -772,6 +772,23 @@ class Editor(DataDir):
         self.assertEqual(code, 0)
         self.assertEqual(self.read("collections/favs.json"), {"name": "Favs", "description": "my faves", "games": [RUBY]})
 
+    def test_a_new_collection_never_replaces_an_unreadable_file(self):
+        os.makedirs(self.path("collections"))
+        broken = self.path("collections/zelda.json")
+        with open(broken, "w") as f:
+            f.write("{not json")
+        working = {}
+        with mock.patch.object(ui, "ask", side_effect=["Zelda", ""]), mock.patch.object(ui, "warn"):
+            self.assertIsNone(collectionedit.new_collection(working))
+        self.assertEqual(working, {})
+        with open(broken) as f:
+            self.assertEqual(f.read(), "{not json")
+
+    def test_saving_an_edited_collection_keeps_a_backup(self):
+        collections.save_collection({"id": "favs", "name": "Favs", "games": [RUBY]})
+        self.run_editor([0, None], edit_one=lambda c, systems, keys_of, others=(): c.update(description="new"))
+        self.assertTrue(os.path.exists(self.path("collections/favs.json.bak")))
+
     def test_esc_reviews_and_saves(self):
         code, _, _ = self.run_editor([0, None], asks=["Favs", ""])  # ➕ New, then Esc
         self.assertEqual(code, 0)

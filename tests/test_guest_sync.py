@@ -9,14 +9,15 @@ import test_cli_sync
 from helpers import DataDir, touch
 from sync_roms import cli, runtime, s3, store, ui
 
-GBA = {"name": "Game Boy Advance", "bucket": "gba", "folders": {"esde": "gba", "spruce": "GBA"},
+GBA = {"name": "Game Boy Advance", "bucket": "gba", "folders": {"esde": "gba", "spruce": "GBA", "muos": "gba"}, "muos_catalogue": "Game Boy Advance",
        "bios": {"files": ["gba_bios.bin"]}, "games": []}
 NES = {"name": "Nintendo", "bucket": "nes", "folders": {"esde": "nes", "spruce": "FC"}, "bios": {"files": []}, "games": []}
 PSX = {"name": "PlayStation", "bucket": "psx", "folders": {"onion": "PS"}, "bios": {"files": []}, "games": []}
 DISCS = ["psx/Game (Disc 1).chd", "psx/Game (Disc 2).chd"]
 LAYOUTS = {"esde": {"label": "ES-DE", "roms_dir": "ROMs", "bios_dir": "BIOS"},
            "onion": {"label": "Onion", "roms_dir": "Roms", "bios_dir": "BIOS", "disc_dir": ".multi-disc"},
-           "spruce": {"label": "Spruce", "roms_dir": "Roms", "bios_dir": "BIOS"}}
+           "spruce": {"label": "Spruce", "roms_dir": "Roms", "bios_dir": "BIOS"},
+           "muos": {"label": "muOS", "roms_dir": "ROMS", "bios_dir": "MUOS/bios"}}
 STORAGE = {"gba/Game.zip": 5, "nes/X.zip": 3, "BIOS/gba_bios.bin": 3, "scrapes/gba/covers/Game.png": 4,
            DISCS[0]: 5, DISCS[1]: 5, "psx/Game.m3u": 30}
 CARD = "friend"
@@ -117,6 +118,37 @@ class GuestSyncTest(DataDir):
         with mock.patch.object(runtime, "_mirror_root", mirror.name):
             self.sync(dry_run=True, patches=((s3, {"stat_sizes": stat_from}),))
         self.assertEqual(roots[0], None)  # the seeding, from storage itself
+
+    def mirror_setting(self):
+        """Patches for a saved mirror that is empty, with no cache: storage listings read through it find nothing."""
+        mirror = tempfile.TemporaryDirectory()
+        self.addCleanup(mirror.cleanup)
+        touch(os.path.join(mirror.name, runtime.MIRROR_MARKER), b"")
+        refresh = mock.Mock(return_value=0)
+        return refresh, ((cli.usersettings, {"load_settings": lambda: {"mirror": mirror.name}}),
+                         (s3, {"list_sizes": lambda prefix, sizes=True: {} if s3.read_root() else list_sizes(prefix)}),
+                         (cli.mirroring, {"refresh_mirror": refresh}), (runtime, {"_mirror_root": None}))
+
+    def test_a_guest_sync_with_a_mirror_seeds_from_storage_itself(self):
+        self.save(guest=True)
+        self.card_file("ROMs/gba/Game.zip")
+        self.card_file("ROMs/nes/X.zip", b"x" * 3)
+        refresh, patches = self.mirror_setting()
+        self.sync(patches=patches)
+        self.assertEqual(self.picks(), {"gba": ["gba/Game.zip"], "nes": ["nes/X.zip"]})
+        self.assertFalse(refresh.called)
+
+    def test_turning_guest_on_in_the_editor_stops_reading_the_mirror(self):
+        self.save(games=pick({"nes": ["nes/X.zip"]}))
+        self.card_file("ROMs/gba/Game.zip")
+        refresh, patches = self.mirror_setting()
+
+        def run_surprise(card, setup, chosen, interactive, dry_run, to_fetch=None, card_match=None, on_guest=None):
+            store.update_card(card, guest=True)
+            on_guest()
+            return []
+        self.sync(patches=patches + ((cli.surprise, {"run_surprise": run_surprise}),))
+        self.assertEqual(self.picks(), {"gba": ["gba/Game.zip"]})  # seeded from storage, not the empty mirror
 
     def test_a_guest_dry_run_plans_from_the_seed_and_saves_nothing(self):
         self.save(guest=True, games=pick({"nes": ["nes/X.zip"]}))
@@ -288,6 +320,15 @@ class GuestSyncTest(DataDir):
             store.update_card(card, games=pick({"nes": ["nes/X.zip"]}))
         self.sync(yes=False, editor=editor)
         self.assertIn("nes/X.zip", self.job_keys())
+
+    def test_guest_sync_of_a_muos_card_does_not_crash_on_its_gamelist(self):
+        self.save(guest=True, layout="muos")
+        self.card_file("ROMS/gba/Game.zip")
+        for dry_run in (True, False):
+            self.sync(dry_run=dry_run, layout="muos")
+
+    def test_muos_has_no_gamelist_path(self):
+        self.assertIsNone(cli.scrape_plan.gamelist_path("muos", GBA, self.base, self.base))
 
     def test_guest_sync_skips_settings_steps(self):
         self.save(guest=True, layout="spruce")

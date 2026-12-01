@@ -434,6 +434,23 @@ class PruneArt(SiteCase):
         page = subprocess.run(["git", "-C", self.bare, "show", f"main:collections/{user}/index.html"], capture_output=True, text=True).stdout
         return {urllib.parse.unquote(u[len("https://art.example/"):]) for u in re.findall(r'"(https://art\.example/[^"]*)"', page)}
 
+    def test_reset_clone_survives_a_dirty_clone_the_remote_changed(self):
+        clone = pages_site.CLONE_DIR()
+        other = os.path.join(self.tmpdir(), "other")
+        subprocess.run(["git", "clone", "-q", self.bare, other], check=True)
+        target = "collections/alice/index.html"
+        with open(os.path.join(clone, target), "w", encoding="utf-8") as f:
+            f.write("dirty")
+        subprocess.run(["git", "-C", clone, "add", "-A"], check=True)
+        with open(os.path.join(other, target), "w", encoding="utf-8") as f:
+            f.write("remote")
+        subprocess.run(["git", "-C", other, "commit", "-q", "-am", "remote change"], check=True)
+        subprocess.run(["git", "-C", other, "push", "-q", "origin", "main"], check=True)
+        self.assertEqual(pages_site._reset_clone(start_empty=False), clone)
+        self.assertEqual(read(clone, target), "remote")
+        status = subprocess.run(["git", "-C", clone, "status", "--porcelain"], capture_output=True, text=True).stdout
+        self.assertEqual(status, "")
+
     def test_keeps_keys_another_users_page_references(self):
         alice_only = self.page_keys("alice") - self.page_keys("kelsin")
         self.assertTrue(alice_only)

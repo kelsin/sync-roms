@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -9,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402,F401
-from sync_roms import flash, format_card, picker, runtime, store, ui  # noqa: E402
+from sync_roms import cli, flash, format_card, picker, runtime, store, ui  # noqa: E402
 
 CARD = flash.Disk("disk4", 64_000_000_000, "SD Card Reader", ("SHARE",))
 CARDS = {"MIYOOFLIP": {}, "Odin SD": {}, "averyverylongname": {}}
@@ -38,11 +39,16 @@ class Helpers(unittest.TestCase):
         self.assertIsNotNone(format_card.label_problem("ROMS.1", "FAT32"))
         self.assertIsNone(format_card.label_problem("ROMS.1", "exFAT"))
         self.assertIsNotNone(format_card.label_problem("A" * 12, "FAT32"))
-        self.assertIsNone(format_card.label_problem("A" * 15, "exFAT"))
+        self.assertIsNone(format_card.label_problem("A" * 11, "exFAT"))
+        self.assertIsNotNone(format_card.label_problem("A" * 12, "exFAT"))
         self.assertIsNotNone(format_card.label_problem("  ", "exFAT"))
         for fs in ("exFAT", "FAT32"):
             for ch in ("\t", "\x00", "\x7f"):
                 self.assertIsNotNone(format_card.label_problem(f"A{ch}B", fs))
+
+    def test_help_gives_the_label_limit(self):
+        limits = {int(n) for n in re.findall(r"at\s+most\s+(\d+)", cli.TOPICS["format"])}
+        self.assertEqual(limits, set(format_card.MAX_LENGTH.values()))
 
     def test_erase_command(self):
         self.assertEqual(format_card.erase_command("disk4", "FAT32", "SPRUCE"),

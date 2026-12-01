@@ -9,6 +9,7 @@ import os
 import pathlib
 import re
 import sys
+import urllib.parse
 import webbrowser
 
 from . import collections as colls
@@ -222,6 +223,19 @@ def add_games(raw, system, keys):
     return changes
 
 
+def unexclude(card, added):
+    """Take the games just added ({system: [keys]}) out of the card's excluded list, which would drop them from the sync."""
+    excluded = {s: list(v) for s, v in store.card_excluded(card).items()}
+    for system, keys in added.items():
+        if system in excluded:
+            excluded[system] = [k for k in excluded[system] if k not in keys]
+            if not excluded[system]:
+                del excluded[system]
+    if excluded == store.card_excluded(card):
+        return None
+    return store.update_card(card, excluded=excluded)
+
+
 def remove_games(raw, system, keys):
     entry = raw.get(system)
     if not isinstance(entry, list):
@@ -242,7 +256,14 @@ def games_add(args):
     for key in keys if cached else []:  # a cache without the system's folder says nothing about its files
         if key not in cached:
             ui.warn(f"{key} isn't in the storage cache: check the name, or run {inventory.UPDATE_HINT} if it was just added")
-    return finish(args, raw, save, add_games(raw, args.system, keys))
+    changes = add_games(raw, args.system, keys)
+
+    def save_added(raw):
+        if save(raw) is False:
+            return False
+        return unexclude(args.card, {args.system: [k for _, k in changes]})
+
+    return finish(args, raw, save_added, changes)
 
 
 def games_remove(args):
@@ -389,8 +410,11 @@ def games_import(args):
                 changes.append(("+", f"{system} (full system)"))
         else:
             by_system.setdefault(system, []).append(line)
+    added = {}
     for system, keys in by_system.items():
-        changes += add_games(raw, system, keys)
+        done = add_games(raw, system, keys)
+        added[system] = [k for _, k in done]
+        changes += done
     for field, values in fields.items():
         if field == "pico8":
             changes.append(("+", f"pico8: {values}"))
@@ -399,6 +423,8 @@ def games_import(args):
 
     def save_all(raw):
         if save(raw) is False:
+            return False
+        if unexclude(args.card, added) is False:
             return False
         values = dict(fields)
         if surprise_keys:
@@ -937,7 +963,8 @@ def check_tag_notices(systems):
     bare = sorted(set(data["tags"]) - {i for rec in data["games"].values() for i in rec["tags"]})
     out = [f"tags.json: {len(bare)} tag(s) have no games: {', '.join(bare)}"] if bare else []
     try:
-        counts = [(s["bucket"], tagsuggest.untagged(s)) for s in systems]
+        covered = tagsuggest.covered_keys()
+        counts = [(s["bucket"], tagsuggest.untagged(s, covered)) for s in systems]
     except (*s3.ERRORS, SystemExit) as e:  # SystemExit: ui.fail, e.g. no storage set (its error is printed)
         ui.warn(f"Couldn't count the untagged games ({'see the error above' if isinstance(e, SystemExit) else e})")
         counts = []
@@ -1221,8 +1248,15 @@ def doctor_cmd(args):
         line(False, problem)
     settings = {"bucket": runtime.BUCKET} if problem else dict((n, v) for n, v, _ in effective_settings())
     if runtime.ROOT:
-        line(os.path.isdir(runtime.ROOT), f"storage folder: {runtime.ROOT}", "is the network share mounted?")
-        if os.path.isdir(runtime.ROOT):
+        try:
+            s3.check_root()
+            missing = None
+        except FileNotFoundError as e:
+            missing = str(e)
+        except OSError:  # can't be listed: the "can list" line below reports it
+            missing = None
+        line(not missing, f"storage folder: {missing or runtime.ROOT}", "is the network share mounted?")
+        if not missing:
             try:
                 os.listdir(runtime.ROOT)
                 line(True, f"can list {runtime.ROOT}")
@@ -1266,8 +1300,8 @@ def prepare_storage(args, need_root=True):
     isn't there (need_root=False: the editor goes by the cache alone), and offer to build the storage cache (not with
     --json, where the JSON document is all that reaches stdout)."""
     usersettings.ensure_bucket()
-    if need_root and runtime.ROOT and not os.path.isdir(runtime.ROOT):
-        ui.fail(f"The storage folder {runtime.ROOT} isn't there (is the share mounted?)", 3)
+    if need_root and (problem := s3.root_problem()):
+        ui.fail(problem, 3)
     if not getattr(args, "json", False):
         inventory.prepare()
 
@@ -1397,14 +1431,14 @@ def collections_import_cmd(args):
 def site_page_cmd(args):
     if args.out:
         path = os.path.abspath(os.path.expanduser(args.out))
+        games_page.write_local(path, collections_url="../" + urllib.parse.quote(os.path.basename(path)))  # strict: first, so a failure leaves the collections page as it was
         collections_page.write_page(path)
-        games_page.write_local(path)
         target = path
     else:  # the site `site share` serves: collections/, games/ and an index.html sending to games/
         path = collections_page.DEFAULT_PATH()
         site = os.path.dirname(os.path.dirname(path))
+        games_page.write_local(path, os.path.join(site, "games"), "../collections/index.html")
         collections_page.write_page(path, collections_page.SITE_GAMES)
-        games_page.write_local(path, os.path.join(site, "games"), "../collections/")
         collections_page.write_redirect(site)
         target = os.path.join(site, "index.html")
     print(path)

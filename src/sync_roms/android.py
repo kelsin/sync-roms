@@ -36,10 +36,13 @@ def model(serial):
     return next((d.model for d in adb.devices() if d.serial == serial and d.model), serial)
 
 
-def retroarch_package(serial):
+def retroarch_package(serial, required=True):
+    """RetroArch's package; none installed fails, or returns None with required=False."""
     out = adb.shell(serial, "pm", "list", "packages")
     pkgs = [line[8:].strip() for line in out.splitlines() if line.startswith("package:com.retroarch")]
     if not pkgs:
+        if not required:
+            return None
         ui.fail(f"No RetroArch installed on {model(serial)}", 2)
     if len(pkgs) == 1:
         return pkgs[0]
@@ -165,7 +168,7 @@ def pick_device(cards, roms_dir):
         setup_device()
 
 
-def resolve(card, cards, roms_dir="ROMs"):
+def resolve(card, cards, roms_dir="ROMs", dry_run=False):
     """The device, its SD card's volume and the card name for a saves command; the volume is remembered."""
     adb.require()
     reconnect()
@@ -204,13 +207,14 @@ def resolve(card, cards, roms_dir="ROMs"):
         if pick is None:
             raise SystemExit(0)
         name = opts[pick]
-    saved = store.load_cards()
-    if name in saved and saved[name].get("android_volume") != vol:
-        for c in saved.values():
-            if c.get("android_volume") == vol:
-                c.pop("android_volume")
-        saved[name]["android_volume"] = vol
-        store.write_cards(saved)
+    if not dry_run:
+        saved = store.load_cards()
+        if name in saved and saved[name].get("android_volume") != vol:
+            for c in saved.values():
+                if c.get("android_volume") == vol:
+                    c.pop("android_volume")
+            saved[name]["android_volume"] = vol
+            store.write_cards(saved)
     for n, c in cards.items():
         if n != name and c.get("android_volume") == vol:
             c.pop("android_volume")
@@ -261,14 +265,13 @@ def open_session(target, layout, layout_name, systems):
         ra["saves"] = "saves/{core}" if folders.sort_saves else "saves"
         ra["states"] = "states/{core}" if folders.sort_states else "states"
         roms = f"/storage/{target.volume}/{layout['roms_dir']}"
-        for folder in sorted({s["folders"].get(layout_name) for s in systems} - {None}):
-            if not adb.is_dir(serial, f"{roms}/{folder}"):
-                continue
-            for line in adb.shell(serial, "find", f"{roms}/{folder}", "-type", "f").splitlines():
-                if line.startswith(roms + "/"):
-                    path = os.path.join(base, layout["roms_dir"], *line[len(roms) + 1:].split("/"))
-                    os.makedirs(os.path.dirname(path), exist_ok=True)
-                    open(path, "w").close()
+        wanted = sorted({s["folders"].get(layout_name) for s in systems} - {None})
+        script = 'r=$1; shift; for f; do [ -d "$r/$f" ] && find "$r/$f" -type f; done; true'
+        for line in adb.shell(serial, "sh", "-c", script, "_", roms, *wanted).splitlines():
+            if line.startswith(roms + "/"):
+                path = os.path.join(base, layout["roms_dir"], *line[len(roms) + 1:].split("/"))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                open(path, "w").close()
         for kind in ("saves", "states"):
             dest = os.path.join(base, "RetroArch", kind)
             remote = getattr(folders, kind)

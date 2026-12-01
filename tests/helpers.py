@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 from realdir_guard import RealDataDirGuard  # noqa: E402
-from sync_roms import cli, commands, inventory, picker, runtime, store, ui, usersettings  # noqa: E402
+from sync_roms import cli, commands, inventory, picker, runtime, s3, store, ui, usersettings  # noqa: E402
 
 SYSTEM = {"name": "Game Boy Advance", "bucket": "gba", "folders": {"esde": "gba"}, "bios": {"files": []},
           "games": [{"bucket": "gba/Game.zip"}]}
@@ -170,6 +170,7 @@ class StorageFolder(DataDir):
             self.put(key, size)
         for name, value in (("ROOT", self.root.name), ("BUCKET", None), ("ENDPOINT", None), ("_mirror_root", None)):
             self.enterContext(mock.patch.object(runtime, name, value))
+        self.enterContext(mock.patch.object(s3, "_root_checked", self.root.name))
 
     def put(self, key, size):
         touch(os.path.join(self.root.name, key), b"x" * size)
@@ -190,7 +191,8 @@ class StorageDir(RealDataDirGuard):
         self.data = os.path.join(self.tmp.name, "data")
         os.makedirs(self.root)
         for p in (mock.patch.object(runtime, "ROOT", self.root), mock.patch.object(runtime, "_mirror_root", None),
-                  mock.patch.object(store, "data_dir", return_value=self.data)):
+                  mock.patch.object(store, "data_dir", return_value=self.data),
+                  mock.patch.object(s3, "_root_checked", self.root)):
             self.enterContext(p)
 
     def put(self, key, data=b"abc"):
@@ -202,6 +204,16 @@ class StorageDir(RealDataDirGuard):
 
     def read_json(self, key):
         with open(os.path.join(self.root, key)) as f:
+            return json.load(f)
+
+    def write_data(self, *parts, data):
+        path = os.path.join(self.data, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        write_json(path, data)
+        return path
+
+    def read_data(self, *parts):
+        with open(os.path.join(self.data, *parts)) as f:
             return json.load(f)
 
 

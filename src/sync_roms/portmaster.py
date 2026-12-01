@@ -199,12 +199,13 @@ def _folder_of(facts):
 
 
 def pending(base, picked, ports_on_card):
-    """{zip: metadata entry} of the picked ports not installed yet (stage already warned about any it couldn't read)."""
+    """{zip: metadata entry} of the picked ports not installed yet (stage already warned about any it couldn't read),
+    or None when the ports metadata can't be read."""
     from . import scrape_plan  # it imports this module back
     try:
         metadata = scrape_plan.load_metadata(PORTS)
     except (ValueError, *s3.ERRORS):
-        return {}
+        return None
     found = {}
     for zip_name in picked:
         entry = metadata.get(zip_name)
@@ -217,7 +218,11 @@ def pending(base, picked, ports_on_card):
 def game_data(card, base, ports_on_card, picked_facts, dry_run):
     """Copy the game data storage has for the card's installed ports that need it (once per card and port, never over a
     card file), and list the ones storage has none for, with the picked ports not installed yet that need it, in the
-    needed list. (failure count, [(port folder, needed entry, True when PortMaster hasn't installed it yet)])."""
+    needed list. picked_facts is None when the ports metadata couldn't be read: the picked ports' entries stay as they
+    are. (failure count, [(port folder, needed entry, True when PortMaster hasn't installed it yet)])."""
+    from . import mirroring  # imports this module back
+    metadata_failed = picked_facts is None
+    picked_facts = picked_facts or {}
     saved = store.saved_card(card)
     done = {n.casefold() for n in saved.get("portmaster_data") or [] if isinstance(n, str)}
     entries = portmaster_needed.load()
@@ -226,13 +231,16 @@ def game_data(card, base, ports_on_card, picked_facts, dry_run):
     had_file = os.path.exists(portmaster_needed.path())
     room = _Room(base)
     failed, jobs, copies, needing, waiting = 0, [], {}, [], []  # copies: {folder: (title, its jobs)}
+    unknown = set()  # casefolded folders whose listing failed: their entries stay as they are
 
     def stored(folder):
         """{key: size} of storage's game data for the port, or None when storage can't be read."""
         try:
-            return inventory.files(f"{GAMEDATA}{folder}/")
+            with mirroring.storage_reads():  # the mirror doesn't hold game data
+                return inventory.files(f"{GAMEDATA}{folder}/")
         except s3.ERRORS as e:
             ui.warn(f"Couldn't list the game data of {folder} in storage: {e}")
+            unknown.add(folder.casefold())
             return None
 
     def wait(folder, title, zip_name, inst, later):
@@ -281,7 +289,9 @@ def game_data(card, base, ports_on_card, picked_facts, dry_run):
                 print(ui.dim(f"🧪 Dry run: would copy {len(todo)} game data file(s) ({ui.human_size(size)}) for {title}"))
         return failed, waiting
     failures = []
-    failed += downloads.run_downloads(jobs, "PortMaster game data", "🧩", base, failures) if jobs else 0
+    if jobs:
+        with mirroring.storage_reads():  # main thread only
+            failed += downloads.run_downloads(jobs, "PortMaster game data", "🧩", base, failures)
     for key, reason in failures:
         ui.warn(f"Couldn't copy {key}: {reason}")
     bad = {k for k, _ in failures}
@@ -293,6 +303,11 @@ def game_data(card, base, ports_on_card, picked_facts, dry_run):
             store.update_card(card, portmaster_ports=sorted(needing))
         else:
             store.drop_card_field(card, "portmaster_ports")
+    still = {w[0].casefold() for w in waiting} | unknown
+    if not metadata_failed:  # without the metadata the picked ports' folders are unknown
+        for folder in [f for f in entries if f.casefold() not in still]:
+            portmaster_needed.remove_card(entries, folder, card)
+    portmaster_needed.forget_missing_cards(entries)
     gone = portmaster_needed.prune(entries)
     if gone:
         print(ui.green(f"🧩 Storage now has the game data of: {', '.join(gone)}"))

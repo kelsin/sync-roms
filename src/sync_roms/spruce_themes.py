@@ -187,20 +187,21 @@ def _refresh(asset, archive, prog, state, prefix, listing):
         files = _files(os.path.join(out, *MEMBER_ROOT, folder))
         jobs = [(f"{prefix}{folder}/{rel}", path, os.path.getsize(path)) for rel, path in files.items()]
         print(f"🎨 {prog} {asset['name']} → {folder} ({len(jobs)} files, {ui.human_size(sum(j[2] for j in jobs))})")
-        mine = bool(old) and old["folder"] == folder
-        if not mine and (any(v["folder"] == folder for v in state.values())
-                         or any(k.startswith(f"{prefix}{folder}/") for k in listing)):
+        here = s3.name_key(f"{prefix}{folder}/")  # a case-only rename is the same folder, and file, on a share
+        mine = bool(old) and s3.name_key(f"{prefix}{old['folder']}/") == here
+        if not mine and (any(s3.name_key(f"{prefix}{v['folder']}/") == here for v in state.values())
+                         or any(s3.name_key(k).startswith(here) for k in listing)):
             raise ValueError(f"storage already has a folder {folder!r} that isn't this theme's; left alone")
         if not mine:  # claimed first, so a run that stops partway leaves a folder the next run knows as this theme's
             state[asset["name"]] = {"folder": folder, "updated_at": None, "size": None}
             _write_state(state)
-        keep = {j[0] for j in jobs}
+        keep = {s3.name_key(j[0]) for j in jobs}
         failures = upload.run_uploads(jobs, quiet=True)
         if failures:
             raise OSError(f"{failures} file(s) didn't upload; the next run retries")
     stale = [k for k in listing
-             if (k.startswith(f"{prefix}{folder}/") and k not in keep)
-             or (old and old["folder"] != folder and k.startswith(f"{prefix}{old['folder']}/"))]
+             if (s3.name_key(k).startswith(here) and s3.name_key(k) not in keep)
+             or (old and not mine and k.startswith(f"{prefix}{old['folder']}/"))]
     s3.delete_keys(stale)
     return {"updated_at": asset["updated_at"], "size": asset["size"], "folder": folder}
 
@@ -216,7 +217,6 @@ def available():
 def preview(name):
     """Local path of the theme's preview.png, or None when storage has none: a storage folder's own file, else a
     download kept in the cache under its ETag, so a republished preview (themes publish) is downloaded again."""
-    from . import mirroring  # imported here: mirroring imports this module
     key = f"{runtime.SPRUCE_THEMES_PREFIX}{name}/preview.png"
     try:
         if runtime.ROOT:
@@ -229,8 +229,7 @@ def preview(name):
         folder = os.path.join(store.cache_dir(), "previews", *os.path.dirname(key).split("/"))
         path = os.path.join(folder, f"preview.{etag.strip(chr(34))}.png")
         if not os.path.exists(path):
-            with mirroring.storage_reads():
-                s3.download((key, path, None))
+            s3.download((key, path, None), storage=True)  # storage itself, leaving the mirror on for other threads
             for old in os.listdir(folder):  # older versions, and the untagged copy earlier releases kept
                 if old != os.path.basename(path) and old.startswith("preview.") and old.endswith(".png"):
                     os.remove(os.path.join(folder, old))
@@ -282,11 +281,11 @@ def current(card):
     return name if isinstance(name, str) and name else None
 
 
-def wanted(card, names):
+def wanted(card, names, have=None):
     """names plus the card's current theme, limited to the themes in storage. Prints a dim note for each one storage
     lacks, and a warning when that is the current theme."""
     current = store.saved_card(card).get("spruce_theme")
-    have = available()
+    have = available() if have is None else have
     result = []
     for n in [*names, *([current] if isinstance(current, str) and current else [])]:
         if n in have:
@@ -314,7 +313,7 @@ def plan(card, base, names, keep):
     previous = [n for n in saved.get("spruce_themes_installed") or [] if _plain(n)]
     current = saved.get("spruce_theme")
     have = available()
-    use = wanted(card, names)
+    use = wanted(card, names, have)
     prefix = runtime.SPRUCE_THEMES_PREFIX
     jobs = []
     for name in use:

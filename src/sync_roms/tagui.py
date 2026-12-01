@@ -104,8 +104,10 @@ def _new_tag():
         problem = "a tag needs an emoji"
     elif not tag_id:
         problem = f"{name} has no letters or digits to make an id from"
-    elif tag_id in existing:
+    elif any(tags.slug(t["name"]) == tag_id for t in existing.values()):
         problem = f"there is already a tag named {name}"
+    elif tag_id in existing:
+        problem = f"the id {tag_id} is already used by the tag {existing[tag_id]['name']}"
     elif any(t["emoji"] == emoji for t in existing.values()):
         problem = f"{emoji} is already another tag's emoji"
     else:

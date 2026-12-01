@@ -32,6 +32,8 @@ _lock = threading.RLock()
 _tree = None  # the loaded cache (a Tree), False when there is none, None until read
 _tree_path = None  # the file _tree was read from (the data folder can change, in tests)
 _dirty = False  # patched since it was last saved
+_stat = None  # the cache file's (st_mtime_ns, st_size) when _tree was read or last saved, None when there was none
+_patches = []  # (change, keys) of every patch since _tree was read or last saved, replayed onto a newer file by flush()
 
 
 class Tree:
@@ -43,9 +45,11 @@ class Tree:
         self._keys = self._folders = None
         self.version = 0  # how many times it was patched
 
-    def changed(self):
+    def changed(self, listed=True):
+        """The files changed; listed: in a way some listing depends on (the version moves on)."""
         self._keys = self._folders = None
-        self.version += 1
+        if listed:
+            self.version += 1
 
     def under(self, prefix):
         """{key: size} of the keys starting with prefix, found by bisecting the sorted keys."""
@@ -78,22 +82,34 @@ def _whole(n):
     return isinstance(n, int) and not isinstance(n, bool)
 
 
+def _file_stat(st):
+    return st.st_mtime_ns, st.st_size
+
+
+def _read():
+    """(the cache file as a Tree, or False when it is missing or corrupt; its stat, or None when it can't be opened)."""
+    st = None
+    try:
+        with open(path()) as f:
+            st = _file_stat(os.fstat(f.fileno()))
+            data = json.load(f)
+        files = {k: n for k, n in data["files"].items() if _whole(n)}
+        etags = {k: e for k, e in (data.get("etags") or {}).items() if isinstance(e, str) and k in files}
+        dirs = {k: n if _whole(n) else None for k, n in (data.get("dirs") or {}).items()}
+        updated = data.get("updated")
+        return Tree(str(data["source"]), updated if _whole(updated) or isinstance(updated, float) else 0, files, etags,
+                    dirs), st
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False, st
+
+
 def _load():
     """The cache on disk, read once per run; None when it is missing or corrupt (a size that isn't a whole number is dropped)."""
-    global _tree, _tree_path
+    global _tree, _tree_path, _stat
     if _tree is None or _tree_path != path():
         _tree_path = path()
-        try:
-            with open(path()) as f:
-                data = json.load(f)
-            files = {k: n for k, n in data["files"].items() if _whole(n)}
-            etags = {k: e for k, e in (data.get("etags") or {}).items() if isinstance(e, str) and k in files}
-            dirs = {k: n if _whole(n) else None for k, n in (data.get("dirs") or {}).items()}
-            updated = data.get("updated")
-            _tree = Tree(str(data["source"]), updated if _whole(updated) or isinstance(updated, float) else 0, files, etags,
-                         dirs)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            _tree = False
+        _tree, _stat = _read()
+        _patches.clear()
     return _tree or None
 
 
@@ -102,6 +118,7 @@ def reset():
     global _tree, _dirty
     with _lock:
         _tree, _dirty = None, False
+        _patches.clear()
 
 
 def current():
@@ -168,6 +185,22 @@ def etags(prefix):
         return _unignored(s3.list_with_etags(prefix), prefix)
     return _unignored({k[len(prefix):]: (n, tree.etags.get(k, "-")) for k, n in tree.under(prefix).items()
                        if not k.endswith("/")}, prefix)
+
+
+def refresh_etags(prefix):
+    """Read the real ETags of the bucket files under prefix into the cache (one listing), for the files it holds: a file
+    sync-roms uploaded is recorded without one. Nothing without a cache of a bucket."""
+    if runtime.ROOT or current() is None:
+        return
+    listing = s3.list_with_etags(prefix)
+
+    def change(tree):
+        for name, (size, etag) in listing.items():
+            if prefix + name in tree.files:  # the size too: an ETag beside a stale size breaks a ranged download
+                tree.files[prefix + name], tree.etags[prefix + name] = size, etag
+        return ()
+
+    _patch(change, [])  # no keys: folder mtimes stay trusted
 
 
 def known(key):
@@ -242,13 +275,9 @@ def trusted(keys):
     tree = current()
     if not runtime.ROOT or tree is None:
         return {}
-    out = {}
-    for k in keys:
-        folder = k.rpartition("/")[0]
-        for name in _spellings(folder) & tree.dirs.keys():
-            if tree.dirs[name] is not None and _mtime(name) == tree.dirs[name]:
-                out[name] = tree.dirs[name]
-    return out
+    names = set().union(*(_spellings(k.rpartition("/")[0]) for k in keys)) & tree.dirs.keys()
+    return {name: tree.dirs[name] for name in names
+            if tree.dirs[name] is not None and _mtime(name) == tree.dirs[name]}
 
 
 def _stored(tree, key):
@@ -268,6 +297,23 @@ def _stored(tree, key):
     return stored, stored == key and len(_spellings(name)) == 1
 
 
+# root shared files no listing depends on: writing them leaves version() as it was (the ignore list isn't one)
+UNLISTED = {"tags.json", "variants-checked.json"}
+
+
+def _nearest_known(tree, key):
+    """The spellings of key's folder that the cache knows, else of the nearest folder above it that it knows, and
+    whether they are key's own folder."""
+    folder, own = key, True
+    while folder:
+        folder = folder.rpartition("/")[0]
+        names = _spellings(folder) & tree.dirs.keys()
+        if names:
+            return names, own
+        own = False
+    return set(), False
+
+
 def _patch(change, keys, before=()):
     """Apply change to the cache, and stop trusting the mtimes of the keys' folders (spelled as given, NFC or NFD: a share
     may store a name decomposed), or of the nearest folder above that the cache knows, for a folder the write created:
@@ -282,18 +328,14 @@ def _patch(change, keys, before=()):
             unsure = change(tree)
             marks = {}
             for k in keys:
-                folder, direct = k, k not in unsure
-                while folder:
-                    folder = folder.rpartition("/")[0]
-                    names = _spellings(folder) & tree.dirs.keys()
-                    for name in names:
-                        mtime = after[name] if direct and name in after and tree.dirs[name] == before[name] else None
-                        marks[name] = mtime if marks.get(name, mtime) == mtime else None
-                    if names:
-                        break
-                    direct = False
+                names, own = _nearest_known(tree, k)
+                direct = own and k not in unsure
+                for name in names:
+                    mtime = after[name] if direct and name in after and tree.dirs[name] == before[name] else None
+                    marks[name] = mtime if marks.get(name, mtime) == mtime else None
             tree.dirs.update(marks)
-            tree.changed()
+            tree.changed(not keys or not set(keys) <= UNLISTED)
+            _patches.append((change, keys))
             _dirty = True
 
 
@@ -342,20 +384,50 @@ def moved(old, new, before=()):
 
 
 def _save(tree):
+    global _stat
     files = dict(sorted(tree.files.items()))
     os.makedirs(store.cache_dir(), exist_ok=True)
     store.write_json(path(), {"source": tree.source, "updated": tree.updated, "files": files,
                               "etags": {k: tree.etags[k] for k in files if k in tree.etags},
                               "dirs": dict(sorted(tree.dirs.items()))}, separators=(",", ":"))
+    _stat = _file_stat(os.stat(path()))
+    _patches.clear()
+
+
+def _replay(tree):
+    """Apply this run's patches to a cache another process saved since it was read, not trusting the mtimes of their
+    keys' folders (or of the nearest folder above that the cache knows)."""
+    for change, keys in _patches:
+        change(tree)
+        for k in keys:
+            tree.dirs.update(dict.fromkeys(_nearest_known(tree, k)[0]))
+    tree.changed()
 
 
 def flush():
-    """Save the patches made this run. Called as sync-roms exits."""
-    global _dirty
+    """Save the patches made this run. Called as sync-roms exits. When another process saved the cache since it was
+    read, the patches are applied to that file instead, so its changes aren't lost; when that file is gone or is for
+    other storage, nothing is saved."""
+    global _dirty, _tree
     with _lock:
         if _dirty and _tree and _tree_path == path():
             try:
-                _save(_tree)
+                try:
+                    st = _file_stat(os.stat(path()))
+                except FileNotFoundError:
+                    st = None
+                tree = _tree
+                if st != _stat:
+                    tree = _read()[0]
+                    if not tree or tree.source != source():
+                        ui.warn(f"The storage cache changed while sync-roms ran, so this run's changes to it weren't "
+                                f"saved; run {UPDATE_HINT}")
+                        tree = None
+                    else:
+                        _replay(tree)
+                if tree:
+                    _save(tree)
+                    _tree = tree
             except OSError as e:
                 ui.warn(f"Couldn't save the storage cache ({e}); run {UPDATE_HINT}")
         _dirty = False
