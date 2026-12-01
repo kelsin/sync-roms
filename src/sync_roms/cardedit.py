@@ -956,6 +956,11 @@ def _games_pass(title, shown, picks, sps, files_of, start, work, capacity, to_fe
         """picks.on_card, from this pass's states where the key's system has them."""
         b = key.partition("/")[0]
         return bases[b].get(key, False) if b in bases else picks.on_card(key)
+    live = [session["sel"]]  # the list's latest states, which status() is given on every change
+
+    def note_on_card(key):
+        """on_card, from the list's live states for the rows shown in this pass."""
+        return live[0][index[key]] if key in index else on_card(key)
     tag_marks = tagui.column(keys)
     extras = [(_row_extras(sp, work, k) + [_variant_mark(picks, k, on_card)]
                if sp else [("", "dim")] * 2 + [languages.column(k)] + [("", "dim")] * 2) + [tag]
@@ -983,6 +988,7 @@ def _games_pass(title, shown, picks, sps, files_of, start, work, capacity, to_fe
         return out
 
     def status(state):
+        live[0] = state
         moved = switched(state)
         now = []
         for b, sp in sps.items():
@@ -1001,7 +1007,7 @@ def _games_pass(title, shown, picks, sps, files_of, start, work, capacity, to_fe
         result = picker.filter_list(
             title, [r[3] for r in shown], multi=True, initial=[start[k] for k in keys], **cols.kwargs(extras), status=status,
             row_note=lambda i: edit.variant_line(keys[i], picks.variants, picks.parents, picks.system_names,
-                                                 picks.on_card, picks.plays),
+                                                 note_on_card, picks.plays),
             session=session, note_text=lambda i: edit.note_text(sp_of[i].games, keys[i]),
             on_note=lambda i, text: edit.save_note(
                 sp_of[i].games, keys[i], text,

@@ -1214,6 +1214,19 @@ class Flow(DataDir):
                                                  "psx": [g("psx/x.chd")]})
         self.assertEqual(store.card_excluded("c"), {"gba": ["gba/Ruby.zip"]})
 
+    def test_variant_line_follows_a_toggle_made_in_the_list(self):
+        self.with_variants({"bucket": "gba/Zelda.zip", "note": "GBA: the other"})
+        self.card()
+
+        def toggle(labels, kw):
+            sel = list(kw["session"]["sel"])
+            self.assertTrue(kw["row_note"](labels.index("Ruby.zip")).endswith("(v adds it)"))
+            sel[labels.index("Zelda.zip")] = True
+            kw["status"](sel)  # the list reports each state it shows
+            self.assertTrue(kw["row_note"](labels.index("Ruby.zip")).endswith("✅ on the card (v removes it)"))
+            return sel
+        self.run_system(toggle)
+
     def test_v_leaves_a_variant_the_device_does_not_play_alone(self):
         self.with_variants({"bucket": "nds/x.nds", "note": "DS: x"})
         self.card(games={"gba": [g("gba/Zelda.zip")]})
