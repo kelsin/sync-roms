@@ -209,6 +209,7 @@
         title.appendChild(more);
       });
     }
+    if (game.f && game.f.length) title.setAttribute("data-tip", game.f.join(" · "));
     if (game.tr) {
       var badge = el("span", "badge", "T-En");
       badge.setAttribute("data-tip", "Fan translation into English");
