@@ -1539,17 +1539,20 @@ def sync_card(args):
     theme_jobs = downloads.with_sizes(theme_jobs)
     # spruce cards get the PyUI themes of the default list and the card's current theme in Themes/
     theme_plan = None
+    theme_todo = None
     if layout_name == "spruce" and not guest:
         theme_names = spruce_themes.default_list()
         with mirroring.storage_reads() if spruce_themes.current(card) != mirrored_theme else contextlib.nullcontext():
             theme_plan = spruce_themes.plan(card, base, theme_names, args.no_delete)
             theme_jobs = downloads.with_sizes(theme_plan["jobs"])
+            theme_todo = spruce_themes.todo(theme_jobs)  # compares config contents with storage's
 
     rom_todo, bios_todo = downloads.plan_downloads(rom_jobs, disc_dir), downloads.plan_downloads(bios_jobs)
     apk_todo = downloads.plan_downloads(apk_jobs)
     bezel_todo = downloads.plan_downloads(bezel_jobs)
     driver_todo = downloads.plan_downloads(driver_jobs)
-    theme_todo = spruce_themes.todo(theme_jobs) if theme_plan else downloads.plan_downloads(theme_jobs)
+    if not theme_plan:
+        theme_todo = downloads.plan_downloads(theme_jobs)
     if guest:  # never overwrite a file on a friend's card
         rom_todo, bios_todo = guests.new_files(rom_todo), guests.new_files(bios_todo)
     if args.dry_run:  # the real run moves these first, so they are already there and not extras
