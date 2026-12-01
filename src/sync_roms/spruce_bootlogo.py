@@ -1,8 +1,6 @@
 """The user's own boot logos from the data folder's bootlogos/<resolution>/, copied into a spruce card's App/BootLogo/Imgs."""
-import contextlib
 import filecmp
 import os
-import shutil
 
 from . import store, ui
 
@@ -83,13 +81,11 @@ def install(card, layout_name, device, base, dry_run, wrote=None, keep=False):
     for name in todo:
         target = os.path.join(imgs, name)
         try:
-            shutil.copyfile(wanted[name], target)
+            with open(wanted[name], "rb") as f:
+                store.replace_file(target, f.read())
         except OSError as e:
             ui.warn(f"Couldn't copy boot logo {name}: {e}")
             failures += 1
-            if name not in recorded:  # the target didn't exist before: don't leave a partial one
-                with contextlib.suppress(OSError):
-                    os.remove(target)
             continue
         copied.append(name)
         ours.add(name)

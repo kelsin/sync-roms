@@ -130,13 +130,13 @@ class Install(helpers.CardDir):
     def test_copy_failure_counts_and_records_only_what_landed(self):
         self.logo("K.png")
         self.logo("A.bmp")
-        real = shutil.copyfile
+        real = store.replace_file
 
-        def copy(src, dst, *a, **kw):
+        def copy(dst, data, *a, **kw):
             if os.path.basename(dst) == "K.png":
                 raise OSError("No space left")
-            return real(src, dst, *a, **kw)
-        with mock.patch("shutil.copyfile", side_effect=copy):
+            return real(dst, data, *a, **kw)
+        with mock.patch("sync_roms.store.replace_file", side_effect=copy):
             self.run_install()
         self.assertEqual(self.failures, 1)
         self.assertIn("K.png", self.err.getvalue())
@@ -157,17 +157,22 @@ class Install(helpers.CardDir):
 
     def test_failed_copy_leaves_no_partial_file_and_is_retried(self):
         self.logo("K.png", b"kkk")
-        def partial(src, dst, *a, **kw):
-            with open(dst, "wb") as f:
-                f.write(b"k")
-            raise OSError("No space left")
-        with mock.patch("shutil.copyfile", side_effect=partial):
+        with mock.patch("os.replace", side_effect=OSError("No space left")):
             self.run_install()
         self.assertEqual(self.failures, 1)
         self.assertEqual(os.listdir(self.imgs), [])
         self.assertFalse(self.recorded())
         self.run_install()
         self.assertEqual((self.failures, self.read("K.png"), self.recorded()), (0, b"kkk", ["K.png"]))
+
+    def test_failed_copy_over_a_recorded_logo_keeps_the_old_bytes(self):
+        self.logo("K.png", b"old")
+        self.run_install()
+        self.logo("K.png", b"new")
+        with mock.patch("os.replace", side_effect=OSError("No space left")):
+            self.run_install()
+        self.assertEqual(self.failures, 1)
+        self.assertEqual((self.read("K.png"), os.listdir(self.imgs)), (b"old", ["K.png"]))
 
     def test_case_only_rename_replaces_the_old_logo_without_a_clash_warning(self):
         self.logo("K.png", b"old")

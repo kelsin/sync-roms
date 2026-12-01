@@ -213,8 +213,7 @@ def write_list(card, layout_name, base, roms_dir, systems, dry_run):
         return False
     try:
         if text:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(text)
+            store.replace_file(path, text, newline="\n")
         else:
             os.remove(path)
     except OSError as e:
