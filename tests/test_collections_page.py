@@ -500,7 +500,7 @@ class CommandTest(helpers.Cmd):
         collections.save_collection({"id": "mario", "name": name, "description": "d", "games": []})
 
     def page(self, *args):
-        return self.run_cmd("collections", "page", *args)[0]
+        return self.run_cmd("site", "page", *args)[0]
 
     def test_writes_and_opens(self):
         self.save("Plumber Picks")

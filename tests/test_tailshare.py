@@ -39,12 +39,21 @@ class Tailscale(helpers.DataDir):
         self.enterContext(mock.patch.object(tailshare.shutil, "which", lambda n: "/bin/" + n))
         self.enterContext(mock.patch.object(tailshare.subprocess, "run", self.run_cmd))
         self.html = "page"
-        def write_local(page, games_dir=None, collections_url="../"):
-            games_dir = games_dir or os.path.join(os.path.dirname(page), "games")
+        self.games_html = "../collections/"
+
+        def update_local(page, games_dir, collections_url="../"):
+            path = os.path.join(games_dir, "index.html")
+            try:
+                with open(path) as f:
+                    if f.read() == self.games_html:
+                        return False
+            except OSError:
+                pass
             os.makedirs(games_dir, exist_ok=True)
-            with open(os.path.join(games_dir, "index.html"), "w") as f:
-                f.write(collections_url)
-        self.enterContext(mock.patch.object(games_page, "write_local", write_local))
+            with open(path, "w") as f:
+                f.write(self.games_html)
+            return True
+        self.enterContext(mock.patch.object(games_page, "update_local", update_local))
         self.enterContext(mock.patch.object(collections_page, "render", lambda games="games/", art_dir=None: self.html))
         self.writes = []
         real_write = collections_page.store.write_text
@@ -121,13 +130,25 @@ class Share(Tailscale):
             f.write("page")
         os.makedirs(os.path.join(tailshare.SHARE_DIR(), "games"))
         with open(os.path.join(tailshare.SHARE_DIR(), "games", "index.html"), "w") as f:
-            f.write("games")
+            f.write(self.games_html)
         self.running()
         self.serve_status = SERVING
         self.assertEqual(tailshare.share(), (LINK, False, False))
         self.assertEqual(self.writes, [])
         self.assertEqual(self.popens, [])
         self.assertFalse([a for a in self.argvs() if "--bg" in a or "off" in a])
+
+    def test_share_rebuilds_a_stale_games_page_when_the_collections_page_is_current(self):
+        os.makedirs(os.path.dirname(self.page))
+        with open(self.page, "w") as f:
+            f.write("page")
+        os.makedirs(os.path.join(tailshare.SHARE_DIR(), "games"))
+        with open(os.path.join(tailshare.SHARE_DIR(), "games", "index.html"), "w") as f:
+            f.write("old games")
+        self.running()
+        self.serve_status = SERVING
+        self.assertEqual(tailshare.share(), (LINK, True, False))
+        self.assertEqual(self.writes, [])
 
     def test_share_writes_the_redirect_to_the_games_page(self):
         tailshare.share()
@@ -395,7 +416,7 @@ class Commands(unittest.TestCase):
         with mock.patch.object(tailshare, "share", return_value=(LINK, True, True)), \
                 mock.patch.object(tailshare, "copy_to_clipboard", return_value=True), \
                 mock.patch.object(collections_page, "DEFAULT_PATH", lambda: "/p/index.html"):
-            code, out = self.run_cmd(["collections", "share"])
+            code, out = self.run_cmd(["site", "share"])
         self.assertEqual(code, 0)
         self.assertIn("Rebuilt /p/index.html", out)
         self.assertIn(f"Sharing at {LINK} 📋", out.splitlines()[-1])
@@ -403,14 +424,14 @@ class Commands(unittest.TestCase):
     def test_share_command_already_shared_no_clipboard(self):
         with mock.patch.object(tailshare, "share", return_value=(LINK, False, False)), \
                 mock.patch.object(tailshare, "copy_to_clipboard", return_value=False):
-            code, out = self.run_cmd(["collections", "share"])
+            code, out = self.run_cmd(["site", "share"])
         self.assertEqual(out.strip(), f"Already shared at {LINK}")
 
     def test_unshare_command(self):
         with mock.patch.object(tailshare, "unshare", return_value=True):
-            self.assertIn("Stopped sharing the collections page.", self.run_cmd(["collections", "unshare"])[1])
+            self.assertIn("Stopped sharing the collections page.", self.run_cmd(["site", "unshare"])[1])
         with mock.patch.object(tailshare, "unshare", return_value=False):
-            self.assertIn("The collections page isn't shared.", self.run_cmd(["collections", "unshare"])[1])
+            self.assertIn("The collections page isn't shared.", self.run_cmd(["site", "unshare"])[1])
 
     def test_dry_run_refused(self):
         for word in ("share", "unshare"):
@@ -418,8 +439,9 @@ class Commands(unittest.TestCase):
                 commands.run(["collections", word, "--dry-run"])
 
     def test_wiring(self):
-        self.assertEqual(commands.second_words()["collections"], ["edit", "import", "page", "publish", "prune-art", "retitle", "share", "unshare", "update"])
-        self.assertEqual(cli.SUBCOMMANDS["collections"][0], "edit|import|page|publish|prune-art|retitle|share|unshare|update")
+        self.assertEqual(commands.second_words()["site"], ["page", "publish", "prune-art", "share", "unshare", "update"])
+        self.assertEqual(commands.second_words()["collections"], ["edit", "import", "retitle"])
+        self.assertEqual(cli.SUBCOMMANDS["site"][0], "page|publish|prune-art|share|unshare|update")
 
 
 if __name__ == "__main__":

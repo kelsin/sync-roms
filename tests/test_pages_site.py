@@ -266,7 +266,7 @@ class Site(SiteCase):
             self.assertFalse(pages_site.valid_user(name), name)
         for name in ("kelsin", "a", "a-b_c9", "a" * 39):
             self.assertTrue(pages_site.valid_user(name), name)
-        code, _, err = self.run_cmd("collections", "publish", "--user", "../x")
+        code, _, err = self.run_cmd("site", "publish", "--user", "../x")
         self.assertEqual(code, 2)
         self.assertIn("--user", err)
 
@@ -306,7 +306,7 @@ class Site(SiteCase):
     def test_login_name_unavailable(self):
         for error in (OSError("no login"), KeyError("no login"), ImportError("no pwd")):
             with mock.patch("getpass.getuser", side_effect=error):
-                code, _, err = self.run_cmd("collections", "publish")
+                code, _, err = self.run_cmd("site", "publish")
             self.assertEqual(code, 2, error)
             self.assertIn("--user", err)
 
@@ -324,7 +324,7 @@ class Site(SiteCase):
 
     def test_failed_first_push_is_retried(self):
         hook = self.reject_pushes()
-        code, _, _ = self.run_cmd("collections", "publish", "--user", "kelsin")
+        code, _, _ = self.run_cmd("site", "publish", "--user", "kelsin")
         self.assertEqual(code, 1)
         os.remove(hook)
         self.assertTrue(pages_site.publish("kelsin")[0])
@@ -341,7 +341,7 @@ class Site(SiteCase):
         pages_site.publish("kelsin")
         hook = self.reject_pushes()
         self.save_collection("Another")
-        self.assertEqual(self.run_cmd("collections", "publish", "--user", "kelsin")[0], 1)
+        self.assertEqual(self.run_cmd("site", "publish", "--user", "kelsin")[0], 1)
         os.remove(hook)
         self.assertTrue(pages_site.publish("kelsin")[0])
         page = subprocess.run(["git", "-C", self.bare, "show", "main:collections/kelsin/index.html"],
@@ -353,7 +353,7 @@ class Site(SiteCase):
         before = subprocess.run(["git", "-C", self.bare, "rev-parse", "main"], capture_output=True, text=True).stdout
         self.save_collection("Another")
         with mock.patch.object(tags, "load", side_effect=SystemExit(3)):
-            code, _, err = self.run_cmd("collections", "publish", "--user", "kelsin")
+            code, _, err = self.run_cmd("site", "publish", "--user", "kelsin")
         self.assertEqual(code, 1)
         self.assertIn("Storage isn't reachable", err)
         after = subprocess.run(["git", "-C", self.bare, "rev-parse", "main"], capture_output=True, text=True).stdout
@@ -368,28 +368,28 @@ class Site(SiteCase):
     def test_push_failure_exits_nonzero(self):
         pages_site.publish("kelsin")
         shutil.rmtree(self.bare)
-        code, _, err = self.run_cmd("collections", "publish", "--user", "kelsin")
+        code, _, err = self.run_cmd("site", "publish", "--user", "kelsin")
         self.assertNotEqual(code, 0)
         self.assertIn("git", err)
 
     def test_command_publishes_as_the_login_user(self):
         with mock.patch("getpass.getuser", return_value="kelsin"):
-            code, out, _ = self.run_cmd("collections", "publish")
+            code, out, _ = self.run_cmd("site", "publish")
             self.assertEqual(code, 0)
             self.assertIn("Published https://sync-roms.games/collections/kelsin/", out)
             self.assertIn("collections/kelsin/index.html", git_ls_tree(self.bare, "main"))
-            code, out, _ = self.run_cmd("collections", "publish")
+            code, out, _ = self.run_cmd("site", "publish")
         self.assertEqual(code, 0)
         self.assertIn("Already up to date: https://sync-roms.games/collections/kelsin/", out)
 
     def test_command_dry_run(self):
-        code, out, _ = self.run_cmd("collections", "publish", "--user", "kelsin", "--dry-run")
+        code, out, _ = self.run_cmd("site", "publish", "--user", "kelsin", "--dry-run")
         self.assertEqual(code, 0)
         self.assertIn("Would publish https://sync-roms.games/collections/kelsin/", out)
         self.assertIn("collections/kelsin/index.html", out)
         self.assertEqual(git_ls_tree(self.bare, "main"), [])
-        self.run_cmd("collections", "publish", "--user", "kelsin")
-        code, out, _ = self.run_cmd("collections", "publish", "--user", "kelsin", "--dry-run")
+        self.run_cmd("site", "publish", "--user", "kelsin")
+        code, out, _ = self.run_cmd("site", "publish", "--user", "kelsin", "--dry-run")
         self.assertIn("Nothing to publish", out)
 
     def test_default_repo(self):
@@ -397,17 +397,17 @@ class Site(SiteCase):
         self.assertEqual(pages_site.CLONE_DIR(), os.path.join(self.tmp.name, "cache", "pages"))
 
     def test_command_waits_only_after_a_push(self):
-        self.run_cmd("collections", "publish", "--user", "kelsin", "--dry-run")
+        self.run_cmd("site", "publish", "--user", "kelsin", "--dry-run")
         self.wait_live.assert_not_called()
-        code, _, _ = self.run_cmd("collections", "publish", "--user", "kelsin", "--no-wait")
+        code, _, _ = self.run_cmd("site", "publish", "--user", "kelsin", "--no-wait")
         self.assertEqual(code, 0)
         self.wait_live.assert_not_called()
         self.save_collection("Another")
-        code, out, _ = self.run_cmd("collections", "publish", "--user", "kelsin")
+        code, out, _ = self.run_cmd("site", "publish", "--user", "kelsin")
         self.assertEqual(code, 0)
         self.wait_live.assert_called_once_with("kelsin")
         self.assertIn("Published", out)
-        self.run_cmd("collections", "publish", "--user", "kelsin")
+        self.run_cmd("site", "publish", "--user", "kelsin")
         self.wait_live.assert_called_once()  # nothing changed, nothing to wait for
 
     def test_github_repo(self):
@@ -437,7 +437,7 @@ class PruneArt(SiteCase):
     def test_keeps_keys_another_users_page_references(self):
         alice_only = self.page_keys("alice") - self.page_keys("kelsin")
         self.assertTrue(alice_only)
-        code, out, _ = self.run_cmd("collections", "prune-art", "--yes")
+        code, out, _ = self.run_cmd("site", "prune-art", "--yes")
         self.assertEqual(code, 0)
         self.assertEqual(self.client.deleted, ["dead0000dead0000/old.png"])
         self.assertTrue(alice_only <= set(self.client.objects))
@@ -454,7 +454,7 @@ class PruneArt(SiteCase):
         self.assertIn("beef0000beef0000/new.png", self.client.objects)
 
     def test_dry_run_deletes_nothing(self):
-        code, out, _ = self.run_cmd("collections", "prune-art", "--dry-run")
+        code, out, _ = self.run_cmd("site", "prune-art", "--dry-run")
         self.assertEqual(code, 0)
         self.assertEqual(self.client.deleted, [])
         self.assertIn("dead0000dead0000/old.png", out)
@@ -462,7 +462,7 @@ class PruneArt(SiteCase):
 
     def test_declined_prompt_deletes_nothing(self):
         with mock.patch.object(ui, "has_terminal", return_value=True), mock.patch.object(ui, "choose_required", return_value="n") as ask:
-            code, out, _ = self.run_cmd("collections", "prune-art")
+            code, out, _ = self.run_cmd("site", "prune-art")
         self.assertEqual(code, 0)
         ask.assert_called_once()
         self.assertEqual(self.client.deleted, [])
@@ -470,12 +470,12 @@ class PruneArt(SiteCase):
 
     def test_accepted_prompt_deletes(self):
         with mock.patch.object(ui, "has_terminal", return_value=True), mock.patch.object(ui, "choose_required", return_value="y"):
-            self.run_cmd("collections", "prune-art")
+            self.run_cmd("site", "prune-art")
         self.assertEqual(self.client.deleted, ["dead0000dead0000/old.png"])
 
     def test_no_terminal_without_yes_deletes_nothing(self):
         with mock.patch.object(ui, "has_terminal", return_value=False):
-            code, out, _ = self.run_cmd("collections", "prune-art")
+            code, out, _ = self.run_cmd("site", "prune-art")
         self.assertEqual(code, 0)
         self.assertEqual(self.client.deleted, [])
         self.assertIn("--yes", out)
@@ -485,14 +485,14 @@ class PruneArt(SiteCase):
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", empty], check=True)
         usersettings.save_settings({"pages_repo": empty})
         shutil.rmtree(pages_site.CLONE_DIR())
-        code, _, err = self.run_cmd("collections", "prune-art", "--yes")
+        code, _, err = self.run_cmd("site", "prune-art", "--yes")
         self.assertEqual(code, 1)
         self.assertIn("no main branch", err)
         self.assertEqual(self.client.deleted, [])
 
     def test_requires_cdn_settings(self):
         with mock.patch.object(cdn.Cdn, "from_settings", return_value=None):
-            code, _, err = self.run_cmd("collections", "prune-art", "--yes")
+            code, _, err = self.run_cmd("site", "prune-art", "--yes")
         self.assertEqual(code, 1)
         self.assertIn("cdn_bucket", err)
 

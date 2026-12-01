@@ -16,7 +16,7 @@ from . import bezels, budget, cardedit, cardshare, collection_import, collection
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
-COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "mirror", "games", "tags", "collections", "themes", "download", "ports", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "config", "doctor", "guide", "check", "scrape", "refresh", "completion"}
+COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "mirror", "games", "tags", "collections", "site", "themes", "download", "ports", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "config", "doctor", "guide", "check", "scrape", "refresh", "completion"}
 SCRAPE_ACTIONS = ("match", "review", "missing", "art", "clean")
 LITERAL = frozenset()  # the values after `scrape match` that start with a dash: values, never options
 
@@ -787,7 +787,7 @@ def config_cmd(args):
     return 0
 
 
-REFRESH_STEPS = (["cache", "update"], ["scrape", "--all", "--yes"], ["scrape", "clean", "--yes"], ["collections", "retitle"], ["scrape", "art", "--for", "both"], ["collections", "update"])
+REFRESH_STEPS = (["cache", "update"], ["scrape", "--all", "--yes"], ["scrape", "clean", "--yes"], ["collections", "retitle"], ["scrape", "art", "--for", "both"], ["site", "update"])
 
 
 def refresh_cmd(args):
@@ -1394,13 +1394,13 @@ def collections_import_cmd(args):
     return collection_import.run(args.files, args.dry_run)
 
 
-def collections_page_cmd(args):
+def site_page_cmd(args):
     if args.out:
         path = os.path.abspath(os.path.expanduser(args.out))
         collections_page.write_page(path)
         games_page.write_local(path)
         target = path
-    else:  # the site `collections share` serves: collections/, games/ and an index.html sending to games/
+    else:  # the site `site share` serves: collections/, games/ and an index.html sending to games/
         path = collections_page.DEFAULT_PATH()
         site = os.path.dirname(os.path.dirname(path))
         collections_page.write_page(path, collections_page.SITE_GAMES)
@@ -1418,7 +1418,7 @@ def collections_retitle_cmd(args):
     return 0
 
 
-def collections_share_cmd(args):
+def site_share_cmd(args):
     link, built, started = tailshare.share()
     if built:
         print(f"Rebuilt {collections_page.DEFAULT_PATH()}")
@@ -1427,7 +1427,7 @@ def collections_share_cmd(args):
     return 0
 
 
-def collections_publish_cmd(args):
+def site_publish_cmd(args):
     rule = "use lowercase letters, digits, '-' and '_', starting with a letter or digit, at most 39 (pick one with --user NAME)"
     try:
         user = args.user or getpass.getuser()
@@ -1447,7 +1447,7 @@ def collections_publish_cmd(args):
     return 0
 
 
-def collections_prune_art_cmd(args):
+def site_prune_art_cmd(args):
     shown = 10
 
     def show(keys):
@@ -1477,9 +1477,9 @@ def collections_prune_art_cmd(args):
     return 0
 
 
-def collections_update_cmd(args):
+def site_update_cmd(args):
     """Share the page on the tailnet, then publish it, stopping at the first step that fails."""
-    for step in (["collections", "share"], ["collections", "publish", *(["--user", args.user] if args.user else [])]):
+    for step in (["site", "share"], ["site", "publish", *(["--user", args.user] if args.user else [])]):
         print(ui.bold("▶ sync-roms " + " ".join(step)))
         code = run(step)
         if code:
@@ -1487,7 +1487,7 @@ def collections_update_cmd(args):
     return 0
 
 
-def collections_unshare_cmd(args):
+def site_unshare_cmd(args):
     print("Stopped sharing the collections page." if tailshare.unshare() else "The collections page isn't shared.")
     return 0
 
@@ -1869,17 +1869,20 @@ def build_parser():
     p.set_defaults(fn=collections_edit)
     p = colsub.add_parser("import", allow_abbrev=False); common(p, card=False); p.add_argument("files", nargs="+", metavar="FILE")
     p.set_defaults(fn=collections_import_cmd)
-    p = colsub.add_parser("page", allow_abbrev=False); common(p, card=False); p.add_argument("--out", metavar="FILE")
-    p.set_defaults(fn=collections_page_cmd)
-    p = colsub.add_parser("publish", allow_abbrev=False); common(p, card=False); p.add_argument("--user", metavar="NAME")
-    p.add_argument("--no-wait", action="store_true")
-    p.set_defaults(fn=collections_publish_cmd)
-    p = colsub.add_parser("prune-art", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=collections_prune_art_cmd)
     p = colsub.add_parser("retitle", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=collections_retitle_cmd)
-    p = colsub.add_parser("share", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=collections_share_cmd)
-    p = colsub.add_parser("unshare", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=collections_unshare_cmd)
-    p = colsub.add_parser("update", allow_abbrev=False); common(p, card=False); p.add_argument("--user", metavar="NAME")
-    p.set_defaults(fn=collections_update_cmd)
+
+    site = sub.add_parser("site", add_help=False, allow_abbrev=False)
+    sitesub = site.add_subparsers(dest="action", required=True)
+    p = sitesub.add_parser("page", allow_abbrev=False); common(p, card=False); p.add_argument("--out", metavar="FILE")
+    p.set_defaults(fn=site_page_cmd)
+    p = sitesub.add_parser("publish", allow_abbrev=False); common(p, card=False); p.add_argument("--user", metavar="NAME")
+    p.add_argument("--no-wait", action="store_true")
+    p.set_defaults(fn=site_publish_cmd)
+    p = sitesub.add_parser("prune-art", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=site_prune_art_cmd)
+    p = sitesub.add_parser("share", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=site_share_cmd)
+    p = sitesub.add_parser("unshare", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=site_unshare_cmd)
+    p = sitesub.add_parser("update", allow_abbrev=False); common(p, card=False); p.add_argument("--user", metavar="NAME")
+    p.set_defaults(fn=site_update_cmd)
 
     themes = sub.add_parser("themes", add_help=False, allow_abbrev=False)
     tsub = themes.add_subparsers(dest="action", required=True)
@@ -1981,7 +1984,7 @@ def run(argv):
     ap = build_parser()
     ap.prog = f"sync-roms {argv[0]}"  # its errors (unrecognized arguments) point at the command's help
     args = ap.parse_args(argv)
-    if getattr(args, "dry_run", False) and not (args.fn is config_cmd and args.action in ("apply", "push")) and (args.fn in (games_list, games_export, layouts_cmd, config_cmd, cache_cmd, doctor_cmd, guide_cmd, collections_page_cmd, collections_share_cmd, collections_unshare_cmd, collections_update_cmd, check_cmd, completion_cmd, themes_pick, themes_build, themes_palettes,
+    if getattr(args, "dry_run", False) and not (args.fn is config_cmd and args.action in ("apply", "push")) and (args.fn in (games_list, games_export, layouts_cmd, config_cmd, cache_cmd, doctor_cmd, guide_cmd, site_page_cmd, site_share_cmd, site_unshare_cmd, site_update_cmd, check_cmd, completion_cmd, themes_pick, themes_build, themes_palettes,
                                                           edit_cmd, install_cmd, devices_cmd, diff_cmd, scrape_review_cmd, scrape_missing_cmd, refresh_cmd, ports_done, ports_needed)
                                             or (args.fn is mirror_cmd and args.action == "clear")):
         name = " ".join(w for w in (args.command, getattr(args, "action", None), getattr(args, "verb", None)) if w)

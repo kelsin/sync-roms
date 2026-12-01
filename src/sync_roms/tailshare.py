@@ -1,4 +1,4 @@
-"""Share the collections page on the tailnet (`sync-roms collections share`): a local http.server for its own folder
+"""Share the collections page on the tailnet (`sync-roms site share`): a local http.server for its own folder
 only, which tailscale serve proxies to at /roms."""
 import json
 import os
@@ -149,9 +149,7 @@ def share():
     page = collections_page.DEFAULT_PATH()
     built = collections_page.update_page(page, collections_page.SITE_GAMES)
     games_dir = os.path.join(SHARE_DIR(), "games")
-    if built or not os.path.exists(os.path.join(games_dir, "index.html")):
-        games_page.write_local(page, games_dir, "../collections/")
-        built = True
+    built = games_page.update_local(page, games_dir, "../collections/") or built
     collections_page.write_redirect(SHARE_DIR())
     found = serving()
     running = _running()

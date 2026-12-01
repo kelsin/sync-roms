@@ -1,6 +1,6 @@
 # Publishing your collections to GitHub Pages
 
-`sync-roms collections publish` puts a public copy of your collections page at `https://sync-roms.games/collections/<user>/` and a games page at `https://sync-roms.games/games/<user>/`, with a list of every user's page at `https://sync-roms.games/`, and rebuilds the pixel art page at `https://sync-roms.games/pixel/` (every picture of the spruceOS and ES-DE pixel themes, with its theme files and sizes) and the Zelda art page at `https://sync-roms.games/zelda/` (every picture of the Zelda theme). Building it needs the `SPRUCE` base theme in storage: without it nothing is published. The site is a GitHub repo served by GitHub Pages. These are the one-time steps to set it up.
+`sync-roms site publish` puts a public copy of your collections page at `https://sync-roms.games/collections/<user>/` and a games page at `https://sync-roms.games/games/<user>/`, with a list of every user's page at `https://sync-roms.games/`, and rebuilds the pixel art page at `https://sync-roms.games/pixel/` (every picture of the spruceOS and ES-DE pixel themes, with its theme files and sizes) and the Zelda art page at `https://sync-roms.games/zelda/` (every picture of the Zelda theme). Building it needs the `SPRUCE` base theme in storage: without it nothing is published. The site is a GitHub repo served by GitHub Pages. These are the one-time steps to set it up.
 
 The games page lists every game in storage, not only the ones in your collections: its title, system, year, tags, languages and collections, with a small and a large cover for each game, on the CDN like the collections page's (a game in both shares one copy, since keys come from the picture's content). Publishing it makes your whole library public. The first publish takes long, because every cover is read once (kept in `cache/preview-cache/` for the next ones), encoded and uploaded; later ones upload only new or changed pictures. The collections page has no storage paths, but it does list your games; a game with no scraped name or saved title shows its file name (without the extension). The Pages repo is public and its history keeps every earlier publish, so games you remove stay readable there, and each commit carries your git author name and email. Each publish replaces only your own `collections/<user>/` and `games/<user>/` folders and the shared `pixel/` and `zelda/` pages; other users' folders stay as they are.
 
@@ -10,7 +10,7 @@ On GitHub, create a public repository named `sync-roms.games`. Leave it empty: n
 
 ## 2. Point sync-roms at it
 
-`collections publish` pushes to `git@github.com:kelsin/sync-roms.games.git` by default. If your repo is somewhere else:
+`site publish` pushes to `git@github.com:kelsin/sync-roms.games.git` by default. If your repo is somewhere else:
 
 ```bash
 sync-roms config set pages_repo git@github.com:<you>/sync-roms.games.git
@@ -37,8 +37,8 @@ sync-roms config set cdn_profile roms-cdn   # the default, only needed for anoth
 Pictures in other users' pages already in the Pages repo stay there until each user republishes: a publish moves that user's pictures (and the shared `pixel/` and `zelda/` ones) to the CDN. The CDN only grows, since a changed picture gets a new key, so clear what no page uses any more with:
 
 ```bash
-sync-roms collections prune-art --dry-run   # list the unused pictures, delete nothing
-sync-roms collections prune-art             # list them, ask Yes/No, then delete (--yes skips the question)
+sync-roms site prune-art --dry-run   # list the unused pictures, delete nothing
+sync-roms site prune-art             # list them, ask Yes/No, then delete (--yes skips the question)
 ```
 
 Don't run `prune-art` while anyone is publishing: a picture uploaded after the bucket was listed is safe, but one uploaded before its page is pushed looks unused (the publisher's next publish uploads missing pictures again). Everyone who publishes to one bucket must use the same `cdn_url`, because `prune-art` only counts URLs under its own `cdn_url` as referenced.
@@ -48,8 +48,8 @@ It resets the clone to the repo's `main` first and keeps every picture any page 
 ## 4. Publish once
 
 ```bash
-sync-roms collections publish            # your login name as the folder
-sync-roms collections publish --user NAME  # or another name: lowercase letters, digits, - and _
+sync-roms site publish            # your login name as the folder
+sync-roms site publish --user NAME  # or another name: lowercase letters, digits, - and _
 ```
 
 The CDN settings from step 3 must be set first: a publish without them stops. This creates the `main` branch, which GitHub needs before you can turn Pages on. `--dry-run` lists what would change and pushes nothing.
@@ -59,7 +59,7 @@ The CDN settings from step 3 must be set first: a publish without them stops. Th
 In the repo's **Settings → Pages**:
 
 1. Set **Source** to **Deploy from a branch**, branch `main`, folder `/ (root)`, and save.
-2. Set **Custom domain** to `sync-roms.games` and save. The `CNAME` file `collections publish` writes keeps it set.
+2. Set **Custom domain** to `sync-roms.games` and save. The `CNAME` file `site publish` writes keeps it set.
 
 ## 6. Verify the domain
 
@@ -95,4 +95,4 @@ Wait for GitHub to issue the certificate (the repo's Settings → Pages says whe
 - `https://sync-roms.games/pixel/` shows the pixel art page, linked from the list; `https://sync-roms.games/pixel-art/` redirects to it.
 - `https://sync-roms.games/zelda/` shows the Zelda art page, linked from the list.
 
-After that, run `sync-roms collections publish` whenever your collections change. It commits and pushes only when something changed, then waits until the page is live: with `gh` installed and logged in it watches the repo's `pages-build-deployment` run, then fetches the page until it is the one pushed (up to 10 minutes). `--no-wait` skips the wait.
+After that, run `sync-roms site publish` whenever your collections change. It commits and pushes only when something changed, then waits until the page is live: with `gh` installed and logged in it watches the repo's `pages-build-deployment` run, then fetches the page until it is the one pushed (up to 10 minutes). `--no-wait` skips the wait.

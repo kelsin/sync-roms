@@ -30,7 +30,8 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "edit": ("", "interactive editor: cards, tags, collections, device systems"),
     "games": ("list|add|remove|full|export|import", "edit a card's games, interactively or from scripts"),
     "tags": ("edit|suggest", "edit the tags in storage by hand (games, names, emoji, merging, deleting), or add tags from scraped genres"),
-    "collections": ("edit|import|page|publish|prune-art|retitle|share|unshare|update", "edit your collections of favourite games (saved in ~/.sync-roms/collections/), import ones exported from a share page, write a shareable HTML page of them, publish it to sync-roms.games, delete the CDN pictures no page uses, set their titles to the scraped names, share the page on your tailnet, or share and publish it in one go"),
+    "collections": ("edit|import|retitle", "edit your collections of favourite games (saved in ~/.sync-roms/collections/), import ones exported from a share page, or set their titles to the scraped names"),
+    "site": ("page|publish|prune-art|share|unshare|update", "write a shareable HTML page of your collections and games, publish it to sync-roms.games, delete the CDN pictures no page uses, share the page on your tailnet, or share and publish it in one go"),
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
@@ -154,16 +155,8 @@ TOPICS = {
     "collections": """
   sync-roms collections edit                  edit your collections of favourite games
   sync-roms collections import FILE... [--dry-run] [--yes]
-                                              add collections exported from a share page
-  sync-roms collections page [--out FILE]     write an HTML page of your collections and open it
-  sync-roms collections prune-art [--dry-run] [--yes]
-                                              delete CDN pictures no published page uses
-  sync-roms collections publish [--user NAME] [--no-wait] [--dry-run]
-                                              publish that page to https://sync-roms.games/
+                                              add collections exported from a site page
   sync-roms collections retitle [--dry-run]   set each game's title to its scraped name
-  sync-roms collections share                 share that page on your tailnet with tailscale serve
-  sync-roms collections unshare               stop serving it
-  sync-roms collections update [--user NAME]  run collections share, then collections publish
 
   Your own lists of games, saved to ~/.sync-roms/collections/<id>.json
   after Done or Esc shows the changes; Quit discards. No git or gh needed, and nothing goes to
@@ -171,11 +164,6 @@ TOPICS = {
   then removes it from them (the file is kept as <id>.json.bak). In a card's system list, l adds a
   collection to that card. Theme art picks the picture (Action, RPG, ...) the collection gets on
   ES-DE, Knulli and ROCKNIX cards that use Art Book Next.
-
-  collections page writes one self-contained HTML page (your games, tags and collection pictures, no
-  network needed) to ~/.sync-roms/share/collections/index.html, or to FILE, and opens it. It holds
-  your game lists and storage paths, so share it only if you're fine with that. Its Export button
-  downloads a collection as <id>.json.
 
   collections import adds such files to your collections, under the id of the collection's name
   (never the file name). When that id is taken it lists the games only in the file and only in
@@ -188,14 +176,31 @@ TOPICS = {
   collections retitle rewrites the title saved with each game to its scraped name (else its file
   name) and only touches collections where one changed; --dry-run lists the changes and writes
   nothing. `refresh` runs it. The page already shows scraped names first.
+""",
+    "site": """
+  sync-roms site page [--out FILE]            write an HTML page of your collections and open it
+  sync-roms site prune-art [--dry-run] [--yes]
+                                              delete CDN pictures no published page uses
+  sync-roms site publish [--user NAME] [--no-wait] [--dry-run]
+                                              publish that page to https://sync-roms.games/
+  sync-roms site share                        share that page on your tailnet with tailscale serve
+  sync-roms site unshare                      stop serving it
+  sync-roms site update [--user NAME]         run site share, then site publish
 
-  collections share builds the page when it isn't there yet, runs a small local server for only its
+  The pages show your collections (from `sync-roms collections edit`) and every game in storage.
+
+  site page writes one self-contained HTML page (your games, tags and collection pictures, no
+  network needed) to ~/.sync-roms/share/collections/index.html, or to FILE, and opens it. It holds
+  your game lists and storage paths, so share it only if you're fine with that. Its Export button
+  downloads a collection as <id>.json.
+
+  site share builds the page when it isn't there yet, runs a small local server for only its
   folder, and has tailscale serve forward https://<machine>.<tailnet>.ts.net/roms/ to it
-  (Serve and HTTPS must be on for your tailnet), then prints and copies the link. Run collections
+  (Serve and HTTPS must be on for your tailnet), then prints and copies the link. Run site
   page to refresh the served page. The server stops with unshare, which also turns off just that
   path, or a restart: run share again after a restart.
 
-  collections publish puts a public copy of the page (no storage paths, but your game lists; a
+  site publish puts a public copy of the page (no storage paths, but your game lists; a
   game with no scraped name or saved title shows its file name) in a clone of the Pages repo
   (the pages_repo setting, default git@github.com:kelsin/sync-roms.games.git; kept in
   ~/.sync-roms/cache/pages/), in collections/<user>/ and games/<user>/ (your login name, or
@@ -209,15 +214,15 @@ TOPICS = {
   --dry-run lists what would change and pushes nothing.
   Setting up the repo and domain: docs/github-pages.md.
 
-  collections prune-art resets the Pages repo clone to its main, finds the pictures on the CDN
+  site prune-art resets the Pages repo clone to its main, finds the pictures on the CDN
   that no page there references (other users' pages count), lists them (a count and the first
   few keys) and, after a Yes/No question with no default, deletes them. --yes skips the
   question; without a terminal and without --yes it deletes nothing; --dry-run only lists them.
   It deletes nothing when the repo has no main branch or no page there names the CDN. Needs the
   cdn_* settings.
 
-  collections update runs collections share, then collections publish (with --user NAME when
-  given), stopping at the first that fails. It has no --dry-run: run collections publish --dry-run.
+  site update runs site share, then site publish (with --user NAME when
+  given), stopping at the first that fails. It has no --dry-run: run site publish --dry-run.
 """,
     "themes": """
   sync-roms themes update [--dry-run]         put the latest Art Book Next for ES-DE and the PyUI
@@ -618,7 +623,7 @@ TOPICS = {
   surprise_ttl_days (a positive number of days) or surprise_excluded_systems (comma-separated system
   ids, e.g. gba,snes). root and mirror must be absolute paths (~ is expanded). The password is saved
   but never printed; `scrape --set-credentials` asks for it without echoing it. pages_repo (text) is
-  the git URL `collections publish` pushes to (default git@github.com:kelsin/sync-roms.games.git).
+  the git URL `site publish` pushes to (default git@github.com:kelsin/sync-roms.games.git).
   rom_base (text) is the http(s) URL of a WebDAV share of storage (e.g.
   https://192.168.68.98:5006/roms): the local collections and games pages then link each game to its
   file there.
@@ -701,7 +706,7 @@ TOPICS = {
     sync-roms scrape clean --yes
     sync-roms collections retitle
     sync-roms scrape art --for both
-    sync-roms collections update
+    sync-roms site update
 """,
     "doctor": """
   sync-roms doctor

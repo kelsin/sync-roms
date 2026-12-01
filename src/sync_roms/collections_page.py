@@ -1,4 +1,4 @@
-"""The data of the collections page (`sync-roms collections page`): collections, their games, tags and pictures."""
+"""The data of the collections page (`sync-roms site page`): collections, their games, tags and pictures."""
 import base64
 import concurrent.futures
 import hashlib
@@ -282,7 +282,7 @@ TEMPLATE_FILES = ("page.html", "page.css", "page.js")
 
 
 def DEFAULT_PATH():
-    """The page `collections page` writes without --out: `collections/` of the site `collections share` serves (SITE_GAMES is
+    """The page `site page` writes without --out: `collections/` of the site `site share` serves (SITE_GAMES is
     its games page, next to it, and the site's own index.html redirects to the games page)."""
     return os.path.join(store.data_dir(), "share", "collections", "collections", "index.html")
 
