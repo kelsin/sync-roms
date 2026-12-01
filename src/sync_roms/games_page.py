@@ -30,11 +30,11 @@ def _system_metadata(bucket):
         return {}
 
 
-def page_data(art_dir=None, base=None):
+def page_data(art_dir=None, base=None, local=False):
     """The games page's data block (see docs/superpowers/specs/2026-11-29-games-page-design.md): the systems, tags,
     collections and genres as lists (systems and tags only those a game has), and a row per game that refers to them
     by index. With art_dir, each game's pictures (96 and 300 px) are written in its `games/` (collections_page._game_arts)
-    and named in `img` as `{"s": "art/games/<hash>-s.webp", "l": ...-l.webp}`, so art_dir is the page's `art/`. With base (the `rom_base` setting, local page only) each game also has `u`, the links to its files (a playlist's discs after it). Raises (SystemExit or one of s3.ERRORS) when storage can't be reached."""
+    and named in `img` as `{"s": "art/games/<hash>-s.webp", "l": ...-l.webp}`, so art_dir is the page's `art/`. With base (the `rom_base` setting, local page only) each game also has `u`, the links to its files (a playlist's discs after it). Each game also has `f`, its file names for a tooltip: the storage keys (`<system>/<file>`) with base or local, else only the file names. Raises (SystemExit or one of s3.ERRORS) when storage can't be reached."""
     s3.check_root()
     defined = tags.all_tags()
     loaded = collections.load_collections()
@@ -98,6 +98,7 @@ def page_data(art_dir=None, base=None):
                 game["n"] = genre_index[next(iter(vals["genre"])).casefold()]
             if art.get(key):
                 game["img"] = art[key]
+            game["f"] = [k if base or local else posixpath.basename(k) for k in groups.get(key, [key])]
             if base:
                 game["u"] = [collections_page.rom_url(base, k) for k in groups.get(key, [key])]
             games.append((store.sort_key(game["t"]), key, game))
@@ -127,10 +128,10 @@ def write_local(page_path, games_dir=None, collections_url="../"):
     the collections page at collections_url; with `rom_base` set each game links to its files there (see write_public; no
     credit and no link home). Raises, as page_data does, when storage can't be reached."""
     _write(games_dir or os.path.join(os.path.dirname(os.path.abspath(page_path)), "games"), collections_url,
-           collections_page.rom_base() or None)
+           collections_page.rom_base() or None, local=True)
 
 
-def _write(out_dir, collections_url, base):
+def _write(out_dir, collections_url, base, local=False):
     files = {}
     for name in TEMPLATE_FILES:
         with open(os.path.join(TEMPLATE_DIR, name), encoding="utf-8") as f:
@@ -139,7 +140,7 @@ def _write(out_dir, collections_url, base):
     os.makedirs(parent, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent) as staging:
         art_dir = os.path.join(staging, "art")
-        data = page_data(art_dir, base)  # before out_dir is emptied, so storage that can't be reached leaves the old page
+        data = page_data(art_dir, base, local)  # before out_dir is emptied, so storage that can't be reached leaves the old page
         shutil.rmtree(out_dir, ignore_errors=True)
         os.makedirs(out_dir)
         if os.path.isdir(art_dir):
