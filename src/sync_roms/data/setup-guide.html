@@ -1424,7 +1424,10 @@ const SECTIONS = [
                <p><b>Auto</b> (the default) applies no shader except GB colorization. Sets also exist per screen: Retrovibes-480p, -720p, -720p-HMDI and -768p are tuned for those panels (H700/A133 speed). Set both the shader set and the decoration/bezel set to None if they overlap.</p>
                <p>Global. Per system: <span class="path">${path("Select > Advanced System Options > Game Rendering & Shaders")}</span>. Per game: hold the launch button on the game, <span class="path">${path("Advanced Game Options > Game Rendering & Shaders")}</span>. Choose <b>None</b> to let RetroArch's own saved presets win.</p>`
             : `<ol>
-                <li>RetroArch: <span class="path">${path("Settings > Drivers > Video")}</span> <b>vulkan</b> (slang presets need it), then <span class="path">${path("Main Menu > Online Updater > Update Slang Shaders")}</span>.</li>
+                ${ctx.platform === "android"
+                  ? `<li>RetroArch: <span class="path">${path("Settings > Drivers > Video")}</span> <b>gl</b>, restart RetroArch, then <span class="path">${path("Main Menu > Online Updater > Update GLSL Shaders")}</span> (the updater offers only the current driver's shaders).</li>
+                <li>Back to <span class="path">${path("Settings > Drivers > Video")}</span> <b>vulkan</b> (slang presets need it), restart RetroArch, then <span class="path">${path("Main Menu > Online Updater > Update Slang Shaders")}</span>.</li>`
+                  : `<li>RetroArch: <span class="path">${path("Settings > Drivers > Video")}</span> <b>vulkan</b> (slang presets need it), then <span class="path">${path("Main Menu > Online Updater > Update Slang Shaders")}</span>.</li>`}
                 <li>Load a preset in a running game: <span class="path">${path("Quick Menu > Shaders > Load Preset")}</span>, pick the preset below.</li>
                 <li>Keep it: <span class="path">${path("Quick Menu > Shaders > Save > Save Core Preset")}</span> (or Content Directory Preset for one system's folder).</li>
                 <li>Integer scaling: <span class="path">${path("Settings > Video > Scaling > Integer Scaling")}</span> on for the CRT and LCD presets below.</li>
