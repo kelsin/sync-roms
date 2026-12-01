@@ -139,6 +139,27 @@ class Device(helpers.DataDir):
         self.assertEqual(self.calls, [])
         self.assertIn("isn't an Obtainium export", self.err.getvalue())
 
+    def test_entries_without_id_or_url_skipped_with_warning(self):
+        self.text = json.dumps({"apps": [entry("a"), {"name": "no id", "url": "u"}, {"id": ["x"], "url": "u"}, {"id": "n"}]})
+        self.run_apply()
+        self.assertIn("skipped 3 entries", self.err.getvalue())
+        self.assertEqual(list(self.record()), ["a"])
+
+    def test_non_utf8_list_warns(self):
+        def bad(key):
+            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")
+        with mock.patch.object(s3, "get_text", bad):
+            self.run_apply()
+        self.assertEqual(self.calls, [])
+        self.assertIn("isn't an Obtainium export", self.err.getvalue())
+
+    def test_removed_line_uses_names(self):
+        store.update_card("card", obtainium_sent={"a": obtainium.digest(entry("a")), "b": "x", "gone": "y"})
+        self.text = json.dumps({"apps": [entry("a"), entry("b", "Bee", additionalSettings="{}")]})
+        with mock.patch.object(obtainium, "plan", lambda apps, r, s: ([], [], ["b", "gone"])):
+            self.run_apply()
+        self.assertIn("remove in Obtainium: Bee, gone", self.out.getvalue())
+
     def test_not_installed(self):
         self.installed = None
         self.run_apply()

@@ -234,7 +234,7 @@ def _write_esde(serial, volume, gamelists, tmp, failed):
 
 
 PLAY_STORE = "com.android.vending"  # the Google Play Store's package
-OBTAINIUM = "dev.imranr.obtainium"
+OBTAINIUM = obtainium.PACKAGE
 
 
 def apk_rules(card_name, play_store=False):

@@ -19,6 +19,9 @@ def load():
     try:
         with mirroring.storage_reads():
             text = s3.get_text(KEY)
+    except UnicodeDecodeError:
+        ui.warn(f"{KEY} isn't an Obtainium export (not UTF-8 text): skipping")
+        return None
     except s3.ERRORS as e:
         if s3.missing(e):
             print(ui.dim(f"No Obtainium list in storage ({KEY}): skipping"))
@@ -32,7 +35,10 @@ def load():
     if not isinstance(apps, list) or not all(isinstance(a, dict) for a in apps):
         ui.warn(f"{KEY} isn't an Obtainium export (no `apps` list): skipping")
         return None
-    return apps
+    good = [a for a in apps if all(isinstance(a.get(k), str) and a[k] for k in ("id", "url"))]
+    if len(good) != len(apps):
+        ui.warn(f"{KEY}: skipped {len(apps) - len(good)} entries without an id and url")
+    return good
 
 
 def kept(entry):
@@ -90,7 +96,8 @@ def apply(serial, card_name, play_store, dry_run):
         for name, why in skipped:
             print(ui.dim(f"Obtainium: skipped {name} ({why})"))
         if removed:
-            print(f"remove in Obtainium: {', '.join(removed)}")
+            names = {a["id"]: a.get("name") or a["id"] for a in apps}
+            print(f"remove in Obtainium: {', '.join(names.get(i, i) for i in removed)}")
             if not dry_run:
                 sent = {k: v for k, v in sent.items() if k not in removed}
                 store.update_card(card_name, obtainium_sent=sent)
