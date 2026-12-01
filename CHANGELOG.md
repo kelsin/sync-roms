@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.28.1](https://github.com/kelsin/sync-roms/compare/v4.28.0...v4.28.1) (2026-12-01)
+
+
+### :bug: Bug Fixes
+
+* **games:** drop the copy button now that titles link to the ROM file ([#739](https://github.com/kelsin/sync-roms/issues/739)) ([8d82fab](https://github.com/kelsin/sync-roms/commit/8d82fab4de447e7f3e0be88b4c03956fd796d256))
+
+
+### :zap: Performance Improvements
+
+* **pages:** keep encoded game pictures in the cache ([#737](https://github.com/kelsin/sync-roms/issues/737)) ([28c440c](https://github.com/kelsin/sync-roms/commit/28c440cba9f28d3ce94b5d547a8030541d5cc3af))
+
 ## [4.28.0](https://github.com/kelsin/sync-roms/compare/v4.27.0...v4.28.0) (2026-11-30)
 
 
