@@ -138,7 +138,7 @@ def _source_bytes(image):
 def game_thumb(key):
     """A local GAME_WIDTH px wide WebP of the game's scraped image (see game), or None. It is kept in preview-cache/
     under the image's storage version (its ETag when known, else its size), so a game seen before loads from local disk
-    without touching storage and a replaced image gets a new one. Without either the image itself is returned."""
+    without touching storage and a replaced image gets a new one. Without either, the source file's modification time and size name it."""
     try:
         found = _image(key)
         if not found:
@@ -147,7 +147,11 @@ def game_thumb(key):
         known = inventory.known(image)
         tag = known[1].strip('"') if known else (None if size is None else f"s{size}")
         if not tag:
-            return _source(image)
+            # no version known (a storage folder without a cache): the source file's own, so it is read once
+            src = _source(image)
+            if src is None:
+                return None
+            tag = "m" + inventory.path_tag(src).replace(".", "")
         folder, name = os.path.split(s3.safe_join(os.path.join(store.cache_dir(), "preview-cache"), image))
         stem = os.path.splitext(name)[0]
         path = os.path.join(folder, f"{stem}.{tag}.webp")

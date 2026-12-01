@@ -268,11 +268,15 @@ class GameThumbTests(unittest.TestCase):
         with mock.patch.object(previews.inventory, "files", return_value={}):
             self.assertIsNone(previews.game_thumb("gba/G.zip"))
 
-    def test_without_a_tag_the_source_is_shown_as_is(self):
+    def test_without_a_tag_the_thumbnail_is_kept_under_the_source_file_version(self):
         with mock.patch.object(previews.inventory, "files", return_value={self.KEY: None}), \
                 mock.patch.object(previews.inventory, "known", return_value=None), \
                 mock.patch.object(s3, "read_root", return_value=self.root):
-            self.assertEqual(previews.game_thumb("gba/G.zip"), self.source)
+            path = previews.game_thumb("gba/G.zip")
+            self.assertTrue(path.startswith(os.path.join(store.cache_dir(), "preview-cache")))
+            self.assertRegex(os.path.basename(path), r"^G\.m[0-9-]+\.webp$")
+            with mock.patch.object(previews, "_source_bytes", side_effect=AssertionError("read")):
+                self.assertEqual(previews.game_thumb("gba/G.zip"), path)
 
 
 class PreviewImageTests(unittest.TestCase):
