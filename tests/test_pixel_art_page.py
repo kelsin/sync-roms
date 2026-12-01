@@ -68,7 +68,19 @@ class SpriteSectionsTest(unittest.TestCase):
         self.assertEqual(item["files"], [{"path": "icons/gb.png", "size": [120, 130]},
                                          {"path": "icons/sel/gb.png", "size": [120, 130]}])
         used = next(i for i in self.by_id["regions"]["items"] if i["note"] == "used by the themes" and i["files"])
-        self.assertTrue(all(f["theme"] in ("Pixel - Consoles", "Pixel - Controllers") for f in used["files"]))
+        self.assertTrue(all(f["theme"] in ("Consoles variant", "Controllers variant") for f in used["files"]))
+        pad = next(i for i in self.by_id["regions"]["items"] if i["label"].endswith(" pad") and i["files"])
+        self.assertTrue(all(f["theme"] == "Controllers variant" and f["path"].startswith("options/variants/controllers/")
+                            for f in pad["files"]))
+        console = next(i for i in self.by_id["regions"]["items"] if i["label"].endswith(" console") and i["files"])
+        self.assertEqual(console["files"][0]["path"][:6], "icons/")
+        self.assertTrue(any(f["path"].startswith("options/variants/consoles/") for f in console["files"]))
+        game = {i["img"].rsplit("/", 1)[-1]: [f["path"] for f in i["files"]] for i in self.by_id["menu"]["items"]}
+        self.assertEqual(game["game-controllers.png"], ["options/variants/controllers/skin/ic-game-n.png",
+                                                        "options/variants/controllers/skin/ic-game-f.png"])
+        self.assertEqual(game["game-consoles.png"][:2], ["skin/ic-game-n.png", "skin/ic-game-f.png"])
+        own = next(i for i in self.by_id["systems-controllers"]["items"])
+        self.assertTrue(all(f["path"].startswith("options/variants/controllers/") for f in own["files"]))
         unused = [i for i in self.by_id["regions"]["items"] if i["note"] == "not used by the themes"]
         self.assertTrue(unused)
         self.assertTrue(all(not i["files"] for i in unused))

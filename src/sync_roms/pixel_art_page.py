@@ -77,40 +77,47 @@ def _file_stem(rel):
     return name[:-4] if name.endswith(".png") else name
 
 
+def _variant_files(theme_dir, rels, variant=None, fixed=None):
+    """The files of pictures every variant shares (variant None: the top-level paths), or of one variant's own:
+    Consoles is the top-level theme and also sits in options/variants/consoles/, Controllers only there. Sizes
+    come from the top-level file."""
+    sizes = {rel: _size(theme_dir, rel, fixed) for rel in rels}
+    if variant is None:
+        return [{"path": rel, "size": sizes[rel]} for rel in rels]
+    label = f"{variant.capitalize()} variant"
+    paths = [(rel, rel) for rel in rels] if variant == "consoles" else []
+    paths += [(f"options/variants/{variant}/{rel}", rel) for rel in rels]
+    return [{"path": path, "size": sizes[rel], "theme": label} for path, rel in paths]
+
+
 def _menu(img_dir, theme_dir):
     w = _Writer(img_dir, "menu")
-    entries = [(key, key, draw, key.capitalize()) for key, draw in menu.SPRITES.items()]
-    entries += [("game-consoles", "game", menu.handheld, "Games (Consoles theme)"),
-                ("game-controllers", "game", menu.controller, "Games (Controllers theme)")]
+    entries = [(key, key, draw, key.capitalize(), None) for key, draw in menu.SPRITES.items()]
+    entries += [("game-consoles", "game", menu.handheld, "Games (Consoles variant)", "consoles"),
+                ("game-controllers", "game", menu.controller, "Games (Controllers variant)", "controllers")]
     items = []
-    for name, key, draw, label in entries:
-        files = [{"path": f"skin/ic-{key}-{s}.png", "size": _size(theme_dir, f"skin/ic-{key}-{s}.png", build.MENU_SIZE)}
-                 for s in ("n", "f")]
-        items.append(w.item(label, name, draw, files))
+    for name, key, draw, label, variant in entries:
+        rels = [f"skin/ic-{key}-{s}.png" for s in ("n", "f")]
+        items.append(w.item(label, name, draw, _variant_files(theme_dir, rels, variant, build.MENU_SIZE)))
     return _section("menu", "Menu icons", items)
 
 
-THEME_OF_PART = {"console": "Pixel - Consoles", "pad": "Pixel - Controllers"}  # the Pixel theme's variants
+VARIANT_OF_PART = {"console": "consoles", "pad": "controllers"}  # the Pixel theme's variants
 
 
-def _system_files(theme_dir, icon, theme=None):
-    files = [{"path": p, "size": _size(theme_dir, p, build.ICON_SIZE)}
-             for p in (f"icons/{icon}.png", f"icons/sel/{icon}.png")]
-    if theme:
-        for f in files:
-            f["theme"] = theme
-    return files
+def _system_files(theme_dir, icon, variant=None):
+    return _variant_files(theme_dir, [f"icons/{icon}.png", f"icons/sel/{icon}.png"], variant, build.ICON_SIZE)
 
 
 def _systems(img_dir, theme_dir):
     consoles, controllers = build.systems("CONSOLES"), build.systems("CONTROLLERS")
     sections = []
-    for sid, title, source, shared_only in (
-            ("systems-shared", "System icons (both themes)", consoles, True),
-            ("systems-consoles", "System icons (Consoles theme)", consoles, False),
-            ("systems-controllers", "System icons (Controllers theme)", controllers, False)):
+    for sid, title, source, shared_only, variant in (
+            ("systems-shared", "System icons (both variants)", consoles, True, None),
+            ("systems-consoles", "System icons (Consoles variant)", consoles, False, "consoles"),
+            ("systems-controllers", "System icons (Controllers variant)", controllers, False, "controllers")):
         w = _Writer(img_dir, sid)
-        items = [w.item(ids.IDS.get(icon, icon), icon, draw, _system_files(theme_dir, icon))
+        items = [w.item(ids.IDS.get(icon, icon), icon, draw, _system_files(theme_dir, icon, variant))
                  for icon, draw in source.items() if (consoles[icon] is controllers[icon]) == shared_only]
         sections.append(_section(sid, title, items))
     return sections
@@ -148,7 +155,7 @@ def _regions(img_dir, theme_dir):
                 used = region == variants.REGION.get(icon, variants.DEFAULT[icon])
                 label = f"{ids.IDS.get(icon, icon)} — {region.upper()} {part}"
                 items.append(w.item(label, f"{icon}-{region}-{part}", draw,
-                                    _system_files(theme_dir, icon, THEME_OF_PART[part]) if used else [],
+                                    _system_files(theme_dir, icon, VARIANT_OF_PART[part]) if used else [],
                                     note="used by the themes" if used else "not used by the themes"))
     return _section("regions", "Regional variants", items)
 
