@@ -50,7 +50,9 @@ def _icons(img_dir):
     for icon in _pngs("icons"):
         img, sel = _open("icons", f"{icon}.png"), _open("icons", "sel", f"{icon}.png")
         sel_item = w.image_item(icon, f"{icon}-sel", sel, [])
-        files = [{"path": p, "size": [img.width, img.height]} for p in (f"icons/{icon}.png", f"icons/sel/{icon}.png")]
+        paths = [f"icons/{icon}.png", f"icons/sel/{icon}.png"] + [
+            f"options/variants/{v[0]}/icons/{d}{icon}.png" for v in zelda.variants() if not v[4] for d in ("", "sel/")]
+        files = [{"path": p, "size": [img.width, img.height]} for p in paths]
         items.append(w.image_item(icon, icon, img, files, sel=sel_item["img"],
                                   status="added" if icon in zelda.EXTRA_ICONS else "replaces"))
     return _section("icons", "System icons", items)
@@ -62,7 +64,7 @@ def _systems(img_dir):
     items = []
     for sid in _pngs("systems"):
         files = [{"path": f"options/variants/{v[0]}/{d}{sid}.png", "size": [336, 480]}
-                 for v in large for d in ("icons/", "icons/sel/")]
+                 for v in large for d in ("icons/", "icons/sel/") if d == "icons/" or v[3] != "TEXT_AND_IMAGE"]
         items.append(_card(w, sid, sid, _open("systems", f"{sid}.png"), files, "added"))
     return _section("systems", "System cards", items)
 
@@ -104,9 +106,9 @@ def _titles(img_dir):
     items = []
     for pid, name, file in zelda.PEOPLE:
         img = _open(file)
-        path = "skin/bg-title.png" if pid == zelda.DEFAULT_VARIANT else f"options/variants/{pid}-*/skin/bg-title.png"
-        note = None if pid == zelda.DEFAULT_VARIANT else "used by the variants of this name"
-        items.append(w.image_item(name, pid, img, [{"path": path, "size": [img.width, img.height]}], note=note,
+        paths = ["skin/bg-title.png"] if pid == zelda.DEFAULT_VARIANT else []
+        paths += [f"options/variants/{v[0]}/skin/bg-title.png" for v in zelda.variants() if v[2] == pid]
+        items.append(w.image_item(name, pid, img, [{"path": p, "size": [img.width, img.height]} for p in paths],
                                   status="replaces"))
     return _section("titles", "Title pictures", items)
 

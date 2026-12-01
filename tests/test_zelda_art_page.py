@@ -43,7 +43,11 @@ class ZeldaArtPageTests(unittest.TestCase):
 
     def test_icon_item_lists_both_files(self):
         item = self.items("icons")["gba"]
-        self.assertEqual([f["path"] for f in item["files"]], ["icons/gba.png", "icons/sel/gba.png"])
+        small = [v[0] for v in zelda.variants() if not v[4]]
+        self.assertEqual([f["path"] for f in item["files"]],
+                         ["icons/gba.png", "icons/sel/gba.png"]
+                         + [f"options/variants/{v}/icons/{d}gba.png" for v in small for d in ("", "sel/")])
+        self.assertEqual(small, ["kelsin", "james"])
         self.assertEqual(item["files"][0]["size"], [132, 143])
         self.assertTrue(os.path.isfile(os.path.join(self.out, item["sel"])))
 
@@ -59,6 +63,17 @@ class ZeldaArtPageTests(unittest.TestCase):
         self.assertAlmostEqual(item["w"], 112, delta=1)
         with Image.open(os.path.join(self.out, item["full"])) as im:
             self.assertEqual(im.size, (336, 480))
+
+    def test_files_match_the_variants_the_build_writes(self):
+        text = [v[0] for v in zelda.variants() if v[3] == "TEXT_AND_IMAGE"]
+        paths = [f["path"] for i in self.sec["systems"]["items"] for f in i["files"]]
+        self.assertTrue(paths)
+        for vid in text:
+            self.assertFalse([p for p in paths if p.startswith(f"options/variants/{vid}/icons/sel/")])
+            self.assertTrue([p for p in paths if p.startswith(f"options/variants/{vid}/icons/")])
+        james = [f["path"] for f in self.items("titles")["James"]["files"]]
+        self.assertIn("options/variants/james/skin/bg-title.png", james)
+        self.assertFalse([p for p in james if "*" in p])
 
     def test_write_empties_folder_and_writes_page(self):
         stale = os.path.join(self.out, "stale.txt")
