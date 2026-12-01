@@ -238,6 +238,12 @@ class CardCmd(Cmd):
 
 
 class GamesTest(CardCmd):
+    def test_add_takes_the_game_out_of_the_cards_excluded_list(self):
+        store.update_card("SD", excluded={"gba": ["gba/X.zip"]})
+        self.assertEqual(self.run_cmd("games", "add", "gba", "X.zip")[0], 0)
+        self.assertEqual(store.card_excluded("SD"), {})
+        self.assertEqual([g["bucket"] for g in self.games()["gba"]], ["gba/X.zip"])
+
     def test_add_remove_and_dry_run(self):
         self.assertEqual(self.run_cmd("games", "add", "gba", "A.zip", "gba/B.zip")[0], 0)
         self.assertEqual([g["bucket"] for g in self.games()["gba"]], ["gba/A.zip", "gba/B.zip"])

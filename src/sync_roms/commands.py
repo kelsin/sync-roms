@@ -223,6 +223,19 @@ def add_games(raw, system, keys):
     return changes
 
 
+def unexclude(card, added):
+    """Take the games just added ({system: [keys]}) out of the card's excluded list, which would drop them from the sync."""
+    excluded = {s: list(v) for s, v in store.card_excluded(card).items()}
+    for system, keys in added.items():
+        if system in excluded:
+            excluded[system] = [k for k in excluded[system] if k not in keys]
+            if not excluded[system]:
+                del excluded[system]
+    if excluded == store.card_excluded(card):
+        return None
+    return store.update_card(card, excluded=excluded)
+
+
 def remove_games(raw, system, keys):
     entry = raw.get(system)
     if not isinstance(entry, list):
@@ -243,7 +256,14 @@ def games_add(args):
     for key in keys if cached else []:  # a cache without the system's folder says nothing about its files
         if key not in cached:
             ui.warn(f"{key} isn't in the storage cache: check the name, or run {inventory.UPDATE_HINT} if it was just added")
-    return finish(args, raw, save, add_games(raw, args.system, keys))
+    changes = add_games(raw, args.system, keys)
+
+    def save_added(raw):
+        if save(raw) is False:
+            return False
+        return unexclude(args.card, {args.system: [k for _, k in changes]})
+
+    return finish(args, raw, save_added, changes)
 
 
 def games_remove(args):
@@ -390,8 +410,11 @@ def games_import(args):
                 changes.append(("+", f"{system} (full system)"))
         else:
             by_system.setdefault(system, []).append(line)
+    added = {}
     for system, keys in by_system.items():
-        changes += add_games(raw, system, keys)
+        done = add_games(raw, system, keys)
+        added[system] = [k for _, k in done]
+        changes += done
     for field, values in fields.items():
         if field == "pico8":
             changes.append(("+", f"pico8: {values}"))
@@ -400,6 +423,8 @@ def games_import(args):
 
     def save_all(raw):
         if save(raw) is False:
+            return False
+        if unexclude(args.card, added) is False:
             return False
         values = dict(fields)
         if surprise_keys:
