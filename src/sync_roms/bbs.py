@@ -159,10 +159,11 @@ def _move_key(keys, old, new):
 
 
 def retarget(old, new, title):
-    """Move every personal reference to the cart key old onto new, retitled: cards' games (a full system's kept list
-    too), exclusions and surprises, the surprise history and collections, each file saved only when it changed; and
-    old's key in tags.json (as a game, one of its files, a variant or a declined entry), written only when it is
-    there."""
+    """Move every personal reference to the cart key old onto new, retitled: first old's key in tags.json (as a game,
+    one of its files, a variant or a declined entry), written only when it is there, since it is the one storage step
+    and a failure leaves every reference on old; then cards' games (a full system's kept list too), exclusions and
+    surprises, the surprise history and collections, each file saved only when it changed."""
+    tags.retarget(old, new)  # from storage's copy, not this run's: nothing is written when it doesn't name old
     cards = store.load_cards()
     changed = False
     for card in cards.values():
@@ -188,7 +189,6 @@ def retarget(old, new, title):
     for collection in collections.load_collections():
         if _move_all(collection["games"], old, new, title):
             collections.save_collection(collection)
-    tags.retarget(old, new)  # from storage's copy, not this run's: nothing is written when it doesn't name old
 
 
 # --- sync-roms download pico8 ---------------------------------------------------------------------------------------

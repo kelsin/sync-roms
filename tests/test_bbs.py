@@ -151,6 +151,16 @@ class Retarget(helpers.StorageDir):
             "tags": ["p"], "variants": [{"bucket": NEW, "note": "n"}]}})
         self.assertEqual(data["declined"], {NEW: ["p"]})
 
+    def test_a_failed_tags_retarget_leaves_every_other_reference_on_the_old_key(self):
+        self.write("cards.json", data={"c": {"games": {"pico8": [{"title": "Mole Mole", "bucket": OLD}]}}})
+        self.write("collections", "mine.json", data={"name": "Mine", "games": [
+            {"system": "pico8", "bucket": OLD, "title": "Mole Mole"}]})
+        with mock.patch.object(tags, "retarget", side_effect=OSError("share gone")):
+            with self.assertRaises(OSError):
+                bbs.retarget(OLD, NEW, "Mole Mole 2")
+        self.assertEqual(self.read("cards.json")["c"]["games"]["pico8"], [{"title": "Mole Mole", "bucket": OLD}])
+        self.assertEqual(self.read("collections", "mine.json")["games"][0]["bucket"], OLD)
+
     def test_nothing_named_writes_nothing(self):
         path = self.write("cards.json", data={"c": {"games": {"pico8": [{"title": "T", "bucket": "pico8/o.p8.png"}]}}})
         os.utime(path, (1, 1))
