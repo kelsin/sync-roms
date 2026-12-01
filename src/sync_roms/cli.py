@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
-from . import __version__, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, mirroring, picker, runtime, s3, scrape_plan, store
+from . import __version__, android_releases, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, mirroring, picker, runtime, s3, scrape_plan, store
 from . import knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
@@ -1509,6 +1509,8 @@ def sync_card(args):
     ui.report_missing([k for k in bios_keys if k not in bios_have], "BIOS file(s)")
     # Android cards also get storage's os/android/APKs/ files (APKs, the Obtainium app list) in an APKs/ folder to install from
     apk_dir = os.path.join(base, "APKs")
+    if layout_name == "esde" and not guest:
+        android_releases.update(args.dry_run)  # the tracked APKs, kept up to date in storage first
     apk_jobs = ([(k, os.path.join(apk_dir, k[len(runtime.APKS_PREFIX):]), size) for k, size in sorted(inventory.files(runtime.APKS_PREFIX, sizes=False).items())
                  if not k.endswith("/") and (store.card_flag(store.saved_card(card), "raofflineproxy")
                                              or not raofflineproxy.APK_NAME.fullmatch(os.path.basename(k)))] if layout_name == "esde" and not guest else [])

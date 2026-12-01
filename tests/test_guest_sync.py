@@ -330,13 +330,20 @@ class GuestSyncTest(DataDir):
     def test_muos_has_no_gamelist_path(self):
         self.assertIsNone(cli.scrape_plan.gamelist_path("muos", GBA, self.base, self.base))
 
+    def test_guest_esde_sync_does_not_refresh_apks(self):
+        self.save(guest=True, layout="esde")
+        self.card_file("ROMs/gba/Game.zip")
+        update = mock.Mock()
+        self.sync(layout="esde", patches=((cli.android_releases, {"update": update}),))
+        self.assertFalse(update.called)
+
     def test_guest_sync_skips_settings_steps(self):
         self.save(guest=True, layout="spruce")
         self.card_file("Roms/GBA/Game.zip")
         skipped = {(cli.pico8, "run"): 0, (cli.onion_surprise, "install"): 0, (cli.raofflineproxy, "install"): 0,
                    (cli.spruce_settings, "install"): 0, (cli.spruce_wifi, "install"): 0, (cli.spruce_syncthing, "run"): 0,
                    (cli.spruce_os, "install"): 0, (cli.spruce_bootlogo, "install"): 0, (cli.spruce_fixes, "run"): False,
-                   (cli.spruce_themes, "plan"): None, (cli.drivers, "for_device"): [], (cli.frontend, "plan_collections"): None,
+                   (cli.spruce_themes, "plan"): None, (cli.drivers, "for_device"): [], (cli.android_releases, "update"): None, (cli.frontend, "plan_collections"): None,
                    (cli.spruce_collections, "plan"): None, (cli.onion_surprise, "write_list"): False,
                    (cli.surprise, "run_surprise"): [], (cli.surprise, "fill_surprises"): []}
         mocks = {key: mock.Mock(return_value=value) for key, value in skipped.items()}

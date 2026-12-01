@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import adb, android, store  # noqa: E402
+from sync_roms import adb, android, store, ui  # noqa: E402
 
 NOVA_CFG = '''savefile_directory = "/storage/emulated/0/RetroArch/saves"
 savefiles_in_content_dir = "false"
@@ -141,6 +141,29 @@ class AndroidTest(unittest.TestCase):
 
 NOVA = adb.Device("S1", "device", "Retroid Pocket Nova")
 VOL = "6AF3-53E9"
+
+
+class WaitForTest(unittest.TestCase):
+    def wait(self, answers, states, terminal=True, yes=False):
+        """wait_for with check() giving each of states in turn and ui.ask giving each of answers; (result, asks)."""
+        states, answers, asked = iter(states), iter(answers), []
+        with mock.patch.object(ui, "has_terminal", lambda: terminal), mock.patch.object(ui, "ASSUME_YES", yes), \
+                mock.patch.object(ui, "ask", lambda p: asked.append(p) or next(answers)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return android.wait_for("do it", lambda: next(states)), len(asked)
+
+    def test_done_already_asks_nothing(self):
+        self.assertEqual(self.wait([], [True]), (True, 0))
+
+    def test_enter_checks_again_until_done(self):
+        self.assertEqual(self.wait(["", ""], [False, False, True]), (True, 2))
+
+    def test_s_skips(self):
+        self.assertEqual(self.wait(["s"], [False]), (False, 1))
+
+    def test_never_waits_without_a_terminal_or_with_yes(self):
+        self.assertEqual(self.wait([], [False], terminal=False), (False, 0))
+        self.assertEqual(self.wait([], [False], yes=True), (False, 0))
 
 
 class ResolveTest(unittest.TestCase):

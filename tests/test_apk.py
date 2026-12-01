@@ -1,11 +1,12 @@
 import os
+import re
 import struct
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import apk, store  # noqa: E402
+from sync_roms import android_releases, apk, store  # noqa: E402
 
 
 def _chunk(kind, header, body):
@@ -60,6 +61,29 @@ class ApksData(unittest.TestCase):
         tiers = {t["id"] for t in store.repo_json("device-systems")["tiers"]}
         systems = {s["bucket"] for s in store.repo_json("systems")}
         for rule in data["apks"]:
-            self.assertEqual(set(rule) - {"prefix", "never", "tier", "systems", "dualscreen"}, set())
+            self.assertEqual(("prefix" in rule) + ("package" in rule), 1)
+            self.assertEqual(set(rule) - {"prefix", "package", "never", "tier", "systems", "dualscreen", "no_play_store"}, set())
             self.assertIn(rule.get("tier", "switch"), tiers)
             self.assertTrue(set(rule.get("systems", [])) <= systems)
+        self.assertIsInstance(data["replaces"], dict)
+        for old, new in data["replaces"].items():
+            self.assertIsInstance(old, str)
+            self.assertIsInstance(new, str)
+            self.assertNotEqual(old, new)
+
+    def test_releases_shape(self):
+        releases = store.repo_json("android-apks")["releases"]
+        self.assertEqual(len({s["id"] for s in releases}), len(releases))
+        samples = {"obtainium": "app-arm64-v8a-release.apk"}
+        self.assertEqual(set(samples), {s["id"] for s in releases})
+        stored = {s["id"]: android_releases.stored_name(s, "v1.0", samples[s["id"]]) for s in releases}
+        for s in releases:
+            self.assertEqual(set(s) - {"repo", "feed"}, {"id", "name", "asset", "file", "owns"})
+            self.assertEqual(("repo" in s) + ("feed" in s), 1)
+            self.assertTrue(re.search(s["asset"], samples[s["id"]]))
+            re.compile(s["owns"])
+            self.assertTrue(s["file"] == "{asset}" or "{tag}" in s["file"])
+            self.assertTrue(re.fullmatch(s["owns"], stored[s["id"]]), s["id"])
+            others = [n for i, n in stored.items() if i != s["id"]] + [v for i, v in samples.items() if i != s["id"]]
+            for n in others + ["es-de-3.5.0-65.apk", "mixplorer-6.70.0-26022410.apk"]:
+                self.assertFalse(re.fullmatch(s["owns"], n), (s["id"], n))

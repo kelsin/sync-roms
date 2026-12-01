@@ -1,10 +1,14 @@
 {
-  "note": "dawn-zero isn't needed; the Steam apps (gamenative, DroidDeck) only from the Retroid Pocket Nova's tier up; Eden only where the device plays Switch; gba-ds needs two screens.",
+  "note": "Eden (Nightly or stable) only where the device plays Switch and gba-ds only on dual-screen devices (rules by package id, for the entries of an Obtainium list); MiXplorer only on devices without Google Play (`config apply` checks for it; the others can install MiXplorer Silver from Play). `replaces` maps an old app's package to the one that replaces it. `releases` keeps Obtainium at its newest version in storage before Android APKs are used.",
   "apks": [
-    {"prefix": "dawn-zero", "never": true},
-    {"prefix": "gamenative", "tier": "switch"},
-    {"prefix": "DroidDeck", "tier": "switch"},
-    {"prefix": "Eden", "systems": ["switch"]},
-    {"prefix": "gba-ds", "dualscreen": true}
+    {"package": "dev.eden.eden_emulator.nightly", "systems": ["switch"]},
+    {"package": "dev.eden.eden_emulator", "systems": ["switch"]},
+    {"package": "io.github.kyannon.gbads", "dualscreen": true},
+    {"prefix": "mixplorer", "no_play_store": true}
+  ],
+  "replaces": {"dev.eden.eden_emulator": "dev.eden.eden_emulator.nightly", "com.mixplorer": "com.mixplorer.silver"},
+  "releases": [
+    {"id": "obtainium", "name": "Obtainium", "repo": "ImranR98/Obtainium",
+     "asset": "^app-arm64-v8a-release\\.apk$", "file": "obtainium-{tag}.apk", "owns": "^obtainium(-[^/]+)?\\.apk$"}
   ]
 }

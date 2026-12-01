@@ -206,6 +206,7 @@ class Apply(helpers.DataDir):
         usersettings.save_settings({"syncthing": False})
         store.write_cards({"card": {"raofflineproxy": False}})
         self.calls = []
+        self.refreshed = []
         self.files = {}
         self.dirs = {"/storage/6AF3-53E9/ROMs/nes"}
         self.tmps = []
@@ -233,6 +234,8 @@ class Apply(helpers.DataDir):
         self.enterContext(mock.patch.object(adb, "install", self.install))
         self.enterContext(mock.patch.object(adb, "installed_version", lambda s, pkg: self.packages.get(pkg)))
         self.enterContext(mock.patch.object(ui, "confirm", lambda q, default=True: self.confirm))
+        self.enterContext(mock.patch.object(android_settings.obtainium, "apply", lambda *a: None))
+        self.enterContext(mock.patch.object(android_settings.android_releases, "update", lambda dry_run: self.refreshed.append(dry_run)))
         real = tempfile.mkdtemp
         self.enterContext(mock.patch.object(tempfile, "mkdtemp", lambda **k: self.tmps.append(real(**k)) or self.tmps[-1]))
 
@@ -300,6 +303,40 @@ class Apply(helpers.DataDir):
                 self.assertEqual(self.run_apply(dry_run), 0)
             self.assertEqual(order, ["apks", ("syncthing", TARGET.serial, dry_run)])
 
+    def test_apply_sends_obtainium_list_between_apks_and_proxy(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.packages.update({"com.android.vending": 1, "dev.imranr.obtainium": 1})
+        for dry_run in (True, False):
+            order = []
+            with mock.patch.object(android_settings, "_apk_part", lambda *a: order.append("apks")), \
+                    mock.patch.object(android_settings.obtainium, "apply", lambda *a: order.append(("obtainium",) + a[1:])), \
+                    mock.patch.object(android_settings, "_proxy_part", lambda *a: order.append("proxy")):
+                self.assertEqual(self.run_apply(dry_run), 0)
+            self.assertEqual(order, ["apks", ("obtainium", "card", True, dry_run), "proxy"])
+
+    def test_apply_clears_old_installs_after_the_import(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.packages.update({"com.android.vending": 1, "dev.imranr.obtainium": 1})
+        for dry_run in (True, False):
+            seen = []
+            with mock.patch.object(android_settings, "_apk_part", lambda *a: None), \
+                    mock.patch.object(android_settings, "_proxy_part", lambda *a: None), \
+                    mock.patch.object(android_settings.obtainium, "apply", lambda *a: ["x"]), \
+                    mock.patch.object(android_settings.obtainium, "cleanup", lambda *a: seen.append(a[1:])):
+                self.assertEqual(self.run_apply(dry_run), 0)
+            self.assertEqual(seen, [(["x"], dry_run)])
+
+    def test_apply_refreshes_apks_before_listing_them(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        for dry_run in (True, False):
+            order = []
+            self.refreshed.clear()
+            with mock.patch.object(android_settings.android_releases, "update", lambda d: order.append("refresh") or self.refreshed.append(d)), \
+                    mock.patch.object(android_settings, "_apk_part", lambda *a: order.append("apks")):
+                self.assertEqual(self.run_apply(dry_run), 0)
+            self.assertEqual(order[:2], ["refresh", "apks"])
+            self.assertEqual(self.refreshed, [dry_run])
+
     def test_apply_without_retroarch_still_installs_apks(self):
         self.ra_pkg = None
         self.apk_setup()
@@ -334,15 +371,29 @@ class Apply(helpers.DataDir):
         self.assertIn("battery optimization = exempt", self.out.getvalue())
         self.assertNotIn("all files access", self.out.getvalue())
 
-    def test_proxy_access_off_or_not_installed_does_nothing(self):
-        for kwargs in ({"on": False}, {"installed": False}):
-            self.calls.clear()
-            self.packages.clear()
-            self.proxy_setup(**kwargs)
-            for dry_run in (True, False):
-                self.assertEqual(self.run_apply(dry_run), 0)
-            self.assertNotIn("access", self.names())
-            self.assertNotIn("RAOfflineProxy", self.out.getvalue())
+    def test_proxy_access_off_does_nothing(self):
+        self.proxy_setup(on=False)
+        for dry_run in (True, False):
+            self.assertEqual(self.run_apply(dry_run), 0)
+        self.assertNotIn("access", self.names())
+        self.assertNotIn("RAOfflineProxy", self.out.getvalue())
+
+    def test_proxy_access_not_installed_hints_and_sets_nothing(self):
+        self.proxy_setup(installed=False)
+        for dry_run in (True, False):
+            self.assertEqual(self.run_apply(dry_run), 0)
+        self.assertNotIn("access", self.names())
+        self.assertIn("RAOfflineProxy is on for this card but isn't installed: install it from Obtainium", self.out.getvalue())
+
+    def test_proxy_access_waits_for_the_install(self):
+        self.proxy_setup(installed=False)
+        def installed(what, check):
+            self.assertIn("install RAOfflineProxy", what)
+            self.packages[raofflineproxy.ANDROID_PACKAGE] = 1
+            return check()
+        with mock.patch.object(android_settings.android, "wait_for", installed):
+            self.assertEqual(self.run_apply(), 0)
+        self.assertIn(("access", self.access), self.calls)
 
     def test_proxy_access_adb_error_warns_and_fails(self):
         self.proxy_setup()
@@ -449,6 +500,64 @@ class Apply(helpers.DataDir):
         self.run_apply()
         self.assertIn(("download", APKS + "app.apk"), self.calls)
 
+    def test_apply_skips_no_play_store_apk_when_device_has_google_play(self):
+        self.apk_setup(name="mixplorer-1.apk", package="com.mixplorer")
+        self.packages[android_settings.PLAY_STORE] = 1
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn("install", self.names())
+        del self.packages[android_settings.PLAY_STORE]
+        self.assertEqual(self.run_apply(), 0)
+        self.assertIn(("install", "mixplorer-1.apk", False), self.calls)
+
+    def test_apply_skips_package_rule_apk_by_manifest_package(self):
+        self.apk_setup(name="gba-ds-v1-android.apk", package="io.github.kyannon.gbads")
+        self.use_device("retroid-pocket-nova")
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn("install", self.names())
+        self.assertIn("gba-ds-v1-android.apk: skipped (not a dual-screen device)", self.run_dry())
+        self.use_device("retroid-pocket-duo")
+        self.assertEqual(self.run_apply(), 0)
+        self.assertIn(("install", "gba-ds-v1-android.apk", False), self.calls)
+
+    def use_device(self, device):
+        store.write_cards({"card": {"raofflineproxy": False, "device": device, "layout": "esde"}})
+
+    def run_dry(self):
+        self.out.truncate(0)
+        self.out.seek(0)
+        self.run_apply(dry_run=True)
+        return self.out.getvalue()
+
+    def test_apply_skips_apk_replaced_by_an_installed_app(self):
+        self.apk_setup(name="eden-stable.apk", package="dev.eden.eden_emulator")
+        self.packages["dev.eden.eden_emulator.nightly"] = 1
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn("install", self.names())
+        del self.packages["dev.eden.eden_emulator.nightly"]
+        self.assertEqual(self.run_apply(), 0)
+        self.assertIn(("install", "eden-stable.apk", False), self.calls)
+
+    def test_apply_installs_free_mixplorer_without_silver(self):
+        self.apk_setup(name="mixplorer-1.apk", package="com.mixplorer")
+        self.packages["com.mixplorer.silver"] = 1
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn("install", self.names())
+        self.assertIn("replaced by com.mixplorer.silver", self.run_dry())
+        del self.packages["com.mixplorer.silver"]
+        self.assertEqual(self.run_apply(), 0)
+        self.assertIn(("install", "mixplorer-1.apk", False), self.calls)
+
+    def test_apply_asks_obtainium_to_check_for_updates_last(self):
+        refresh = ("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "obtainium://refresh")
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn(refresh, self.calls)
+        self.packages[android_settings.OBTAINIUM] = 1
+        self.assertEqual(self.run_apply(dry_run=True), 0)
+        self.assertNotIn(refresh, self.calls)
+        self.assertEqual(self.run_apply(), 0)
+        self.assertEqual(self.calls[-1], refresh)
+
     def test_apply_falls_back_to_storage_when_pm_install_fails(self):
         self.apk_setup(installed=64)
         self.card_apks[CARD_APK] = self.apks[APKS + "app.apk"]
@@ -459,13 +568,14 @@ class Apply(helpers.DataDir):
 
     def test_apply_dry_run_lists_every_apk(self):
         self.apk_setup()
-        self.apks[APKS + "dawn-zero.apk"] = apk_zip("com.dawn", 1)
+        self.apks[APKS + "skipme.apk"] = apk_zip("com.skip", 1)
+        self.enterContext(mock.patch.object(store, "repo_json", never_rule(store.repo_json)))
         self.apks[APKS + "obtainium.json"] = b"{}"
         self.assertEqual(self.run_apply(dry_run=True), 0)
         self.assertEqual([c[0] for c in self.calls if c[0] in ("install",)], [])
         shown = self.out.getvalue()
         self.assertIn("app.apk: would install", shown)
-        self.assertIn("dawn-zero.apk: skipped (not needed)", shown)
+        self.assertIn("skipme.apk: skipped (not needed)", shown)
         self.assertNotIn("obtainium", shown)
 
     def test_apply_skips_unreadable_apk(self):
@@ -645,15 +755,37 @@ def apk_zip(package="com.example.app", version=65):
     return out.getvalue()
 
 
+def never_rule(repo_json):
+    """store.repo_json with a `never` rule for `skipme` added to android-apks (no shipped rule is `never`)."""
+    def patched(name):
+        data = repo_json(name)
+        if name == "android-apks":
+            data = {**data, "apks": [{"prefix": "skipme", "never": True}, *data["apks"]]}
+        return data
+    return patched
+
+
+def tier_rule(repo_json):
+    """store.repo_json with `switch`-tier rules for gamenative and DroidDeck added to android-apks (no shipped rule has a tier)."""
+    def patched(name):
+        data = repo_json(name)
+        if name == "android-apks":
+            data = {**data, "apks": [{"prefix": "gamenative", "tier": "switch"}, {"prefix": "DroidDeck", "tier": "switch"}, *data["apks"]]}
+        return data
+    return patched
+
+
 class ApkRules(helpers.DataDir):
-    def rule(self, device, name, **card):
+    def rule(self, device, name, play_store=False, package=None, **card):
         self.write_json("cards.json", {"c": {"device": device, "layout": "esde", **card}})
-        return android_settings.apk_rules("c")(name)
+        return android_settings.apk_rules("c", play_store)(name, package)
 
     def test_never(self):
-        self.assertEqual(self.rule("full", "dawn-zero-1.apk"), "not needed")
+        self.enterContext(mock.patch.object(store, "repo_json", never_rule(store.repo_json)))
+        self.assertEqual(self.rule("full", "skipme-1.apk"), "not needed")
 
     def test_tier(self):
+        self.enterContext(mock.patch.object(store, "repo_json", tier_rule(store.repo_json)))
         for name in ("gamenative-1.apk", "DroidDeck.apk"):
             self.assertIsNone(self.rule("retroid-pocket-nova", name))
             self.assertIsNone(self.rule("full", name))
@@ -661,17 +793,32 @@ class ApkRules(helpers.DataDir):
         self.write_json("device-systems.json", {"retroid-pocket-mini": {"add": ["switch"]}})
         self.assertEqual(self.rule("retroid-pocket-mini", "gamenative-1.apk"), "device is below the Nova's tier")
 
-    def test_systems(self):
-        self.assertIsNone(self.rule("retroid-pocket-nova", "Eden-1.apk"))
-        self.assertEqual(self.rule("retroid-pocket-mini", "Eden-1.apk"), "device doesn't play Switch")
-        self.assertIsNone(self.rule("full", "eden.apk"))
+    def test_package_rules(self):
+        eden = "dev.eden.eden_emulator.nightly"
+        self.assertIsNone(self.rule("retroid-pocket-nova", "", package=eden))
+        self.assertEqual(self.rule("retroid-pocket-mini", "", package=eden), "device doesn't play Switch")
+        self.assertIsNone(self.rule("full", "", package=eden))
         self.write_json("device-systems.json", {"retroid-pocket-mini": {"add": ["switch"]}})
-        self.assertIsNone(self.rule("retroid-pocket-mini", "Eden-1.apk"))
+        self.assertIsNone(self.rule("retroid-pocket-mini", "", package=eden))
+        gba = "io.github.kyannon.gbads"
+        self.assertIsNone(self.rule("retroid-pocket-duo", "", package=gba))
+        self.assertEqual(self.rule("retroid-pocket-nova", "", package=gba), "not a dual-screen device")
+        self.assertIsNone(self.rule("full", "", package=gba))
 
-    def test_dual_screen(self):
-        self.assertIsNone(self.rule("retroid-pocket-duo", "gba-ds.apk"))
-        self.assertEqual(self.rule("retroid-pocket-nova", "gba-ds.apk"), "not a dual-screen device")
-        self.assertIsNone(self.rule("full", "gba-ds.apk"))
+    def test_stable_eden_needs_switch(self):
+        eden = "dev.eden.eden_emulator"
+        self.assertIsNone(self.rule("retroid-pocket-nova", "", package=eden))
+        self.assertEqual(self.rule("retroid-pocket-mini", "", package=eden), "device doesn't play Switch")
+
+    def test_file_names_do_not_match_package_rules(self):
+        self.assertIsNone(self.rule("retroid-pocket-mini", "Eden-1.apk"))
+        self.assertIsNone(self.rule("retroid-pocket-nova", "gba-ds.apk"))
+
+    def test_no_play_store(self):
+        for device in ("magicx-zero40", "retroid-pocket-nova", "full"):
+            self.assertIsNone(self.rule(device, "mixplorer-6.70.0-26022410.apk"))
+            self.assertEqual(self.rule(device, "mixplorer-6.70.0-26022410.apk", play_store=True), "device has Google Play")
+            self.assertIsNone(self.rule(device, "app.apk", play_store=True))
 
     def test_raofflineproxy(self):
         self.assertIsNone(self.rule("full", "RAOfflineProxy-1.apk"))

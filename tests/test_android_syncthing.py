@@ -263,9 +263,26 @@ class Apply(unittest.TestCase):
     def test_not_installed_prints_hint(self):
         self.packages = "package:other"
         self.assertEqual(self.run_apply(), [])
-        self.assertIn("Syncthing-Fork isn't installed: put its APK in os/android/APKs/ (config apply installs it) "
-                      "or install it from F-Droid", self.out.getvalue())
+        self.assertIn("Syncthing-Fork isn't installed: install it from Obtainium", self.out.getvalue())
         self.assertEqual(self.shells, [("pm", "list", "packages")])
+
+    def test_waits_for_the_install_then_sets_it_up(self):
+        self.srv = None
+        self.packages = "package:other"
+        def installed(what, check):
+            self.assertIn("install Syncthing-Fork", what)
+            self.packages = f"package:{android_syncthing.PACKAGE}"
+            return check()
+        with mock.patch.object(android_syncthing.android, "wait_for", installed):
+            self.assertEqual(self.run_apply(), [])
+        self.assertIn("all files access = allow", self.out.getvalue())
+
+    def test_dry_run_never_waits(self):
+        self.packages, self.has_export = "package:other", False
+        with mock.patch.object(android_syncthing.android, "wait_for", side_effect=AssertionError("waited")):
+            self.run_apply(True)
+            self.packages = f"package:{android_syncthing.PACKAGE}"
+            self.run_apply(True)
 
     def test_access_entries_android_11(self):
         self.srv = None
@@ -305,6 +322,17 @@ class Apply(unittest.TestCase):
         self.assertIn("Syncthing-Fork has no export at /storage/emulated/0/backups/syncthing/config.zip", self.err.getvalue())
         self.assertEqual(self.api_calls, [])
         self.assertIn("all files access = allow", self.out.getvalue())
+
+    def test_waits_for_the_export_then_sets_the_folders(self):
+        self.has_export = False
+        def exported(what, check):
+            if "Import and Export > Export" in what:
+                self.has_export = True
+            return check()
+        with mock.patch.object(android_syncthing.android, "wait_for", exported):
+            self.assertEqual(self.run_apply(), [])
+        self.assertNotIn("has no export", self.err.getvalue())
+        self.assertTrue(self.written())
 
     def test_bad_export_warns_without_failing(self):
         self.exported = b"nope"

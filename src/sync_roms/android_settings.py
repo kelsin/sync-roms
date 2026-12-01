@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_syncthing, apk, applied, bezels, inventory, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_releases, android_syncthing, apk, applied, bezels, inventory, obtainium, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
@@ -233,8 +233,14 @@ def _write_esde(serial, volume, gamelists, tmp, failed):
         adb.shell(serial, "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
 
 
-def apk_rules(card_name):
-    """A function of an APK's file name: None to install it, else why this card's device skips it."""
+PLAY_STORE = "com.android.vending"  # the Google Play Store's package
+OBTAINIUM = obtainium.PACKAGE
+
+
+def apk_rules(card_name, play_store=False):
+    """A function of an APK's file name and optionally its package id: None to install it, else why this card's device skips
+    it. A rule has a `prefix` (the start of the file name) or a `package` (equal to the package id). play_store: whether the
+    device has Google Play (`no_play_store` rules skip it then)."""
     card = store.saved_card(card_name)
     device_id = card.get("device", "full")
     data = store.repo_json("device-systems")
@@ -244,14 +250,19 @@ def apk_rules(card_name):
     rules = store.repo_json("android-apks")["apks"]
     proxy_on = store.card_flag(card, "raofflineproxy")
 
-    def reason(name):
+    def reason(name, package=None):
         if raofflineproxy.APK_NAME.fullmatch(name) and not proxy_on:
             return "RAOfflineProxy is off for this card"
         for rule in rules:
-            if not name.lower().startswith(rule["prefix"].lower()):
+            if "package" in rule:
+                if rule["package"] != package:
+                    continue
+            elif not name.lower().startswith(rule["prefix"].lower()):
                 continue
             if rule.get("never"):
                 return "not needed"
+            if rule.get("no_play_store") and play_store:
+                return "device has Google Play"
             if device is None:
                 continue
             if "tier" in rule and (tier not in tiers or tiers.index(tier) < tiers.index(rule["tier"])):
@@ -310,8 +321,9 @@ def apk_entries(serial, volume, card_name, listing, tmp):
     warned about and left out. A downloaded copy stays in tmp until the caller is done with the entry (_forget)."""
     if not any(not k.endswith("/") and k.lower().endswith(".apk") for k in listing):
         return
-    reason = apk_rules(card_name)
     installed = {line[8:].strip() for line in adb.shell(serial, "pm", "list", "packages").splitlines() if line.startswith("package:")}
+    reason = apk_rules(card_name, play_store=PLAY_STORE in installed)
+    replaces = store.repo_json("android-apks")["replaces"]
     for key, size in sorted(listing.items()):
         name = posixpath.basename(key)
         if key.endswith("/") or not name.lower().endswith(".apk"):
@@ -326,6 +338,14 @@ def apk_entries(serial, volume, card_name, listing, tmp):
         except (ValueError, KeyError, zipfile.BadZipFile, *s3.ERRORS) as e:
             ui.warn(f"Can't read {name}: {e}; skipping it")
             _forget(tmp, name)
+            continue
+        skip = reason(name, pkg)
+        new_pkg = replaces.get(pkg)
+        if not skip and new_pkg in installed:
+            skip = f"replaced by {new_pkg}"
+        if skip:
+            _forget(tmp, name)
+            yield (name, key, size, f"skipped ({skip})", pkg, None, None, None, None)
             continue
         old = adb.installed_version(serial, pkg) if pkg in installed else None
         if pkg not in installed:
@@ -406,12 +426,44 @@ def _apk_part(serial, target, tmp, dry_run, failed):
         failed.append("APKs")
 
 
+def _obtainium_part(serial, dry_run):
+    """Ask Obtainium, when installed, to check its apps for updates (it opens; updates install on its own schedule). An adb
+    error only warns: nothing was changed."""
+    if adb.installed_version(serial, OBTAINIUM) is None:
+        return
+    if dry_run:
+        print(ui.dim("🧪 Dry run: would ask Obtainium to check for updates"))
+        return
+    try:
+        adb.shell(serial, "am", "start", "-a", "android.intent.action.VIEW", "-d", "obtainium://refresh")
+        print("🔄 Asked Obtainium to check for updates")
+    except adb.AdbError as e:
+        ui.warn(f"Couldn't ask Obtainium to check for updates: {e}")
+
+
+def _obtainium_import(serial, target, dry_run):
+    """Send the Obtainium list when it changed (adb errors warn inside)."""
+    try:
+        if adb.installed_version(serial, obtainium.PACKAGE) is None:
+            return
+        installed = adb.shell(serial, "pm", "list", "packages").split()
+    except adb.AdbError as e:
+        ui.warn(f"Couldn't list the packages for the Obtainium list: {e}")
+        return
+    ids = obtainium.apply(serial, target.card, f"package:{PLAY_STORE}" in installed, dry_run)
+    if ids is not None:
+        obtainium.cleanup(serial, ids, dry_run)
+
+
 def _proxy_part(serial, target, dry_run, failed):
     """RAOfflineProxy's All files access and battery exemption, when it's on for the card and installed; an adb error warns and counts as a failure."""
     try:
         if not store.card_flag(store.saved_card(target.card), "raofflineproxy"):
             return
-        if f"package:{raofflineproxy.ANDROID_PACKAGE}" not in adb.shell(serial, "pm", "list", "packages").split():
+        def installed():
+            return f"package:{raofflineproxy.ANDROID_PACKAGE}" in adb.shell(serial, "pm", "list", "packages").split()
+        if not (installed() if dry_run else android.wait_for("install RAOfflineProxy (from Obtainium)", installed)):
+            print(ui.dim("RAOfflineProxy is on for this card but isn't installed: install it from Obtainium"))
             return
         access = android_access.entries(serial, raofflineproxy.ANDROID_PACKAGE, "RAOfflineProxy")
         if not dry_run:
@@ -438,22 +490,27 @@ def apply(target, layout, systems, dry_run, device_id=None):
     except s3.ERRORS as e:
         ui.warn(f"Can't list the bezels in storage: {e}")
     try:
+        android_releases.update(dry_run)
         ra_entries, cfg_remote = _retroarch_part(serial, pkg, tmp, overlay) if pkg else ([], None)
         gamelists = _esde_part(serial, target.volume, layout["roms_dir"], systems, tmp)
         esde_entries = [g[0] for g in gamelists]
         if dry_run:
             applied.show(ra_entries + esde_entries, True)
             _apk_part(serial, target, tmp, True, failed)
+            _obtainium_import(serial, target, True)
             _proxy_part(serial, target, True, failed)
             android_syncthing.apply(serial, True, failed)
+            _obtainium_part(serial, True)
             return 1 if failed else 0
         if any(applied.changed(e) for e in ra_entries):
             _write_retroarch(serial, pkg, cfg_remote, tmp, failed, overlay)
         if any(applied.changed(e) for e in esde_entries):
             _write_esde(serial, target.volume, gamelists, tmp, failed)
         _apk_part(serial, target, tmp, False, failed)
+        _obtainium_import(serial, target, False)
         _proxy_part(serial, target, False, failed)
         android_syncthing.apply(serial, False, failed)
+        _obtainium_part(serial, False)
         return 1 if failed else 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -29,6 +29,7 @@ class SyncSmokeTest(DataDir):
             if prepare:
                 prepare(card)
             argv = ["sync-roms", card] + (["--yes"] if yes else []) + (["--dry-run"] if dry_run else []) + list(args)
+            self.apk_refreshed = []
             with contextlib.ExitStack() as st:
                 for target, kw in (
                         (sys, {"argv": argv}),
@@ -37,6 +38,7 @@ class SyncSmokeTest(DataDir):
                         (s3, {"list_sizes": list_sizes, "fetch_texts": lambda keys: {}}),
                         (cli.picker, {"saved_setup": lambda *a: (None, "esde")}),
                         (cli.downloads, {"run_downloads": lambda *a: 0}),
+                        (cli.android_releases, {"update": lambda dry_run: self.apk_refreshed.append(dry_run)}),
                         (cli.clean, {"eject": lambda: None}),
                         (cli.surprise, {"run_surprise": lambda *a, **k: [], "fill_surprises": lambda *a, **k: []}),
                         (esde_pixel, {"step": lambda *a, **k: False}),  # building both themes takes most of a sync's time
@@ -653,6 +655,26 @@ class SyncSmokeTest(DataDir):
     def test_a_card_without_drivers_saves_no_list(self):
         _, _, updates = self.driver_sync("esde", gpu=None)
         self.assertFalse([u for u in updates if "drivers" in u])
+
+    def test_esde_sync_refreshes_apks_with_the_dry_run_flag(self):
+        for dry_run in (False, True):
+            self.driver_sync("esde", dry_run=dry_run)
+            self.assertEqual(self.apk_refreshed, [dry_run])
+
+    def test_apk_refresh_runs_before_the_listing(self):
+        refreshed_at_listing = []
+        real = cli.inventory.files
+        def files(prefix, *a, **k):
+            if prefix == cli.runtime.APKS_PREFIX:
+                refreshed_at_listing.append(list(self.apk_refreshed))
+            return real(prefix, *a, **k)
+        with mock.patch.object(cli.inventory, "files", files):
+            self.driver_sync("esde")
+        self.assertEqual(refreshed_at_listing, [[False]])
+
+    def test_non_esde_sync_does_not_refresh_apks(self):
+        self.driver_sync("knulli")
+        self.assertEqual(self.apk_refreshed, [])
 
     def test_knulli_cards_get_no_drivers(self):
         got, refreshed, updates = self.driver_sync("knulli")
