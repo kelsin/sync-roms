@@ -79,7 +79,11 @@ def _update(source, listed, dry_run):
 
 def refresh(dry_run):
     """Keep the newest release of each source in storage, deleting the older files it owns. A failure warns and moves on."""
-    listed = inventory.files(runtime.APKS_PREFIX, sizes=False)
+    try:
+        listed = inventory.files(runtime.APKS_PREFIX, sizes=False)
+    except s3.ERRORS as e:
+        ui.warn(f"Couldn't list the APKs in storage: {e}")
+        return
     for source in load():
         try:
             _update(source, listed, dry_run)

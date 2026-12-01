@@ -168,10 +168,6 @@ class Refresh(unittest.TestCase):
         self.assertEqual(self.read("obtainium-v1.7.5.apk", self.mirror), apk_body())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class Update(unittest.TestCase):
     def test_update_without_write_access_calls_nothing(self):
         out = io.StringIO()
@@ -187,3 +183,16 @@ class Update(unittest.TestCase):
               mock.patch.object(android_releases, "refresh") as refresh):
             android_releases.update(True)
         refresh.assert_called_once_with(True)
+
+    def test_refresh_listing_error_warns_and_returns(self):
+        warned = []
+        with (mock.patch.object(android_releases.inventory, "files", side_effect=OSError("unmounted")),
+              mock.patch.object(ui, "warn", warned.append),
+              mock.patch.object(github, "json", side_effect=AssertionError("GitHub called"))):
+            android_releases.refresh(False)
+        self.assertEqual(len(warned), 1)
+        self.assertIn("Couldn't list the APKs in storage: unmounted", warned[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
