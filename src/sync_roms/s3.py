@@ -73,10 +73,36 @@ def missing(e):
         isinstance(e, ClientError) and e.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"))
 
 
+_root_checked = None  # the storage folder check_root found holding storage (or new and empty), so it isn't listed again
+
+
 def check_root():
-    """Raise FileNotFoundError when the storage folder is set but missing (an unmounted share, not a missing file)."""
-    if runtime.ROOT and not os.path.isdir(runtime.ROOT):
-        raise FileNotFoundError(f"{runtime.ROOT} is missing")
+    """Raise FileNotFoundError when the storage folder is set but missing, or empty, not a mount point and known to have
+    held storage (the storage cache of this folder lists files): an unmounted share whose mount point folder stays,
+    not a missing file. An empty folder without that is new storage (the shared-file mirror isn't evidence: its tags
+    come from whatever storage was used before)."""
+    global _root_checked
+    root = runtime.ROOT
+    if root and not os.path.isdir(root):
+        raise FileNotFoundError(f"{root} is missing")
+    if not root or root == _root_checked:
+        return
+    from . import inventory  # imported here: it imports this module
+    with os.scandir(root) as entries:
+        empty = all(junk(e.name) for e in entries)
+    tree = inventory.current()
+    if empty and not os.path.ismount(root) and tree and tree.files:
+        raise FileNotFoundError(f"{root} is empty")
+    _root_checked = root
+
+
+def root_problem():
+    """The message for a storage folder check_root refuses (missing, or an empty unmounted share), else None."""
+    try:
+        check_root()
+    except FileNotFoundError as e:
+        return f"The storage folder {e} (is the share mounted?)"
+    return None
 
 
 def read_root():

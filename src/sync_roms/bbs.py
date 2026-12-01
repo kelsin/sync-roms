@@ -6,7 +6,7 @@ import os
 import re
 import tempfile
 
-from . import collections, drivers, github, ignore, inventory, runtime, s3, scrape_plan, scrape_state, screenscraper, store, surprise, tags, ui, usersettings
+from . import collections, drivers, github, ignore, inventory, s3, scrape_plan, scrape_state, screenscraper, store, surprise, tags, ui, usersettings
 
 LISTING = "https://www.lexaloffle.com/bbs/?cat=7&sub=2&orderby=featured"
 _CARTS = "https://www.lexaloffle.com/bbs/cposts/"
@@ -352,8 +352,8 @@ def add_carts(todo, fetch, tmp, source=None):
 def download_pico8(args):
     """Add the BBS Featured carts storage doesn't have to pico8/, and newer revisions of those it has. Exit code."""
     usersettings.ensure_bucket()
-    if runtime.ROOT and not os.path.isdir(runtime.ROOT):
-        ui.warn(f"The storage folder {runtime.ROOT} isn't there (is it mounted?)")
+    if problem := s3.root_problem():
+        ui.warn(problem)
         return 3
     if not args.dry_run and not drivers.can_write():
         ui.fail(f"No write access to {s3.location()}: `download pico8` adds files to storage")

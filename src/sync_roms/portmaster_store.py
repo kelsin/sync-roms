@@ -5,7 +5,7 @@ import http.client
 import os
 import tempfile
 
-from . import drivers, github, inventory, portmaster_catalog, runtime, s3, scrape_plan, shared, ui, usersettings
+from . import drivers, github, inventory, portmaster_catalog, s3, scrape_plan, shared, ui, usersettings
 
 PORTS = "ports/"
 RUNTIMES = "os/portmaster/runtimes/"
@@ -96,8 +96,8 @@ def _record(zip_, entry):
 def download(names, update=False, refresh=False, dry_run=False):
     """Put the named ports (all outdated ones for update with no names) and their runtimes in storage. Exit code."""
     usersettings.ensure_bucket()
-    if runtime.ROOT and not os.path.isdir(runtime.ROOT):
-        ui.warn(f"The storage folder {runtime.ROOT} isn't there (is it mounted?)")
+    if problem := s3.root_problem():
+        ui.warn(problem)
         return 3
     if not dry_run and not drivers.can_write():
         ui.fail(f"No write access to {s3.location()}: `ports download` adds files to storage")

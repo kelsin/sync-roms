@@ -1223,8 +1223,15 @@ def doctor_cmd(args):
         line(False, problem)
     settings = {"bucket": runtime.BUCKET} if problem else dict((n, v) for n, v, _ in effective_settings())
     if runtime.ROOT:
-        line(os.path.isdir(runtime.ROOT), f"storage folder: {runtime.ROOT}", "is the network share mounted?")
-        if os.path.isdir(runtime.ROOT):
+        try:
+            s3.check_root()
+            missing = None
+        except FileNotFoundError as e:
+            missing = str(e)
+        except OSError:  # can't be listed: the "can list" line below reports it
+            missing = None
+        line(not missing, f"storage folder: {missing or runtime.ROOT}", "is the network share mounted?")
+        if not missing:
             try:
                 os.listdir(runtime.ROOT)
                 line(True, f"can list {runtime.ROOT}")
@@ -1268,8 +1275,8 @@ def prepare_storage(args, need_root=True):
     isn't there (need_root=False: the editor goes by the cache alone), and offer to build the storage cache (not with
     --json, where the JSON document is all that reaches stdout)."""
     usersettings.ensure_bucket()
-    if need_root and runtime.ROOT and not os.path.isdir(runtime.ROOT):
-        ui.fail(f"The storage folder {runtime.ROOT} isn't there (is the share mounted?)", 3)
+    if need_root and (problem := s3.root_problem()):
+        ui.fail(problem, 3)
     if not getattr(args, "json", False):
         inventory.prepare()
 

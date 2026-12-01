@@ -742,6 +742,21 @@ class PlainCommands(unittest.TestCase):
                     mock.patch.object(external, "install_tools_command", return_value=installed):
                 self.assertEqual(self.run_cli("doctor", "--fix"), expect)
 
+    def test_doctor_reports_unlistable_root(self):
+        """A storage folder that can't be listed gets doctor's own `can't list` line, and the checks after it run."""
+        from sync_roms import external, s3
+        out = io.StringIO()
+        with mock.patch.object(runtime, "ROOT", self.tmp), mock.patch.object(s3, "_root_checked", None), \
+                mock.patch.object(commands, "check_data", lambda: []), \
+                mock.patch.object(external, "find_tool", lambda tool: "/bin/tool"), \
+                mock.patch.object(os, "scandir", side_effect=PermissionError("denied")), \
+                mock.patch.object(os, "listdir", side_effect=PermissionError("denied")), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(cli.run(["doctor"]), 1)
+        self.assertIn(f"storage folder: {self.tmp}", out.getvalue())
+        self.assertIn(f"can't list {self.tmp}: denied", out.getvalue())
+        self.assertIn("data files in", out.getvalue())
+
     def test_global_flags_any_position(self):
         from sync_roms import upload
         for argv in (["upload", "/x", "--root", "/r"], ["--root", "/r", "upload", "/x"]):

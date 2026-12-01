@@ -18,6 +18,7 @@ from botocore.stub import Stubber
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
+import helpers  # noqa: E402
 from sync_roms import inventory, runtime, s3, scrape_files, scrape_plan, shared, store  # noqa: E402
 
 BUCKET = "test-bucket"
@@ -513,6 +514,71 @@ class CheckRootTest(unittest.TestCase):
             gone = os.path.join(tmp, "gone")
             with mock.patch.object(runtime, "ROOT", gone), self.assertRaisesRegex(FileNotFoundError, "gone is missing"):
                 s3.check_root()
+
+    def test_root_problem_is_a_message_or_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(runtime, "ROOT", tmp):
+                self.assertIsNone(s3.root_problem())
+            gone = os.path.join(tmp, "gone")
+            with mock.patch.object(runtime, "ROOT", gone):
+                self.assertEqual(s3.root_problem(), f"The storage folder {gone} is missing (is the share mounted?)")
+
+
+class EmptyRootTest(helpers.StorageDir):
+    """An empty storage folder that isn't a mount point, though storage was seen there: an unmounted share whose
+    mount point folder stays."""
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(mock.patch.object(s3, "_root_checked", None))
+        inventory.reset()
+        self.addCleanup(inventory.reset)
+
+    def cache(self):
+        os.makedirs(store.cache_dir(), exist_ok=True)
+        store.write_json(inventory.path(), {"source": self.root, "updated": 1, "files": {"gba/a.zip": 1}})
+
+    def test_reads_and_writes_raise_with_a_cache(self):
+        self.cache()
+        for call in (lambda: inventory.tag("tags.json"), lambda: s3.write_file("tags.json", lambda tmp: open(tmp, "w").close())):
+            with self.assertRaisesRegex(FileNotFoundError, "is empty"):
+                call()
+        self.assertEqual(os.listdir(self.root), [])
+
+    def test_listing_raises_with_a_cache(self):
+        self.cache()
+        with self.assertRaisesRegex(FileNotFoundError, "is empty"):
+            inventory.update()
+
+    def test_the_mirror_of_earlier_storage_is_no_evidence(self):
+        os.makedirs(os.path.join(self.data, "storage"))
+        store.write_json(os.path.join(self.data, "storage", ".tags.json"), {"tags.json": '"etag-of-a-bucket"'})
+        s3.check_root()
+
+    def test_os_litter_is_still_empty(self):
+        self.cache()
+        self.put(".DS_Store")
+        with self.assertRaises(FileNotFoundError):
+            s3.check_root()
+
+    def test_a_folder_with_files_passes(self):
+        self.cache()
+        self.put("gba/a.zip")
+        s3.check_root()
+
+    def test_an_empty_mount_point_passes(self):
+        self.cache()
+        with mock.patch.object(os.path, "ismount", return_value=True):
+            s3.check_root()
+
+    def test_new_empty_storage_passes(self):
+        s3.check_root()
+        self.assertEqual(inventory.files("gba/"), {})
+
+    def test_a_cache_of_other_storage_is_no_evidence(self):
+        os.makedirs(store.cache_dir(), exist_ok=True)
+        store.write_json(inventory.path(), {"source": "elsewhere", "updated": 1, "files": {"gba/a.zip": 1}})
+        s3.check_root()
 
 
 class LoadMetadataTest(unittest.TestCase):

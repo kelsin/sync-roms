@@ -64,7 +64,7 @@ Only one storage layout is supported; don't add support for others. Repo data an
 
 ### Reading and writing storage
 
-- Storage code must work for a bucket and for a folder (`runtime.ROOT`): go through `s3.py`, `inventory.py` and `shared.py`, catch `s3.ERRORS`, and call `s3.check_root()` before treating a missing file as absent (an unmounted share must never read as empty storage).
+- Storage code must work for a bucket and for a folder (`runtime.ROOT`): go through `s3.py`, `inventory.py` and `shared.py`, catch `s3.ERRORS`, and call `s3.check_root()` before treating a missing file as absent (an unmounted share must never read as empty storage: it refuses a missing folder, and an empty one that isn't a mount point while the storage cache of that folder lists files).
 - Ask only `inventory.py` what storage holds (keys, sizes, a bucket's ETags); never call `s3.list_sizes`/`stat_sizes`/`list_with_etags`/`list_folders` from elsewhere. It answers from `cache/storage-cache.json` (built by `sync-roms cache update`, patched by sync-roms's own writes in `s3.py`) and, without a cache of the storage in use, lists storage itself. `inventory.tag` (a file's ETag, or `<mtime_ns>-<size>` in a folder) and `shared.read` always read storage itself; other file contents come from the local mirror during a sync that uses one (`s3.read_root`).
 - Before shared state is removed for a file the cache doesn't list (`scrape review`, `scrape clean`), `inventory.uncached` checks storage itself, so a file another machine added since the cache was built isn't taken for gone.
 - `inventory.py`'s reads and `store.listed` leave ignored ROMs out, so nothing above them sees them. Ignoring a ROM never deletes its file.

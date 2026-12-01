@@ -208,7 +208,7 @@ class Download(helpers.StorageDir):
         with mock.patch.object(runtime, "ROOT", os.path.join(self.root, "gone")):
             code, _, err, fetched = self.run_download([PAGE1])
         self.assertEqual((code, fetched), (3, []))
-        self.assertIn("is it mounted?", err)
+        self.assertIn("mounted?", err)
 
     def serve(self, pages, carts=None, errors=()):
         """bbs._fetch serving listing pages in turn and carts by URL (PNG by default); URLs in errors raise."""
