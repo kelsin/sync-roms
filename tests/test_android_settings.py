@@ -314,6 +314,18 @@ class Apply(helpers.DataDir):
                 self.assertEqual(self.run_apply(dry_run), 0)
             self.assertEqual(order, ["apks", ("obtainium", "card", True, dry_run), "proxy"])
 
+    def test_apply_clears_old_installs_after_the_import(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.packages.update({"com.android.vending": 1, "dev.imranr.obtainium": 1})
+        for dry_run in (True, False):
+            seen = []
+            with mock.patch.object(android_settings, "_apk_part", lambda *a: None), \
+                    mock.patch.object(android_settings, "_proxy_part", lambda *a: None), \
+                    mock.patch.object(android_settings.obtainium, "apply", lambda *a: ["x"]), \
+                    mock.patch.object(android_settings.obtainium, "cleanup", lambda *a: seen.append(a[1:])):
+                self.assertEqual(self.run_apply(dry_run), 0)
+            self.assertEqual(seen, [(["x"], dry_run)])
+
     def test_apply_refreshes_apks_before_listing_them(self):
         self.files[self.cfg_path] = RIGHT_CFG
         for dry_run in (True, False):

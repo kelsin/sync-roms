@@ -127,6 +127,13 @@ class Device(helpers.DataDir):
         self.assertIn("needs a terminal", self.out.getvalue())
         self.assertIn("would send", self.out.getvalue())
 
+    def test_apply_returns_fitting_ids(self):
+        self.assertEqual(obtainium.apply("S", "card", False, True), ["a", "b"])
+        self.assertEqual(obtainium.apply("S", "card", False, False), ["a", "b"])
+        self.assertEqual(obtainium.apply("S", "card", False, False), ["a", "b"])
+        self.text = None
+        self.assertIsNone(obtainium.apply("S", "card", False, False))
+
     def test_missing_list(self):
         self.text = None
         self.run_apply()
@@ -178,3 +185,91 @@ class Device(helpers.DataDir):
         self.run_apply()
         self.assertIn("boom", self.err.getvalue())
         self.assertIsNone(self.record())
+
+
+class Cleanup(helpers.DataDir):
+    def setUp(self):
+        super().setUp()
+        quiet = contextlib.ExitStack()
+        self.out = io.StringIO()
+        quiet.enter_context(contextlib.redirect_stdout(self.out))
+        self.addCleanup(quiet.close)
+        self.listing = {"a": "com.android.vending", "b": "null", "ob": obtainium.PACKAGE, "org.es_de.frontend": "null",
+                        "good": obtainium.PACKAGE}
+        self.calls, self.waits = [], []
+        self.answers, self.terminal = [True, True], True
+        for obj, name, fn in ((adb, "shell", self.shell), (ui, "has_terminal", lambda: self.terminal),
+                              (ui, "confirm", self.ask), (obtainium.android, "wait_for", self.wait)):
+            self.enterContext(mock.patch.object(obj, name, fn))
+        self.enterContext(mock.patch.object(ui, "ASSUME_YES", False))
+
+    def shell(self, serial, *words, check=True):
+        self.calls.append(words)
+        if words[:3] == ("pm", "list", "packages"):
+            return "".join(f"package:{p}  installer={i}\n" for p, i in self.listing.items())
+        return ""
+
+    def ask(self, q, default=True):
+        self.assertFalse(default)
+        return self.answers.pop(0)
+
+    def wait(self, what, check):
+        self.waits.append((what, check))
+        return True
+
+    def uninstalls(self):
+        return [c for c in self.calls if c[:2] == ("pm", "uninstall")]
+
+    def test_installers_parses_null(self):
+        self.assertEqual(obtainium.installers("S")["b"], "null")
+        self.assertEqual(obtainium.installers("S")["a"], "com.android.vending")
+
+    def test_stale_excludes_esde_obtainium_and_obtainium_installed(self):
+        obtainium.cleanup("S", ["a", "b", "ob", "good", "org.es_de.frontend", obtainium.PACKAGE, "absent"], False)
+        self.assertEqual(self.uninstalls(), [("pm", "uninstall", "-k", "a"), ("pm", "uninstall", "-k", "b")])
+        self.assertIn("a: installed by com.android.vending, so Obtainium can't update it silently", self.out.getvalue())
+        self.assertEqual(len(self.waits), 1)
+        self.assertIn("install a, b from Obtainium", self.waits[0][0])
+
+    def test_wait_check_needs_obtainium_installer(self):
+        obtainium.cleanup("S", ["a"], False)
+        self.assertFalse(self.waits[0][1]())
+        self.listing["a"] = obtainium.PACKAGE
+        self.assertTrue(self.waits[0][1]())
+
+    def test_no_uninstalls_nothing(self):
+        self.answers = [False]
+        obtainium.cleanup("S", ["a"], False)
+        self.assertEqual(self.uninstalls(), [])
+        self.assertEqual(self.waits, [])
+
+    def test_replaced_only_when_both_installed(self):
+        self.listing.update({"old.app": "x", "new.app": "y", "lonely.old": "x"})
+        with mock.patch.object(store, "repo_json", lambda n: {"replaces": {"old.app": "new.app", "lonely.old": "lonely.new"}}):
+            obtainium.cleanup("S", [], False)
+        self.assertEqual(self.uninstalls(), [("pm", "uninstall", "old.app")])
+        self.assertIn("old.app: replaced by new.app", self.out.getvalue())
+
+    def test_replaced_declined(self):
+        self.answers = [False]
+        self.listing.update({"old.app": "x", "new.app": "y"})
+        with mock.patch.object(store, "repo_json", lambda n: {"replaces": {"old.app": "new.app"}}):
+            obtainium.cleanup("S", [], False)
+        self.assertEqual(self.uninstalls(), [])
+
+    def test_dry_run_and_yes_and_no_terminal_uninstall_nothing(self):
+        self.listing.update({"old.app": "x", "new.app": "y"})
+        for setup in ("dry", "yes", "terminal"):
+            self.out.truncate(0)
+            with mock.patch.object(store, "repo_json", lambda n: {"replaces": {"old.app": "new.app"}}), \
+                    mock.patch.object(ui, "ASSUME_YES", setup == "yes"), \
+                    mock.patch.object(ui, "has_terminal", lambda s=setup: s != "terminal"):
+                obtainium.cleanup("S", ["a"], setup == "dry")
+            self.assertEqual(self.uninstalls(), [], setup)
+            self.assertEqual(self.waits, [], setup)
+            self.assertIn("installed by", self.out.getvalue()) if setup == "dry" else None
+            self.assertTrue(self.out.getvalue(), setup)
+
+    def test_nothing_to_clear_is_quiet(self):
+        obtainium.cleanup("S", ["good"], False)
+        self.assertEqual(self.out.getvalue(), "")

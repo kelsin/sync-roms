@@ -450,7 +450,9 @@ def _obtainium_import(serial, target, dry_run):
     except adb.AdbError as e:
         ui.warn(f"Couldn't list the packages for the Obtainium list: {e}")
         return
-    obtainium.apply(serial, target.card, f"package:{PLAY_STORE}" in installed, dry_run)
+    ids = obtainium.apply(serial, target.card, f"package:{PLAY_STORE}" in installed, dry_run)
+    if ids is not None:
+        obtainium.cleanup(serial, ids, dry_run)
 
 
 def _proxy_part(serial, target, dry_run, failed):

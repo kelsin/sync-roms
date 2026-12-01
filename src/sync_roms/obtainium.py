@@ -6,12 +6,13 @@ import shlex
 import tempfile
 import urllib.parse
 
-from . import adb, mirroring, s3, store, ui
+from . import adb, android, mirroring, s3, store, ui
 
 KEY = "os/android/APKs/obtainium-apps.json"
 PACKAGE = "dev.imranr.obtainium"
 KEPT = ("id", "url", "author", "name", "preferredApkIndex", "additionalSettings", "categories", "allowIdChange", "overrideSource")
 REMOTE = "/data/local/tmp/sync-roms-obtainium.sh"
+ESDE = "org.es_de.frontend"
 
 
 def load():
@@ -81,7 +82,8 @@ def send(serial, url):
 
 
 def apply(serial, card_name, play_store, dry_run):
-    """Send the list's new and changed entries that fit the device; an adb error warns and returns."""
+    """Send the list's new and changed entries that fit the device; an adb error warns and returns. Returns the ids of
+    the entries that fit (also when nothing was sent), or None when there was no list to read or Obtainium isn't installed."""
     from . import android_settings
     try:
         if adb.installed_version(serial, PACKAGE) is None:
@@ -93,6 +95,7 @@ def apply(serial, card_name, play_store, dry_run):
         sent = store.saved_card(card_name).get("obtainium_sent")
         sent = sent if isinstance(sent, dict) else {}
         entries, skipped, removed = plan(apps, reason, sent)
+        fitting = [a["id"] for a in apps if not reason("", package=a["id"])]
         for name, why in skipped:
             print(ui.dim(f"Obtainium: skipped {name} ({why})"))
         if removed:
@@ -102,16 +105,58 @@ def apply(serial, card_name, play_store, dry_run):
                 sent = {k: v for k, v in sent.items() if k not in removed}
                 store.update_card(card_name, obtainium_sent=sent)
         if not entries:
-            return
+            return fitting
         names = ", ".join(e.get("name") or e["id"] for e in entries)
         if dry_run:
             print(ui.dim(f"🧪 Dry run: would send to Obtainium: {names}"))
-            return
+            return fitting
         if ui.ASSUME_YES or not ui.has_terminal():
             print(ui.dim("the Obtainium import needs a terminal: run config apply in one"))
-            return
+            return fitting
         send(serial, link(entries))
         if ui.confirm("Imported in Obtainium?", default=True):
             store.update_card(card_name, obtainium_sent={**sent, **{e["id"]: digest(e) for e in entries}})
+        return fitting
     except adb.AdbError as e:
         ui.warn(f"Couldn't send the Obtainium list: {e}")
+
+
+def installers(serial):
+    """{package: installer} for every installed package; the installer is "null" when none is recorded."""
+    found = {}
+    for line in adb.shell(serial, "pm", "list", "packages", "-i").splitlines():
+        package, _, installer = line.strip().partition("  installer=")
+        if package.startswith("package:"):
+            found[package[len("package:"):]] = installer or "null"
+    return found
+
+
+def cleanup(serial, ids, dry_run):
+    """Offer to uninstall the listed apps something else installed (Obtainium can't update those silently, and reinstalls
+    them) and the old apps a newer one replaces. Nothing is uninstalled on a dry run, with --yes or without a terminal."""
+    try:
+        have = installers(serial)
+        stale = [i for i in ids if i in have and have[i] != PACKAGE and i not in (ESDE, PACKAGE)]
+        replaced = [(old, new) for old, new in store.repo_json("android-apks").get("replaces", {}).items() if old in have and new in have]
+        if not stale and not replaced:
+            return
+        for i in stale:
+            print(f"{i}: installed by {have[i]}, so Obtainium can't update it silently")
+        for old, new in replaced:
+            print(f"{old}: replaced by {new}")
+        if dry_run:
+            print(ui.dim("🧪 Dry run: would offer to uninstall these"))
+            return
+        if ui.ASSUME_YES or not ui.has_terminal():
+            print(ui.dim("uninstalling these needs a terminal: run config apply in one"))
+            return
+        if stale and ui.confirm("Uninstall these so Obtainium can install them?", default=False):
+            for i in stale:
+                adb.shell(serial, "pm", "uninstall", "-k", i)
+            android.wait_for(f"install {', '.join(stale)} from Obtainium",
+                             lambda: all(installers(serial).get(i) == PACKAGE for i in stale))
+        if replaced and ui.confirm("Uninstall the old apps that a newer one replaces?", default=False):
+            for old, _ in replaced:
+                adb.shell(serial, "pm", "uninstall", old)
+    except adb.AdbError as e:
+        ui.warn(f"Couldn't clear old installs: {e}")
