@@ -206,6 +206,16 @@ class StorageDir(RealDataDirGuard):
         with open(os.path.join(self.root, key)) as f:
             return json.load(f)
 
+    def write_data(self, *parts, data):
+        path = os.path.join(self.data, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        write_json(path, data)
+        return path
+
+    def read_data(self, *parts):
+        with open(os.path.join(self.data, *parts)) as f:
+            return json.load(f)
+
 
 class CardDir(StorageDir):
     """A StorageDir with an empty card folder (self.card), for the installers that put something on card "c" and

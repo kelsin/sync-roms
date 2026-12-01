@@ -1134,16 +1134,6 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
             self.addCleanup(reset)
         self.enterContext(mock.patch.object(runtime, "WORKERS", 1))
 
-    def write(self, *parts, data):
-        path = os.path.join(self.data, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        helpers.write_json(path, data)
-
-    def read(self, *parts):
-        import json
-        with open(os.path.join(self.data, *parts)) as f:
-            return json.load(f)
-
     def replace(self, local):
         with tempfile.TemporaryDirectory() as root:
             for rel, data in local.items():
@@ -1164,16 +1154,16 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
         helpers.storage_tags(self, {"tags": {"p": {"name": "P", "emoji": "🎲"}}, "declined": {old: ["p"]},
                                     "games": {old: {"tags": ["p"]}}}, self.root)
         game = {"title": "Old (USA)", "bucket": old}
-        self.write("cards.json", data={"c": {"games": {"gba": [game]}, "excluded": {"gba": [old]},
-                                             "surprises": [{"system": "gba", "bucket": old, "title": "Old (USA)"}]}})
-        self.write("collections", "mine.json", data={"name": "Mine", "games": [{"system": "gba", **game}]})
+        self.write_data("cards.json", data={"c": {"games": {"gba": [game]}, "excluded": {"gba": [old]},
+                                                  "surprises": [{"system": "gba", "bucket": old, "title": "Old (USA)"}]}})
+        self.write_data("collections", "mine.json", data={"name": "Mine", "games": [{"system": "gba", **game}]})
         self.replace({"New (USA).gba": b"X" * 5})
         self.assertFalse(os.path.exists(os.path.join(self.root, old)))
-        card = self.read("cards.json")["c"]
+        card = self.read_data("cards.json")["c"]
         self.assertEqual(card["games"]["gba"], [{"title": "New (USA)", "bucket": new}])
         self.assertEqual(card["excluded"], {"gba": [new]})
         self.assertEqual(card["surprises"], [{"system": "gba", "bucket": new, "title": "New (USA)"}])
-        self.assertEqual(self.read("collections", "mine.json")["games"][0]["bucket"], new)
+        self.assertEqual(self.read_data("collections", "mine.json")["games"][0]["bucket"], new)
         with open(os.path.join(self.root, tags.KEY), encoding="utf-8") as f:
             data = tags.parse(f.read())
         self.assertEqual((data["games"], data["declined"]), ({new: {"tags": ["p"]}}, {new: ["p"]}))
@@ -1189,10 +1179,10 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
         self.put("gba/Old (USA).gba", b"X" * 5)
         original = {"name": "Mine", "games": [{"title": "Broken", "bucket": "gba/b.gba"},
                                               {"system": "gba", "title": "Old (USA)", "bucket": "gba/Old (USA).gba"}]}
-        self.write("collections", "mine.json", data=original)
+        self.write_data("collections", "mine.json", data=original)
         self.replace({"New (USA).gba": b"X" * 5})
-        self.assertEqual([g["bucket"] for g in self.read("collections", "mine.json")["games"]], ["gba/New (USA).gba"])
-        self.assertEqual(self.read("collections", "mine.json.bak"), original)
+        self.assertEqual([g["bucket"] for g in self.read_data("collections", "mine.json")["games"]], ["gba/New (USA).gba"])
+        self.assertEqual(self.read_data("collections", "mine.json.bak"), original)
 
     def test_renaming_only_a_playlists_discs_keeps_its_title(self):
         d1, d2 = "gba/Game (Disc 1).chd", "gba/Game (Disc 2).chd"
@@ -1200,14 +1190,14 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
         self.put(d2, b"B" * 4)
         self.put("gba/Game.m3u", b"Game (Disc 1).chd\nGame (Disc 2).chd\n")
         game = {"title": "Game", "bucket": "gba/Game.m3u", "files": [d1, d2]}
-        self.write("cards.json", data={"c": {"games": {"gba": [game]}}})
-        self.write("collections", "mine.json", data={"name": "Mine", "games": [{"system": "gba", **game}]})
+        self.write_data("cards.json", data={"c": {"games": {"gba": [game]}}})
+        self.write_data("collections", "mine.json", data={"name": "Mine", "games": [{"system": "gba", **game}]})
         self.replace({"Game (Disc 1) (USA).chd": b"A" * 3, "Game (Disc 2) (USA).chd": b"B" * 4,
                       "Game.m3u": b"Game (Disc 1) (USA).chd\nGame (Disc 2) (USA).chd\n"})
         moved = {"title": "Game", "bucket": "gba/Game.m3u",
                  "files": ["gba/Game (Disc 1) (USA).chd", "gba/Game (Disc 2) (USA).chd"]}
-        self.assertEqual(self.read("cards.json")["c"]["games"]["gba"], [moved])
-        self.assertEqual(self.read("collections", "mine.json")["games"], [{"system": "gba", **moved}])
+        self.assertEqual(self.read_data("cards.json")["c"]["games"]["gba"], [moved])
+        self.assertEqual(self.read_data("collections", "mine.json")["games"], [{"system": "gba", **moved}])
 
     def test_a_swap_swaps_references(self):
         from sync_roms import tags

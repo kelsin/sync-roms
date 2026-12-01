@@ -89,55 +89,45 @@ OLD, NEW = "pico8/molemole-1.p8.png", "pico8/molemole-2.p8.png"
 
 
 class Retarget(helpers.StorageDir):
-    def write(self, *parts, data):
-        path = os.path.join(self.data, *parts)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        helpers.write_json(path, data)
-        return path
-
-    def read(self, *parts):
-        with open(os.path.join(self.data, *parts)) as f:
-            return json.load(f)
-
     def test_rewrites_every_personal_file(self):
         game = {"title": "Mole Mole", "bucket": OLD, "files": [OLD, "pico8/x.p8.png"]}
         other = {"title": "Other", "bucket": "pico8/other-1.p8.png"}
-        self.write("cards.json", data={"c": {"games": {"pico8": [game, other], "sets": ["a"]},
-                                             "surprises": [{"system": "pico8", "bucket": OLD, "title": "Mole Mole"}]}})
+        self.write_data("cards.json", data={"c": {"games": {"pico8": [game, other], "sets": ["a"]},
+                                                  "surprises": [{"system": "pico8", "bucket": OLD, "title": "Mole Mole"}]}})
         today = datetime.date.today().isoformat()
-        self.write("surprises.json", data=[{"system": "pico8", "bucket": OLD, "title": "Mole Mole",
-                                            "card": "c", "date": today}])
-        self.write("collections", "mine.json", data={"name": "Mine", "art": "x", "games": [
+        self.write_data("surprises.json", data=[{"system": "pico8", "bucket": OLD, "title": "Mole Mole",
+                                                 "card": "c", "date": today}])
+        self.write_data("collections", "mine.json", data={"name": "Mine", "art": "x", "games": [
             {"system": "pico8", "bucket": OLD, "title": "Mole Mole"}]})
-        untouched = self.write("collections", "other.json", data={"name": "Other", "games": [
+        untouched = self.write_data("collections", "other.json", data={"name": "Other", "games": [
             {"system": "pico8", "bucket": "pico8/other-1.p8.png", "title": "Other"}]})
         os.utime(untouched, (1, 1))
         bbs.retarget(OLD, NEW, "Mole Mole 2")
-        card = self.read("cards.json")["c"]
+        card = self.read_data("cards.json")["c"]
         self.assertEqual(card["games"]["pico8"], [
             {"title": "Mole Mole 2", "bucket": NEW, "files": [NEW, "pico8/x.p8.png"]}, other])
         self.assertEqual(card["games"]["sets"], ["a"])
         self.assertEqual(card["surprises"], [{"system": "pico8", "bucket": NEW, "title": "Mole Mole 2"}])
-        hist = self.read("surprises.json")
+        hist = self.read_data("surprises.json")
         self.assertEqual((hist[0]["bucket"], hist[0]["title"]), (NEW, "Mole Mole 2"))
-        mine = self.read("collections", "mine.json")
+        mine = self.read_data("collections", "mine.json")
         self.assertEqual((mine["games"][0]["bucket"], mine["games"][0]["title"], mine["art"]), (NEW, "Mole Mole 2", "x"))
         self.assertEqual(os.stat(untouched).st_mtime, 1)
 
     def test_rewrites_a_cards_exclusions_without_duplicates(self):
-        self.write("cards.json", data={
+        self.write_data("cards.json", data={
             "c": {"excluded": {"pico8": ["pico8/a.p8.png", OLD], "gba": ["gba/x.zip"]}},
             "d": {"excluded": {"pico8": [NEW, OLD]}}})
         bbs.retarget(OLD, NEW, "Mole Mole 2")
-        cards = self.read("cards.json")
+        cards = self.read_data("cards.json")
         self.assertEqual(cards["c"]["excluded"], {"pico8": ["pico8/a.p8.png", NEW], "gba": ["gba/x.zip"]})
         self.assertEqual(cards["d"]["excluded"], {"pico8": [NEW]})
 
     def test_rewrites_the_list_kept_under_a_full_system(self):
-        self.write("cards.json", data={"c": {"games": {"pico8": {"full_system": True, "games": [
+        self.write_data("cards.json", data={"c": {"games": {"pico8": {"full_system": True, "games": [
             {"title": "Mole Mole", "bucket": OLD}]}}}})
         bbs.retarget(OLD, NEW, "Mole Mole 2")
-        self.assertEqual(self.read("cards.json")["c"]["games"]["pico8"], {"full_system": True, "games": [
+        self.assertEqual(self.read_data("cards.json")["c"]["games"]["pico8"], {"full_system": True, "games": [
             {"title": "Mole Mole 2", "bucket": NEW}]})
 
     def test_renames_the_old_cart_in_tags_json(self):
@@ -152,17 +142,17 @@ class Retarget(helpers.StorageDir):
         self.assertEqual(data["declined"], {NEW: ["p"]})
 
     def test_a_failed_tags_retarget_leaves_every_other_reference_on_the_old_key(self):
-        self.write("cards.json", data={"c": {"games": {"pico8": [{"title": "Mole Mole", "bucket": OLD}]}}})
-        self.write("collections", "mine.json", data={"name": "Mine", "games": [
+        self.write_data("cards.json", data={"c": {"games": {"pico8": [{"title": "Mole Mole", "bucket": OLD}]}}})
+        self.write_data("collections", "mine.json", data={"name": "Mine", "games": [
             {"system": "pico8", "bucket": OLD, "title": "Mole Mole"}]})
         with mock.patch.object(tags, "retarget", side_effect=OSError("share gone")):
             with self.assertRaises(OSError):
                 bbs.retarget(OLD, NEW, "Mole Mole 2")
-        self.assertEqual(self.read("cards.json")["c"]["games"]["pico8"], [{"title": "Mole Mole", "bucket": OLD}])
-        self.assertEqual(self.read("collections", "mine.json")["games"][0]["bucket"], OLD)
+        self.assertEqual(self.read_data("cards.json")["c"]["games"]["pico8"], [{"title": "Mole Mole", "bucket": OLD}])
+        self.assertEqual(self.read_data("collections", "mine.json")["games"][0]["bucket"], OLD)
 
     def test_nothing_named_writes_nothing(self):
-        path = self.write("cards.json", data={"c": {"games": {"pico8": [{"title": "T", "bucket": "pico8/o.p8.png"}]}}})
+        path = self.write_data("cards.json", data={"c": {"games": {"pico8": [{"title": "T", "bucket": "pico8/o.p8.png"}]}}})
         os.utime(path, (1, 1))
         helpers.storage_tags(self, {"tags": {"p": {"name": "P", "emoji": "🎲"}}, "declined": {},
                                     "games": {"pico8/o.p8.png": {"tags": ["p"]}}}, self.root)
