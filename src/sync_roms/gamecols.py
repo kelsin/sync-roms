@@ -22,8 +22,12 @@ class GameColumns:
         self.years = [None] * len(self.rows)
         self.shown = None  # the extras lists handed to filter_list, which poll updates in place
         self.pending = {}  # system bucket -> its Metadata, until its answer has arrived
-        for bucket, _, _ in self.rows:
-            if bucket and bucket not in self.pending:  # no bucket: a row with no known system (no metadata to read)
+        self.by_bucket = {}  # system bucket -> the indexes of its rows
+        for i, (bucket, _, _) in enumerate(self.rows):
+            if not bucket:  # a row with no known system (no metadata to read)
+                continue
+            self.by_bucket.setdefault(bucket, []).append(i)
+            if bucket not in self.pending:
                 self.pending[bucket] = gamemeta.Metadata(bucket)
         self.poll()
 
@@ -46,9 +50,8 @@ class GameColumns:
         """Fill in the years of bucket's rows from its metadata index. Whether any row got one."""
         filled = False
         stems = None  # ROM file stem -> [years of the paths with it]; only built when a save's game needs it
-        for i, (system, title, key) in enumerate(self.rows):
-            if system != bucket:
-                continue
+        for i in self.by_bucket.get(bucket, ()):
+            _, title, key = self.rows[i]
             if key is not None:
                 year = next(iter(index.get(key, {}).get("year", ())), None)
             else:
