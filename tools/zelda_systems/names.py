@@ -50,7 +50,7 @@ NAMES = {
     "cps2": "CPS-II",
     "cps3": "CPS-III",
     "crvision": "CreatiVision",
-    "custom-collections": "Custom Collections",
+    "custom-collections": "Collections",
     "daphne": "Daphne",
     "desktop": "Desktop Shortcuts",
     "doom": "Doom",
