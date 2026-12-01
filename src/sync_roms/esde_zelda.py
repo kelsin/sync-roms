@@ -1,6 +1,6 @@
 """The Zelda ES-DE theme on `esde` and `emudeck` cards, installed like Pixel (`esde_theme.py`). Its font is HYLIA from
 the ToTK base theme in storage, else the bundled Fusion Pixel: the key ends with the font, so a fallback build is
-redone once storage has ToTK."""
+redone once storage has ToTK. The build also takes the special entries' character art from ToTK."""
 import os
 
 from . import custom_themes, esde_theme, inventory, runtime, s3, store, ui
@@ -44,16 +44,15 @@ def _font(path=None):
 
 
 def _build(out_dir):
-    """Build with HYLIA from the ToTK base theme (fetched from storage, never written to it) when its folder has the
-    font, else with the fallback font."""
+    """Build from the ToTK base theme (fetched from storage, never written to it), which gives the build HYLIA and the
+    special entries' character art when its folder has them; without it, the fallback font and the line-art cards."""
     from . import mirroring  # mirroring imports this module back, through themeart
     try:
         with mirroring.storage_reads():  # storage itself: the local mirror lacks ToTK
             folder = custom_themes.fetch_base(zelda.BASE)
     except (custom_themes.BaseMissing,) + s3.ERRORS:
         folder = None
-    font_dir = folder if folder and os.path.isfile(os.path.join(folder, zelda.IGM_FONT)) else None
-    path = build.build(out_dir, font_dir)
+    path = build.build(out_dir, folder)
     _built.append(path)
     return path
 
