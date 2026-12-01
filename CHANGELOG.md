@@ -1,5 +1,20 @@
 # Changelog
 
+## [5.2.0](https://github.com/kelsin/sync-roms/compare/v5.1.0...v5.2.0) (2026-12-01)
+
+
+### :video_game: Features
+
+* **android:** keep tracked apks current and gate mixplorer on google play ([#753](https://github.com/kelsin/sync-roms/issues/753)) ([0a38218](https://github.com/kelsin/sync-roms/commit/0a382186768d6ae19d9b3bc53052261c13fbf08d))
+* **esde:** add art for es-de special entries in both themes ([#752](https://github.com/kelsin/sync-roms/issues/752)) ([39173ae](https://github.com/kelsin/sync-roms/commit/39173aea67c85295cf975a718ec3c90b044a1bae))
+* **esde:** give pixel and zelda collection art whatever theme is selected ([#755](https://github.com/kelsin/sync-roms/issues/755)) ([04c8f6d](https://github.com/kelsin/sync-roms/commit/04c8f6d5cd1932e1f8322a6e09e30f8571ce967b))
+* **syncthing:** set every system's core in es-de and list cores to download ([#754](https://github.com/kelsin/sync-roms/issues/754)) ([1cfc1d8](https://github.com/kelsin/sync-roms/commit/1cfc1d8affa96d79e4d749cd7a483994a0eccd29))
+
+
+### :gear: Continuous Integration
+
+* **release:** bump the homebrew tap on a linux runner ([#750](https://github.com/kelsin/sync-roms/issues/750)) ([b66aa72](https://github.com/kelsin/sync-roms/commit/b66aa72c8a500aedeb8f48ecbb9609e7fca281a4))
+
 ## [5.1.0](https://github.com/kelsin/sync-roms/compare/v5.0.0...v5.1.0) (2026-12-01)
 
 
