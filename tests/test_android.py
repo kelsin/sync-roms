@@ -327,6 +327,11 @@ class FakeDevice:
             shutil.copyfile(args[1], self.real(args[2]))
             return ""
         words = shlex.split(args[1])
+        if words[0] == "sh" and "for f; do" in words[2]:
+            roms = words[4]
+            return "".join(os.path.join(d, f)[len(self.root):] + "\n"
+                           for folder in words[5:] for d, _, fs in os.walk(self.real(f"{roms}/{folder}"))
+                           for f in fs)
         if words[0] == "sh":
             if words[4] in self.drop:
                 raise adb.AdbError("device offline")
@@ -381,6 +386,12 @@ class SessionTest(unittest.TestCase):
         path = os.path.join(s.base, "ROMs", "gb", "Tom & Jerry (USA).zip")
         self.assertEqual(os.path.getsize(path), 0)
         self.assertFalse(os.path.exists(os.path.join(s.base, "ROMs", "other")))
+
+    def test_stage_roms_with_one_adb_call(self):
+        self.dev.put(f"/storage/{VOL}/ROMs/gb/A.zip")
+        self.open()
+        self.assertEqual(sum("for f; do" in c[1] for c in self.dev.calls if c[0] == "shell"), 1)
+        self.assertFalse(any("test -d" in c[1] and "ROMs" in c[1] for c in self.dev.calls if c[0] == "shell"))
 
     def test_stage_missing_remote_dirs(self):
         s = self.open()

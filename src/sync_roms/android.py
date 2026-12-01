@@ -264,14 +264,13 @@ def open_session(target, layout, layout_name, systems):
         ra["saves"] = "saves/{core}" if folders.sort_saves else "saves"
         ra["states"] = "states/{core}" if folders.sort_states else "states"
         roms = f"/storage/{target.volume}/{layout['roms_dir']}"
-        for folder in sorted({s["folders"].get(layout_name) for s in systems} - {None}):
-            if not adb.is_dir(serial, f"{roms}/{folder}"):
-                continue
-            for line in adb.shell(serial, "find", f"{roms}/{folder}", "-type", "f").splitlines():
-                if line.startswith(roms + "/"):
-                    path = os.path.join(base, layout["roms_dir"], *line[len(roms) + 1:].split("/"))
-                    os.makedirs(os.path.dirname(path), exist_ok=True)
-                    open(path, "w").close()
+        wanted = sorted({s["folders"].get(layout_name) for s in systems} - {None})
+        script = 'r=$1; shift; for f; do [ -d "$r/$f" ] && find "$r/$f" -type f; done; true'
+        for line in adb.shell(serial, "sh", "-c", script, "_", roms, *wanted).splitlines():
+            if line.startswith(roms + "/"):
+                path = os.path.join(base, layout["roms_dir"], *line[len(roms) + 1:].split("/"))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                open(path, "w").close()
         for kind in ("saves", "states"):
             dest = os.path.join(base, "RetroArch", kind)
             remote = getattr(folders, kind)

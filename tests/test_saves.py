@@ -1177,6 +1177,7 @@ class AndroidCommandTest(CommandTest):
                 mock.patch.object(android, "read_folders", return_value=self.session.folders), \
                 mock.patch.object(adb, "is_dir", side_effect=lambda s, p: (_ for _ in ()).throw(
                     adb.AdbError("device offline")) if p == self.session.folders.saves else False), \
+                mock.patch.object(adb, "shell", return_value=""), \
                 mock.patch.object(adb, "pull") as pull, mock.patch.object(adb, "push") as push:
             code, _, err = self.run_cmd("saves", "apply", "POCKETNOVA")
         self.assertEqual(code, 1)
