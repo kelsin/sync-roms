@@ -138,6 +138,9 @@ class Cdn:
                         for other in futures:
                             other.cancel()
                     bar.draw(finished)
+            except KeyboardInterrupt:  # the queued uploads must not run on
+                pool.shutdown(wait=False, cancel_futures=True)
+                raise
             finally:
                 bar.clear()
         if error:

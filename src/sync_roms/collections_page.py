@@ -130,12 +130,16 @@ def _game_arts(buckets, art_dir):
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
             futures = {pool.submit(_game_art, b, art_dir): b for b in buckets}
             pending = set(futures)
-            while pending:
-                finished, pending = concurrent.futures.wait(pending, timeout=ui.POLL)
-                for future in finished:
-                    results[futures[future]] = future.result()
-                done[0] = len(results)
-                bar.draw(done[0])
+            try:
+                while pending:
+                    finished, pending = concurrent.futures.wait(pending, timeout=ui.POLL)
+                    for future in finished:
+                        results[futures[future]] = future.result()
+                    done[0] = len(results)
+                    bar.draw(done[0])
+            except KeyboardInterrupt:  # the queued pictures must not run on
+                pool.shutdown(wait=False, cancel_futures=True)
+                raise
     finally:
         bar.clear()
     return {b: results[b] for b in buckets}
