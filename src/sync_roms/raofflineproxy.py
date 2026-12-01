@@ -65,7 +65,7 @@ def install(card, layout_name, base, dry_run):
     if not store.card_flag(entry, "raofflineproxy"):
         return 0
     prefix, pattern, root, dest = KINDS[layout_name]
-    listing = inventory.files(prefix)
+    listing = inventory.files(prefix, sizes=False)
     key = inventory.newest(listing, prefix, pattern)
     if not key:
         return 0

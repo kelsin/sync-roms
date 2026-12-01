@@ -398,6 +398,11 @@ class Card(helpers.StorageDir):
         self.assertEqual(spruce_themes.wanted("c", ["A", "Z"]), ["A"])
         self.assertTrue(any("B" in w for w in self.warned))
 
+    def test_wanted_uses_given_listing(self):
+        self.themes(A=None)
+        with mock.patch.object(spruce_themes, "available", side_effect=AssertionError("listed again")):
+            self.assertEqual(spruce_themes.wanted("c", ["A", "Z"], have=["A"]), ["A"])
+
     def test_new_theme_recorded(self):
         self.themes(A=None)
         self.assertEqual(self.plan(["A"])["installed"], ["A"])

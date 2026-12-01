@@ -281,11 +281,11 @@ def current(card):
     return name if isinstance(name, str) and name else None
 
 
-def wanted(card, names):
+def wanted(card, names, have=None):
     """names plus the card's current theme, limited to the themes in storage. Prints a dim note for each one storage
     lacks, and a warning when that is the current theme."""
     current = store.saved_card(card).get("spruce_theme")
-    have = available()
+    have = available() if have is None else have
     result = []
     for n in [*names, *([current] if isinstance(current, str) and current else [])]:
         if n in have:
@@ -313,7 +313,7 @@ def plan(card, base, names, keep):
     previous = [n for n in saved.get("spruce_themes_installed") or [] if _plain(n)]
     current = saved.get("spruce_theme")
     have = available()
-    use = wanted(card, names)
+    use = wanted(card, names, have)
     prefix = runtime.SPRUCE_THEMES_PREFIX
     jobs = []
     for name in use:

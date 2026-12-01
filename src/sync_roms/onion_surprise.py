@@ -85,7 +85,7 @@ def install(card, layout_name, base, dry_run, keep=False):
     entry = store.saved_card(card)
     if not surprise.enabled(entry) or not store.card_flag(entry, "custom_collections"):
         return 0
-    listing = inventory.files(runtime.ONION_PREFIX)
+    listing = inventory.files(runtime.ONION_PREFIX, sizes=False)
     key = inventory.newest(listing, runtime.ONION_PREFIX, PATTERN)
     if not key:
         return 0

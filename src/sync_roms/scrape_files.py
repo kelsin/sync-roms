@@ -15,7 +15,7 @@ def bucket_roms(systems, all_files=False):
     """
     todo = systems if all_files else [s for s in systems if s.get("full_system") or store.listed(s)]
     with ThreadPoolExecutor(runtime.WORKERS) as ex:
-        listings = list(ex.map(lambda s: inventory.files(s["bucket"] + "/") if all_files else store.list_system(s), todo))
+        listings = list(ex.map(lambda s: inventory.files(s["bucket"] + "/", sizes=False) if all_files else store.list_system(s), todo))
     roms = {s["bucket"]: set() for s in systems}
     for s, have in zip(todo, listings):
         keys = (k for k in have if not k.endswith("/") and not vita.is_extra(k)) if all_files else (k for k in store.available_keys(s, have) if k in have and not vita.is_extra(k))
