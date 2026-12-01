@@ -93,6 +93,21 @@ def _record(zip_, entry):
     shared.update(META, lambda text: scrape_plan.parse_metadata(text, META), {}, change, scrape_plan.dump_json)
 
 
+def _put_runtimes(catalog, zip_, needed, runtimes, tmp):
+    """Fetch the runtimes into storage, adding each to runtimes. False if any failed."""
+    ok = True
+    for rt in needed:
+        src = portmaster_catalog.runtime_source(catalog, rt)
+        if src is None:
+            ui.warn(f"{rt}, a runtime of {zip_}, isn't in PortMaster's catalogue")
+            ok = False
+        elif _put(RUNTIMES + rt, src.get("url"), src.get("md5"), tmp):
+            runtimes.add(RUNTIMES + rt)
+        else:
+            ok = False
+    return ok
+
+
 def download(names, update=False, refresh=False, dry_run=False):
     """Put the named ports (all outdated ones for update with no names) and their runtimes in storage. Exit code."""
     usersettings.ensure_bucket()
@@ -126,10 +141,15 @@ def download(names, update=False, refresh=False, dry_run=False):
                 continue
             entry, key = ports[zip_], PORTS + zip_
             source = entry.get("source") or {}
-            if key in stored and (not update or ((meta.get(zip_) or {}).get("portmaster") or {}).get("md5") == source.get("md5")):
-                print(ui.dim(f"  {key}: in storage"))
-                continue
             needed = [r for r in portmaster_catalog.runtimes(entry) if RUNTIMES + r not in runtimes]
+            if key in stored and (not update or ((meta.get(zip_) or {}).get("portmaster") or {}).get("md5") == source.get("md5")):
+                if not needed:
+                    print(ui.dim(f"  {key}: in storage"))
+                elif dry_run:
+                    print("  would download " + ", ".join(RUNTIMES + r for r in needed))
+                elif not _put_runtimes(catalog, zip_, needed, runtimes, tmp):
+                    failed = True
+                continue
             if dry_run:
                 print(f"  would download {key}" + "".join(f", {RUNTIMES}{r}" for r in needed))
                 continue
@@ -138,15 +158,8 @@ def download(names, update=False, refresh=False, dry_run=False):
                 failed = True
                 continue
             stored.add(key)
-            for rt in needed:
-                src = portmaster_catalog.runtime_source(catalog, rt)
-                if src is None:
-                    ui.warn(f"{rt}, a runtime of {zip_}, isn't in PortMaster's catalogue")
-                    failed = True
-                elif _put(RUNTIMES + rt, src.get("url"), src.get("md5"), tmp):
-                    runtimes.add(RUNTIMES + rt)
-                else:
-                    failed = True
+            if not _put_runtimes(catalog, zip_, needed, runtimes, tmp):
+                failed = True
             try:
                 _record(zip_, entry)
             except (*s3.ERRORS, ValueError) as e:

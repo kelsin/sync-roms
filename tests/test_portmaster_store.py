@@ -93,8 +93,18 @@ class Download(Base):
         self.assertEqual(self.run_download(["celeste.zip"])[0], 0)
         self.assertEqual(self.fetched, ["u-celeste"])
 
+    def test_download_fetches_missing_runtime_for_zip_already_in_storage(self):
+        self.put("ports/celeste.zip", b"by hand")
+        code, _, _ = self.run_download(["celeste.zip"])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.fetched, ["u-mono"])
+        self.assertEqual(self.stored("ports/celeste.zip"), b"by hand")
+        self.assertEqual(self.stored("os/portmaster/runtimes/mono-6.12.0.122-aarch64.squashfs"), DATA["u-mono"])
+        self.assertIsNone(self.stored("scrapes/ports/metadata.json"))
+
     def test_download_skips_zip_already_in_storage(self):
         self.put("ports/celeste.zip", b"by hand")
+        self.put("os/portmaster/runtimes/mono-6.12.0.122-aarch64.squashfs", b"old")
         code, out, _ = self.run_download(["celeste"])
         self.assertEqual(code, 0)
         self.assertEqual(self.fetched, [])
