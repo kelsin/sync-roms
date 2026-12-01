@@ -1906,6 +1906,28 @@ class DiscFlow(Flow):
         self.card(games={"gb": {"full_system": True}})
         self.assertEqual(cardedit.match_counts("c", setup, [GB], memo), {"gb": None})
 
+    def test_match_counts_recount_only_the_system_whose_picks_changed(self):
+        self.card()
+        self.tag_pokemon(("gba/Ruby.zip", "gb/Red.gb", "gb/Blue.gb"))
+        tagui.FILTER.required.add("pk")
+        self.addCleanup(tagui.FILTER.clear)
+        memo, setup, listed = {}, (DEVICE, "esde"), []
+        real = cardedit.cardpicks.CardPicks.system
+
+        def listing(self, system):
+            listed.append(system["bucket"])
+            return real(self, system)
+        with mock.patch.object(cardedit.cardpicks.CardPicks, "system", listing):
+            gba = cardedit.match_counts("c", setup, [GBA, GB], memo)["gba"]
+            self.assertEqual(sorted(listed), ["gb", "gba"])
+            listed.clear()
+            self.card(games={"gb": [g("gb/Blue.gb")]})  # one system's picks change
+            self.assertEqual(cardedit.match_counts("c", setup, [GBA, GB], memo), {"gba": gba, "gb": 2})
+            self.assertEqual(listed, ["gb"])
+            listed.clear()
+            self.assertEqual(cardedit.match_counts("c", setup, [GBA, GB], memo), {"gba": gba, "gb": 2})
+            self.assertEqual(listed, [])
+
     def test_f_drops_the_match_count_of_the_system_it_makes_full_at_once(self):
         self.card()
         self.tag_pokemon()

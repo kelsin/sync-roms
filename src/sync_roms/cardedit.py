@@ -107,21 +107,25 @@ def _picks_stamp(name):
 def match_counts(name, setup, systems, memo):
     """{system bucket: rows its games list shows} while a tag filter is on, else None; None for a system that is full
     or can't be listed. Counted as the list groups its rows (discs and records under their lead), so it equals the
-    list's own count. memo: a dict the caller keeps; the counts are worked out again only when the filter, the tags,
-    the card's picks (_picks_stamp) or the storage cache changed."""
+    list's own count. memo: a dict the caller keeps; every count is worked out again when the filter, the tags or the
+    storage cache changed, and a system's alone when its picks (its _picks_stamp entry) did."""
     if not tagui.FILTER.describe():
         return None
     data = tags.load()  # kept in the memo and compared with `is`: an id could be reused by a replacement
-    stamp = (inventory.version(), frozenset(tagui.FILTER.required), frozenset(tagui.FILTER.excluded), tagui.FILTER.untagged,
-             _picks_stamp(name))
+    stamp = (inventory.version(), frozenset(tagui.FILTER.required), frozenset(tagui.FILTER.excluded), tagui.FILTER.untagged)
     if memo.get("stamp") != stamp or memo.get("tags") is not data:
-        picks, out = cardpicks.CardPicks(name, setup), {}
-        for s in systems:
+        memo["stamp"], memo["tags"], memo["counts"], memo["sys"] = stamp, data, {}, {}
+    mine = {bucket: entry for bucket, *entry in _picks_stamp(name)}
+    stale = [s for s in systems if s["bucket"] not in memo["counts"] or memo["sys"].get(s["bucket"]) != mine.get(s["bucket"])]
+    if stale:
+        picks, out = cardpicks.CardPicks(name, setup), dict(memo["counts"])
+        for s in stale:
             try:
                 out[s["bucket"]] = None if picks.full(s["bucket"]) else len(shown_rows(picks.system(s), tagui.FILTER.keep))
             except s3.ERRORS:
                 out[s["bucket"]] = None
-        memo["stamp"], memo["tags"], memo["counts"] = stamp, data, out
+            memo["sys"][s["bucket"]] = mine.get(s["bucket"])
+        memo["counts"] = out
     return memo["counts"]
 
 
