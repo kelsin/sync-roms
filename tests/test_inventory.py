@@ -382,6 +382,28 @@ class FolderMtimeTest(helpers.StorageFolder):
         self.assertEqual([e["Key"] for e in errors], ["gba/a.zip", "BIOS/x.bin"])
         self.assertEqual(inventory.current().files, files)
 
+    def test_a_batch_delete_stats_each_folder_once_before_and_after_and_unlinks_in_parallel(self):
+        self.update()
+        gba, stats, threads = os.path.join(self.root.name, "gba"), [], set()
+        real_stat, real_remove = os.stat, os.remove
+
+        def stat(p, *a, **kw):
+            if str(p) == gba:
+                stats.append(p)
+            return real_stat(p, *a, **kw)
+
+        def remove(p, *a, **kw):
+            threads.add(threading.current_thread())
+            return real_remove(p, *a, **kw)
+        with mock.patch.object(os, "stat", side_effect=stat), mock.patch.object(os, "remove", side_effect=remove):
+            errors, out = quiet(s3.delete_keys, ["gba/a.zip", "gba/b.zip"])
+        self.assertEqual(errors, [])
+        self.assertIn("deleted 2/2", out)
+        self.assertEqual(len(stats), 2)  # trusted() before the batch, _patch after it
+        self.assertNotIn(threading.main_thread(), threads)
+        self.assertEqual(inventory.current().dirs["gba"], self.mtime("gba"))
+        self.assertNotIn("gba/a.zip", inventory.current().files)
+
     def test_another_os_error_deleting_is_still_an_error(self):
         self.update()
         with mock.patch.object(os, "remove", side_effect=PermissionError("denied")):

@@ -283,13 +283,9 @@ def trusted(keys):
     tree = current()
     if not runtime.ROOT or tree is None:
         return {}
-    out = {}
-    for k in keys:
-        folder = k.rpartition("/")[0]
-        for name in _spellings(folder) & tree.dirs.keys():
-            if tree.dirs[name] is not None and _mtime(name) == tree.dirs[name]:
-                out[name] = tree.dirs[name]
-    return out
+    names = set().union(*(_spellings(k.rpartition("/")[0]) for k in keys)) & tree.dirs.keys()
+    return {name: tree.dirs[name] for name in names
+            if tree.dirs[name] is not None and _mtime(name) == tree.dirs[name]}
 
 
 def _stored(tree, key):

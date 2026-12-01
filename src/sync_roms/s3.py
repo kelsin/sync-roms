@@ -549,6 +549,17 @@ def move_keys(moves, done=None):
     return failed
 
 
+def _remove(key):
+    """Delete a storage folder file: None when it is gone, else the error's message."""
+    try:
+        try:
+            os.remove(safe_join(runtime.ROOT, key))
+        except FileNotFoundError:  # already gone, as a bucket delete of a missing object succeeds
+            check_root()  # unless the share is unmounted
+    except OSError as e:
+        return str(e)
+
+
 def delete_keys(keys):
     """Delete storage objects (or storage folder files) in batches of 1000. Returns the errors reported."""
     from . import inventory
@@ -556,16 +567,11 @@ def delete_keys(keys):
     for i in range(0, len(keys), 1000):
         batch = keys[i:i + 1000]
         if runtime.ROOT:
-            for k in batch:
-                try:
-                    before = inventory.trusted([k])
-                    try:
-                        os.remove(safe_join(runtime.ROOT, k))
-                    except FileNotFoundError:  # already gone, as a bucket delete of a missing object succeeds
-                        check_root()  # unless the share is unmounted
-                    inventory.removed([k], before)
-                except OSError as e:
-                    errors.append({"Key": k, "Message": str(e)})
+            before = inventory.trusted(batch)
+            with ThreadPoolExecutor(STAT_WORKERS) as ex:  # each unlink is a round trip on a network share
+                results = list(zip(batch, ex.map(_remove, batch)))
+            errors += [{"Key": k, "Message": m} for k, m in results if m is not None]
+            inventory.removed([k for k, m in results if m is None], before)
             print(ui.dim(f"  deleted {min(i + 1000, len(keys))}/{len(keys)}"))
             continue
         out = s3_client(runtime.WRITE_PROFILE).delete_objects(
