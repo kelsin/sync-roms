@@ -505,8 +505,9 @@ def _stash(args, base, card, layout_name, layout, catalog):
     for (system, stem), e in picked:
         # a Pickles stash holds one ROM dir: same-named saves of two folders stay apart
         groups.setdefault((system, stem, e["core"], e.get("rel")), []).append(e)
+    now = datetime.datetime.now()  # one time for the run, so its stashes stay one run
     for (system, stem, core, _), entries in groups.items():
-        folder = write_stash(card, layout_name, system, stem, core, entries, dry_run=args.dry_run)
+        folder = write_stash(card, layout_name, system, stem, core, entries, now=now, dry_run=args.dry_run)
         if args.dry_run:
             print(ui.dim(f"  {folder}: {', '.join(e['name'] for e in entries)}"))
     done = f"{len(picked)} file(s) of {len({(k[0], k[1], k[3]) for k in groups})} game(s)"

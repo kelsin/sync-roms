@@ -1,3 +1,4 @@
+import datetime
 import contextlib
 import json
 import os
@@ -577,6 +578,24 @@ class StashCommandTest(CommandTest):
         self.assertEqual(code, 0, err)
         self.assertEqual(sorted(str(s["core"]) for s in saves.load_stashes()), ["None", "gpSP"])
         self.assertIn("the core they were made with", out)
+
+    def test_one_run_gives_every_stash_the_same_time(self):
+        base = self.onion_card()
+        helpers.touch(os.path.join(base, "Saves/CurrentProfile/states/Game.state"), "loose")
+        ticks = iter(range(100))
+
+        class Clock(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):  # every call is a second later
+                return cls(2030, 1, 1) + datetime.timedelta(seconds=next(ticks))
+
+        self.lists([True, False], lambda labels: [True] * len(labels))
+        with mock.patch.object(saves.datetime, "datetime", Clock):
+            code, _, err = self.run_cmd("saves", "stash", base)
+        self.assertEqual(code, 0, err)
+        stashes = saves.load_stashes()
+        self.assertEqual(len(stashes), 2)
+        self.assertEqual(len({s["stashed"] for s in stashes}), 1)
 
     def test_nothing_chosen(self):
         base = self.onion_card()
