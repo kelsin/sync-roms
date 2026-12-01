@@ -45,7 +45,7 @@ class Tailscale(helpers.DataDir):
             with open(os.path.join(games_dir, "index.html"), "w") as f:
                 f.write(collections_url)
         self.enterContext(mock.patch.object(games_page, "write_local", write_local))
-        self.enterContext(mock.patch.object(collections_page, "render", lambda games="games/": self.html))
+        self.enterContext(mock.patch.object(collections_page, "render", lambda games="games/", art_dir=None: self.html))
         self.writes = []
         real_write = collections_page.store.write_text
 

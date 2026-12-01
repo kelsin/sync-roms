@@ -267,6 +267,20 @@ class Public(PageSetup):
         with open(os.path.join(out, "index.html"), encoding="utf-8") as f:
             self.assertNotIn("Super Mario World (USA).zip", f.read())
 
+    def test_local_page_has_game_art_files_beside_it(self):
+        self.thumb.return_value = self.png()
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        page = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "collections", "index.html")
+        collections_page.write_page(page)
+        h = hashlib.sha1(SMW.encode()).hexdigest()[:16]
+        self.assertEqual(page_json(page)["collections"][0]["games"][0]["img"],
+                         {"s": f"art/games/{h}-s.webp", "l": f"art/games/{h}-l.webp"})
+        self.assertTrue(os.path.exists(os.path.join(os.path.dirname(page), "art", "games", f"{h}-l.webp")))
+        self.assertFalse(collections_page.update_page(page))  # nothing changed
+        self.thumb.return_value = None
+        self.assertTrue(collections_page.update_page(page))
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(page), "art", "games")))
+
     def encodes(self, encode):
         return sum(1 for c in encode.call_args_list if c.args[0] == self.thumb.return_value)
 

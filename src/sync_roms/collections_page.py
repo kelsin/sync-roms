@@ -6,6 +6,7 @@ import io
 import json
 import os
 import shutil
+import tempfile
 import urllib.parse
 
 from . import collections, inventory, languages, metafilter, names, previews, s3, scrape_plan, store, tags, themeart, ui, usersettings
@@ -320,37 +321,64 @@ def fill(html, data):
     return html.replace('id="page-data">{}<', f'id="page-data">{block}<', 1)
 
 
-def render(data=None, games="games/"):
-    """The self-contained page: the template with its style and script inlined and data (default page_data()) in its data block."""
+def render(data=None, games="games/", art_dir=None):
+    """The page: the template with its style and script inlined and data (default page_data(art_dir=art_dir)) in its
+    data block. With art_dir the games' pictures are files there (`art/games/`, named in the data relative to the page)."""
     files = template_files()
     html = files["page.html"]
     html = html.replace('<link rel="stylesheet" href="page.css">', f"<style>\n{files['page.css']}</style>", 1)
     html = html.replace('<script src="page.js"></script>', f"<script>\n{files['page.js']}</script>", 1)
     if data is None:
-        data = page_data()
+        data = page_data(art_dir=art_dir)
         data["games"] = games  # the local games page next to it (games_page.write_local)
     return fill(html, data)
 
 
-def write_page(path, games="games/"):
-    """Write the page to path (folders made, atomically); games is its link to the local games page."""
-    html = render(games=games)
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+def _same_tree(a, b):
+    """True when folders a and b hold the same files with the same bytes (a missing folder counts as empty)."""
+    def files(root):
+        return sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
+    names = files(a)
+    if names != files(b):
+        return False
+    for name in names:
+        with open(os.path.join(a, name), "rb") as x, open(os.path.join(b, name), "rb") as y:
+            if x.read() != y.read():
+                return False
+    return True
+
+
+def _write_local(path, games, only_if_changed):
+    """Write the local page and its pictures (`art/` beside it, replaced whole); True when written."""
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder) as staging:
+        art_dir = os.path.join(staging, "art")
+        html = render(games=games, art_dir=art_dir)
+        existing = os.path.join(folder, "art")
+        if only_if_changed:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    unchanged = f.read() == html
+            except (OSError, ValueError):
+                unchanged = False
+            if unchanged and _same_tree(art_dir, existing):
+                return False
+        shutil.rmtree(existing, ignore_errors=True)
+        if os.path.isdir(art_dir):
+            os.rename(art_dir, existing)
     store.write_text(path, html)
+    return True
+
+
+def write_page(path, games="games/"):
+    """Write the page to path (folders made, atomically) with its pictures in `art/` beside it; games is its link to the local games page."""
+    _write_local(path, games, False)
 
 
 def update_page(path, games="games/"):
-    """Write the page unless path already holds exactly it. True when written (missing or out of date)."""
-    html = render(games=games)
-    try:
-        with open(path, encoding="utf-8") as f:
-            if f.read() == html:
-                return False
-    except (OSError, ValueError):
-        pass
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    store.write_text(path, html)
-    return True
+    """Write the page unless path already holds exactly it and its pictures. True when written (missing or out of date)."""
+    return _write_local(path, games, True)
 
 
 def write_public(out_dir):
