@@ -377,7 +377,7 @@ code.copy.copied::after { content: "✓ copied"; color: var(--accent); }
 {"id": "ayn-odin-lite", "name": "AYN Odin Lite", "soc": "MediaTek Dimensity 900", "screen": "16:9", "firmwares": ["esde"]},
 {"id": "ayn-thor-lite", "name": "AYN Thor Lite", "soc": "Snapdragon 865", "screen": "16:9", "screen2": "31:27", "firmwares": ["esde", "rocknix"], "gpu": "adreno-650"},
 {"id": "ayn-thor", "name": "AYN Thor", "soc": "Snapdragon 8 Gen 2", "screen": "16:9", "screen2": "31:27", "firmwares": ["esde", "rocknix"], "gpu": "adreno-740"},
-{"id": "magicx-zero40", "name": "MagicX Zero 40", "soc": "Allwinner A133P", "screen": "3:5", "firmwares": ["esde", "spruce"]},
+{"id": "magicx-zero40", "name": "MagicX Zero 40", "soc": "Allwinner A133P", "screen": "3:5", "firmwares": ["esde", "spruce"], "play_store": false},
 {"id": "miyoo-a30", "name": "Miyoo A30", "soc": "Allwinner A33", "screen": "4:3", "firmwares": ["spruce"]},
 {"id": "miyoo-flip", "name": "Miyoo Flip", "soc": "Rockchip RK3566", "screen": "4:3", "firmwares": ["knulli", "spruce"]},
 {"id": "miyoo-mini", "name": "Miyoo Mini", "soc": "SigmaStar SSD202D", "screen": "4:3", "firmwares": ["onion", "allium", "spruce"], "network": false},
@@ -529,10 +529,11 @@ const PLATFORMS = { android: "Android", windows: "Windows", steamos: "SteamOS", 
 
 /*
   Guide content. Each section and each item may have a `when`:
-    { platform: ["android", ...], layout: ["esde", ...], systems: ["psp", ...], tier: [...], power: ["low", "mid", "high", "desktop"], device: [...], dualscreen: [true], gpu: [true], bezels: [true], network: [true] }
+    { platform: ["android", ...], layout: ["esde", ...], systems: ["psp", ...], tier: [...], power: ["low", "mid", "high", "desktop"], device: [...], dualscreen: [true], gpu: [true], bezels: [true], network: [true], play_store: [true] }
   and is only shown when the picked device and layout match every key given. `systems` matches when the
   device supports ANY listed system (tiers in device-systems.json); `dualscreen` is true for devices with a second screen;
   `gpu` is true for devices with an Adreno `gpu` id in devices.json; `network` is true unless devices.json has `"network": false`;
+  `play_store` is true unless devices.json has `"play_store": false` (no Google Play);
   `bezels` is true for devices that have bezels in storage (the `bezels-data` block `sync-roms guide` fills in).
   Items:  { title, when?, body?: HTML or (ctx) => HTML, settings?: [[menu path, value, note?], ...] }
   Emulators (in the "emulators" section): { system, emulator, when?, install: HTML, settings?: [...], proxy?: true }
@@ -898,15 +899,15 @@ const SECTIONS = [
         body: `<p><code class="copy">sync-roms config apply</code> installs the card's APKs over Wireless debugging (all but those that don't fit the device); the steps below are the way by hand.</p>`,
       },
       {
-        title: "Install ES-DE, Obtainium and MiXplorer",
-        body: `
+        title: "Install ES-DE and Obtainium",
+        body: ctx => `
           <ol>
             <li>Open the device's built-in <b>Files</b> app and go to the SD card's <code>APKs/</code> folder.</li>
             <li>Tap each APK below. The first time, Android asks to allow installs from Files: tap <b>Settings</b>, turn on <b>Allow from this source</b>, then go back.
               <ul>
                 <li><b>ES-DE</b>: <code>es-de-*.apk</code></li>
-                <li><b>Obtainium</b>: <code>obtainium.apk</code></li>
-                <li><b>MiXplorer</b>: <code>mixplorer-*.apk</code></li>
+                <li><b>Obtainium</b>: <code>obtainium-*.apk</code></li>
+                ${ctx.play_store ? "" : "<li><b>MiXplorer</b>: <code>mixplorer-*.apk</code> (this device has no Google Play)</li>"}
               </ul>
             </li>
           </ol>`,
@@ -925,6 +926,28 @@ const SECTIONS = [
         when: { layout: ["esde"], gpu: [true] },
         body: `
           <p>When sync suggests drivers for the device's Adreno GPU, the card's <code>Drivers/</code> folder holds them as <code>Drivers/&lt;id&gt;-&lt;tag&gt;.zip</code>. Install them in each emulator's GPU driver manager.</p>`,
+      },
+    ],
+  },
+  {
+    id: "play-store",
+    title: "Google Play Store",
+    lede: "The apps I bought on Google Play.",
+    when: { platform: ["android"], play_store: [true] },
+    items: [
+      {
+        title: "Set up the Play Store",
+        body: `<p>Open <b>Play Store</b> and sign in with the Google account that bought the apps below.</p>`,
+      },
+      {
+        title: "Install the apps I bought",
+        body: `
+          <ul>
+            <li><b>MiXplorer Silver</b></li>
+            <li><b>M64Plus FZ Pro</b> (Mupen64Plus FZ)</li>
+            <li><b>Redream</b> (Premium)</li>
+            <li><b>PPSSPP Gold</b></li>
+          </ul>`,
       },
     ],
   },
@@ -1768,7 +1791,7 @@ function render() {
   const info = DEVICE_SYSTEMS[device.id] || { tier: null, systems: [] };
   const ctx = {
     layout: $layout.value, platform: platformOf(device, $layout.value), device: device.id,
-    tier: info.tier, power: powerOf(info.tier), systems: info.systems, dualscreen: !!device.screen2, gpu: !!device.gpu, network: device.network !== false,
+    tier: info.tier, power: powerOf(info.tier), systems: info.systems, dualscreen: !!device.screen2, gpu: !!device.gpu, network: device.network !== false, play_store: device.play_store !== false,
     bezels: BEZELS.includes(device.id),
   };
   ctx.emus = SECTIONS.find(s => s.id === "emulators").items.filter(e => matches(e.when, ctx));
