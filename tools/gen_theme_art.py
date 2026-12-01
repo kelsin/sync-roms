@@ -1428,6 +1428,34 @@ def streets_of_rage(p):  # the police cruiser called in for the special attack, 
         p.o(x, 12, 4)
 
 
+def dusty_game_society(p):  # a dusty cartridge with a sword crossed behind it, dust puffing off its top corner
+    blade = [(0, -72), (6, -62), (6, 46), (-6, 46), (-6, -62)]
+    p.pg(turn(blade, 42), 1.5)
+    p.l(turn([(0, -58), (0, 40)], 42))
+    p.pg(turn([(-20, 46), (20, 46), (20, 54), (-20, 54)], 42), 3, opaque=True)
+    p.pg(turn([(-4.5, 54), (4.5, 54), (4.5, 67), (-4.5, 67)], 42), 1.5)
+    p.o(*turn([(0, 72.5)], 42)[0], 5.5)
+    cart = [(-28, -34), (28, -34), (28, 30), (19, 30), (19, 38), (-19, 38), (-19, 30), (-28, 30)]
+    p.pg(cart, 3, opaque=True)
+    p.rr(-20, -25, 20, 10, 3)
+    p.o(-3, -14, 5.5)  # a joystick on the label: a ball on a stick in a box base, with a fire button
+    p.l([(-3, -8.5), (-3, -1)])
+    p.pg([(-12, -1), (12, -1), (15, 6), (-15, 6)], 1.5)
+    p.o(9, -7, 2.2)
+    p.o(9, -7, 0.8)
+    p.l([(-11, 18), (11, 18)])
+    p.l([(-11, 25), (11, 25)])
+
+    def puff(cx, cy, s):
+        p.path(arc(cx - 6 * s, cy, 6 * s, 5.5 * s, 90, 250)[:-1] + arc(cx + 1 * s, cy - 4 * s, 7 * s, 6.5 * s, 200, 345)[1:-1]
+               + arc(cx + 7 * s, cy, 5.5 * s, 5 * s, 280, 450)[1:], True, opaque=True)
+    puff(-32, -42, 1.15)
+    puff(-46, -22, 0.85)
+    p.o(-20, -57, 2.2)
+    p.o(-38, -60, 1.6)
+    p.o(-54, -40, 1.6)
+
+
 def dragon_ball(p):  # the four-star dragon ball, glowing
     p.o(0, 0, 33)
     for x, y in [(0, -14), (-14, 0), (14, 0), (0, 14)]:
@@ -2420,6 +2448,7 @@ ART = {
     "crash-spyro": (crash_spyro, (90, 70, 40), -6, 1.0, (-10, 0)),
     "digimon": (digimon, (28, 120, 170), -6, 1.0, (-14, 0)),
     "doom-id-tech": (doom_id_tech, (90, 32, 40), -6, 1.0, (-10, 0)),
+    "dusty-game-society": (dusty_game_society, (232, 112, 32), -6, 1.0, (-8, 0)),
     "doraemon": (doraemon, (20, 150, 240), -6, 1.0, (-12, 0)),
     "dynasty-warriors": (dynasty_warriors, (168, 44, 40), 20, 1.0, (-12, 6)),
     "ganbare-goemon": (ganbare_goemon, (120, 30, 170), 0, 1.0, (-4, 0)),
