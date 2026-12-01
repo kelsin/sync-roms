@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
-from . import __version__, android_releases, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, mirroring, picker, runtime, s3, scrape_plan, store
+from . import __version__, android, android_releases, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, mirroring, picker, runtime, s3, scrape_plan, store
 from . import knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
@@ -841,9 +841,10 @@ def check_dir(path, label):
     return True
 
 
-def prepare_dirs(base, layout, dry_run, ask=True):
+def prepare_dirs(base, layout, dry_run, ask=True, extra=()):
     """Show, validate and (after confirmation, unless ask is False) create the layout's ROM and BIOS folders under base,
-    and its RetroArch saves and states folders when the layout's retroarch says create.
+    and its RetroArch saves and states folders when the layout's retroarch says create, and each name in extra
+    as a folder at base.
 
     Returns (roms, bios), or None if declined.
     """
@@ -854,6 +855,7 @@ def prepare_dirs(base, layout, dry_run, ask=True):
     if ra.get("create"):  # the folders above {core}, for RetroArch's Save Files / Save States directories
         folders += [("💾", name.capitalize(), os.path.join(base, *ra["dir"].split("/"), *ra[name].split("/{core}")[0].split("/")))
                     for name in ("saves", "states")]
+    folders += [("🎮", name, os.path.join(base, name)) for name in extra]
     # check everything before asking anything
     missing = {path for _, name, path in folders if check_dir(path, f"{name} folder")}
     print(ui.bold(f"📁 {layout['label']} layout in {base}:"))
@@ -1004,12 +1006,17 @@ def choose_card_setup(args, base, card, manifest, saved):
     None if the user cancelled."""
     devices, layouts = manifest["devices"], manifest["layouts"]
     dirs = None
+    guest = bool(getattr(args, "guest", False)) or guests.is_guest(saved)
+
+    def extra(device, layout_name):
+        return android.card_dirs(device["id"] if device else "full", layout_name, guest)
+
     setup = picker.saved_setup(saved, devices, layouts, card)
     if args.device or args.layout:
         setup = commands.setup_from_flags(manifest, setup, args.device, args.layout)
         print(ui.bold(f"🎛️  {ui.cyan(card)}: ") + f"{setup[0]['name'] if setup[0] else 'Full'} · {layouts[setup[1]]['label']}")
         device, layout_name = setup
-        dirs = prepare_dirs(base, layouts[layout_name], args.dry_run, ask=False)
+        dirs = prepare_dirs(base, layouts[layout_name], args.dry_run, ask=False, extra=extra(device, layout_name))
         if dirs and not args.dry_run:
             store.save_card(card, device, layout_name)
     elif setup:
@@ -1018,10 +1025,10 @@ def choose_card_setup(args, base, card, manifest, saved):
               + f"{device['name'] if device else 'Full'} · {layouts[layout_name]['label']}"
               + ui.dim("  (saved under this folder name; --ask or --device/--layout changes it)"))
         if not args.ask or ui.confirm("Use this saved setup?"):
-            dirs = prepare_dirs(base, layouts[layout_name], args.dry_run, ask=False)
+            dirs = prepare_dirs(base, layouts[layout_name], args.dry_run, ask=False, extra=extra(device, layout_name))
     if dirs is None:
         device, layout_name = picker.choose_setup(manifest)
-        dirs = prepare_dirs(base, layouts[layout_name], args.dry_run)
+        dirs = prepare_dirs(base, layouts[layout_name], args.dry_run, extra=extra(device, layout_name))
         if dirs is None:
             print(ui.yellow("👋 Cancelled."))
             return None

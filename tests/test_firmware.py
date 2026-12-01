@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 from helpers import touch  # noqa: E402
 from sync_roms import cli  # noqa: E402
-from sync_roms import downloads, picker, store  # noqa: E402
+from sync_roms import android, downloads, picker, store  # noqa: E402
 
 
 def repo(name):
@@ -109,6 +109,28 @@ class PrepareDirsTest(unittest.TestCase):
             cli.prepare_dirs(tmp, layout, False, ask=False)
             self.assertEqual(sorted(os.listdir(os.path.join(tmp, "RetroArch"))), ["saves", "states"])
             self.assertEqual(os.listdir(os.path.join(tmp, "RetroArch", "states")), ["mGBA"])
+
+    def test_creates_extra_card_folders(self):
+        layout = repo("layouts.json")["esde"]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            os.makedirs(os.path.join(tmp, "PSP", "GAME"))
+            cli.prepare_dirs(tmp, layout, False, ask=False, extra=("PSP", "PS2"))
+            self.assertTrue(os.path.isdir(os.path.join(tmp, "PS2")))
+            self.assertEqual(os.listdir(os.path.join(tmp, "PSP")), ["GAME"])
+
+    def test_dry_run_only_names_extra_folders(self):
+        layout = repo("layouts.json")["esde"]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.prepare_dirs(tmp, layout, True, ask=False, extra=("PS2",))
+            self.assertEqual(os.listdir(tmp), [])
+        self.assertIn(os.path.join(tmp, "PS2"), out.getvalue())
+
+    def test_card_dirs(self):
+        self.assertEqual(android.card_dirs("anbernic-rg-cube", "esde", False), ("PSP", "PS2"))
+        self.assertEqual(android.card_dirs("full", "esde", False), ("PSP", "PS2"))
+        self.assertEqual(android.card_dirs("anbernic-rg-cube", "esde", True), ())
+        self.assertEqual(android.card_dirs("windows-pc", "esde", False), ())
+        self.assertEqual(android.card_dirs("anbernic-rg-cube", "knulli", False), ())
 
     def test_dry_run_only_says_it_would_create_the_save_folders(self):
         layout = repo("layouts.json")["esde"]

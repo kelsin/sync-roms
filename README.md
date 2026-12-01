@@ -442,7 +442,7 @@ Besides ROMs, BIOS and scraped data, a sync writes the card's [collections](#col
 
 | Layout | Collections | Collection art | Surprise | PICO-8 app | RAOfflineProxy | Saves (`saves`) | Also from `os/` |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `esde` | `ES-DE/collections/custom-<Name>.cfg` | in a copy of the theme | collection | zip in `PICO-8/` | APK in `APKs/` | RetroArch | APKs, bezels in `Bezels/`, [GPU drivers](#gpu-drivers) |
+| `esde` | `ES-DE/collections/custom-<Name>.cfg` | in a copy of the theme | collection | zip in `PICO-8/` | APK in `APKs/` | RetroArch | APKs, bezels in `Bezels/`, [GPU drivers](#gpu-drivers), empty `PSP/` and `PS2/` folders (not on guest cards) |
 | `emudeck` | as `esde`, on the machine | as `esde`, on the machine | collection | none | none | RetroArch | none |
 | `knulli` | `system/configs/emulationstation/collections/custom-<Name>.cfg` | theme customizations | collection | zip in `roms/pico8/` | `roms/tools/RAOfflineProxy Install.sh` | RetroArch | none |
 | `rocknix` | staged on the card, installed from Ports | theme customizations | collection | `pico8_64`, `pico8_dyn`, `pico8.dat` in `roms/pico-8/` | `roms/ports/RAOfflineProxy Install.sh` | RetroArch | none |
