@@ -1328,6 +1328,7 @@ def sync_card(args):
                 reload_changes()
 
     splore_failed = 0
+    splore_keep = set()  # a dry run: the card files the real Splore step would rename away or add
     pico8_system = next((s for s in systems if s["bucket"] == "pico8"), None)
     if layout_name == "spruce" and not guest and pico8_system and (pico8_system.get("full_system") or store.listed(pico8_system)):
         # the carts Splore cached on the card go to storage (and the new ones into the card's games) before the editor
@@ -1343,7 +1344,7 @@ def sync_card(args):
         with mirroring.storage_reads():  # storage's pico8/ itself: the mirror holds only the carts the cards pick
             before = held() if full else None
             splore_failed = splore.run(card, base, os.path.join(roms_dir, pico8_system["folders"][layout_name]),
-                                       pico8_system, args.dry_run)
+                                       pico8_system, args.dry_run, splore_keep)
             stale = ["pico8"] if full and (before is None or held() != before) else []
         if not args.dry_run:
             reload_changes(stale)
@@ -1486,7 +1487,7 @@ def sync_card(args):
     if guest:  # no sweep of a friend's card: only what the card editor deselected
         extras = list(deselected)
     for dest in [] if guest else sorted({dest_of(s) for s in systems if (s["bucket"] in chosen_ids or not available(s)) and not portmaster.owns_folder(s)} | dropped_dests):
-        extras += downloads.find_extras(dest, dest_keys[dest], onion, disc_dir, dest_discs[dest], dest_bios[dest] | own_files[dest] | (pico8.keep_in(dest, card, layout_name) if dest in pico8_dests else set()), renames=renames, folders=dest_folders[dest], skip_saves=saves.beside_roms(layout))
+        extras += downloads.find_extras(dest, dest_keys[dest], onion, disc_dir, dest_discs[dest], dest_bios[dest] | own_files[dest] | (pico8.keep_in(dest, card, layout_name) | splore_keep if dest in pico8_dests else set()), renames=renames, folders=dest_folders[dest], skip_saves=saves.beside_roms(layout))
 
     # BIOS for every system with ROMs already on the card too, even when this sync doesn't touch that system
     off = store.systems_off(store.saved_card(card)) if guest else set()  # x skips a system of a guest card, BIOS too

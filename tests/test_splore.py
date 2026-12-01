@@ -104,10 +104,10 @@ class Run(Splore):
     def games(self):
         return store.card_games("c").get("pico8")
 
-    def run_splore(self, dry_run=False):
+    def run_splore(self, dry_run=False, keep=None):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            code = splore.run("c", self.card, self.cp("Roms", "PICO8"), PICO8, dry_run)
+            code = splore.run("c", self.card, self.cp("Roms", "PICO8"), PICO8, dry_run, keep)
         return code, out.getvalue()
 
     def test_uploads_scrapes_and_adds_the_new_cart(self):
@@ -222,6 +222,12 @@ class Run(Splore):
         self.assertIn("would rename My Game.p8.png → x-2.p8.png", out)
         self.assertIn("would add x-2.p8.png to the card's games", out)
         self.assertEqual(store.load_cards(), before)
+
+    def test_dry_run_keeps_the_import_copy_and_the_cart_out_of_the_extras(self):
+        self.held_copy()
+        keep = set()
+        self.run_splore(dry_run=True, keep=keep)
+        self.assertEqual(keep, {"My Game.p8.png", "x-2.p8.png"})
 
     def held_copy(self, name="My Game.p8.png"):
         """Storage holds x-2.p8.png, the card's Splore cache has it and (name not None) its import copy is in PICO8/."""

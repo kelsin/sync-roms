@@ -94,10 +94,11 @@ def _renames(base, pico8_dir, held):
     return out
 
 
-def _rename(card, base, pico8_dir, dry_run=False, planned=()):
+def _rename(card, base, pico8_dir, dry_run=False, planned=(), keep=None):
     """Rename the card's Splore-import copies of carts storage has to the cart's own file name, then add the cached
     carts storage has and pico8_dir holds to the card's games (a cart the games don't name would be an extra). Exit
-    code. dry_run: only list them, counting the planned keys (carts the run would add) as held."""
+    code. dry_run: only list them, counting the planned keys (carts the run would add) as held, and add to keep
+    (a set) the card file names a real run would rename away or add to the games, which the extras check must not list."""
     try:
         held = set(inventory.files("pico8/", sizes=False)) | set(planned)
     except s3.ERRORS as e:
@@ -107,6 +108,8 @@ def _rename(card, base, pico8_dir, dry_run=False, planned=()):
     for old, file in _renames(base, pico8_dir, held):
         if dry_run:
             print(f"  would rename {old} → {file}")
+            if keep is not None:
+                keep.add(old)
             renamed.add(file)
             continue
         try:
@@ -126,6 +129,8 @@ def _rename(card, base, pico8_dir, dry_run=False, planned=()):
             and key not in ignore.keys() and (c["file"] in renamed or cardfs.exists(os.path.join(pico8_dir, c["file"])))]
     for key in keys:
         print(f"  {'would add' if dry_run else '➕ Added'} {key[len('pico8/'):]} to the card's games")
+        if dry_run and keep is not None:
+            keep.add(key[len('pico8/'):])
     if keys and not dry_run:
         _add_to_card(card, keys)
     return code
@@ -173,10 +178,11 @@ def _add_to_card(card, added):
         store.update_card(card, games={**games, "pico8": entries + new})
 
 
-def run(card, base, pico8_dir, system, dry_run):
+def run(card, base, pico8_dir, system, dry_run, keep=None):
     """Add the carts in a spruce card's Splore cache to storage's pico8/ (new carts and newer revisions), scrape the
     new ones and add them to the card's games, then rename the card's Splore-import copies (base: the card's root;
-    pico8_dir: its PICO-8 ROM folder; system: the pico8 entry of systems). Exit code, 0 or 1."""
+    pico8_dir: its PICO-8 ROM folder; system: the pico8 entry of systems; keep: a set a dry run fills with the card's file
+    names the real run would rename or add, so they aren't listed as extras). Exit code, 0 or 1."""
     try:
         new, upgrades = plan(base)
     except s3.ERRORS as e:
@@ -184,7 +190,7 @@ def run(card, base, pico8_dir, system, dry_run):
         return 1
     todo = [(None, c) for c in new] + upgrades
     if not todo:
-        return _rename(card, base, pico8_dir, dry_run)
+        return _rename(card, base, pico8_dir, dry_run, keep=keep)
     print(ui.bold("🕹️  Splore carts on the card"))
     for old, c in todo:
         print(f"  new: {c['file']}" if old is None else f"  upgrade: {old} → {c['file']}")
@@ -192,7 +198,7 @@ def run(card, base, pico8_dir, system, dry_run):
     if dry_run:
         print(ui.dim(f"  would scrape {len(new)} cart(s)" if _has_login() else
                      "  no ScreenScraper login saved: would not scrape them (`sync-roms scrape pico8` does)"))
-        return _rename(card, base, pico8_dir, True, {f"pico8/{c['file']}" for _, c in todo})
+        return _rename(card, base, pico8_dir, True, {f"pico8/{c['file']}" for _, c in todo}, keep)
     if not drivers.can_write():
         ui.warn(f"No write access to {s3.location()}: the Splore carts stay on the card only")
         return _rename(card, base, pico8_dir)
