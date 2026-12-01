@@ -1,38 +1,55 @@
 # Obtainium manages the Android apps: import the list and clear old installs from `config apply`
 
-Status: agreed in outline, waiting on the user's own Obtainium export. Build it once that list exists; until then the emulation pack is the placeholder.
-
 ## Why
 
-Obtainium installs and updates Android apps from their release pages (GitHub, Eden's feeds, ...). With an Obtainium app list per device, sync-roms no longer has to keep emulator APKs in storage: Obtainium owns them. sync-roms only gets Obtainium onto the device, hands it the list, and gets old copies out of the way so Obtainium can update them silently.
+Obtainium installs and updates Android apps from their release pages (GitHub, Eden's feeds, ...). With the user's Obtainium app list on every device, sync-roms no longer keeps emulator APKs in storage: Obtainium owns them. sync-roms gets Obtainium onto the device, hands it the list, gets old copies out of the way so Obtainium can update them silently, and waits for the user where a tap is needed so one `config apply` run finishes.
+
+## Decisions (the user's)
+
+- **The list** is the user's Obtainium export, stored at the fixed key `os/android/APKs/obtainium-apps.json` (format `{"schemaVersion", "exportedAt", "appVersion", "apps": [...], "settings": {...}}`). A new export replaces that file. Sync already copies `os/android/APKs/` to Android cards.
+- **The emulation pack is dropped**: it leaves `releases` (no longer refreshed or sent).
+- **Obtainium owns Eden, gba-ds and slot**: they leave `releases`; storage keeps ES-DE, MiXplorer (for devices without Google Play) and Obtainium (refreshed). Their install rules move to the list's entries by package id.
+- **Replacements** (old package uninstalled once the new one is installed): `dev.eden.eden_emulator` → `dev.eden.eden_emulator.nightly`, `com.mixplorer` → `com.mixplorer.silver`.
 
 ## Goals
 
-- **Import the list.** `config apply` on an Android device sends the user's Obtainium app list to Obtainium through `adb shell am start -a android.intent.action.VIEW -d 'obtainium://apps/<URL-encoded JSON array>'`. Obtainium shows its import dialog; the user taps Import. There is no silent import (Obtainium always confirms; its app list is private app data).
-- **No tap without changes.** The card records a hash of each app entry sent, keyed by package id. Only new or changed entries are sent; with none, nothing opens. Before recording, sync-roms asks in the terminal whether the import was done (default yes); "no" leaves the record as it was, so the next run sends them again. Without a terminal, nothing is sent.
-- **Only what fits the device.** Entries are filtered by the existing `android-apks.json` rules, matched on package id (Eden where the device plays Switch, gba-ds on dual-screen devices, `no_play_store`, ...). Sending a few entries also keeps the link short (the whole pack is about 78 KB, which may be too long for `am start`).
-- **Removed apps are listed.** Entries that were sent before but are gone from the list are printed so the user removes them in Obtainium (an import never removes apps).
-- **Clear old installs.**
-  - Apps in the list whose installer isn't Obtainium (`adb shell pm list packages -i`; installed by `config apply` or by hand) are uninstalled with `pm uninstall -k` (data kept) so Obtainium can reinstall them as itself and update them silently (Android 12+).
-  - Apps the list replaces (a different package id, e.g. Eden stable for Eden nightly, `com.mixplorer` once `com.mixplorer.silver` is installed) are uninstalled from a small repo list of `{old package: new package}` pairs, only once the new one is installed.
-  - Both are listed with the reason and asked about, default no; without a terminal nothing is uninstalled; `--dry-run` lists them. ES-DE and Obtainium are never touched.
-- **Storage shrinks.** `releases` (android_releases.py) keeps only Obtainium and the user's list; Eden, gba-ds and slot leave it and storage, and their `apks` rules move to matching list entries by package id.
+### Import the list (`config apply`, Android)
 
-- **One run, with waits.** Each step that needs the user on the device waits through `android.wait_for` (already in `android.py`: says what to do, Enter checks again, `s` skips; never with `--yes`, without a terminal or on a dry run). Already used for RAOfflineProxy's and Syncthing-Fork's installs and Syncthing-Fork's export. This feature adds:
-  - after the import link opens: wait for the Import tap (the "Imported in Obtainium?" question is that wait);
-  - after the cleanup's uninstalls: wait until the apps it removed are installed again (`pm list packages -i` shows Obtainium as their installer), naming them;
-  - the order of a run: APKs (Obtainium) → import → cleanup and reinstalls → RAOfflineProxy and Syncthing-Fork waits and setup → `obtainium://refresh`.
+- Read `obtainium-apps.json` from storage itself (`s3`, not a mirror). Missing: say so (dim) and skip the import.
+- **Only what fits the device.** `android-apks.json` `apks` rules gain a `package` alternative to `prefix` (a rule has exactly one): a list entry is skipped when a rule for its `id` gives a reason, the same reasons as APKs (`systems`, `dualscreen`, `tier`, `no_play_store`, `never`). Rules: `{"package": "dev.eden.eden_emulator.nightly", "systems": ["switch"]}`, `{"package": "io.github.kyannon.gbads", "dualscreen": true}`. Entries with no rule are sent.
+- **Send only config, never device state.** Each entry sent keeps only `id`, `url`, `author`, `name`, `preferredApkIndex`, `additionalSettings`, `categories`, `allowIdChange`, `overrideSource` (no `installedVersion`, `latestVersion`, `apkUrls`, dates, ...: those belong to the exporting device). The list's `settings` are never sent.
+- **No tap without changes.** The card records `obtainium_sent: {package id: sha256 of that entry's kept fields, canonical JSON}`. Only entries whose hash differs (or are new) are sent; with none, nothing opens and nothing is asked.
+- **Sending.** The entries go as `obtainium://apps/<URL-encoded JSON array>`, started with `am start -a android.intent.action.VIEW -d <link>` from a shell script pushed to `/data/local/tmp/` and run with `sh` (adb's own shell command line can be too short for the link; the script avoids that), then removed. Obtainium shows its import dialog.
+- **The wait.** Then `ui.confirm("Imported in Obtainium?", default=True)`: yes records the hashes (`store.update_card`); no records nothing, so the next run sends them again. With `--yes`, without a terminal, or on a dry run nothing is sent: a dry run lists the entries it would send; the others print a dim note that the import needs a terminal.
+- **Removed entries.** Packages in `obtainium_sent` that are no longer sent (gone from the list, or now skipped by a rule) are listed as "remove in Obtainium: <name or id>" once, and dropped from the record (on a real run).
+
+### Clear old installs
+
+- **Not installed by Obtainium.** For each list entry that fits the device and is installed (`adb shell pm list packages -i`, `installer=` per package) with an installer other than `dev.imranr.obtainium`: listed with the reason, one question for all (default no); yes runs `pm uninstall -k <id>` for each (data kept), then `android.wait_for` "install <names> from Obtainium" until each is installed again with Obtainium as installer (`s` skips). Never ES-DE (`org.es_de.frontend`) or Obtainium.
+- **Replaced apps.** `android-apks.json` gains `"replaces": {"dev.eden.eden_emulator": "dev.eden.eden_emulator.nightly", "com.mixplorer": "com.mixplorer.silver"}` (old → new). When both are installed, the old one is listed and asked about (default no); yes runs `pm uninstall <old>` (its data goes: it is another app).
+- Without a terminal or with `--yes`, nothing is uninstalled; a dry run lists what it would ask.
+
+### Order of a run
+
+APKs (Obtainium among them) → import (and its wait) → clear old installs (and reinstall waits) → RAOfflineProxy and Syncthing-Fork (their waits, already built) → `obtainium://refresh` (already built).
+
+### Storage shrinks
+
+`releases` keeps only Obtainium. The Eden, gba-ds and slot entries, the pack entry and their tests go; the `apks` prefix rules for Eden and gba-ds become the package rules above (MiXplorer's `no_play_store` prefix rule stays). The old files in storage are deleted by hand, with the user's approval (the refresh no longer owns them).
+
+### Docs
+
+CLAUDE.md (android-apks.json: `package` rules and `replaces`; the card field `obtainium_sent`; `config apply`'s order and the import), README (`config apply`'s Android part), the setup guide's "Install emulators with Obtainium" (import `obtainium-apps.json`, or let `config apply` send it).
 
 ## Non-goals
 
-- Silent import, or pressing Obtainium's button through `uiautomator`/`input tap` (breaks with Obtainium's UI).
+- Silent import, or pressing Obtainium's button through `uiautomator`/`input tap`.
 - Reading Obtainium's app list (private data; no root).
-- Installing apps for the first time without a tap (Obtainium always asks for a first install).
+- Installing an app for the first time without a tap (Obtainium always asks).
+- Removing apps from Obtainium (an import only adds or replaces).
 
-## Still to settle when building
+## To check on a device after building
 
-- The list's storage name and format: the user's Obtainium export (same shape as the pack: `{"apps": [...]}`), its file name in `os/android/APKs/`, and whether `releases` still refreshes the pack or the export replaces it.
-- Package ids of SeedlessDS and Eden nightly (read from their APKs), and whether Eden nightly shares stable Eden's id (then it replaces stable rather than installing beside it).
-- Whether `pm uninstall -k` followed by Obtainium's install keeps app data on these devices (try on one device first).
-- The `{old: new}` replacement pairs, from the user.
-- Where in `config apply` it runs: after the APK step (Obtainium must be installed), before `obtainium://refresh`.
+- The link's size through the pushed script (about 1-2 KB per entry; the list is about 26 entries).
+- That `pm uninstall -k` followed by Obtainium's install keeps the app's data.
+- That `pm list packages -i` shows `installer=dev.imranr.obtainium` for apps Obtainium installed.
