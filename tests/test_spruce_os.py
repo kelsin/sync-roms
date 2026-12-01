@@ -84,13 +84,32 @@ class Install(helpers.CardDir):
         store.update_card("c", spruce_os="spruceV4.5.6.7z")
         self.touch(self.cp("spruceV4.5.6.7z"))
         self.put(P + V46, b"new")
-        with mock.patch.object(spruce_os.downloads, "free_space", return_value=spruce_os.MARGIN + 2):
+        with mock.patch.object(spruce_os.downloads, "free_space", return_value=spruce_os.MARGIN):
             self.run_install()
         self.assertEqual(self.failures, 1)
         self.assertEqual(os.listdir(self.card), ["spruceV4.5.6.7z"])
         self.assertEqual(self.recorded(), "spruceV4.5.6.7z")
         self.assertIn(V46, self.err.getvalue())
         self.assertIn("64.0 MB", self.err.getvalue())
+
+    def test_the_old_staged_file_counts_as_room_for_the_new_one(self):
+        store.update_card("c", spruce_os="spruceV4.5.6.7z")
+        self.touch(self.cp("spruceV4.5.6.7z"), b"x" * 10)
+        self.put(P + V46, b"new")
+        with mock.patch.object(spruce_os.downloads, "free_space", return_value=spruce_os.MARGIN + 2):
+            self.run_install()
+        self.assertEqual(self.failures, 0)
+        self.assertEqual(os.listdir(self.card), [V46])
+        self.assertEqual(self.recorded(), V46)
+
+    def test_no_delete_does_not_count_the_old_file_as_room(self):
+        store.update_card("c", spruce_os="spruceV4.5.6.7z")
+        self.touch(self.cp("spruceV4.5.6.7z"), b"x" * 10)
+        self.put(P + V46, b"new")
+        with mock.patch.object(spruce_os.downloads, "free_space", return_value=spruce_os.MARGIN + 2):
+            self.run_install(keep=True)
+        self.assertEqual(self.failures, 1)
+        self.assertEqual(os.listdir(self.card), ["spruceV4.5.6.7z"])
 
     def test_a_file_already_on_the_card_needs_no_room(self):
         self.put(P + V46, b"new")
