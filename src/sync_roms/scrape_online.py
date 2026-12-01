@@ -942,9 +942,9 @@ def _offer_review(client, systems, todo, new, review=True):
     if not new:
         return
     print(ui.yellow(f"\n🚫 {len(new)} ROM(s) came back as non-games"))
-    if not review:
+    if not review or ui.ASSUME_YES or not sys.stdin.isatty():
         print(ui.dim(f"   Review them: sync-roms scrape review {' '.join(sorted(todo))}"))
-    elif sys.stdin.isatty() and ui.confirm("Review them now?", default=True):
+    elif ui.confirm("Review them now?", default=True):
         from . import scrape_review
         sizes = {f"{name}/{r}": size for name, items in todo.items() for r, size, _ in items}
         scrape_review.review(systems, new, sizes, client)

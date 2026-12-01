@@ -1751,6 +1751,25 @@ class ProgressTest(RunBase):
         self.assertIn("Interrupted. 0 ROM(s) scraped this run are saved and 2 are left", err)
 
 
+class OfferReviewTest(unittest.TestCase):
+    def offer(self, assume_yes):
+        out = io.StringIO()
+        with mock.patch.object(ui, "ASSUME_YES", assume_yes), mock.patch.object(sys.stdin, "isatty", return_value=True), \
+                mock.patch.object(ui, "confirm", return_value=True), mock.patch.object(scrape_review, "review") as review, \
+                contextlib.redirect_stdout(out):
+            scrape_online._offer_review(None, [], {"gba": []}, ["gba/a.zip"])
+        return review, out.getvalue()
+
+    def test_yes_prints_the_hint_and_never_opens_the_review(self):
+        review, out = self.offer(True)
+        review.assert_not_called()
+        self.assertIn("sync-roms scrape review gba", out)
+
+    def test_terminal_without_yes_reviews(self):
+        review, _ = self.offer(False)
+        review.assert_called_once()
+
+
 class MediaKeysTest(unittest.TestCase):
     def test_every_media_key_of_the_stem_in_that_system(self):
         keys = ["scrapes/gba/covers/a.png", "scrapes/gba/covers/a.jpg", "scrapes/gba/onion/a.png", "scrapes/gba/covers/ab.png",
