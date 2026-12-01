@@ -230,5 +230,4 @@ def build_theme(base_dir, out_dir, name, kind, palette, canvases=None, recipes=N
 
 def preview(dest, kind, palette):
     """preview.png (640x480): the main screen drawn in the palette (preview.py)."""
-    font = os.path.join(dest, "nunwen.ttf")
-    preview_image(kind, palette, font if os.path.exists(font) else None).save(os.path.join(dest, "preview.png"))
+    preview_image(kind, palette, os.path.join(dest, FONT)).save(os.path.join(dest, "preview.png"))

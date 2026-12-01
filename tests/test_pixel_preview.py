@@ -1,4 +1,5 @@
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -7,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402,F401  (imports isolate first)
 from PIL import Image  # noqa: E402
 
-from sync_roms.custom_themes import palettes  # noqa: E402
+from sync_roms.custom_themes import palette_sheet, palettes  # noqa: E402
 from sync_roms.custom_themes.pixel import build, preview  # noqa: E402
 
 
@@ -52,6 +53,15 @@ class PixelPreview(unittest.TestCase):
             build.preview(d, "CONSOLES", palettes.get("Gruvbox"))
             with Image.open(os.path.join(d, "preview.png")) as im:
                 self.assertEqual(im.size, (640, 480))
+
+    def test_build_preview_uses_theme_font(self):
+        p = palettes.get("Gruvbox")
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copyfile(palette_sheet.font_path(), os.path.join(d, build.FONT))
+            build.preview(d, "CONSOLES", p)
+            with Image.open(os.path.join(d, "preview.png")) as im:
+                want = preview.preview_image("CONSOLES", p, palette_sheet.font_path())
+                self.assertEqual(im.convert("RGB").tobytes(), want.tobytes())
 
 
 if __name__ == "__main__":
