@@ -36,10 +36,13 @@ def model(serial):
     return next((d.model for d in adb.devices() if d.serial == serial and d.model), serial)
 
 
-def retroarch_package(serial):
+def retroarch_package(serial, required=True):
+    """RetroArch's package; none installed fails, or returns None with required=False."""
     out = adb.shell(serial, "pm", "list", "packages")
     pkgs = [line[8:].strip() for line in out.splitlines() if line.startswith("package:com.retroarch")]
     if not pkgs:
+        if not required:
+            return None
         ui.fail(f"No RetroArch installed on {model(serial)}", 2)
     if len(pkgs) == 1:
         return pkgs[0]

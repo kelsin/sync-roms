@@ -214,7 +214,8 @@ class Apply(helpers.DataDir):
         self.confirm = True
         pkg = "/storage/emulated/0/Android/data/com.retroarch/files/retroarch.cfg"
         self.cfg_path = pkg
-        for name, fn in (("retroarch_package", lambda s: "com.retroarch"), ("wait_closed", self.wait_closed)):
+        self.ra_pkg = "com.retroarch"
+        for name, fn in (("retroarch_package", lambda s, required=True: self.ra_pkg), ("wait_closed", self.wait_closed)):
             self.enterContext(mock.patch.object(android, name, fn))
         self.enterContext(mock.patch.object(adb, "is_file", lambda s, p: p in self.files or p in self.card_apks))
         self.enterContext(mock.patch.object(adb, "is_dir", lambda s, p: p in self.dirs))
@@ -298,6 +299,16 @@ class Apply(helpers.DataDir):
                     mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed: order.append(("syncthing", serial, dry))):
                 self.assertEqual(self.run_apply(dry_run), 0)
             self.assertEqual(order, ["apks", ("syncthing", TARGET.serial, dry_run)])
+
+    def test_apply_without_retroarch_still_installs_apks(self):
+        self.ra_pkg = None
+        self.apk_setup()
+        for dry_run in (True, False):
+            self.calls.clear()
+            self.assertEqual(self.run_apply(dry_run), 0)
+            self.assertIn("No RetroArch installed", self.err.getvalue())
+            self.assertNotIn(("push", self.cfg_path), self.calls)
+        self.assertIn("install", self.names())
 
     def proxy_setup(self, installed=True, on=True):
         self.files[self.cfg_path] = RIGHT_CFG

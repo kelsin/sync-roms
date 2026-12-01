@@ -425,7 +425,9 @@ def _proxy_part(serial, target, dry_run, failed):
 def apply(target, layout, systems, dry_run, device_id=None):
     """Set the wanted RetroArch and ES-DE settings on the device; 0, or 1 when a write failed. adb errors propagate."""
     serial = target.serial
-    pkg = android.retroarch_package(serial)
+    pkg = android.retroarch_package(serial, required=False)
+    if pkg is None:
+        ui.warn("No RetroArch installed: skipping its settings")
     tmp = tempfile.mkdtemp(prefix="sync-roms-apply-")
     failed = []
     overlay = None
@@ -436,7 +438,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
     except s3.ERRORS as e:
         ui.warn(f"Can't list the bezels in storage: {e}")
     try:
-        ra_entries, cfg_remote = _retroarch_part(serial, pkg, tmp, overlay)
+        ra_entries, cfg_remote = _retroarch_part(serial, pkg, tmp, overlay) if pkg else ([], None)
         gamelists = _esde_part(serial, target.volume, layout["roms_dir"], systems, tmp)
         esde_entries = [g[0] for g in gamelists]
         if dry_run:
