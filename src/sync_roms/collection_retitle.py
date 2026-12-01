@@ -24,7 +24,7 @@ def retitle(dry_run=False):
             game["title"] = new
             count += 1
         if count and not dry_run:
-            collections.save_collection(collection)
+            collections.save_collection(collection, backup=True)
         changed += count
     print(f"{'Would retitle' if dry_run else 'Retitled'} {changed} game(s).")
     return changed

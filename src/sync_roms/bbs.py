@@ -199,7 +199,7 @@ def move_references(moves):
         surprise.save_history(history, datetime.date.today())
     for collection in collections.load_collections():
         if _move_all(collection["games"], moves):
-            collections.save_collection(collection)
+            collections.save_collection(collection, backup=True)
 
 
 # --- sync-roms download pico8 ---------------------------------------------------------------------------------------

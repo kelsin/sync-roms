@@ -60,7 +60,7 @@ def _new_name(taken):
         name = ui.ask("New name: ").strip()
         if not name:
             return None
-        problem = collections.collection_problem(name, taken)
+        problem = collections.collection_problem(name, taken, check_file=False)
         if not problem:
             return name
         ui.warn(problem)
@@ -88,7 +88,7 @@ def run(paths, dry_run):
         read_any = True
         name, cid = theirs["name"], store.slug(theirs["name"])
         skipped = ui.yellow(f"↩️  Skipped {name}")
-        problem = collections.collection_problem(name, ())
+        problem = collections.collection_problem(name, (), check_file=False)
         if problem:
             ui.warn(f"{path}: {problem}")
             print(skipped)

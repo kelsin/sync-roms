@@ -1184,6 +1184,15 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
         scrape_state.reset()
         self.assertEqual(scrape_state.manual_match("gba", "New (USA).gba"), 123)
 
+    def test_a_rewritten_collection_keeps_its_earlier_file_as_a_backup(self):
+        self.put("gba/Old (USA).gba", b"X" * 5)
+        original = {"name": "Mine", "games": [{"title": "Broken", "bucket": "gba/b.gba"},
+                                              {"system": "gba", "title": "Old (USA)", "bucket": "gba/Old (USA).gba"}]}
+        self.write("collections", "mine.json", data=original)
+        self.replace({"New (USA).gba": b"X" * 5})
+        self.assertEqual([g["bucket"] for g in self.read("collections", "mine.json")["games"]], ["gba/New (USA).gba"])
+        self.assertEqual(self.read("collections", "mine.json.bak"), original)
+
     def test_renaming_only_a_playlists_discs_keeps_its_title(self):
         d1, d2 = "gba/Game (Disc 1).chd", "gba/Game (Disc 2).chd"
         self.put(d1, b"A" * 3)
