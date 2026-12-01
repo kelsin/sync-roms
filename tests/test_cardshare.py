@@ -31,8 +31,19 @@ class CardShareTest(unittest.TestCase):
         out = cardshare.export_entry(entry, colls)
         self.assertEqual(out["games"], {
             "gba": [a, {"title": "B", "bucket": "gba/B.zip"}], "sets": ["shmups"],
-            "psx": [{"title": "D", "bucket": "psx/D.cue", "files": ["psx/D.bin"], "note": "n"}]})
+            "psx": [{"title": "D", "bucket": "psx/D.cue", "note": "n"}, {"title": "D", "bucket": "psx/D.bin"}]})
         self.assertEqual(entry["games"], {"gba": [a], "sets": ["shmups"]})
+
+    def test_export_leaves_out_unticked_disc(self):
+        entry = {"collections": ["c"], "excluded": {"psx": ["psx/D2.bin"]}}
+        colls = {"c": {"name": "C", "games": [{"system": "psx", "bucket": "psx/D.m3u", "title": "D",
+                                               "files": ["psx/D1.bin", "psx/D2.bin"]}]}}
+        out = cardshare.export_entry(entry, colls)
+        self.assertEqual(out["games"], {"psx": [{"title": "D", "bucket": "psx/D.m3u"},
+                                                {"title": "D", "bucket": "psx/D1.bin"}]})
+        self.assertEqual(out["excluded"], {"psx": ["psx/D2.bin"]})
+        entry["excluded"]["psx"] += ["psx/D.m3u", "psx/D1.bin"]
+        self.assertNotIn("games", cardshare.export_entry(entry, colls))
 
     def test_export_full_system_gets_nothing(self):
         entry = {"games": {"gba": {"full_system": True}},
