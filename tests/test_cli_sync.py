@@ -426,6 +426,21 @@ class SyncSmokeTest(DataDir):
                          [("BIOS/gamate.zip", os.path.join("ROMs", "gamate", "gamate.zip"))])
         self.assertFalse([q for q in asked if q.startswith("Delete these")], asked)
 
+    def test_a_rom_files_bios_owns_its_path_over_a_same_named_rom(self):
+        """A ROM in storage with the name of a rom_files BIOS file gets no job of its own: only the BIOS one fills the path."""
+        gamate = {"name": "Gamate", "bucket": "gamate", "folders": {"esde": "gamate"},
+                  "bios": {"files": [], "rom_files": ["gamate.zip"]}, "games": [{"bucket": "gamate/gamate.zip"}, {"bucket": "gamate/Game.zip"}]}
+        manifest = {**MANIFEST, "systems": [gamate]}
+        got = []
+        listing = {"gamate/": {"gamate/gamate.zip": 9, "gamate/Game.zip": 5}, "BIOS/": {"BIOS/gamate.zip": 3}}
+        patches = ((store, {"load_manifest": lambda names=(): manifest}),
+                   (cli, {"free_space": lambda path: 10**9}),
+                   (cli.downloads, {"run_downloads": lambda todo, label, *a: got.extend((label, k) for k, _, _ in todo) or 0}),
+                   (cli.s3, {"list_sizes": lambda prefix, sizes=True: listing.get(prefix, {})}),
+                   (cli.ui, {"choose": lambda q, *a, **k: "n"}))
+        self.run_sync(False, patches=patches)
+        self.assertEqual(sorted(got), [("BIOS", "BIOS/gamate.zip"), ("ROMs", "gamate/Game.zip")])
+
     def test_rom_files_alone_are_extras_and_do_not_count_as_roms(self):
         """With no games to sync, a system's ROM-folder BIOS file is removed and doesn't pull in its BIOS."""
         gamate = {"name": "Tiger Gamate", "bucket": "gamate", "folders": {"esde": "gamate"},

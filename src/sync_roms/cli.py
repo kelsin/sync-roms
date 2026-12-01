@@ -1502,6 +1502,8 @@ def sync_card(args):
     for k, folder, rel in sorted(bios_dests):
         if k in bios_have:
             downloads.add_job(bios_jobs, k, folder, rel, bios_have[k])
+    bios_paths = {p for _, p, _ in bios_jobs}  # a BIOS file owns its card path over a same-named ROM in storage
+    rom_jobs = [j for j in rom_jobs if j[1] not in bios_paths]
     ui.report_missing([k for k in bios_keys if k not in bios_have], "BIOS file(s)")
     # Android cards also get storage's os/android/APKs/ files (APKs, the Obtainium app list) in an APKs/ folder to install from
     apk_dir = os.path.join(base, "APKs")
