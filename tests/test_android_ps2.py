@@ -64,9 +64,9 @@ class Apply(unittest.TestCase):
         self.assertEqual(self.run_apply(), MEM)
         self.assertFalse(any(w[0] == "mkdir" for w in self.shells))
 
-    def test_file_card_warns_writes_nothing_still_shares(self):
+    def test_file_card_warns_writes_nothing_shares_nothing(self):
         self.files.add(MEM + "/mcd001.ps2")
-        self.assertEqual(self.run_apply(), MEM)
+        self.assertIsNone(self.run_apply())
         self.assertIn("is a file card", self.err.getvalue())
         self.assertFalse(any(w[0] == "mkdir" for w in self.shells))
 
@@ -93,6 +93,8 @@ class Apply(unittest.TestCase):
         self.listing = "memcards\n"
         self.run_apply()
         self.assertIn("set the data folder to Custom → /storage/V/PS2", self.out.getvalue())
+        self.assertIn("not a file card named mcd001.ps2", self.out.getvalue())
+        self.assertIn("mcd002.ps2", self.out.getvalue())
         self.out.truncate(0)
         self.out.seek(0)
         self.listing = "memcards\nsstates\n"
@@ -103,6 +105,14 @@ class Apply(unittest.TestCase):
         with mock.patch.object(adb, "shell", side_effect=adb.AdbError("gone")):
             self.assertIsNone(self.run_apply())
         self.assertEqual(self.failed, ["ARMSX2"])
+
+
+class Memcards(unittest.TestCase):
+    def test_path_comes_from_syncthing_json(self):
+        data = {"android": {"folders": {"ps2": {"path": "Games/PS2/cards"}}}}
+        with mock.patch.object(spruce_syncthing, "data", lambda: data):
+            self.assertEqual(android_ps2.memcards("V"), "/storage/V/Games/PS2/cards")
+            self.assertEqual(android_ps2.ps2_root("V"), "/storage/V/Games/PS2")
 
 
 class PlaysPs2(unittest.TestCase):

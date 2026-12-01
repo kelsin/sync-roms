@@ -84,6 +84,26 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(list(pick.call_args[0][0]), list(LAYOUTS))
 
 
+class ChooseCardSetupTest(unittest.TestCase):
+    def setup_dirs(self, saved, guest=False):
+        args = mock.Mock(device=None, layout=None, ask=False, dry_run=False, guest=guest)
+        manifest = {"devices": [], "layouts": {"esde": repo("layouts.json")["esde"]}}
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(cli.choose_card_setup(args, tmp, "c", manifest, saved))
+            return sorted(os.listdir(tmp))
+
+    def test_android_card_gets_psp_and_ps2_folders(self):
+        names = self.setup_dirs({"device": "full", "layout": "esde"})
+        self.assertIn("PSP", names)
+        self.assertIn("PS2", names)
+
+    def test_guest_android_card_gets_neither(self):
+        for names in (self.setup_dirs({"device": "full", "layout": "esde", "guest": True}),
+                      self.setup_dirs({"device": "full", "layout": "esde"}, guest=True)):
+            self.assertNotIn("PSP", names)
+            self.assertNotIn("PS2", names)
+
+
 class PrepareDirsTest(unittest.TestCase):
     def test_creates_the_nested_emudeck_bios_folder(self):
         layout = repo("layouts.json")["emudeck"]
