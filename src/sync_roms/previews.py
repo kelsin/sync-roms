@@ -1,4 +1,5 @@
 """Images the list editors show beside the highlighted row."""
+import bisect
 import io
 import os
 import shutil
@@ -16,9 +17,42 @@ OUTLINES = "_inc/systems/artwork-outline/"
 _outlines = []  # [folder or None] once resolved this run
 
 
+_LISTINGS = {}  # {cache folder: the file names in it, sorted}, listed once per run
+_listings_lock = threading.Lock()
+
+
 def reset():
     _indexes.clear()
     _outlines.clear()
+    with _listings_lock:
+        _LISTINGS.clear()
+
+
+def remove_older(folder, keep, prefix, is_old):
+    """Delete the files in a cache folder whose names start with prefix and that is_old(name) says are of older
+    versions, except the names in keep. The folder is listed once per run, sorted (the names keep are added), and only
+    the names under prefix are checked, so a cold build isn't quadratic in a big folder."""
+    with _listings_lock:
+        if folder not in _LISTINGS:
+            try:
+                _LISTINGS[folder] = sorted(os.listdir(folder))
+            except FileNotFoundError:
+                _LISTINGS[folder] = []
+        names = _LISTINGS[folder]
+        for name in keep:
+            i = bisect.bisect_left(names, name)
+            if i == len(names) or names[i] != name:
+                names.insert(i, name)
+        lo = hi = bisect.bisect_left(names, prefix)
+        while hi < len(names) and names[hi].startswith(prefix):
+            hi += 1
+        old = {n for n in names[lo:hi] if n not in keep and is_old(n)}
+        names[lo:hi] = [n for n in names[lo:hi] if n not in old]
+        for name in old:
+            try:
+                os.remove(os.path.join(folder, name))
+            except FileNotFoundError:
+                pass
 
 
 def collection(art_id):
@@ -131,10 +165,10 @@ def game_thumb(key):
         out = io.BytesIO()
         picture.save(out, "WEBP", quality=85)
         store.replace_file(path, out.getvalue())
-        for old in os.listdir(folder):  # the same image's thumbnails of older versions (tags have no dots)
-            if old != os.path.basename(path) and old.startswith(stem + ".") and old.endswith(".webp") \
-                    and "." not in old[len(stem) + 1:-len(".webp")]:
-                os.remove(os.path.join(folder, old))
+        # the same image's thumbnails of older versions (tags have no dots)
+        remove_older(folder, {os.path.basename(path)}, stem + ".",
+                     lambda old: old.startswith(stem + ".") and old.endswith(".webp")
+                     and "." not in old[len(stem) + 1:-len(".webp")])
         return path
     except Exception:  # noqa: BLE001 -- previews are cosmetic: an unreadable or corrupt image just shows none
         return None

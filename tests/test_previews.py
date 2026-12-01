@@ -189,6 +189,54 @@ class GameThumbTests(unittest.TestCase):
         self.thumb()
         self.assertTrue(os.path.exists(other))
 
+    def test_old_versions_files_go_and_the_folder_is_listed_once(self):
+        folder = os.path.join(store.cache_dir(), "preview-cache", "scrapes/gba/covers")
+        old = self.thumb()
+        old_finished = old[:-len(".webp")] + ".pg-s96q80.webp"
+        other = os.path.join(folder, "H.s1.webp")
+        other_finished = os.path.join(folder, "H.s1.pg-s96q80.webp")
+        for path in (old_finished, other, other_finished):
+            open(path, "wb").close()
+        self.write((300, 300))
+        size = os.path.getsize(self.source)
+        with mock.patch.object(previews.inventory, "files", return_value={self.KEY: size}), \
+                mock.patch.object(previews.inventory, "known", return_value=None), \
+                mock.patch.object(s3, "read_root", return_value=self.root), \
+                mock.patch.object(previews.os, "listdir", wraps=os.listdir) as listdir:
+            previews.reset()
+            new = previews.game_thumb("gba/G.zip")
+            previews.remove_older(folder, {os.path.basename(new)}, "G.", lambda n: n.startswith("G.") and ".pg-" in n)
+            listdir.assert_called_once_with(folder)
+        for gone in (old, old_finished):
+            self.assertFalse(os.path.exists(gone))
+        for stay in (new, other, other_finished):
+            self.assertTrue(os.path.exists(stay))
+
+    def test_remove_older_checks_only_the_names_under_its_prefix(self):
+        folder = os.path.join(store.cache_dir(), "preview-cache", "scrapes/gba/many")
+        os.makedirs(folder)
+        stems = [f"Game {i:03}" for i in range(200)] + ["Game", "Game. Deluxe"]
+        for stem in stems:
+            for name in (f"{stem}.s1.webp", f"{stem}.s1.pg-s96q80.webp"):
+                open(os.path.join(folder, name), "wb").close()
+        checked = []
+
+        def is_old(name):
+            checked.append(name)
+            return name.startswith("Game.") and name[len("Game."):].count(".") == 1
+
+        previews.remove_older(folder, set(), "Game 150.", lambda n: checked.append(n) or False)
+        self.assertEqual(sorted(checked), ["Game 150.s1.pg-s96q80.webp", "Game 150.s1.webp"])
+        checked.clear()
+        previews.remove_older(folder, {"Game.s2.webp"}, "Game.", is_old)
+        self.assertEqual(sorted(checked), ["Game. Deluxe.s1.pg-s96q80.webp", "Game. Deluxe.s1.webp",
+                                           "Game.s1.pg-s96q80.webp", "Game.s1.webp"])
+        names = set(os.listdir(folder))
+        self.assertNotIn("Game.s1.webp", names)
+        self.assertIn("Game.s1.pg-s96q80.webp", names)
+        self.assertIn("Game. Deluxe.s1.webp", names)
+        self.assertEqual(len(names), 2 * len(stems) - 1)
+
     def test_corrupt_or_missing_source_is_none(self):
         with open(self.source, "wb") as f:
             f.write(b"not a picture")

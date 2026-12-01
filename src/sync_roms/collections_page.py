@@ -99,9 +99,9 @@ def _game_art(bucket, art_dir):
                     store.replace_file(kept[suffix], data)
                 folder, thumb = os.path.split(path)
                 stem = thumb.rsplit(".", 2)[0]
-                for old in os.listdir(folder):  # finished pictures of the image's older versions
-                    if old.startswith(stem + ".") and ".pg-" in old and os.path.join(folder, old) not in kept.values():
-                        os.remove(os.path.join(folder, old))
+                # finished pictures of the image's older versions
+                previews.remove_older(folder, {os.path.basename(f) for f in kept.values()}, stem + ".",
+                                      lambda old: old.startswith(stem + ".") and ".pg-" in old)
             except OSError:
                 pass  # only the cache is lost: the pictures are encoded again next time
     folder = os.path.join(art_dir, "games")
