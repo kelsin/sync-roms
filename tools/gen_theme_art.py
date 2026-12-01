@@ -1909,6 +1909,26 @@ def marvel(p):  # the infinity gauntlet: a stone on each finger's knuckle and a 
     p.l([(-28, 35), (28, 35)])
 
 
+def mega_man_battle_network(p):  # the PET: a handheld terminal with mega man's helmet on its screen, a d-pad, two buttons, a battle chip in its slot and an antenna
+    p.rr(-18, -54, 2, -30, 2)
+    p.rr(-12, -50, -4, -42, 1)
+    p.l([(16, -50), (16, -34)], 0)
+    p.o(16, -53, 3.4, opaque=True)
+    p.o(16, -53, 1.2)
+    body = rounded([(-28, -38), (28, -38), (28, 46), (-28, 46)], 12)
+    p.path(body, True, opaque=True)
+    p.rr(-20, -29, 20, 8, 5)
+    p.o(0, -10, 11.5)
+    for x in (-1, 1):
+        p.o(11.5 * x, -6, 2.6, 4.2, opaque=True)
+    p.path(spline([(-8.4, -1.3), (-8.7, -6.4), (-6.2, -11.4), (-3.4, -10.5), (0, -5.2), (3.4, -10.5), (6.2, -11.4),
+                   (8.7, -6.4), (8.4, -1.3), (4.4, 1.6), (0, 2.5), (-4.4, 1.6)], closed=True), True)
+    p.pg([(-14, 19), (-9, 19), (-9, 14), (-4, 14), (-4, 19), (1, 19), (1, 24), (-4, 24), (-4, 29), (-9, 29), (-9, 24),
+          (-14, 24)], 1)
+    for x, y in ((10, 30), (18, 20)):
+        p.o(x, y, 3.6)
+
+
 def monster_hunter(p):  # a hunting horn: a big curved horn with a mouthpiece, side ports and a carry strap
     cx, cy, R = 34, 40, 66
 
@@ -2114,6 +2134,29 @@ def one_piece(p):  # the straw hat with its ribbon band
         p.path(arc(0, 3, 30, 7, 0, 180))
 
 
+def persona(p):  # philemon's butterfly, wings open: big forewings, smaller hindwings, each with an inner band, a slim
+    # body and clubbed antennae
+    hind = [(-2, 5), (-22, 5), (-40, 14), (-44, 30), (-34, 44), (-18, 42), (-6, 28), (-2, 12)]
+    fore = [(-2, -8), (-14, -30), (-32, -46), (-50, -46), (-56, -34), (-48, -16), (-28, -4), (-2, 0)]
+
+    def toward(q, cx, cy, k):
+        return [(cx + (x - cx) * k, cy + (y - cy) * k) for x, y in q]
+
+    for side in (lambda q: q, mirror):
+        p.path(spline(side(hind), closed=True), True)
+        p.path(spline(side(toward(hind, -4, 6, 0.6)), closed=True), True)
+        p.path(spline(side(fore), closed=True), True, opaque=True)
+        p.path(spline(side(toward(fore, -4, -4, 0.62)), closed=True), True)
+        for c in ((-44, -36), (-38, 32)):
+            p.o(*side([c])[0], 2.2)
+            p.o(*side([c])[0], 0.8)
+        p.l(side([(-2, -26), (-8, -40), (-16, -48)]), 6)
+        p.o(*side([(-17.5, -50)])[0], 2.6, opaque=True)
+        p.o(*side([(-17.5, -50)])[0], 0.8)
+    p.o(0, 8, 3.8, 22, opaque=True)
+    p.o(0, -20, 4.6, opaque=True)
+
+
 def pixar(p):  # the luxo desk lamp, side on, bending its head down to look at the star ball
     p.pg([(-48, 44), (-14, 44), (-18, 37), (-44, 37)], 2)
     base, elbow, joint = (-31, 32), (-22, -14), (6, -32)
@@ -2190,6 +2233,29 @@ def sailor_moon(p):  # the moon stick: a heart-and-crescent-topped wand with sma
     heart = half + mirror(half)[-2:0:-1]
     p.path([(x * 0.36, y * 0.36 - 34) for x, y in heart], True, opaque=True)
     p.sparkle(36, -64, 5.5)
+
+
+def sega_arcade(p):  # opa-opa, fantasy zone's round ship, side on and flying right: a big front window, feathered
+    # wings on top, two little feet, a jet nozzle at the back and its exhaust trail
+    def wing(dx, dy):  # a bird's wing pointing up and back: a smooth leading edge, three round feathers behind
+        flat = (spline([(0, 7), (10, 13), (24, 12), (38, 0)])[:-1] + arc(32, 0, 6, 6, 0, -180)[:-1]
+                + arc(19, 0, 7, 7, 0, -180)[:-1] + arc(5, 0, 7, 7, 0, -180)[:-1])
+        return [(x + dx, y + dy) for x, y in turn(flat, -118)]
+    p.path(wing(20, -20), True)
+    for x in (8, -14):
+        p.l([(x, 18), (x, 34)], 0)
+        p.pg([(x - 7, 34), (x + 6, 34), (x + 8, 40), (x - 7, 40)], 2.5, opaque=True)
+    p.rr(-40, -6, -26, 6, 2)
+    for y in (-8, 8):
+        p.l([(-48, y), (-60, y)], 0)
+    p.l([(-46, 0), (-66, 0)], 0)
+    body = arc(0, 0, 32, 27, 0, 360)
+    p.path(body, True, opaque=True)
+    with p.inside(body):
+        p.path(arc(-4, -4, 40, 20, 20, 160))
+    p.path(wing(-4, -14), True, opaque=True)
+    p.o(15, -2, 10.5, 11.5)
+    p.path(arc(15, -2, 6, 7, 200, 260))
 
 
 def shining_force(p):  # a cavalry lance with a swallowtail pennant, crossed behind a round shield with a star boss
@@ -2537,16 +2603,19 @@ ART = {
     "lego": (lego, (250, 200, 10), -4, 1.1, (-10, 8)),
     "looney-tunes": (looney_tunes, (214, 150, 96), -6, 1.0, (-14, 0)),
     "marvel": (marvel, (226, 32, 40), -6, 1.0, (-16, 0)),
+    "mega-man-battle-network": (mega_man_battle_network, (40, 110, 200), -6, 1.0, (-12, 0)),
     "monster-hunter": (monster_hunter, (110, 140, 40), -6, 1.0, (0, -45)),
     "mystery-dungeon": (mystery_dungeon, (130, 160, 110), -6, 1.0, (-2, 0)),
     "naruto": (naruto, (240, 136, 44), -6, 1.0, (-24, 0)),
     "nickelodeon": (nickelodeon, (150, 206, 20), -6, 1.0, (-20, 0)),
     "nintendo-wars": (nintendo_wars, (176, 56, 48), -4, 1.0, (4, 0)),
     "one-piece": (one_piece, (196, 60, 40), -8, 1.0, (-24, 0)),
+    "persona": (persona, (30, 60, 150), -6, 0.88, (-22, 0)),
     "pixar": (pixar, (26, 62, 80), -4, 1.0, (-14, 0)),
     "puyo-puyo": (puyo_puyo, (20, 180, 90), -6, 1.0, (-14, 14)),
     "rayman": (rayman, (150, 80, 200), -8, 1.3, (-8, 0)),
     "sailor-moon": (sailor_moon, (150, 120, 210), -10, 0.92, (-14, 18)),
+    "sega-arcade": (sega_arcade, (240, 130, 60), -6, 1.08, (-6, 6)),
     "shining-force": (shining_force, (200, 150, 50), -6, 1.0, (-6, 0)),
     "spider-man": (spider_man, (16, 40, 120), -6, 1.0, (-10, 0)),
     "star-trek": (star_trek, (40, 56, 140), -6, 1.0, (-14, 0)),
