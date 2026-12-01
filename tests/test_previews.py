@@ -290,6 +290,25 @@ class GameThumbTests(unittest.TestCase):
         with Image.open(path) as image:
             self.assertEqual(image.size, (300, 450))
 
+    def test_a_bucket_image_is_read_current_not_from_the_download_cache(self):
+        import io
+        from PIL import Image
+        stale = os.path.join(store.cache_dir(), "previews", "scrapes/gba/covers/G.png")
+        os.makedirs(os.path.dirname(stale))
+        Image.new("RGB", (600, 900), "red").save(stale)  # an earlier download of the replaced cover
+        blue = io.BytesIO()
+        Image.new("RGB", (300, 300), "blue").save(blue, "PNG")
+        client = mock.Mock()
+        client.get_object.return_value = {"Body": io.BytesIO(blue.getvalue())}
+        with mock.patch.object(runtime, "ROOT", None), mock.patch.object(runtime, "_mirror_root", None), \
+                mock.patch.object(previews.inventory, "files", return_value={self.KEY: 9}), \
+                mock.patch.object(previews.inventory, "known", return_value=(9, '"new"')), \
+                mock.patch.object(s3, "s3_client", return_value=client):
+            previews.reset()
+            path = previews.game_thumb("gba/G.zip")
+        with Image.open(path) as image:
+            self.assertEqual((image.size, image.convert("RGB").getpixel((0, 0))[2] > 200), ((300, 300), True))
+
     def test_no_art_is_none(self):
         with mock.patch.object(previews.inventory, "files", return_value={}):
             self.assertIsNone(previews.game_thumb("gba/G.zip"))

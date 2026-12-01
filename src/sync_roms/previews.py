@@ -120,7 +120,8 @@ def _read(path):
 
 
 def _source_bytes(image):
-    """The bytes of the storage file image, from the places _source looks in, in its order; None when it is missing."""
+    """The bytes of the storage file image, from the places _source looks in, in its order; None when a folder lacks it
+    (a bucket raises)."""
     root = s3.read_root()
     if root:
         data = _read(s3.safe_join(root, image))
@@ -129,8 +130,8 @@ def _source_bytes(image):
         # the mirror only holds scrapes for listed ROMs: look in storage itself
         if runtime.ROOT:
             return _read(s3.safe_join(runtime.ROOT, image))
-        return _read(_download(image, storage=True))
-    return _read(_download(image))
+        return s3.get_bytes(image, storage=True)  # read, not downloaded: a cached download outlives a re-scraped image
+    return s3.get_bytes(image)
 
 
 def game_thumb(key):
