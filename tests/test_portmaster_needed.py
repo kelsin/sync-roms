@@ -42,6 +42,16 @@ class NeededTest(StorageDir):
         needed.remove_card(entries, "nope", "b")
         self.assertEqual(entries, {})
 
+    def test_forget_missing_cards(self):
+        entries = {}
+        needed.add(entries, "a", "A", "a.zip", "", "gone")
+        needed.add(entries, "b", "B", "b.zip", "", "gone")
+        needed.add(entries, "b", "B", "b.zip", "", "here")
+        with mock.patch.object(store, "load_cards", return_value={"here": {}}):
+            needed.forget_missing_cards(entries)
+        self.assertEqual(list(entries), ["b"])
+        self.assertEqual(entries["b"]["cards"], ["here"])
+
     def test_save_and_load(self):
         self.assertEqual(needed.load(), {})
         entries = {}
@@ -150,6 +160,14 @@ class DoneNeededTest(StorageDir):
         out = self.run_cmd(needed.needed_command)
         self.assertTrue(out.startswith("Game data now in storage: Celeste\n"))
         self.assertEqual(list(needed.load()), ["undertale"])
+
+    def test_needed_saves_missing_cards_dropped(self):
+        with mock.patch.object(store, "load_cards", return_value={"d": {}}):
+            out = self.run_cmd(needed.needed_command)
+        self.assertNotIn("Game data now", out)
+        entries = needed.load()
+        self.assertEqual(list(entries), ["Celeste64"])
+        self.assertEqual(entries["Celeste64"]["cards"], ["d"])
 
     def test_needed_keeps_entries_when_storage_unreachable(self):
         with mock.patch.object(runtime, "ROOT", os.path.join(self.root, "gone")):

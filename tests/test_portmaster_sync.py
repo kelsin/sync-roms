@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import MANIFEST, SYSTEM, CardDir, DataDir, touch  # noqa: E402  (imports isolate first)
 import test_cli_sync  # noqa: E402
 from unittest import mock  # noqa: E402
-from sync_roms import budget, cli, portmaster, portmaster_catalog, runtime, scrape_plan, store, surprise  # noqa: E402
+from sync_roms import budget, cli, portmaster, portmaster_catalog, portmaster_needed, runtime, scrape_plan, store, surprise  # noqa: E402
 
 PORTS = {"name": "Ports", "bucket": "ports", "folders": {"spruce": "PORTS", "knulli": "ports"}, "bios": {"files": []}, "games": []}
 PORTMASTER_DEVICES = {
@@ -373,6 +373,32 @@ class GameDataTest(CardDir):
         self.assertEqual(list(self.needed_file()), ["celeste"])
         self.assertEqual(self.recorded(), [UT])
         self.assertIn("Already on the card? sync-roms ports done c celeste\n", out)
+
+    def test_unpicked_port_and_deleted_card_leave_the_needed_list(self):
+        self.run_data()
+        self.assertEqual(self.needed_file()[UT]["cards"], ["c"])
+        needed = self.needed_file()
+        needed[UT]["cards"].append("ghost")
+        needed["other"] = {"title": "Other", "zip": "o.zip", "inst": "", "folder": GAMEDATA + "other/", "cards": ["ghost"]}
+        portmaster_needed.save(needed)
+        self.run_data()
+        self.assertEqual(self.needed_file()[UT]["cards"], ["c"])
+        self.assertNotIn("other", self.needed_file())
+        os.remove(self.cp(portmaster.CARD_PORTS, UT, "port.json"))
+        self.run_data()
+        self.assertEqual(self.needed_file(), {})
+
+    def test_failed_metadata_read_keeps_the_card_on_picked_ports(self):
+        picked = {ZIP: {"name": "Celeste", "portmaster": {**FACTS, "inst": ""}}}
+        self.run_data(picked)
+        self.assertEqual(self.needed_file()["celeste"]["cards"], ["c"])
+        with mock.patch.object(scrape_plan, "load_metadata", side_effect=ValueError("bad json")):
+            pending = portmaster.pending(self.card, [ZIP], portmaster.installed(self.card))
+        self.assertIsNone(pending)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            portmaster.game_data("c", self.card, portmaster.installed(self.card), pending, False)
+        self.assertEqual(self.needed_file()["celeste"]["cards"], ["c"])
+        self.assertEqual(self.needed_file()[UT]["cards"], ["c"])
 
     def test_rtr_true_port_never_listed(self):
         self.install(UT, {"name": "undertale.zip", "attr": {"title": "Undertale", "rtr": True, "inst": UT_INST}})
