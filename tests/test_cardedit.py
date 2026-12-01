@@ -569,6 +569,16 @@ class Flow(DataDir):
         self.assertEqual(opened.call_args.args[1]["id"], "favs")
         self.assertEqual(self.read("cards.json")["c"]["collections"], ["favs"])
 
+    def test_opening_a_collection_after_toggling_another_on_counts_the_toggle(self):
+        self.favs_two()
+        collections.save_collection({"id": "zed", "name": "Zed", "games": [
+            {"title": "Red", "system": "gb", "bucket": "gb/Red.gb"}]})
+        self.card()
+        with mock.patch.object(cardedit, "edit_set") as opened:
+            self.run_card(returns((cardedit.COLLECTIONS_KEY, 0)), returns((" ", 0)), returns(1), returns(None))
+        self.assertEqual(opened.call_args.args[1]["id"], "zed")
+        self.assertTrue(cardedit.budget.picked(opened.call_args.args[4]["gba"]))
+
     def test_enter_on_a_collection_not_on_the_card_does_not_add_it(self):
         self.favs()
         self.card()

@@ -377,8 +377,11 @@ def _card_list(name, setup, to_fetch, card_match, on_guest):
             elif key == CLEAR_KEY:
                 tagui.handle_key(CLEAR_KEY, ())
             elif key == COLLECTIONS_KEY:
+                before = store.saved_card(name).get("collections")
                 chosen = pick_collections(name, {s["bucket"] for s in can_play(catalog["systems"], setup)},
                                           lambda: card_status(name, setup, systems, to_fetch), setup)
+                if chosen and store.saved_card(name).get("collections") != before:  # its toggles change every count
+                    usages, version = budget.system_usages(card_entry(name, setup), playable), inventory.version()
                 if chosen:
                     edit_set(name, chosen, setup, to_fetch, usages)
                 changed = ALL
