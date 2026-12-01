@@ -577,6 +577,20 @@ class PatchTest(helpers.StorageFolder):
         inventory.wrote("gba/a.zip", 7)
         self.assertEqual(inventory.etags("gba/")["a.zip"], (7, "-"))
 
+    def test_a_tags_write_keeps_the_version_and_a_rom_or_ignore_list_write_changes_it(self):
+        from sync_roms import tags
+        helpers.storage_tags(self, None, root=self.root.name)
+        self.build()
+        before = inventory.version()
+        tags.change_game_tags("gba/a.zip", add={"x"})
+        self.assertEqual(inventory.version(), before)  # no listing depends on tags.json
+        self.assertIn(tags.KEY, inventory.files(""))  # the listing still sees the write
+        inventory.wrote(ignore.KEY, 2)
+        self.assertNotEqual(inventory.version(), before)  # the ignore list changes what listings leave out
+        before = inventory.version()
+        s3.write_file("gba/new.zip", lambda tmp: helpers.touch(tmp, b"12345"))
+        self.assertNotEqual(inventory.version(), before)
+
     def test_without_a_cache_patches_do_nothing(self):
         inventory.wrote("gba/z.zip", 9)
         inventory.flush()

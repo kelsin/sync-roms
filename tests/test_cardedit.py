@@ -2652,6 +2652,25 @@ class GamesStatus(unittest.TestCase):
         self.assertNotIn("3700", row)
 
 
+class FullSizesTest(unittest.TestCase):
+    def test_a_stale_worker_stops_once_a_new_one_starts(self):
+        systems = [{"bucket": "gba"}, {"bucket": "gb"}]
+        sizes, workers, versions = cardedit.FullSizes({}, systems), [], iter([1, 2])
+        worked = []
+
+        def usage(card, s):
+            worked.append(s["bucket"])
+            sizes.update()  # the cache changed while the first worker ran: update starts another
+            return budget.Usage(1, 1, False)
+        with mock.patch.object(cardedit, "_spawn", workers.append), \
+                mock.patch.object(inventory, "version", lambda: next(versions, 2)), \
+                mock.patch.object(budget, "full_usage", usage):
+            sizes.update()
+            workers.pop(0)()
+        self.assertEqual(worked, ["gba"])  # the old worker stopped before gb
+        self.assertEqual(len(workers), 1)
+
+
 class Poll(unittest.TestCase):
     def test_filter_list_polls_while_idle_and_colors_the_status(self):
         polled, status = [], []

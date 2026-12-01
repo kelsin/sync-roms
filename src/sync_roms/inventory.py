@@ -43,9 +43,11 @@ class Tree:
         self._keys = self._folders = None
         self.version = 0  # how many times it was patched
 
-    def changed(self):
+    def changed(self, listed=True):
+        """The files changed; listed: in a way some listing depends on (the version moves on)."""
         self._keys = self._folders = None
-        self.version += 1
+        if listed:
+            self.version += 1
 
     def under(self, prefix):
         """{key: size} of the keys starting with prefix, found by bisecting the sorted keys."""
@@ -268,6 +270,10 @@ def _stored(tree, key):
     return stored, stored == key and len(_spellings(name)) == 1
 
 
+# root shared files no listing depends on: writing them leaves version() as it was (the ignore list isn't one)
+UNLISTED = {"tags.json", "variants-checked.json"}
+
+
 def _patch(change, keys, before=()):
     """Apply change to the cache, and stop trusting the mtimes of the keys' folders (spelled as given, NFC or NFD: a share
     may store a name decomposed), or of the nearest folder above that the cache knows, for a folder the write created:
@@ -293,7 +299,7 @@ def _patch(change, keys, before=()):
                         break
                     direct = False
             tree.dirs.update(marks)
-            tree.changed()
+            tree.changed(not set(keys) <= UNLISTED)
             _dirty = True
 
 

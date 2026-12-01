@@ -212,12 +212,14 @@ class FullSizes:
 
     def __init__(self, card, systems):
         self.card, self.systems = card, systems
-        self.version, self.done, self.sizes = LOADING, None, {}
+        self.version, self.done, self.sizes, self.gen = LOADING, None, {}, 0
 
-    def _load(self, done):
+    def _load(self, done, gen):
         try:
             with ui.silent_thread():
                 for s in self.systems:
+                    if gen != self.gen:  # a newer worker took over
+                        return
                     done.put((s["bucket"], budget.full_usage(self.card, s)))
         except (Exception, SystemExit):  # storage can't be read: the rest stay not worked out
             pass
@@ -228,7 +230,8 @@ class FullSizes:
         changed, version = False, inventory.version()
         if version != self.version:
             self.version, self.done, self.sizes, changed = version, queue.Queue(), {}, True
-            _spawn(lambda done=self.done: self._load(done))
+            self.gen += 1
+            _spawn(lambda done=self.done, gen=self.gen: self._load(done, gen))
         while True:
             try:
                 bucket, usage = self.done.get_nowait()
