@@ -38,6 +38,20 @@ class ArcadeGamelistTest(unittest.TestCase):
         self.assertEqual(entries, {"1942.zip": {"name": "1942", "desc": "d"}})
 
 
+class SharedStemTest(unittest.TestCase):
+    def test_roms_sharing_a_stem_plan_each_media_file_once(self):
+        listing = {"scrapes/psx/covers/Game (USA).png": 5, "scrapes/psx/miximages/Game (USA).png": 6}
+        meta = {"Game (USA).cue": {"name": "G"}, "Game (USA).bin": {"name": "G"}}
+        for layout in ("esde", "muos"):
+            jobs, entries, _ = scrape_plan.plan_scrapes(layout, ["Game (USA).cue", "Game (USA).bin"], listing, meta,
+                                                        "/m", "/r", lambda rom: True)
+            paths = [p for _, p, _ in jobs]
+            self.assertTrue(paths, layout)
+            self.assertEqual(len(paths), len(set(paths)), layout)
+            if layout == "esde":  # gamelist entries stay per ROM
+                self.assertEqual(sorted(entries), ["Game (USA).bin", "Game (USA).cue"])
+
+
 class MuosPlanTest(unittest.TestCase):
     def plan(self, rels, root, **kw):
         return scrape_plan.plan_scrapes("muos", rels, LISTING, kw.get("meta", META), root, "/card/ROMS/gba", lambda rom: True)

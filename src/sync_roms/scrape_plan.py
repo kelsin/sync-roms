@@ -178,10 +178,16 @@ def plan_scrapes(layout_name, rom_rels, listing, meta, media_root, rom_dir, pres
     """
     index = scrape_index(listing) if index is None else index
     jobs, entries, texts = [], {}, []
+    seen = set()  # ROMs sharing a stem (.cue and .bin) would plan the same file twice
 
     def add(key, root, rel, size):
         try:
-            jobs.append((key, join(root, rel), size))
+            path = join(root, rel)
+            if path is not None:  # scrape_cost joins to None: only sizes matter there
+                if path in seen:
+                    return
+                seen.add(path)
+            jobs.append((key, path, size))
         except ValueError as e:
             print(ui.yellow(f"  ⚠️  skipping {e}"))
     for rom in sorted(rom_rels):
