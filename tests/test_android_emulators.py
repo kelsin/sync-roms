@@ -2,7 +2,6 @@ import contextlib
 import io
 import json
 import os
-import shutil
 import sys
 import unittest
 import urllib.error
@@ -131,9 +130,6 @@ class Apply(unittest.TestCase):
         quiet.enter_context(contextlib.redirect_stdout(self.out))
         quiet.enter_context(contextlib.redirect_stderr(self.err))
         self.addCleanup(quiet.close)
-        self.tmp = isolate_tmp = os.path.join(os.environ.get("HOME", "."), "emu-remote")
-        os.makedirs(isolate_tmp, exist_ok=True)
-        self.addCleanup(shutil.rmtree, isolate_tmp, True)
         self.packages, self.remote, self.dirs = [], {}, set()
         self.pushed, self.shells, self.running = {}, [], False
         self.settings = {}
@@ -284,7 +280,6 @@ class Apply(unittest.TestCase):
         path = "/storage/emulated/0/Android/data/com.flycast.emulator/files/emu.cfg"
         self.remote[path] = "[achievements]\nEnabled = no\n"
         self.settings = {"ra_mode": "Casual", "ra_username": "kelsin", "ra_password": "pw"}
-        self.ra_token = lambda user, password: None
         with mock.patch.object(em, "ra_token", lambda u, p: None):
             self.run_apply()
         self.assertEqual(self.pushed[path], "[achievements]\nEnabled = yes\nHardcoreMode = no\n")
@@ -305,7 +300,6 @@ class Apply(unittest.TestCase):
         self.settings = {"ra_mode": "Casual"}
         self.dirs.add("/storage/emulated/0/Android/data/org.dolphinemu.dolphinemu/files/Config")
         self.remote["/storage/emulated/0/Android/data/com.flycast.emulator/files/emu.cfg"] = ""
-        original = adb.pull
 
         def pull(serial, remote, local):
             raise adb.AdbError("gone")
@@ -313,7 +307,6 @@ class Apply(unittest.TestCase):
             failed = self.run_apply()
         self.assertEqual(failed, ["Flycast"])
         self.assertEqual(len(self.pushed), 1)
-        self.assertTrue(original)
 
 
 if __name__ == "__main__":
