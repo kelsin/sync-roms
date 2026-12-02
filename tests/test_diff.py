@@ -404,3 +404,20 @@ class SavesDiffTest(unittest.TestCase):
                     mock.patch.object(inventory, "etags", lambda prefix: {}), mock.patch.object(ui, "emit_json", emitted.append):
                 diff.diff_command(argparse.Namespace(dir=root, system="gba", json=True))
         self.assertEqual([p["path"] for p in emitted[0]["only_local"]], ["Game.gba"])
+
+
+class ConfDiffTest(unittest.TestCase):
+    def test_a_game_conf_beside_its_zip_is_not_only_local(self):
+        import tempfile
+        from sync_roms import inventory, store, ui
+        with tempfile.TemporaryDirectory() as root:
+            for name in ("A (1990).zip", "A (1990).conf"):
+                with open(os.path.join(root, name), "wb") as f:
+                    f.write(b"x")
+            emitted = []
+            with mock.patch.object(store, "load_manifest", lambda *a: {"systems": [{"name": "DOS", "bucket": "dos", "folders": {}}]}), \
+                    mock.patch.object(inventory, "etags", lambda prefix: {"A (1990).zip": (1, "-")}), \
+                    mock.patch.object(ui, "emit_json", emitted.append):
+                import argparse
+                diff.diff_command(argparse.Namespace(dir=root, system="dos", json=True))
+        self.assertEqual(emitted[0]["only_local"], [])

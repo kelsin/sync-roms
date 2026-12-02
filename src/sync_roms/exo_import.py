@@ -104,6 +104,7 @@ def import_command(args):
     paired = pairs(pack)
     confs, report = convert_all(pack, paired)
     try:
+        s3.check_root()
         print("☁️  Listing what's already there...")
         p = plan(pack, paired, confs)
     except s3.ERRORS as e:

@@ -92,6 +92,14 @@ class ImportTest(helpers.StorageDir):
         self.assertIn("no conf: C (1992).zip", out)
         self.scrape.assert_not_called()
 
+    def test_dry_run_checks_storage_first(self):
+        with mock.patch.object(exo_import.s3, "check_root", side_effect=FileNotFoundError("/x is missing")), \
+                mock.patch.object(exo_import, "plan", side_effect=AssertionError("planned before checking storage")), \
+                contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as cm:
+            self.run_import(dry_run=True)
+        self.assertEqual(cm.exception.code, 3)
+        self.assertIn("/x is missing", err.getvalue())
+
     def test_import_uploads_zips_byte_for_byte_and_confs(self):
         code, _ = self.run_import()
         self.assertEqual(code, 0)
