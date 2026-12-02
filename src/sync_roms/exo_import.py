@@ -142,37 +142,42 @@ def _folders(names):
 def scummvm_entries(pack, zips, exe):
     """({zip name: {"version", "id", "size"}}, {kind: [zip names]}) for the zips: the version to unpack, and the id
     ScummVM (`exe`) detects in it, else eXo's own. Kinds: "ambiguous" and "exo" (an entry is made), "none" and
-    "no version" (none is), and "picked" ("<zip>: <version>" of the zips with several versions). Each version is unpacked in a folder of its own, removed after."""
+    "no version" (none is), "bad zip" (a zip that can't be read: none is, and it isn't uploaded), and "picked"
+    ("<zip>: <version>" of the zips with several versions). Each version is unpacked in a folder of its own, removed after."""
     with zipfile.ZipFile(pack.metadata) as z:
         index = scummvm_pick.parse_index(z.read(SCUMMVM_INDEX).decode("utf-8", "replace"))
-    entries, report = {}, {"ambiguous": [], "exo": [], "none": [], "no version": [], "picked": []}
+    entries, report = {}, {"ambiguous": [], "exo": [], "none": [], "no version": [], "bad zip": [], "picked": []}
     done = 0
     bar = ui.ProgressBar(len(zips), lambda: done / max(len(zips), 1), glyph="🔍", unit="games")
     try:
         for done, name in enumerate(zips, 1):
-            with zipfile.ZipFile(os.path.join(pack.games, name)) as z:
-                names = z.namelist()
-                folders = _folders(names)
-                version = scummvm_pick.pick_version(folders)
-                if version is None:
-                    report["no version"].append(name)
-                    bar.draw(done)
-                    continue
-                if sum(1 for f in folders if "/" not in f and f != scummvm_pick.OTHER_LANGUAGES) > 1:
-                    report["picked"].append(f"{name}: {version}")
-                members = scummvm_pick.version_entries(names, version)
-                with tempfile.TemporaryDirectory() as tmp:
-                    _unpack(z, members, version, tmp)
-                    detected = scummvm_detect.detect(tmp, exe)
-                exo = scummvm_pick.exo_id(index, version.rsplit("/", 1)[-1], os.path.splitext(name)[0])
-                game_id, how = scummvm_detect.choose(detected, exo)
-                if game_id is None:
-                    report["none"].append(name)
-                else:
-                    if how != "detected":
-                        report[how].append(name)
-                    size = sum(z.getinfo(m).file_size for m in members)
-                    entries[name] = {"version": version, "id": game_id, "size": size}
+            try:
+                with zipfile.ZipFile(os.path.join(pack.games, name)) as z:
+                    names = z.namelist()
+                    folders = _folders(names)
+                    version = scummvm_pick.pick_version(folders)
+                    if version is None:
+                        report["no version"].append(name)
+                        bar.draw(done)
+                        continue
+                    if sum(1 for f in folders if "/" not in f and f != scummvm_pick.OTHER_LANGUAGES) > 1:
+                        report["picked"].append(f"{name}: {version}")
+                    members = scummvm_pick.version_entries(names, version)
+                    with tempfile.TemporaryDirectory() as tmp:
+                        _unpack(z, members, version, tmp)
+                        detected = scummvm_detect.detect(tmp, exe)
+                    exo = scummvm_pick.exo_id(index, version.rsplit("/", 1)[-1], os.path.splitext(name)[0])
+                    game_id, how = scummvm_detect.choose(detected, exo)
+                    if game_id is None:
+                        report["none"].append(name)
+                    else:
+                        if how != "detected":
+                            report[how].append(name)
+                        size = sum(z.getinfo(m).file_size for m in members)
+                        entries[name] = {"version": version, "id": game_id, "size": size}
+            except (OSError, zipfile.BadZipFile) as e:
+                report["bad zip"].append(name)
+                bar.say(ui.yellow(f"⚠️  Can't read {name}: {e}"))
             bar.draw(done)
     finally:
         bar.clear()
@@ -230,14 +235,15 @@ def scummvm_import(args, pack):
     entries, report = scummvm_entries(pack, detect, exe)
     print(f"\n🎯 Games with a version and id: {ui.bold(str(len(entries)))} of {len(detect)}")
     for kind, head in (("ambiguous", "several ids detected, took the first"), ("exo", "nothing detected, eXo's id"),
-                       ("none", "uploaded, no id: sync skips it"), ("no version", "uploaded, no game files: sync skips it")):
+                       ("none", "uploaded, no id: sync skips it"), ("no version", "uploaded, no game files: sync skips it"),
+                       ("bad zip", "can't be read: not uploaded")):
         if report[kind]:
             print(f"   {kind}: {len(report[kind])} ({head})")
             ui.print_head(report[kind], 20, lambda n, k=kind: f"{k}: {n}", indent=5, paint=ui.yellow)
     if report["picked"]:
         print(f"   versions picked: {len(report['picked'])}")
         ui.print_head(report["picked"], 20, str, indent=5)
-    jobs = [by_name[n] for n in detect if n in by_name]
+    jobs = [by_name[n] for n in detect if n in by_name and n not in report["bad zip"]]
     try:
         s3.check_root()
     except FileNotFoundError as e:

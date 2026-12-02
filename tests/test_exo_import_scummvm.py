@@ -112,6 +112,24 @@ class ScummvmImportTest(helpers.StorageDir):
         self.assertEqual(report["picked"], ["B (Multi-Platform).zip: B (DOS CD)"])
         self.assertIn(["a.dat"], self.calls)  # the side file wasn't unpacked
 
+    def bad_zip(self):
+        helpers.touch(os.path.join(self.pack_dir, "eXo", "eXoScummVM", "D (DOS).zip"), b"not a zip")
+
+    def test_a_zip_that_cant_be_read_is_reported_and_the_rest_go_on(self):
+        self.bad_zip()
+        with contextlib.redirect_stdout(io.StringIO()):
+            entries, report = exo_import.scummvm_entries(self.pack, ["D (DOS).zip", "A (DOS).zip"], "scummvm")
+        self.assertEqual(list(entries), ["A (DOS).zip"])
+        self.assertEqual(report["bad zip"], ["D (DOS).zip"])
+
+    def test_a_zip_that_cant_be_read_is_not_uploaded(self):
+        self.bad_zip()
+        code, out = self.run_import()
+        self.assertEqual(code, 0)
+        self.assertIn("bad zip: D (DOS).zip", out)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "scummvm", "D (DOS).zip")))
+        self.assertTrue(os.path.exists(os.path.join(self.root, "scummvm", "A (DOS).zip")))
+
     def test_dry_run_writes_nothing(self):
         code, _ = self.run_import(dry_run=True)
         self.assertEqual(code, 0)
