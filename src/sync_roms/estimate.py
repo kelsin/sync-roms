@@ -9,6 +9,9 @@ GROUPS = [
     ("c", "Disc", lambda s, dual: s.get("media") == "disc"),
     ("r", "Cartridge", lambda s, dual: s.get("media") == "cartridge"),
     ("h", "Handheld", lambda s, dual: bool(s.get("portable"))),
+    ("m", "Arcade", lambda s, dual: s.get("kind") == "arcade"),
+    ("p", "Computers", lambda s, dual: s.get("kind") == "computer"),
+    ("e", "Engines", lambda s, dual: s.get("kind") == "engine"),
 ]
 
 

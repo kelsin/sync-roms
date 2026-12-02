@@ -26,7 +26,15 @@ class Toggles(unittest.TestCase):
         self.assertEqual(ids(s for s in SYS if self.pred("c")(s)), {"psx"})
         self.assertEqual(ids(s for s in SYS if self.pred("r")(s)), {"gba", "gb", "nds"})
         self.assertEqual(ids(s for s in SYS if self.pred("h")(s)), {"gba", "gb", "nds"})
-        self.assertEqual([k for k, _, _ in estimate.GROUPS], list("dcrh"))
+        self.assertEqual([k for k, _, _ in estimate.GROUPS], list("dcrhmpe"))
+
+    def test_kind_group_predicates(self):
+        kinds = [{"bucket": "mame", "kind": "arcade"}, {"bucket": "dos", "kind": "computer"},
+                 {"bucket": "doom", "kind": "engine"}, GBA]
+        for key, bucket in (("m", "mame"), ("p", "dos"), ("e", "doom")):
+            self.assertEqual(ids(s for s in kinds if self.pred(key)(s)), {bucket})
+            self.assertEqual(estimate.toggle_group(set(), kinds, self.pred(key)), {bucket})
+            self.assertEqual(estimate.toggle_group({bucket}, kinds, self.pred(key)), set())
 
     def test_toggle_group(self):
         on = estimate.toggle_group({"psx"}, SYS, self.pred("r"))

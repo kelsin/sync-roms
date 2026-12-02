@@ -79,6 +79,35 @@ class EstimateCommand(Cmd):
         self.assertEqual(calls, [[True, True], [True, False], [True, True]])  # C drops the disc, B (some off) switches gen 6 and below on
         self.assertEqual(on, {"psx"})
 
+    def test_kind_hotkeys_toggle_their_groups(self):
+        kinds = SYS + [{"bucket": "mame", "name": "MAME", "company": "Arcade", "media": "other", "kind": "arcade"},
+                       {"bucket": "dos", "name": "DOS", "company": "IBM", "media": "other", "kind": "computer"},
+                       {"bucket": "doom", "name": "Doom", "company": "id", "media": "other", "kind": "engine"}]
+        usages = {**USAGES, **{b: budget.Usage(1, 1, False) for b in ("mame", "dos", "doom")}}
+        calls = []
+
+        def fake(title, labels, **kw):
+            calls.append(list(kw["session"]["sel"]))
+            return [("M", 0), ("P", 0), ("E", 0), [True] * 3 + [False] * 2][len(calls) - 1] if len(calls) < 4 else [True, True, False, False, False]
+
+        with mock.patch.object(picker, "filter_list", side_effect=fake):
+            on = estimate_cmd.choose("knulli", kinds, usages)
+        self.assertEqual(calls[1], [True, True, False, True, True])
+        self.assertEqual(calls[2], [True, True, False, False, True])
+        self.assertEqual(calls[3], [True, True, False, False, False])
+        self.assertEqual(on, {"gba", "psx"})
+
+    def test_json_has_kind_subtotals(self):
+        kinds = SYS + [{"bucket": "mame", "name": "MAME", "company": "Arcade", "media": "other", "kind": "arcade"}]
+        usages = {**USAGES, "mame": budget.Usage(7, 1, False)}
+        groups = estimate_cmd.summary("knulli", kinds, usages, {s["bucket"] for s in kinds})["groups"]
+        self.assertEqual((groups["Arcade"]["bytes"], groups["Computers"]["bytes"], groups["Engines"]["bytes"]), (7, 0, 0))
+
+    def test_key_help_and_hint_list_kind_keys(self):
+        self.assertIn("M P E", estimate_cmd.KEY_HELP[0][0])
+        for word in ("M arcade", "P computers", "E engines"):
+            self.assertIn(word, estimate_cmd.HINT)
+
     def test_esc_returns_none(self):
         with mock.patch.object(picker, "filter_list", return_value=None):
             self.assertIsNone(estimate_cmd.choose("knulli", SYS, USAGES))

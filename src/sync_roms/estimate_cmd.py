@@ -2,14 +2,14 @@
 from . import estimate, picker, runtime, s3, store, ui, usersettings
 from .cardedit import SIZING, size_text
 
-GROUP_KEYS = {"D": "d", "C": "c", "R": "r", "H": "h"}  # hotkey -> estimate.GROUPS key
+GROUP_KEYS = {"D": "d", "C": "c", "R": "r", "H": "h", "M": "m", "P": "p", "E": "e"}  # hotkey -> estimate.GROUPS key
 BELOW_KEY, ALL_KEY, NONE_KEY = "B", "A", "N"
 MEDIA = {"disc": "💿", "cartridge": "🎮"}
-KEY_HELP = [("D C R H", "toggle dual screen, disc, cartridge, handheld systems"),
+KEY_HELP = [("D C R H M P E", "toggle dual screen, disc, cartridge, handheld, arcade, computer, engine systems"),
             ("2-8", "toggle that generation"), ("B", "toggle this row's generation and below"),
             ("A / N", "all / no systems"), ("Space", "toggle one system"), ("Enter", "print the summary"),
             ("Esc", "quit")]
-HINT = "? help · Space toggle · D dual · C disc · R cartridge · H handheld · 2-8 generation · B and below · A all · N none · Enter done"
+HINT = "? help · Space toggle · D dual · C disc · R cartridge · H handheld · M arcade · P computers · E engines · 2-8 generation · B and below · A all · N none · Enter done"
 
 
 def size(usage):

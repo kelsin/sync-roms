@@ -5,6 +5,7 @@
     "company": "Arcade",
     "bucket": "mame",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "screenscraper": 75,
     "folders": {
@@ -116,6 +117,7 @@
     "company": "Atari",
     "bucket": "atari800",
     "media": "other",
+    "kind": "computer",
     "ratio": "4:3",
     "screenscraper": 43,
     "folders": {
@@ -180,6 +182,7 @@
     "company": "Atari",
     "bucket": "atarist",
     "media": "other",
+    "kind": "computer",
     "ratio": "4:3",
     "screenscraper": 42,
     "folders": {
@@ -638,6 +641,7 @@
     "company": "NEC",
     "bucket": "pc98",
     "media": "other",
+    "kind": "computer",
     "ratio": "4:3",
     "screenscraper": 208,
     "folders": {
@@ -1215,6 +1219,7 @@
     "company": "Arcade",
     "bucket": "mame-advmame",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "screenscraper": 75,
     "folders": {
@@ -1239,6 +1244,7 @@
     "company": "Arcade",
     "bucket": "arcade",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "screenscraper": 75,
     "folders": {
@@ -1264,6 +1270,7 @@
     "company": "Game Engine",
     "bucket": "arduboy",
     "media": "other",
+    "kind": "engine",
     "portable": true,
     "ratio": "2:1",
     "screenscraper": 263,
@@ -1290,6 +1297,7 @@
     "company": "Sammy",
     "bucket": "atomiswave",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "screenscraper": 53,
     "folders": {
@@ -1326,6 +1334,7 @@
     "company": "Game Engine",
     "bucket": "chailove",
     "media": "other",
+    "kind": "engine",
     "folders": {
       "esde": "chailove",
       "knulli": null,
@@ -1381,6 +1390,7 @@
     "company": "Capcom",
     "bucket": "cps1",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "folders": {
       "esde": "cps1",
@@ -1405,6 +1415,7 @@
     "company": "Capcom",
     "bucket": "cps2",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "folders": {
       "esde": "cps2",
@@ -1429,6 +1440,7 @@
     "company": "Capcom",
     "bucket": "cps3",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "folders": {
       "esde": "cps3",
@@ -1453,6 +1465,7 @@
     "company": "Arcade",
     "bucket": "daphne",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "screenscraper": 49,
     "folders": {
@@ -1477,6 +1490,7 @@
     "company": "Game Engine",
     "bucket": "doom",
     "media": "other",
+    "kind": "engine",
     "ratio": "4:3",
     "folders": {
       "esde": "doom",
@@ -1501,6 +1515,7 @@
     "company": "Game Engine",
     "bucket": "easyrpg",
     "media": "other",
+    "kind": "engine",
     "ratio": "4:3",
     "folders": {
       "esde": "easyrpg",
@@ -1525,6 +1540,7 @@
     "company": "Arcade",
     "bucket": "fbneo",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "screenscraper": 75,
     "folders": {
@@ -1583,6 +1599,7 @@
     "company": "Game Engine",
     "bucket": "lowresnx",
     "media": "other",
+    "kind": "engine",
     "ratio": "4:3",
     "folders": {
       "esde": "lowresnx",
@@ -1607,6 +1624,7 @@
     "company": "Game Engine",
     "bucket": "lutro",
     "media": "other",
+    "kind": "engine",
     "folders": {
       "esde": "lutro",
       "knulli": "lutro",
@@ -1687,6 +1705,7 @@
     "company": "Sega",
     "bucket": "naomi",
     "media": "cartridge",
+    "kind": "arcade",
     "ratio": "4:3",
     "screenscraper": 56,
     "folders": {
@@ -1825,6 +1844,7 @@
     "company": "Game Engine",
     "bucket": "openbor",
     "media": "other",
+    "kind": "engine",
     "ratio": "4:3",
     "folders": {
       "esde": "openbor",
@@ -1896,6 +1916,7 @@
     "company": "Game Engine",
     "bucket": "pico8",
     "media": "other",
+    "kind": "engine",
     "ratio": "1:1",
     "screenscraper": 234,
     "folders": {
@@ -1948,6 +1969,7 @@
     "company": "Game Engine",
     "bucket": "ports",
     "media": "other",
+    "kind": "engine",
     "folders": {
       "esde": "ports",
       "knulli": "ports",
@@ -2109,6 +2131,7 @@
     "company": "Game Engine",
     "bucket": "scummvm",
     "media": "other",
+    "kind": "engine",
     "screenscraper": 123,
     "folders": {
       "esde": "scummvm",
@@ -2308,6 +2331,7 @@
     "company": "Game Engine",
     "bucket": "tic80",
     "media": "other",
+    "kind": "engine",
     "ratio": "16:9",
     "screenscraper": 222,
     "folders": {
@@ -2333,6 +2357,7 @@
     "company": "Game Engine",
     "bucket": "quake",
     "media": "other",
+    "kind": "engine",
     "ratio": "4:3",
     "folders": {
       "esde": "quake",
@@ -2357,6 +2382,7 @@
     "company": "Game Engine",
     "bucket": "uzebox",
     "media": "other",
+    "kind": "engine",
     "ratio": "4:3",
     "folders": {
       "esde": "uzebox",
@@ -2543,6 +2569,7 @@
     "company": "Sega",
     "bucket": "model2",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "folders": {
       "esde": "model2",
@@ -2566,6 +2593,7 @@
     "company": "Sega",
     "bucket": "model3",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "folders": {
       "esde": "model3",
@@ -2651,6 +2679,7 @@
     "company": "Sega",
     "bucket": "naomi2",
     "media": "cartridge",
+    "kind": "arcade",
     "ratio": "4:3",
     "folders": {
       "esde": "naomi2",
@@ -2685,6 +2714,7 @@
     "company": "Sega",
     "bucket": "naomigd",
     "media": "disc",
+    "kind": "arcade",
     "ratio": "4:3",
     "folders": {
       "esde": "naomigd",
@@ -2841,6 +2871,7 @@
     "company": "Sega",
     "bucket": "stv",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "folders": {
       "esde": "stv",
@@ -2893,6 +2924,7 @@
     "company": "Namco / Sega / Nintendo",
     "bucket": "triforce",
     "media": "disc",
+    "kind": "arcade",
     "ratio": "4:3",
     "folders": {
       "esde": "triforce",
@@ -2916,6 +2948,7 @@
     "company": "Taito",
     "bucket": "type-x",
     "media": "other",
+    "kind": "arcade",
     "ratio": "4:3",
     "folders": {
       "esde": "type-x",
@@ -3118,6 +3151,7 @@
     "company": "Microsoft",
     "bucket": "msx",
     "media": "other",
+    "kind": "computer",
     "ratio": "4:3",
     "screenscraper": 113,
     "folders": {
@@ -3474,6 +3508,7 @@
     "company": "Microsoft",
     "bucket": "msx2",
     "media": "other",
+    "kind": "computer",
     "ratio": "4:3",
     "screenscraper": 116,
     "folders": {
@@ -3915,6 +3950,7 @@
     "company": "Commodore",
     "bucket": "c64",
     "media": "other",
+    "kind": "computer",
     "ratio": "4:3",
     "screenscraper": 66,
     "folders": {
@@ -3943,6 +3979,7 @@
     "company": "Microsoft",
     "bucket": "dos",
     "media": "other",
+    "kind": "computer",
     "ratio": "4:3",
     "screenscraper": 135,
     "folders": {

@@ -88,6 +88,14 @@ class SystemGroups(unittest.TestCase):
                 self.assertNotIsInstance(s["generation"], bool, b)
                 self.assertIn(s["generation"], range(1, 10), b)
 
+    def test_kind_is_set_exactly_on_systems_without_a_generation(self):
+        for s in SYSTEMS:
+            b = s["bucket"]
+            if "generation" in s:
+                self.assertNotIn("kind", s, b)
+            else:
+                self.assertIn(s.get("kind"), ("arcade", "computer", "engine"), b)
+
     def test_cd_systems_are_discs_and_dual_screen_ones_are_cartridges(self):
         by = {s["bucket"]: s for s in SYSTEMS}
         for b, s in by.items():
