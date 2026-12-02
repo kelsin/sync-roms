@@ -536,12 +536,10 @@ const PLATFORMS = { android: "Android", windows: "Windows", steamos: "SteamOS", 
   `play_store` is true unless devices.json has `"play_store": false` (no Google Play);
   `bezels` is true for devices that have bezels in storage (the `bezels-data` block `sync-roms guide` fills in).
   Items:  { title, when?, body?: HTML or (ctx) => HTML, settings?: [[menu path, value, note?], ...] }
-  Emulators (in the "emulators" section): { system, emulator, when?, install: HTML, settings?: [...], proxy?: true }
-  (`proxy` marks the ones RAOfflineProxy supports.)
+  Emulators (in the "emulators" section): { system, emulator, when?, settings?: [...], proxy?: true }
+  (`proxy` marks the ones RAOfflineProxy supports; only those with settings are shown there, the rest feed the hotkey and RAOfflineProxy sections.)
   Write menu paths with " > " between levels.
 */
-const OBTAINIUM = name => `<b>Obtainium</b>: install <b>${name}</b>.`;
-const PLAY_STORE = name => `<b>Google Play Store</b>: install <b>${name}</b> (paid; sign in with the account that bought it).`;
 // Systems that run in RetroArch cores.
 const RETROARCH_SYSTEMS = ["nes", "snes", "gb", "gbc", "gba", "genesis", "mastersystem", "gamegear", "segacd", "sega32x",
   "tg16", "atari2600", "atarilynx", "mame", "neogeo", "fbneo", "3do"];
@@ -1465,33 +1463,22 @@ const SECTIONS = [
   {
     id: "emulators",
     title: "Standalone emulators",
-    lede: "Every emulator this device needs for the systems it supports: where each comes from and how I set it up.",
+    lede: "The settings I change by hand in the emulators this device uses. <code>sync-roms config apply</code> sets RetroArch's.",
     when: { platform: ["android"] },
     items: [
-      {
-        system: "Most older systems", emulator: "RetroArch", when: { systems: RETROARCH_SYSTEMS }, proxy: true,
-        install: OBTAINIUM("RetroArch (AArch64)"),
-        settings: [
-          ["Settings > User > Accounts > RetroAchievements > Username", "your RetroAchievements username"],
-          ["Settings > User > Accounts > RetroAchievements > Password", "your RetroAchievements password"],
-          ["Settings > Achievements > Achievements", "on"],
-          ["Settings > Achievements > Hardcore Mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
-        ],
-      },
-      { system: "PlayStation", emulator: "DuckStation", when: { systems: ["psx"] }, install: OBTAINIUM("DuckStation") },
+      { system: "Most older systems", emulator: "RetroArch", when: { systems: RETROARCH_SYSTEMS }, proxy: true },
+      { system: "PlayStation", emulator: "DuckStation", when: { systems: ["psx"] } },
       {
         system: "PSP", emulator: "PPSSPP Gold", when: { systems: ["psp"] }, proxy: true,
-        install: PLAY_STORE("PPSSPP Gold"),
         settings: [
           ["Settings > System > Memory Stick folder", "the SD card's root", "PPSSPP keeps its saves, states and settings in PSP/ there, so they stay on the card."],
           ["Settings > Tools > RetroAchievements", "log in with your RetroAchievements username and password"],
           ["Settings > Tools > RetroAchievements > Hardcore Mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
         ],
       },
-      { system: "Nintendo 64", emulator: "M64Plus FZ Pro", when: { systems: ["n64"] }, install: PLAY_STORE("M64Plus FZ Pro") },
+      { system: "Nintendo 64", emulator: "M64Plus FZ Pro", when: { systems: ["n64"] } },
       {
         system: "Dreamcast, Naomi, Atomiswave", emulator: "Flycast", when: { systems: ["dreamcast", "naomi", "atomiswave"] }, proxy: true,
-        install: OBTAINIUM("Flycast"),
         settings: [
           ["Settings > General > Enable RetroAchievements", "on"],
           ["Settings > General > Username", "your RetroAchievements username"],
@@ -1499,14 +1486,10 @@ const SECTIONS = [
           ["Settings > General > Hardcore Mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
         ],
       },
-      {
-        system: "Dreamcast", emulator: "Redream", when: { tier: ["psp-n64-dc"] },
-        install: PLAY_STORE("Redream") + "<p>Faster than Flycast on this device's weaker chip; use it for demanding games.</p>",
-      },
-      { system: "Saturn", emulator: "Yaba Sanshiro 2 Pro", when: { systems: ["saturn"] }, install: PLAY_STORE("Yaba Sanshiro 2 Pro") },
+      { system: "Dreamcast", emulator: "Redream", when: { tier: ["psp-n64-dc"] } },
+      { system: "Saturn", emulator: "Yaba Sanshiro 2 Pro", when: { systems: ["saturn"] } },
       {
         system: "GameCube, Wii", emulator: "Dolphin", when: { systems: ["gc", "wii"] }, proxy: true,
-        install: OBTAINIUM("Dolphin Emulator"),
         settings: [
           ["Settings > Config > RetroAchievements > Username", "your RetroAchievements username"],
           ["Settings > Config > RetroAchievements > Password", "your RetroAchievements password", "Then tap Log In."],
@@ -1516,7 +1499,6 @@ const SECTIONS = [
       },
       {
         system: "PlayStation 2", emulator: "ARMSX2", when: { systems: ["ps2"] }, proxy: true,
-        install: OBTAINIUM("ARMSX2"),
         settings: [
           ["Menu > RetroAchievements", "sign in with your RetroAchievements username and password"],
           ["Menu > RetroAchievements > Enable RetroAchievements", "on"],
@@ -1524,12 +1506,11 @@ const SECTIONS = [
           ["Setup > Data folder", "Custom → the SD card's PS2 folder", "Copy an existing memcards folder there first, but not a file card named mcd001.ps2 (slot 1 stays the folder card sync-roms made); slot 2 (mcd002.ps2) is a normal file card and syncs whole, the newest copy winning. config apply shares PS2/memcards over Syncthing."],
         ],
       },
-      { system: "Switch", emulator: "Eden", when: { systems: ["switch"] }, install: OBTAINIUM("Eden") },
-      { system: "PS Vita", emulator: "Vita3K", when: { systems: ["psvita"] }, install: OBTAINIUM("Vita3K") },
-      { system: "Nintendo 3DS", emulator: "Azahar", when: { systems: ["3ds", "n3ds"], dualscreen: [true] }, install: OBTAINIUM("Azahar") },
+      { system: "Switch", emulator: "Eden", when: { systems: ["switch"] } },
+      { system: "PS Vita", emulator: "Vita3K", when: { systems: ["psvita"] } },
+      { system: "Nintendo 3DS", emulator: "Azahar", when: { systems: ["3ds", "n3ds"], dualscreen: [true] } },
       {
         system: "Nintendo DS", emulator: "WatermelonDS", when: { systems: ["nds"], dualscreen: [true] }, proxy: true,
-        install: OBTAINIUM("WatermelonDS"),
         settings: [
           ["Settings > RetroAchievements > Login with RetroAchievements", "log in with your RetroAchievements account"],
           ["Settings > RetroAchievements > Enable RetroAchievements", "on"],
@@ -1537,7 +1518,7 @@ const SECTIONS = [
           ["Settings > RetroAchievements > Offline achievements provider", "RAOfflineProxy", "Instead of the built-in one."],
         ],
       },
-      { system: "Nintendo DS", emulator: "DraStic", when: { systems: ["nds"], device: ["magicx-zero40"] }, install: PLAY_STORE("DraStic") },
+      { system: "Nintendo DS", emulator: "DraStic", when: { systems: ["nds"], device: ["magicx-zero40"] } },
     ],
   },
   {
@@ -1830,7 +1811,7 @@ function render() {
   let n = 0;
   document.getElementById("toc").innerHTML = shown.map(s => `<a href="#${s.id}">${esc(s.title)}</a>`).join("");
   document.getElementById("steps").innerHTML = shown.map(s => {
-    const items = s.items.filter(i => matches(i.when, ctx));
+    const items = s.items.filter(i => matches(i.when, ctx) && (s.id !== "emulators" || (i.settings && i.settings.length)));
     const ref = !["flash", "install", "home", "raofflineproxy", "raofflineproxy-knulli", "raofflineproxy-rocknix", "raofflineproxy-app"].includes(s.id);
     let body;
     if (!items.length) {
@@ -1840,8 +1821,7 @@ function render() {
         <details class="emu">
           <summary><span class="sys">${esc(e.system)}</span>${tagsFor(e.when)}<span class="emu-name">${esc(e.emulator)}</span></summary>
           <div class="body">
-            <div class="label">Install from</div><div>${e.install}</div>
-            ${e.settings && e.settings.length ? `<div class="label">Settings</div>${settingsTable(e.settings)}` : ""}
+            ${settingsTable(e.settings)}
           </div>
         </details>`).join("");
     } else {
