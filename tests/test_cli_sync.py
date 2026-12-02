@@ -1673,18 +1673,23 @@ class SyncSmokeTest(DataDir):
             self.assertIn("N: skipped, no ScummVM id", self.out.getvalue())
             self.assertFalse(os.path.exists(os.path.join(card, "Roms", "SCUMMVM", "N.zip")))
 
-    def scummvm_sync(self, device, bad=1):
-        """(code, stderr) of a knulli sync with `bad` picked ScummVM games the release can't run."""
+    def scummvm_sync(self, device, bad=1, unknown=False):
+        """(code, stderr) of a knulli sync with `bad` picked ScummVM games the release can't run (and, with unknown, a
+        picked zip with no games.json entry)."""
         root = storage_tags(self, None)
         zips = {f"Bad{i}.zip": {"version": "v", "id": f"a:bad{i}", "size": 1} for i in range(bad)}
         for i, z in enumerate(zips):
             os.makedirs(os.path.join(root, "scummvm"), exist_ok=True)
             with zipfile.ZipFile(os.path.join(root, "scummvm", z), "w") as zf:
                 zf.writestr(f"Bad{i}/v/data.dat", "d")
+        picked = list(zips)
+        if unknown:
+            touch(os.path.join(root, "scummvm", "N.zip"), b"zip")
+            picked.append("N.zip")
         inventory.reset()
         layouts = {"knulli": {"label": "Knulli", "roms_dir": "roms", "bios_dir": "bios"}}
         svm = {"name": "ScummVM", "bucket": "scummvm", "folders": {"knulli": "scummvm"}, "versions": {"knulli": "2.9.0"},
-               "bios": {"files": []}, "games": [{"bucket": f"scummvm/{z}"} for z in zips]}
+               "bios": {"files": []}, "games": [{"bucket": f"scummvm/{z}"} for z in picked]}
         patches = ((store, {"load_manifest": lambda names=(): {**MANIFEST, "layouts": layouts, "systems": [svm]}, "load_cards": REAL_LOAD_CARDS}),
                    (s3, {"list_sizes": REAL_LIST_SIZES}),
                    (usersettings, {"apply_settings": lambda: None}),
@@ -1707,6 +1712,12 @@ class SyncSmokeTest(DataDir):
         err = self.scummvm_sync({"id": "d", "name": "D", "systems": ["scummvm"], "note": ""}, bad=8)
         self.assertEqual(err.count("can't run it"), 5)
         self.assertIn("… and 3 more this card's ScummVM (2.9.0) can't run", err)
+
+    def test_a_pick_with_no_entry_gets_only_the_no_id_note(self):
+        err = self.scummvm_sync({"id": "d", "name": "D", "systems": ["scummvm"], "note": ""}, unknown=True)
+        self.assertIn("Bad0: this card's ScummVM (2.9.0) can't run it", err)
+        self.assertNotIn("N: this card's ScummVM", err)
+        self.assertIn("N: skipped, no ScummVM id", self.out.getvalue())
 
     def test_a_full_card_gets_no_scummvm_warning(self):
         self.assertNotIn("can't run", self.scummvm_sync(None))

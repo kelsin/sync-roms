@@ -1292,6 +1292,12 @@ def sync_card(args):
         """Whether the system's games are unpacked on this card rather than copied as zips (ScummVM)."""
         return s["bucket"] == scummvm_games.BUCKET and layout_name in scummvm_unpack.LAYOUTS
 
+    def scummvm_entry(key):
+        """The key's games.json entry when it can be unpacked (a version and an id), else None."""
+        entry = scummvm_entries().get(key.split("/", 1)[1])
+        ok = isinstance(entry, dict) and isinstance(entry.get("version"), str) and isinstance(entry.get("id"), str)
+        return entry if ok else None
+
     def unpacked_where(s, keys):
         """{key: (data folder, .scummvm file)} of the keys, for a system whose games are unpacked, else None."""
         if not unpacks(s):
@@ -1529,7 +1535,8 @@ def sync_card(args):
     rom_jobs, missing, extras, moved, renames = [], [], [], set(), []
     for s in chosen:  # picked ScummVM games this card's release can't run still sync, with a warning
         if s["bucket"] == scummvm_games.BUCKET and device is not None:  # a Full card hides and warns of nothing
-            cant = sorted(scummvm_compat.hidden(layout_name, available(s), set()))
+            cant = sorted(k for k in scummvm_compat.hidden(layout_name, available(s), set())
+                          if not unpacks(s) or scummvm_entry(k))  # no entry: the "no ScummVM id" note says so
             for key in cant[:5]:
                 ui.warn(f"{names.title(key)}: this card's ScummVM ({scummvm_compat.release(layout_name)}) can't run it")
             if len(cant) > 5:
@@ -1553,8 +1560,8 @@ def sync_card(args):
             moved.update(downloads.hide_discs(dest, disc_dir, disc_keys, args.dry_run))
         for key in wanted:
             if key in have and unpacks(s):
-                entry = scummvm_entries().get(key.split("/", 1)[1])
-                if isinstance(entry, dict) and isinstance(entry.get("version"), str) and isinstance(entry.get("id"), str):
+                entry = scummvm_entry(key)
+                if entry:
                     unpack_games_found.append((key, entry, dest))
                 else:
                     no_entry.append(key)
