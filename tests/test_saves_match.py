@@ -59,6 +59,10 @@ class Match(unittest.TestCase):
         found = Found("ppsspp", ("psp",), ids=("NOPE1",))
         self.assertEqual(self.run_name(found), ("psp", "NOPE1", None))
 
+    def test_stem_without_rom_keeps_its_stem(self):
+        found = Found("watermelonds", ("nds",), stem="Homebrew")  # WatermelonDS: no ids, no title
+        self.assertEqual(self.run_name(found), ("nds", "Homebrew", None))
+
     def test_lists_loaded_once(self):
         found = Found("ppsspp", ("psp",), ids=("A1", "B2"))
         with mock.patch.object(inventory, "files", return_value={}) as files, \

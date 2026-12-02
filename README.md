@@ -253,7 +253,7 @@ For one command:
 | `--set-credentials` | `scrape` | Ask for your ScreenScraper username and password and save them in `settings.json` |
 | `--full` | `cache update` | List every folder and stat every file of a storage folder |
 | `--retroarch DIR` | `saves stash`, `saves apply` | Read or write RetroArch's saves and states in `DIR` instead of a mounted card's RetroArch folder |
-| `--user NAME` | `site publish` | The site folder to publish to, `collections/NAME/` (lowercase letters, digits, `-` and `_`), instead of your login name |
+| `--user NAME` | `site publish`, `saves stash`, `saves apply`, `saves manage` | The site folder to publish to, `collections/NAME/`, or the user whose saves to use, `saves/NAME/` in storage (lowercase letters, digits, `-` and `_`), instead of your login name |
 | `--no-wait` | `site publish` | Don't wait, after the push, for GitHub Pages to deploy the page |
 | `--out DIR` | `themes build` | Build into `DIR/<theme name>` (replaced) instead of the cache |
 | `--count N` | `download pico8` | Stop after N carts to add or upgrade |

@@ -1987,8 +1987,9 @@ def build_parser():
     svsub = saves.add_subparsers(dest="action", required=True)
     for name, fn in (("stash", saves_stash), ("apply", saves_apply)):
         p = svsub.add_parser(name, allow_abbrev=False); common(p, card=False); p.add_argument("card", nargs="?")
-        p.add_argument("--retroarch", metavar="DIR"); p.set_defaults(fn=fn)
-    p = svsub.add_parser("manage", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=saves_manage)
+        p.add_argument("--retroarch", metavar="DIR"); p.add_argument("--user", metavar="NAME"); p.set_defaults(fn=fn)
+    p = svsub.add_parser("manage", allow_abbrev=False); common(p, card=False); p.add_argument("--user", metavar="NAME")
+    p.set_defaults(fn=saves_manage)
     p = svsub.add_parser("serials", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=saves_serials)
 
     p = sub.add_parser("layouts", allow_abbrev=False); common(p, card=False); p.add_argument("layout_id", nargs="?"); p.add_argument("--json", action="store_true"); p.set_defaults(fn=layouts_cmd)

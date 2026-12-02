@@ -47,8 +47,8 @@ def _stem(key):
 
 
 def name(found):
-    """`(system, game, key)` of the Found: the storage ROM it belongs to, else its first system with its title or id and
-    no key."""
+    """`(system, game, key)` of the Found: the storage ROM it belongs to, else its first system with its title, id or
+    stem (WatermelonDS has only that) and no key."""
     if found.stem:
         for system in found.systems:
             key = stems(system).get(found.stem)
@@ -67,7 +67,7 @@ def name(found):
             stem = serials.lookup(system, found_id, set(roms))
             if stem:
                 return system, stem, roms.get(stem)
-    return found.systems[0], found.title or found.ids[0], None
+    return found.systems[0], found.title or (found.ids[0] if found.ids else found.stem), None
 
 
 def group(founds):

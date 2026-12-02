@@ -315,7 +315,7 @@ def _manage(rows, systems, dry_run):
                            picker.Column("core", "Core", True), picker.Column("missing", "Missing"),
                            picker.Column("note", "Note")],
             extra_values=lambda i, col: _values(rows[i], col))
-        kwargs = cols.kwargs([_extras(r) for r in rows])
+        kwargs = {**cols.kwargs([_extras(r) for r in rows]), "sort": saves.NAME_SORT}
         for r, cells in zip(rows, kwargs["extras"]):
             if r["unreadable"]:  # no known system or game: nothing to show or look up
                 cells[:2] = [("", "dim"), ("", "dim")]
