@@ -2,11 +2,7 @@
 
 Interactive script that downloads ROMs and the BIOS files they need from your storage (an S3 bucket or a folder) into local folders. Files you already have (same size) are skipped, so re-running it only fetches what's new or missing.
 
-The first run asks where storage is and saves the answer in `settings.json` in the [data folder](https://github.com/kelsin/sync-roms/wiki/Commands#data-folder):
-
-- **A bucket name** is saved as `bucket`. It then asks for an optional custom S3 endpoint URL (blank for AWS), saved as `endpoint`, for S3-compatible storage such as MinIO or Cloudflare R2 (requests then use path-style addressing).
-- **An absolute folder path** (a mounted network share, `/Volumes/roms`, or `~/roms`) is saved as `root` and replaces the bucket and AWS entirely, with the same layout (`<system>/…`, `BIOS/…`, `scrapes/…`). An answer with a `/` (other than `s3://…`) or naming an existing folder is a folder, never a bucket name.
-- **With no terminal to ask on**, set `ROMS_BUCKET` or `ROMS_ROOT` (or pass `--bucket` or `--root`).
+Setup and first run: see [Getting started](https://github.com/kelsin/sync-roms/wiki/Getting-started).
 
 ## Documentation
 

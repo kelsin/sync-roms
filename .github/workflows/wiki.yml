@@ -25,7 +25,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           if ! git clone --quiet "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.wiki.git" /tmp/wiki 2>/dev/null; then
-            echo "::error::The wiki repo doesn't exist yet: save any page once in the wiki UI (Wiki tab → Create the first page), then re-run this workflow"
+            echo "::error::Couldn't clone the wiki repo. Enable Wikis (Settings → Features) and save any page once in the wiki UI (Wiki tab → Create the first page), then re-run this workflow"
             exit 1
           fi
           rsync -a --delete --exclude .git wiki/ /tmp/wiki/
