@@ -487,6 +487,20 @@ class GamesFirst(unittest.TestCase):
 
 
 class SettingsMenu(unittest.TestCase):
+    def test_settings_menu_toggles_the_es_de_main_menu_row(self):
+        collection = {"name": "Favs", "games": []}
+        answers, labels, states = iter([3, 3, None]), [], []
+
+        def fake(title, rows, **k):
+            labels.append(rows[3])
+            states.append(collection.get("esde_main"))
+            return next(answers)
+        with mock.patch.object(picker, "filter_list", fake):
+            collectionedit.settings_menu(collection)
+        self.assertEqual(labels, ["🏠 ES-DE main menu: no", "🏠 ES-DE main menu: yes", "🏠 ES-DE main menu: no"])
+        self.assertEqual(states, [None, True, None])
+        self.assertNotIn("esde_main", collection)
+
     def run_menu(self, collection, picks, answers=(), others=()):
         seen = []
 
