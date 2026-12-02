@@ -76,27 +76,18 @@ def scan(base, layout, systems):
     return games, skipped
 
 
-def is_pickles(stash):
-    """Whether a stash was made from Pickles files (its files record their ROM dir)."""
-    return any("rel" in f for f in stash["files"])
-
-
-def stash_rel(stash):
-    """The ROM dir of a Pickles stash (one per stash), None for a RetroArch one."""
-    return next((f["rel"] for f in stash["files"] if "rel" in f), None)
-
-
-def plan_apply(stash, base, layout, system, core):
-    """[(src, dst, "new" | "same" | "differs")] for copying a Pickles stash's files to the same relative paths on
-    the card."""
+def plan_apply(stash, base, layout):
+    """[(src, dst, "new" | "same" | "differs")] for copying a Pickles stash's files (each `rel` under stash["dir"],
+    with its `core` and `pickles_rel` ROM dir) to the paths they were stashed from on the card."""
     root = _root(base, layout)
     plan = []
     for f in stash["files"]:
-        rel = [p for p in f.get("rel", "").split("/") if p]
+        rel = [p for p in f.get("pickles_rel", "").split("/") if p]
+        name = f["rel"].rsplit("/", 1)[-1]
         if f["kind"] == "save":
-            folder = os.path.join(root, "sram", core, *rel)
+            folder = os.path.join(root, "sram", f["core"], *rel)
         else:
-            folder = os.path.join(root, "state", core, *rel, stash["game"])
-        src, dst = os.path.join(stash["dir"], f["name"]), os.path.join(folder, f["name"])
+            folder = os.path.join(root, "state", f["core"], *rel, stash["game"])
+        src, dst = os.path.join(stash["dir"], *f["rel"].split("/")), os.path.join(folder, name)
         plan.append((src, dst, saves.file_state(src, dst)))
     return plan

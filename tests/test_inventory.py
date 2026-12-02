@@ -584,6 +584,14 @@ class PatchTest(helpers.StorageFolder):
         inventory.reset()
         self.assertNotIn("gba/z.zip", inventory.files("gba/"))
 
+    def test_relist_replaces_prefix(self):
+        self.build()
+        os.remove(os.path.join(self.root.name, "gba/a.zip"))  # behind the cache's back
+        self.put("gba/new.zip", 4)
+        inventory.relist("gba/")
+        self.assertEqual(inventory.files("gba/"), {"gba/b.zip": 2, "gba/new.zip": 4})
+        self.assertEqual(inventory.files("BIOS/"), {"BIOS/x.bin": 3})
+
     def test_a_rewrite_drops_a_known_etag(self):
         self.build()
         inventory.current().etags["gba/a.zip"] = '"aa"'

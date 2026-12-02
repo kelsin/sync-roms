@@ -138,6 +138,14 @@ class AndroidTest(unittest.TestCase):
         self.assertIn("RetroArch is open on Retroid Pocket Nova: save in-game, close it, then run again",
                       err.getvalue())
 
+    def test_wait_closed_names_the_emulator(self):
+        out = io.StringIO()
+        with mock.patch.object(android, "running", side_effect=[True, False]), \
+                mock.patch.object(android.ui, "has_terminal", return_value=True), \
+                mock.patch.object(android.ui, "confirm", return_value=True), contextlib.redirect_stdout(out):
+            android.wait_closed("S", "org.dolphinemu.dolphinemu")
+        self.assertIn("Dolphin is open on the device: save in-game, then close Dolphin on the device.", out.getvalue())
+
 
 NOVA = adb.Device("S1", "device", "Retroid Pocket Nova")
 VOL = "6AF3-53E9"
@@ -330,6 +338,7 @@ class FakeDevice:
         test.addCleanup(tmp.cleanup)
         self.root = tmp.name
         self.calls = []
+        self.packages = ""  # what `pm list packages` prints
         self.fail_push = set()
         self.drop = set()
 
@@ -358,6 +367,8 @@ class FakeDevice:
             shutil.copyfile(args[1], self.real(args[2]))
             return ""
         words = shlex.split(args[1])
+        if words[:3] == ["pm", "list", "packages"]:
+            return self.packages
         if words[0] == "sh" and "for f; do" in words[2]:
             roms = words[4]
             return "".join(os.path.join(d, f)[len(self.root):] + "\n"
@@ -385,7 +396,7 @@ class SessionTest(unittest.TestCase):
         self.folders = android.Folders("/storage/emulated/0/RetroArch/saves", "/storage/emulated/0/RetroArch/states",
                                        True, True)
         self.order = []
-        for target, name, value in ((adb, "run", self.dev.run), (android, "retroarch_package", lambda s: "com.ra"),
+        for target, name, value in ((adb, "run", self.dev.run), (android, "retroarch_package", lambda s, **k: "com.ra"),
                                     (android, "read_folders", lambda s, p: self.folders),
                                     (android, "wait_closed", lambda s, p: self.order.append("wait"))):
             p = mock.patch.object(target, name, side_effect=value)
@@ -463,14 +474,56 @@ class SessionTest(unittest.TestCase):
         real = self.dev.run
         with mock.patch.object(adb, "run", side_effect=lambda *a, **k: (self.order.append(a[0]), real(*a, **k))[1]):
             self.open()
-        self.assertEqual(self.order[0], "wait")
         self.assertIn("pull", self.order)
+        self.assertLess(self.order.index("wait"), self.order.index("pull"))
 
     def test_lost_connection_at_saves_check_raises(self):
         self.dev.drop.add(self.folders.saves)
         with self.assertRaises(adb.AdbError):
             self.open()
         self.assertFalse(any(c[0] == "pull" for c in self.dev.calls))
+
+    DOLPHIN = "/storage/emulated/0/Android/data/org.dolphinemu.dolphinemu/files"
+
+    def test_open_session_pulls_installed_emulators(self):
+        self.dev.packages = "package:com.ra\npackage:org.dolphinemu.dolphinemu\n"
+        self.dev.put(f"{self.DOLPHIN}/GC/USA/Card A/x.gci", b"gci")
+        self.dev.put(f"{self.DOLPHIN}/Config/Dolphin.ini", b"ini")  # not in PULL
+        self.dev.put(f"/storage/{VOL}/PSP/SAVEDATA/UCUS98712/DATA.BIN", b"psp")  # PPSSPP isn't installed
+        s = self.open()
+        local = os.path.join(s.base, "emulators", "dolphin")
+        self.assertEqual(s.emulators, {"dolphin": local})
+        with open(os.path.join(local, "GC", "USA", "Card A", "x.gci"), "rb") as f:
+            self.assertEqual(f.read(), b"gci")
+        self.assertFalse(os.path.exists(os.path.join(local, "Config")))
+        self.assertFalse(os.path.exists(os.path.join(s.base, "emulators", "ppsspp")))
+        self.assertEqual(sum(c[:2] == ("shell", "pm list packages") for c in self.dev.calls), 1)
+
+    def test_open_session_waits_for_each_emulator_before_pulling_it(self):
+        self.dev.packages = "package:com.ra\npackage:org.dolphinemu.dolphinemu\n"
+        self.dev.put(f"{self.DOLPHIN}/GC/USA/Card A/x.gci", b"gci")
+        real = self.dev.run
+        with mock.patch.object(adb, "run", side_effect=lambda *a, **k: (self.order.append(a[:3]), real(*a, **k))[1]), \
+                mock.patch.object(android, "wait_closed", side_effect=lambda s, p: self.order.append(("wait", p))):
+            self.open()
+        pulls = [i for i, c in enumerate(self.order) if c[0] == "pull" and self.DOLPHIN in c[2]]
+        self.assertTrue(pulls)
+        self.assertLess(self.order.index(("wait", "org.dolphinemu.dolphinemu")), pulls[0])
+
+    def test_open_session_skips_emulator_without_its_folder(self):
+        self.dev.packages = "package:org.dolphinemu.dolphinemu\n"
+        s = self.open()
+        self.assertEqual(s.emulators, {})
+
+    def test_remote_maps_emulator_paths(self):
+        self.dev.packages = "package:org.dolphinemu.dolphinemu\n"
+        self.dev.put(f"{self.DOLPHIN}/GC/USA/Card A/x.gci", b"gci")
+        s = self.open()
+        local = os.path.join(s.base, "emulators", "dolphin", "GC", "USA", "Card A", "x.gci")
+        self.assertEqual(s.remote(local), f"{self.DOLPHIN}/GC/USA/Card A/x.gci")
+        ra = os.path.join(s.retroarch_dir, "saves", "Gambatte", "A.srm")
+        self.assertEqual(s.packages([local, ra]), {"org.dolphinemu.dolphinemu", "com.ra"})
+        self.assertEqual(s.packages([ra]), {"com.ra"})
 
     def test_close_removes_temp(self):
         s = android.open_session(self.target, self.layout, "esde", self.systems)

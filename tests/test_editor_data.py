@@ -170,7 +170,7 @@ class Hints(unittest.TestCase):
         for key in "fxasSFDK":
             self.assertTrue(any(line.startswith(key + " ") for line in lines), key)
         lines = picker.help_lines(True, saves_manage.HINT, key_help=saves_manage.KEY_HELP)
-        for key in ("Space/Tab", "Enter", "w", "m", "p", "d", "Esc"):
+        for key in ("Space/Tab", "Enter", "m", "d", "Esc"):
             self.assertTrue(any(line.startswith(key + " ") for line in lines), key)
         for hint, keys, select_all in ((cardedit.COLLECTION_GAMES_HINT, cardedit.COLLECTION_GAMES_KEYS, True),
                                        (cardedit.ALL_GAMES_HINT, cardedit.ALL_GAMES_KEYS, False)):
