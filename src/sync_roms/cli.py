@@ -35,6 +35,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
+    "exo": ("import PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
     "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
@@ -311,6 +312,19 @@ TOPICS = {
   so a sync stops asking for it, and takes the card off the needed list; --undo forgets that.
   needed lists every port waiting for game data (title, instructions, where in storage to put the
   files, the cards), and drops the ones storage now has data for. Neither takes --dry-run.
+""",
+    "exo": """
+  sync-roms exo import PATH [--dry-run] [--yes]
+      put an eXoDOS pack's games in storage, each with a DOSBox Pure config
+
+  PATH is the pack's root, the folder holding eXo/eXoDOS/ (the game zips) and
+  Content/!DOSmetadata.zip (each game's DOSBox config); the pack is only read. Each zip goes to
+  dos/ unchanged, and its config, converted for DOSBox Pure, to os/dosbox/conf/<zip name>.conf. A
+  zip with no config, or one that can't be converted, still goes up without one; the report lists
+  them, and the approximate conversions. Zips storage already has at the same size and configs with
+  the same text are skipped, so a rerun picks up where an interrupted one stopped. It asks once
+  before uploading (--yes answers it; without a terminal and --yes it exits 2), then offers to
+  scrape the new games (`scrape dos --all` and `scrape art`). --dry-run stops after the report.
 """,
     "flash": """
   sync-roms flash [--dry-run]                 write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image

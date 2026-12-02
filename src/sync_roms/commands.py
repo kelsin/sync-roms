@@ -17,7 +17,7 @@ from . import bezels, budget, cardedit, cardshare, collection_import, collection
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
-COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "mirror", "games", "tags", "collections", "site", "themes", "download", "ports", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "config", "doctor", "guide", "check", "scrape", "refresh", "completion"}
+COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "mirror", "games", "tags", "collections", "site", "themes", "download", "ports", "exo", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "config", "doctor", "guide", "check", "scrape", "refresh", "completion"}
 SCRAPE_ACTIONS = ("match", "review", "missing", "art", "clean")
 LITERAL = frozenset()  # the values after `scrape match` that start with a dash: values, never options
 
@@ -1626,6 +1626,11 @@ def ports_needed(args):
     return portmaster_needed.needed_command()
 
 
+def exo_import_cmd(args):
+    from . import exo_import
+    return exo_import.import_command(args)
+
+
 def saves_stash(args):
     from . import saves
     return saves.stash_command(args)
@@ -1945,6 +1950,10 @@ def build_parser():
     p = psub.add_parser("done", allow_abbrev=False); common(p, card=False); p.add_argument("card_name", metavar="CARD")
     p.add_argument("ports", nargs="+", metavar="PORT"); p.add_argument("--undo", action="store_true"); p.set_defaults(fn=ports_done)
     p = psub.add_parser("needed", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=ports_needed)
+
+    exo = sub.add_parser("exo", add_help=False, allow_abbrev=False)
+    esub = exo.add_subparsers(dest="action", required=True)
+    p = esub.add_parser("import", allow_abbrev=False); common(p, card=False); p.add_argument("path", metavar="PATH"); p.set_defaults(fn=exo_import_cmd)
 
     p = sub.add_parser("flash", add_help=False, allow_abbrev=False); common(p, card=False); p.set_defaults(fn=flash_cmd)
     p = sub.add_parser("format", add_help=False, allow_abbrev=False); common(p, card=False); p.set_defaults(fn=format_cmd)
