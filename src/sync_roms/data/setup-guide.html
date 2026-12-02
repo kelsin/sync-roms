@@ -1486,10 +1486,16 @@ const SECTIONS = [
       },
       { system: "Switch", emulator: "Eden", when: { systems: ["switch"] } },
       { system: "PS Vita", emulator: "Vita3K", when: { systems: ["psvita"] } },
-      { system: "Nintendo 3DS", emulator: "Azahar", when: { systems: ["3ds", "n3ds"], dualscreen: [true] } },
+      {
+        system: "Nintendo 3DS", emulator: "Azahar", when: { systems: ["3ds", "n3ds"], dualscreen: [true] },
+        settings: [
+          ["User folder", "the SD card's 3DS folder", "Azahar keeps its saves, states and settings there, so they stay on the card."],
+        ],
+      },
       {
         system: "Nintendo DS", emulator: "WatermelonDS", when: { systems: ["nds"], dualscreen: [true] }, proxy: true,
         settings: [
+          ["Data folder", "the SD card's NDS folder", "WatermelonDS keeps its saves, states and settings there, so they stay on the card."],
           ["Settings > RetroAchievements > Login with RetroAchievements", "log in with your RetroAchievements account"],
           ["Settings > RetroAchievements > Enable RetroAchievements", "on"],
           ["Settings > RetroAchievements > Hardcore mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],

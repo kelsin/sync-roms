@@ -26,7 +26,7 @@ def is_android(entry):
     return entry.get("layout") == "esde" and entry.get("device") != "windows-pc"
 
 
-CARD_DIRS = ("PSP", "PS2")  # PPSSPP's and ARMSX2's data folders, at the root of an Android card
+CARD_DIRS = ("PSP", "PS2", "3DS", "NDS")  # PPSSPP's, ARMSX2's, Azahar's and WatermelonDS's data folders, at the root of an Android card
 
 
 def card_dirs(device_id, layout_name, guest):
