@@ -76,16 +76,6 @@ def scan(base, layout, systems):
     return games, skipped
 
 
-def is_pickles(stash):
-    """Whether a stash was made from Pickles files (its files record their ROM dir)."""
-    return any("rel" in f for f in stash["files"])
-
-
-def stash_rel(stash):
-    """The ROM dir of a Pickles stash (one per stash), None for a RetroArch one."""
-    return next((f["rel"] for f in stash["files"] if "rel" in f), None)
-
-
 def plan_apply(stash, base, layout):
     """[(src, dst, "new" | "same" | "differs")] for copying a Pickles stash's files (each `rel` under stash["dir"],
     with its `core` and `pickles_rel` ROM dir) to the paths they were stashed from on the card."""

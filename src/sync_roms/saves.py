@@ -3,7 +3,6 @@ android, with its standalone emulators' saves): reading them, stashing them in s
 (`saves stash` and `saves apply`)."""
 import datetime
 import filecmp
-import json
 import os
 import re
 import shutil
@@ -12,7 +11,6 @@ from . import adb, android, muos_saves, picker, s3, store, ui
 from .saves_emulators import EMULATORS
 
 STATE = re.compile(r"^(?P<stem>.+)\.state(\d+|\.auto)?$")
-STASH_KEYS = ("system", "game", "card", "layout", "core", "stashed", "files")
 
 
 def classify(name):
@@ -208,79 +206,6 @@ def scan(base, layout_name, layout, systems, retroarch_dir=None):
     return games, skipped
 
 
-def stash_root():
-    """Folder holding every stash."""
-    return os.path.join(store.data_dir(), "saves")
-
-
-def write_stash(card, layout_name, system, stem, core, entries, now=None, dry_run=False):
-    """Copy entries into a new stash folder for the game and write its stash.json; returns the folder."""
-    now = (now or datetime.datetime.now()).replace(microsecond=0)
-    base = os.path.join(stash_root(), system, stem, f"{now.strftime('%Y%m%d-%H%M%S')}-{card}")
-    path, n = base, 1
-    while os.path.exists(path):
-        n += 1
-        path = f"{base}-{n}"
-    if dry_run:
-        return path
-    os.makedirs(path)
-    for e in entries:
-        shutil.copy2(e["path"], os.path.join(path, e["name"]))
-    store.write_json(os.path.join(path, "stash.json"),
-                     {"system": system, "game": stem, "card": card, "layout": layout_name, "core": core,
-                      "stashed": now.isoformat(), "files": [_file(e) for e in entries]},
-                     **store.PRETTY)
-    return path
-
-
-def _file(entry):
-    """An entry as stash.json lists it; a Pickles one (muOS) also keeps its ROM dir and core."""
-    f = {"name": entry["name"], "kind": entry["kind"]}
-    if "rel" in entry:
-        f.update(rel=entry["rel"], core=entry["core"])
-    return f
-
-
-def _unsafe(name):
-    return name in ("", ".", "..") or any(c and c in name for c in ("/", os.sep, os.altsep))
-
-
-def _bad_pickles(data):
-    """Whether a stash's Pickles paths (each file's `rel`, its core) could leave the card's Pickles folder."""
-    rels = [f["rel"] for f in data["files"] if "rel" in f]
-    if not rels:
-        return False
-    return not isinstance(data["core"], str) or _unsafe(data["core"]) or _unsafe(data["game"]) \
-        or any(not isinstance(r, str) or os.path.isabs(r) or "\\" in r
-               or any(_unsafe(p) for p in r.split("/") if p) for r in rels)
-
-
-def load_stashes(systems=None):
-    """Every readable stash as {"dir", **stash.json}, optionally only of those system ids; by game, then newest."""
-    out = []
-    for dirpath, _, files in os.walk(stash_root()):
-        if "stash.json" not in files:
-            continue
-        try:
-            with open(os.path.join(dirpath, "stash.json"), encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError):
-            continue
-        if not isinstance(data, dict) or any(k not in data for k in STASH_KEYS):
-            continue
-        if not all(isinstance(data[k], str) for k in ("game", "system", "stashed")) \
-                or not isinstance(data["files"], list) \
-                or any(not isinstance(f, dict) or not isinstance(f.get("name"), str)
-                       or any(c and c in f["name"] for c in ("/", os.sep, os.altsep)) for f in data["files"]) \
-                or _bad_pickles(data):
-            continue
-        if systems is None or data["system"] in systems:
-            out.append({"dir": dirpath, **data})
-    out.sort(key=lambda s: s["stashed"], reverse=True)
-    out.sort(key=lambda s: (store.sort_key(s["game"]), s["system"]))
-    return out
-
-
 def target_dir(base, layout_name, layout, system, kind, core, retroarch_dir=None):
     """Folder on the card for a file of this kind; ValueError when the path needs a core and there is none."""
     template = layout["retroarch"]["saves" if kind == "save" else "states"]
@@ -425,12 +350,9 @@ def _states_note(cores):
         print(ui.yellow("⚠️  States only load in the core they were made with"))
 
 
-def _rel_prefix(entry):
-    """"<ROM dir>/" of a Pickles entry with one, else "" (saves manage's file list)."""
-    return f"{entry['rel']}/" if entry.get("rel") else ""
-
-
 NAME_SORT = picker.Sort(("name", "system", "year"))  # the stash, apply and manage lists' sort, for the run
+STASH_COLUMNS = (picker.Column("from", "From"), picker.Column("stashed", "Stashed", True, descending=True),
+                 picker.Column("kinds", "Saves"), picker.Column("emulator", "Emulator", True))  # apply's and manage's
 NAMES = {"retroarch": "RetroArch", "pickles": "Pickles"}  # with each emulator module's NAME
 
 
@@ -617,13 +539,8 @@ def pick_apply(labels, extras, games, locked, notes):
     session = {}
     while True:
         cols = gamecols.GameColumns([(system, stem, None) for system, stem, _ in games],
-                                    extra_columns=[picker.Column("from", "From"),
-                                                   picker.Column("stashed", "Stashed", True, descending=True),
-                                                   picker.Column("kinds", "Saves"),
-                                                   picker.Column("emulator", "Emulator", True),
-                                                   picker.Column("found", "On card")],
-                                    extra_values=lambda i, col: extras[i][1][0].strip() if col == "stashed" else
-                                    extras[i][3][0].strip() or None if col == "emulator" else None)
+                                    extra_columns=[*STASH_COLUMNS, picker.Column("found", "On card")],
+                                    extra_values=lambda i, col: stash_value(extras[i], col))
         state = picker.filter_list("📥 Saves to apply", labels, multi=True, initial=[False] * len(labels),
                                    esc_asks=False, session=session, hint="Space toggle · Enter apply", locked=locked,
                                    locked_note=notes, **{**cols.kwargs(extras), "sort": NAME_SORT})
@@ -678,6 +595,27 @@ def _pickles_rels(stash):
     return sorted({f["pickles_rel"] for f in stash["files"] if f.get("pickles_rel")})
 
 
+def stash_label(stash):
+    """A stash's row label: its game, and on muOS its Pickles ROM dirs."""
+    rel = _pickles_rels(stash)
+    return stash["game"] + (f" · {', '.join(rel)}" if rel else "")
+
+
+def stash_cells(stash):
+    """A stash's STASH_COLUMNS cells: card, stash time, counts and emulators."""
+    return [(f"from {stash['card']}", ""), (str(stash.get("stashed", ""))[:16].replace("T", " "), "dim"),
+            (_counts([f["kind"] for f in stash["files"]]), ""), (_label(stash), "cyan")]
+
+
+def stash_value(extras, col):
+    """The sort value of a STASH_COLUMNS column from a row's padded extras (stash_cells first)."""
+    if col == "stashed":
+        return extras[1][0].strip()
+    if col == "emulator":
+        return extras[3][0].strip() or None
+    return None
+
+
 def _apply(args, user, base, card, layout_name, layout, device, catalog, session):
     from . import save_store  # save_store imports modules that import this one
     shown = session.remote if session else (lambda path: path)  # a path as the user knows it
@@ -711,13 +649,11 @@ def _apply(args, user, base, card, layout_name, layout, device, catalog, session
     locked = [not any(f["emulator"] == own_kind or f["emulator"] in set_up for f in stash["files"])
               for stash, _ in rows]
     notes = [f"{', '.join(names)} not set up on {card}" if names else "" for names in missing]
-    extras = [_pad([(f"from {stash['card']}", ""),
-               (str(stash.get("stashed", ""))[:16].replace("T", " "), "dim"),
-               (_counts([f["kind"] for f in stash["files"]]), ""), (_label(stash), "cyan"),
-               ("" if system["bucket"] in stems.get(stash["game"], ()) else "not on card", "red")])
+    extras = [_pad(stash_cells(stash) + [("" if system["bucket"] in stems.get(stash["game"], ()) else "not on card",
+                                          "red")])
               for stash, system in rows]
     rels = [_pickles_rels(stash) for stash, _ in rows]  # a game per ROM dir set on muOS
-    labels = [stash["game"] + (f" · {', '.join(rel)}" if rel else "") for (stash, _), rel in zip(rows, rels)]
+    labels = [stash_label(stash) for stash, _ in rows]
     games = [(system["bucket"], stash["game"], tuple(rel)) for (stash, system), rel in zip(rows, rels)]
     chosen = pick_apply(labels, extras, games, locked, notes)
     if not chosen:
