@@ -42,7 +42,7 @@ Every mode is a command (plain `sync-roms [CARD]` syncs a card). A command's ali
 | `scrape clean` | [remove scrapes](Scraping#cleaning-scraped-data-scrape-clean) of ROMs not in storage | |
 | `playlist [DIR]` | [fix `.m3u` playlists](Uploading-ROMs#fixing-playlists-playlist) | `playlists` |
 | `prepare [DIR]` | [unzip and convert disc images](Uploading-ROMs#preparing-disc-images-prepare) to CHD, xiso or zar | |
-| `install` | `brew install` whichever of 7z (`sevenzip`), unar and chdman (`rom-tools`) are missing, and say how to build extract-xiso and iso2zar | |
+| `install` | `brew install` whichever of 7z (`sevenzip`), unar, chdman (`rom-tools`) and aria2c (`aria2`) are missing, and say how to build extract-xiso and iso2zar | |
 | `cache [update [--full]]` | show the [storage cache](Storage-and-SD-cards#storage-cache-cache), or read all of storage into it | |
 | `storage clean` | [delete macOS's `._` and `.DS_Store` files](Storage-and-SD-cards#cleaning-macos-files-from-storage-storage-clean) from storage | |
 | `config show\|path` / `config set NAME VALUE` / `config unset NAME` / `config apply [CARD]` / `config push USER@HOST` / `config syncthing-login` | effective [settings](#settings-config) and where each came from, or the data folder's path; change or remove a setting; apply the saved settings to a spruce, Knulli or EmuDeck card or an Android device; copy the settings and collections to a SteamOS device over SSH; ask for the Syncthing web UI user and password and save the bcrypt hash as `syncthing_gui` | |

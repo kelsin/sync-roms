@@ -31,6 +31,16 @@ Storage is the `root` setting (a folder, which wins) or the `bucket` setting (wi
 - Confirm with the user before any command that deletes or overwrites storage files (`rm`, `mv`, `sync --delete`).
 - When storage is a bucket, always pass `--profile` to `aws`: `roms-readonly` by default, for anything that only reads; `roms` only when a write is actually needed. Preview a `sync` to the bucket with `--dryrun`, and add `--delete` only when explicitly asked.
 
+## Downloads
+
+Download many files with `aria2c` (installed by `sync-roms install`), never one at a time. For an archive.org item, list the URLs with `ia list` and pipe them in, straight into the storage folder:
+
+```bash
+ia list ITEM --glob='*.zip' --location | aria2c -i - -j 8 -x 2 -c --auto-file-renaming=false --file-allocation=none -d /Volumes/roms/<system>
+```
+
+Ask before starting one (file names and total size), and leave no `.aria2` files behind before a sync or upload.
+
 ## Commits and releases
 
 Use [Conventional Commits](https://www.conventionalcommits.org) for every commit and for PR titles: `<type>[scope]: <description>` (`feat`, `fix`, `refactor`, `docs`, `chore`, ...), imperative and lowercase. Merge PRs with squash so the PR title becomes the commit message on `main`.
@@ -203,7 +213,7 @@ Rules for tagged games:
 
 ### Scraped names and metadata
 
-- Editors and new game titles name MAME, FBNeo and PICO-8 sets through `names.title`: the scraped `name` from `scrapes/<system>/metadata.json`, else the file name (for pico8, without `.p8.png`). `names.py` keeps the scraped names in `cache/names.json` with each metadata file's storage tag and rereads one, from storage itself (never a mirror), only when its tag changes. Sync's own paths (`store.set_games`) keep file names.
+- Editors and new game titles name MAME, Arcade (the 0.139 sets), FBNeo and PICO-8 sets through `names.title`: the scraped `name` from `scrapes/<system>/metadata.json`, else the file name (for pico8, without `.p8.png`). `names.py` keeps the scraped names in `cache/names.json` with each metadata file's storage tag and rereads one, from storage itself (never a mirror), only when its tag changes. Sync's own paths (`store.set_games`) keep file names.
 - A metadata entry's optional `qualifier` sets it apart from other ROMs of the same name: its `name` is `<scraped name> (<qualifier>)`, before ` - Translated`, and re-scrapes keep it.
 - `exo import` of an eXoScummVM pack (`exo_import.py`, ScummVM detects each game's id, so it must be installed on the Mac: `brew install --cask scummvm-app`; `scummvm_pick.py` picks each zip's version, `scummvm_detect.py` runs `scummvm --detect`) then fills `scrapes/scummvm/` from the pack's own metadata (`scummvm_exo_meta.py`: LaunchBox title, notes, developer, publisher, genre, release date and `Box - Front` cover, else the title screenshot) for imported zips ScreenScraper doesn't know or called a non-game; a ScreenScraper entry is never overwritten, and `scrape art` makes the Onion and Spruce art from the cover.
 - `download pico8` (`bbs.py`) adds the BBS Featured carts to storage's `pico8/` under their BBS file names, upgrades newer revisions (renaming references in cards, surprises and collections), and keeps titles and authors in `scrapes/pico8/metadata.json`.

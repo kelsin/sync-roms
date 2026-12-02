@@ -4,7 +4,7 @@ import re
 
 from . import names
 
-ARCADE = ("mame", "fbneo")
+ARCADE = ("mame", "arcade", "fbneo")
 
 ENGLISH_REGIONS = {"USA", "World", "Europe", "UK", "United Kingdom", "Australia", "Canada"}
 REGIONS = ENGLISH_REGIONS | {
