@@ -542,7 +542,7 @@ const PLATFORMS = { android: "Android", windows: "Windows", steamos: "SteamOS", 
 */
 // Systems that run in RetroArch cores.
 const RETROARCH_SYSTEMS = ["nes", "snes", "gb", "gbc", "gba", "genesis", "mastersystem", "gamegear", "segacd", "sega32x",
-  "tg16", "atari2600", "atarilynx", "mame", "neogeo", "fbneo", "3do"];
+  "tg16", "atari2600", "atarilynx", "mame", "neogeo", "fbneo", "3do", "psx", "dreamcast", "naomi", "atomiswave"];
 // RetroArch cores to download on Android and EmuDeck: the ones syncthing.json's `cores` sets (so saves sync with
 // spruce), extra ones, and ES-DE's default for systems no other entry covers. `platform` limits an entry to (or, with
 // `notPlatform`, away from) one platform.
@@ -649,7 +649,7 @@ const SHADER_CATEGORIES = [
     systems: ["psx", "n64", "saturn", "dreamcast", "3do", "pcfx", "n64dd"],
     picks: {
       low: { preset: "interpolation/sharp-shimmerless", knulli: "Sharp-Shimmerless", note: "No scanlines: 3D cores leave no headroom." },
-      mid: { preset: "interpolation/sharp-shimmerless", knulli: "Sharp-Shimmerless", note: "Standalone emulators (DuckStation, Flycast, M64Plus) have their own filters instead: leave their shaders off." },
+      mid: { preset: "interpolation/sharp-shimmerless", knulli: "Sharp-Shimmerless", note: "Standalone emulators (M64Plus FZ, Yaba Sanshiro 2) have their own filters instead: leave their shaders off." },
       high: { preset: "crt/crt-hyllian", knulli: "Sharp-Shimmerless-LCD-CRT", note: "Light CRT effect; 3D games look best with softer scanlines." },
       desktop: { preset: "crt/crt-guest-advanced", knulli: "Sharp-Shimmerless-LCD-CRT", note: "Drop to bezel/Mega_Bezel/Presets/MBZ__5__POTATO if the reflection presets stutter." },
     },
@@ -839,7 +839,6 @@ const HOTKEY_LAYOUT = {
 };
 // Standalone emulators (Android) with something to bind: what to bind for the scheme.
 const EMU_HOTKEYS = {
-  "DuckStation": "Hotkeys can be bound to controller buttons, including chords. Bind: Select+R1 Save Selected Slot, Select+L1 Load Selected Slot, Select+Left / Right Select Previous / Next Slot, Select+R2 Fast Forward, Select+Y Toggle OSD (shows FPS with the rest of the overlay), Select+X Open Pause Menu, Select+Start Power Off System.",
   "PPSSPP Gold": "Settings > Controls > Control mapping: bind Save State to Select+R1 and Unthrottle (fast-forward while held) to Select+R2, as chords. FPS: Settings > Graphics has an FPS counter (always on).",
   "Eden": "The Back button opens the in-game menu. FPS: Overlay options > Show Performance Stats Overlay.",
 };
@@ -972,7 +971,6 @@ const SECTIONS = [
           <ul>
             <li><b>MiXplorer Silver</b></li>
             <li><b>M64Plus FZ Pro</b> (Mupen64Plus FZ)</li>
-            <li><b>Redream</b> (Premium)</li>
             <li><b>PPSSPP Gold</b></li>
           </ul>`,
       },
@@ -989,7 +987,6 @@ const SECTIONS = [
     when: { platform: ["android"] },
     items: [
       { system: "Most older systems", emulator: "RetroArch", when: { systems: RETROARCH_SYSTEMS }, proxy: true },
-      { system: "PlayStation", emulator: "DuckStation", when: { systems: ["psx"] } },
       {
         system: "PSP", emulator: "PPSSPP Gold", when: { systems: ["psp"] }, proxy: true,
         settings: [
@@ -997,10 +994,6 @@ const SECTIONS = [
         ],
       },
       { system: "Nintendo 64", emulator: "M64Plus FZ Pro", when: { systems: ["n64"] } },
-      {
-        system: "Dreamcast, Naomi, Atomiswave", emulator: "Flycast", when: { systems: ["dreamcast", "naomi", "atomiswave"] }, proxy: true,
-      },
-      { system: "Dreamcast", emulator: "Redream", when: { tier: ["psp-n64-dc"] } },
       { system: "Saturn", emulator: "Yaba Sanshiro 2 Pro", when: { systems: ["saturn"] } },
       {
         system: "GameCube, Wii", emulator: "Dolphin", when: { systems: ["gc", "wii"] }, proxy: true,
@@ -1041,7 +1034,7 @@ const SECTIONS = [
       {
         title: "Run config apply again",
         body: ctx => {
-          const open = ["RetroArch", ...["Flycast", "Dolphin"].filter(n => ctx.emus.some(e => e.emulator === n))];
+          const open = ["RetroArch", ...["Dolphin"].filter(n => ctx.emus.some(e => e.emulator === n))];
           const names = open.length > 1 ? `${open.slice(0, -1).join(", ")} and ${open[open.length - 1]}` : open[0];
           return `
           <ol>
@@ -1446,7 +1439,7 @@ const SECTIONS = [
                 <li>Keep it: <span class="path">${path("Quick Menu > Shaders > Save > Save Core Preset")}</span> (or Content Directory Preset for one system's folder).</li>
                 <li>Integer scaling: <span class="path">${path("Settings > Video > Scaling > Integer Scaling")}</span> on for the CRT and LCD presets below.</li>
               </ol>
-              <p>Standalone emulators (DuckStation, PPSSPP, Dolphin, Flycast, …) don't use these presets.</p>`;
+              <p>Standalone emulators (PPSSPP, Dolphin, ARMSX2, …) don't use these presets.</p>`;
           return `<p>This device counts as <b>${esc(POWER_NAMES[ctx.power] || "unknown")}</b>.</p>${how}`;
         },
       },
@@ -1477,7 +1470,7 @@ const SECTIONS = [
         body: ctx => {
           const named = ctx.emus.filter(e => e.proxy).map(e => e.emulator.replace(" Gold", ""));
           const list = named.join(", ");
-          const auto = ["RetroArch", "PPSSPP Gold", "Flycast", "Dolphin", "ARMSX2"];
+          const auto = ["RetroArch", "PPSSPP Gold", "Dolphin", "ARMSX2"];
           const manual = ctx.emus.filter(e => e.proxy && !auto.includes(e.emulator)).map(e => e.emulator);
           return `
           <ol>
