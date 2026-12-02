@@ -461,6 +461,16 @@ class Apply(unittest.TestCase):
         self.assertFalse(any(p.startswith("/rest/config/devices") for _, p, _ in self.api_calls))
         self.assertIn("gui password", self.out.getvalue())
 
+    def test_web_gui_hint_only_when_login_sent(self):
+        self.srv, self.login = None, ("k", "pw")
+        self.run_apply(True)
+        self.assertNotIn("Web GUI screen", self.out.getvalue())
+        self.run_apply()
+        self.assertEqual(self.out.getvalue().count("Web GUI screen now asks for your syncthing_gui login"), 1)
+        self.gui = {"user": "k", "password": spruce_syncthing.hash_password("pw")}
+        self.run_apply()
+        self.assertEqual(self.out.getvalue().count("Web GUI screen"), 1)
+
     def test_gui_password_never_printed(self):
         self.login = ("k", "s3cret-pw")
         for dry_run in (True, False):

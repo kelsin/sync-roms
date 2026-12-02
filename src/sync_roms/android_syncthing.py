@@ -199,7 +199,7 @@ def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_t
         return None
     entries, calls, warnings = plan(config, srv, device, default, paths, where, mod_time_window) if srv else ([], [], [])
     if login:
-        gui_entries, gui_calls = gui_plan(gui or {}, login, where)
+        gui_entries, gui_calls = gui_plan(gui, login, where)
         entries, calls = entries + gui_entries, calls + gui_calls
     for warning in warnings:
         ui.warn(warning)
@@ -263,6 +263,8 @@ def apply(serial, dry_run, failed, ps2=None):
         srv, login = spruce_syncthing.server(), spruce_syncthing.gui_login()
         entries = _folder_part(serial, srv, dry_run, ps2, login) if srv or login else []
         applied.show(([e for e, _ in access] if dry_run else []) + entries, dry_run)
+        if not dry_run and any(e.key.startswith("gui ") and applied.changed(e) for e in entries):
+            print(ui.yellow("Syncthing-Fork's Web GUI screen now asks for your syncthing_gui login"))
     except (adb.AdbError, OSError, ValueError) as e:
         ui.warn(f"Syncthing-Fork: {e}")
         failed.append("Syncthing-Fork")
