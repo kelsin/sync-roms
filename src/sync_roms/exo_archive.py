@@ -20,6 +20,13 @@ def pack_name(root):
     return found[0]
 
 
+def game_zip(pack, rel):
+    """Whether rel is a game zip directly in eXo/<pack>/ of a pack whose games `exo import` takes (junk names aren't)."""
+    parts = rel.split("/")
+    return (pack in GAME_BUCKETS and len(parts) == 3 and parts[:2] == ["eXo", pack]
+            and parts[2].lower().endswith(".zip") and not s3.junk(parts[2]))
+
+
 def skipped(pack, rel):
     """Whether the file at rel ('/'-separated, from the pack's root) is left out of the archive."""
     parts = rel.split("/")
@@ -28,7 +35,7 @@ def skipped(pack, rel):
         return True
     if rel.startswith("Content/Dependencies/"):
         return True
-    return pack in GAME_BUCKETS and len(parts) == 3 and parts[:2] == ["eXo", pack] and name.lower().endswith(".zip")
+    return game_zip(pack, rel)
 
 
 def _walk(root, pack):
@@ -48,13 +55,13 @@ def _walk(root, pack):
 
 
 def scan(root, pack):
-    """({rel: (path, size)} to archive, {game zip name: size} skipped as games)."""
+    """({rel: (path, size)} to archive, {game zip path: size} skipped as games)."""
     files, games = {}, {}
     for rel, path, size, _ in _walk(root, pack):
         if not skipped(pack, rel):
             files[rel] = (path, size)
-        elif pack in GAME_BUCKETS and rel.lower().endswith(".zip") and rel.count("/") == 2 and rel.startswith(f"eXo/{pack}/"):
-            games[rel.rsplit("/", 1)[-1]] = size
+        elif game_zip(pack, rel):
+            games[rel] = size
     return files, games
 
 

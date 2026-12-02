@@ -54,6 +54,14 @@ class ArchiveTest(helpers.StorageDir):
         self.assertTrue(s("eXoDOS", "eXo/eXoDOS/X.zip"))
         self.assertFalse(s("eXoDOS", "eXo/eXoDOS/sub/X.zip"))
 
+    def test_games_exclude_junk(self):
+        root = os.path.join(self.tmp.name, "dos")
+        make_pack(root, "eXoDOS")
+        with open(os.path.join(root, "eXo", "eXoDOS", "._A.zip"), "wb") as f:
+            f.write(b"junk")
+        _, games = exo_archive.scan(root, "eXoDOS")
+        self.assertEqual(games, {"eXo/eXoDOS/A.zip": 7})
+
     def test_pack_name(self):
         self.assertEqual(exo_archive.pack_name(self.pack_root), "eXoWin3x")
 
@@ -77,7 +85,7 @@ class ArchiveTest(helpers.StorageDir):
         with open(os.path.join(self.root, "os/exo/eXoWin3x/manifest.json")) as f:
             manifest = json.load(f)
         self.assertEqual(manifest["files"], {"Content/IFBooks.zip": 5, "Content/Manual.pdf": 6, "eXo/util/tool.exe": 5})
-        self.assertEqual(manifest["games"], {"A.zip": 7})
+        self.assertEqual(manifest["games"], {"eXo/eXoWin3x/A.zip": 7})
         self.assertTrue(os.path.exists(os.path.join(self.root, "os/exo/eXoWin3x/Content/Manual.pdf")))
         self.assertFalse(os.path.exists(os.path.join(self.root, "os/exo/eXoWin3x/Content/LaunchBox.zip")))
         code, out = self.run_archive()
