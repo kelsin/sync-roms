@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_handheld, android_ps2, android_releases, android_syncthing, apk, applied, bezels, dosbox_conf, inventory, obtainium, raofflineproxy, runtime, s3, spruce_hotkeys, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_handheld, android_ps2, android_releases, android_syncthing, apk, applied, bezels, dosbox_conf, inventory, obtainium, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
@@ -180,28 +180,33 @@ def core_options_path(cfg_text):
 
 
 def _pull_opt(serial, remote, tmp):
-    """The option file's text; "" when it is missing (it is made)."""
-    if not adb.is_file(serial, remote):
-        return ""
-    local = os.path.join(tmp, posixpath.basename(remote))
-    adb.pull(serial, remote, local)
-    return _read(local)
-
-
-def _opt_entries(remote, text):
-    return [applied.Entry(remote, key, spruce_hotkeys._value(text, key), value, False) for key, value in dosbox_conf.CORE_OPTIONS.items()]
+    """The option file's text, "" when it is missing (it is made); None, with a warning, when it can't be read."""
+    try:
+        if not adb.is_file(serial, remote):
+            return ""
+        local = os.path.join(tmp, posixpath.basename(remote))
+        adb.pull(serial, remote, local)
+        return _read(local)
+    except (adb.AdbError, OSError, UnicodeDecodeError) as e:
+        ui.warn(f"Can't read {remote}: {e}; DOSBox Pure's options left as they are")
+        return None
 
 
 def _write_dosbox(serial, pkg, remote, tmp, failed):
     """Wait for RetroArch to close (it rewrites its option files on quit), then set DOSBox Pure's core options, other lines kept."""
     android.wait_closed(serial, pkg)
     text = _pull_opt(serial, remote, tmp)
-    entries = _opt_entries(remote, text)
+    if text is None:
+        return
+    entries = dosbox_conf.option_entries(remote, text)
     if not any(applied.changed(e) for e in entries):
         return
     local = os.path.join(tmp, "new-" + posixpath.basename(remote))
     _write(local, dosbox_conf.edit_options(text))
-    adb.shell(serial, "mkdir", "-p", posixpath.dirname(remote))
+    if not adb.shell_ok(serial, "mkdir", "-p", posixpath.dirname(remote)):
+        failed.append(remote)
+        ui.warn(f"Couldn't make {posixpath.dirname(remote)}; DOSBox Pure's options left as they are")
+        return
     if _push(serial, local, remote, failed):
         applied.show(entries, False)
 
@@ -550,7 +555,8 @@ def apply(target, layout, systems, dry_run, device_id=None):
         android_releases.update(dry_run)
         ra_entries, cfg_remote, cfg_text = _retroarch_part(serial, pkg, tmp, overlay, device_id) if pkg else ([], None, None)
         opt_remote = core_options_path(cfg_text) if cfg_text is not None else None
-        opt_entries = _opt_entries(opt_remote, _pull_opt(serial, opt_remote, tmp)) if opt_remote else []
+        opt_text = _pull_opt(serial, opt_remote, tmp) if opt_remote else None
+        opt_entries = dosbox_conf.option_entries(opt_remote, opt_text) if opt_text is not None else []
         gamelists = _esde_part(serial, target.volume, layout["roms_dir"], systems, tmp)
         esde_entries = [g[0] for g in gamelists]
         if dry_run:

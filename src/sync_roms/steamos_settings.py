@@ -3,7 +3,7 @@ Flatpak RetroArch, ES-DE's emulator per system, and Syncthing for RetroArch's sa
 import os
 import subprocess
 
-from . import android, android_settings, applied, dosbox_conf, frontend, spruce_hotkeys, steamos_syncthing, store, ui
+from . import android, android_settings, applied, dosbox_conf, frontend, steamos_syncthing, store, ui
 
 RA_DIR = "~/.var/app/org.libretro.RetroArch/config/retroarch"
 RA_PROCESS = "org.libretro.RetroArch"
@@ -43,15 +43,14 @@ def core_options_path(cfg_text, ra_dir):
 
 
 def _read_opt(path):
-    """The option file's text; "" when it is missing (it is made)."""
+    """The option file's text, "" when it is missing (it is made); None, with a warning, when it can't be read."""
     try:
         return _read(path)
     except FileNotFoundError:
         return ""
-
-
-def _opt_entries(path, text):
-    return [applied.Entry(path, key, spruce_hotkeys._value(text, key), value, False) for key, value in dosbox_conf.CORE_OPTIONS.items()]
+    except (OSError, UnicodeDecodeError) as e:
+        ui.warn(f"Can't read {path}: {e}; DOSBox Pure's options left as they are")
+        return None
 
 
 def _read(path):
@@ -192,12 +191,8 @@ def apply(base, layout, systems, dry_run):
         ui.warn(f"Can't read RetroArch's settings at {cfg}: skipping them and Syncthing (open RetroArch once, then run again)")
     ra_entries = android_settings.cfg_entries(text, wanted) if text is not None else []
     opt = core_options_path(text, ra_dir) if text is not None else None
-    opt_entries = []
-    if opt:
-        try:
-            opt_entries = _opt_entries(opt, _read_opt(opt))
-        except (OSError, UnicodeDecodeError) as e:
-            ui.warn(f"Can't read {opt}: {e}; DOSBox Pure's options left as they are")
+    opt_text = _read_opt(opt) if opt else None
+    opt_entries = dosbox_conf.option_entries(opt, opt_text) if opt_text is not None else []
     gamelists = _esde_part(base, layout, systems)
     if dry_run:
         applied.show(ra_entries + opt_entries + [g[0] for g in gamelists], True)
@@ -211,7 +206,7 @@ def apply(base, layout, systems, dry_run):
         if any(applied.changed(e) for e in opt_entries):
             _wait_closed()  # RetroArch rewrites its option files on quit too
             opt_text = _read_opt(opt)
-            opt_entries = _opt_entries(opt, opt_text)
+            opt_entries = dosbox_conf.option_entries(opt, opt_text) if opt_text is not None else []
             if any(applied.changed(e) for e in opt_entries) and _write(opt, dosbox_conf.edit_options(opt_text), failed):
                 applied.show(opt_entries, False)
         if any(applied.changed(g[0]) for g in gamelists):

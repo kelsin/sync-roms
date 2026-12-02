@@ -898,6 +898,50 @@ class Apply(helpers.DataDir):
         self.assertEqual(self.files[OPT], 'dosbox_pure_conf = "inside"\n')
         self.assertIn("would set   dosbox_pure_conf = outside (was inside)", self.out.getvalue())
 
+    def test_android_unreadable_opt_warns_and_the_rest_runs(self):
+        self.files[self.cfg_path] = OLD_CFG
+        real = self.pull
+
+        def pull(serial, remote, local):
+            if remote == OPT:
+                raise adb.AdbError("permission denied")
+            real(serial, remote, local)
+        for dry_run in (True, False):
+            with mock.patch.object(adb, "pull", pull):
+                self.assertEqual(self.run_apply(dry_run=dry_run), 0)
+        self.assertIn(f"Can't read {OPT}", self.err.getvalue())
+        self.assertIn('cloud_sync_enable = "false"', self.files[self.cfg_path])
+        self.assertNotIn(("push", OPT), self.calls)
+        self.assertEqual(self.refreshed, [True, False])
+
+    def test_android_non_utf8_opt_warns(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        real = self.pull
+
+        def pull(serial, remote, local):
+            if remote != OPT:
+                return real(serial, remote, local)
+            with open(local, "wb") as f:
+                f.write(b"dosbox_pure_conf = \"\xff\"\n")
+        with mock.patch.object(adb, "pull", pull):
+            self.assertEqual(self.run_apply(), 0)
+        self.assertIn(f"Can't read {OPT}", self.err.getvalue())
+        self.assertEqual(self.calls, [])
+
+    def test_android_failed_mkdir_warns_and_fails(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.files[OPT] = 'dosbox_pure_conf = "inside"\n'
+        real = self.shell
+
+        def shell(serial, *words, check=True):
+            if words[0] == "mkdir":
+                raise adb.AdbError("read-only")
+            return real(serial, *words, check=check)
+        with mock.patch.object(adb, "shell", shell):
+            self.assertEqual(self.run_apply(), 1)
+        self.assertIn("Couldn't make", self.err.getvalue())
+        self.assertEqual(self.files[OPT], 'dosbox_pure_conf = "inside"\n')
+
     def test_android_no_cfg_skips_the_opt(self):
         del self.files[OPT]
         with mock.patch.object(ui, "warn"):

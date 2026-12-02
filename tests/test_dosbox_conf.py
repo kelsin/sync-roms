@@ -26,6 +26,11 @@ class OptionsTest(unittest.TestCase):
     def test_already_right_is_unchanged(self):
         self.assertEqual(dosbox_conf.edit_options(OPTIONS), OPTIONS)
 
+    def test_option_entries(self):
+        got = dosbox_conf.option_entries("x.opt", 'dosbox_pure_conf = "inside"\n')
+        self.assertEqual([(e.where, e.key, e.old, e.new) for e in got],
+                         [("x.opt", "dosbox_pure_conf", "inside", "outside"), ("x.opt", "dosbox_pure_menu_time", None, "0")])
+
     def test_names(self):
         self.assertEqual(dosbox_conf.conf_key("dos/11th Hour, The (1995).zip"), "os/dosbox/conf/11th Hour, The (1995).conf")
         self.assertEqual(dosbox_conf.conf_rel("Brix II (1988).zip"), "Brix II (1988).conf")

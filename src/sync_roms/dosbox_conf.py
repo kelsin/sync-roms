@@ -50,6 +50,11 @@ def _text(path):
         return ""
 
 
+def option_entries(shown, text):
+    """[Entry] at SHOWN for each core option in an option file's TEXT, changed or not."""
+    return [applied.Entry(shown, key, spruce_hotkeys._value(text, key), value, False) for key, value in CORE_OPTIONS.items()]
+
+
 def entries(base):
     """[Entry] for each core option in a spruce card's DOSBox Pure option file, changed or not."""
     if not os.path.isdir(os.path.join(base, "RetroArch")):
@@ -58,7 +63,7 @@ def entries(base):
         text = _text(os.path.join(base, SPRUCE_OPT))
     except (OSError, ValueError):
         return []
-    return [applied.Entry(SPRUCE_OPT, key, spruce_hotkeys._value(text, key), value, False) for key, value in CORE_OPTIONS.items()]
+    return option_entries(SPRUCE_OPT, text)
 
 
 def install(card, layout_name, base, dry_run):

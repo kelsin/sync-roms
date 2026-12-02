@@ -251,6 +251,17 @@ class Apply(helpers.DataDir):
         self.run_apply(False)
         self.assertEqual(read(opt), dosbox_conf.edit_options('dosbox_pure_conf = "inside"\r\nother = "1"\r\n'))
 
+    def test_steamos_unreadable_opt_warns(self):
+        opt = os.path.join(self.ra, "config", "DOSBox-pure", "DOSBox-pure.opt")
+        os.makedirs(os.path.dirname(opt))
+        with open(opt, "wb") as f:
+            f.write(b"dosbox_pure_conf = \"\xff\"\n")
+        code, out, err = self.run_apply(False)
+        self.assertEqual(code, 0)
+        self.assertIn(f"Can't read {opt}", err)
+        self.assertIn('sort_savefiles_enable = "true"', read(self.cfg))
+        self.assertNotIn('"inside"', out)
+
     def test_steamos_opt_waits_for_retroarch(self):
         self.run_apply(False)  # the cfg is right from now on
         opt = os.path.join(self.ra, "config", "DOSBox-pure", "DOSBox-pure.opt")
