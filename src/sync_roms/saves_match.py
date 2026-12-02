@@ -8,7 +8,7 @@ from . import inventory, rom_ids, s3, serials, ui
 SERIAL_SYSTEMS = ("psp", "ps2")
 _stems = {}
 _index = {}
-_hinted = []  # whether the run printed the serial list hint
+_hinted = set()  # the systems the run printed the serial list hint for
 
 
 def reset():
@@ -22,7 +22,8 @@ def stems(system):
     if system not in _stems:
         try:
             listing = inventory.files(f"{system}/")
-        except s3.ERRORS:
+        except s3.ERRORS as e:
+            ui.warn(f"Couldn't list {system}/ to name its saves after their ROMs ({e})")
             listing = {}
         _stems[system] = {os.path.splitext(k.rsplit("/", 1)[-1])[0]: k for k in listing}
     return _stems[system]
@@ -64,9 +65,9 @@ def _by_title(system, title):
 
 
 def _hint(system):
-    """Once per run: storage has no serial list of the system."""
-    if not _hinted and serials.missing(system):
-        _hinted.append(system)
+    """Once per run and system: storage has no serial list of the system."""
+    if system not in _hinted and serials.missing(system):
+        _hinted.add(system)
         print(ui.yellow(f"💡 No {system} serial list in storage: run `sync-roms saves serials` so PSP and PS2 saves "
                         "are named after their ROMs"))
 

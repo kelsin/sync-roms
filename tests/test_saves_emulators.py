@@ -93,6 +93,22 @@ class PPSSPPTests(Base):
         self.assertEqual(sorted(state.files), [("PPSSPP_STATE/UCUS98712_1.00_0.jpg", "state"),
                                                ("PPSSPP_STATE/UCUS98712_1.00_0.ppst", "state")])
 
+    def test_parse_sfo_malformed_raises_value_error(self):
+        with open(SFO, "rb") as f:
+            sfo = f.read()
+        for data in (b"", b"nope", b"\0PSF", sfo[:24], sfo[:40]):
+            with self.subTest(size=len(data)), self.assertRaisesRegex(ValueError, "PARAM.SFO"):
+                ppsspp.parse_sfo(data)
+        for n in range(len(sfo)):  # any cut: a ValueError or the pairs it holds, never another error
+            try:
+                ppsspp.parse_sfo(sfo[:n])
+            except ValueError:
+                pass
+
+    def test_ppsspp_empty_save_folder_is_no_save(self):
+        os.makedirs(os.path.join(self.root, "SAVEDATA", "UCES00465P0000"))
+        self.assertEqual(ppsspp.scan(self.root), [])
+
     def test_ppsspp_place_unchanged(self):
         self.assertEqual(ppsspp.place("SAVEDATA/X/PARAM.SFO", ("UCES00465",), self.root), "SAVEDATA/X/PARAM.SFO")
 
@@ -112,6 +128,11 @@ class ARMSX2Tests(Base):
         self.assertEqual(save.files, [("memcards/mcd001.ps2/BASCUS-97258freqs/icon.sys", "save")])
         state = next(f for f in found if f.files[0][1] == "state")
         self.assertEqual(state.files, [("sstates/SCUS-97258 (2F7B4DB8).00.p2s", "state")])
+
+    def test_armsx2_skips_folders_not_named_as_saves(self):
+        self.put("memcards/mcd001.ps2/notasave/icon.sys")
+        self.put("memcards/mcd001.ps2/BXSCUS/icon.sys")
+        self.assertEqual(armsx2.scan(self.root), [])
 
     def test_armsx2_skips_file_cards(self):
         self.put("memcards/mcd001.ps2")

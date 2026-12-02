@@ -93,6 +93,13 @@ class Serials(StorageDir):
             self.assertEqual(serials.refresh("psp"), 5)
         self.assertEqual(self.read_json("scrapes/psp/serials.json")["UCUS98712"], [USA, USA + " (Beta)"])
 
+    def test_download_over_the_cap_fails_clearly(self):
+        resp = mock.MagicMock()
+        resp.__enter__.return_value.read.side_effect = lambda n=-1: b"x" * (n if n >= 0 else serials.MAX_BYTES + 10)
+        with mock.patch("urllib.request.urlopen", return_value=resp), \
+                self.assertRaisesRegex(ValueError, "the Redump list is larger than 64 MiB"):
+            serials.download("psp")
+
     def test_dry_run_writes_nothing(self):
         with mock.patch.object(serials, "download", return_value=DAT):
             self.assertEqual(serials.refresh("psp", dry_run=True), 5)

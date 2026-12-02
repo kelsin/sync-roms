@@ -88,6 +88,27 @@ class Match(unittest.TestCase):
             self.run_name(Found("dolphin", ("gc",), ids=("GFZE",)), missing=True)  # not a serial system
         self.assertEqual(out.getvalue(), "")
 
+    def test_serial_list_hint_names_every_missing_system(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.run_name(Found("ppsspp", ("psp",), ids=("UCES00465",)), missing=True)
+            self.run_name(Found("armsx2", ("ps2",), ids=("SCUS97258",)), missing=True)
+            self.run_name(Found("armsx2", ("ps2",), ids=("SCUS97259",)), missing=True)
+        text = out.getvalue()
+        self.assertEqual(text.count("run `sync-roms saves serials`"), 2)
+        self.assertIn("No psp serial list", text)
+        self.assertIn("No ps2 serial list", text)
+
+    def test_listing_error_warned_once_per_system(self):
+        found = Found("watermelonds", ("nds",), stem="Puyo")
+        with mock.patch.object(inventory, "files", side_effect=OSError("share gone")), \
+                mock.patch.object(saves_match.ui, "warn") as warn:
+            self.assertEqual(saves_match.name(found), ("nds", "Puyo", None))
+            self.assertEqual(saves_match.name(found), ("nds", "Puyo", None))
+        warn.assert_called_once()
+        self.assertIn("nds/", warn.call_args[0][0])
+        self.assertIn("share gone", warn.call_args[0][0])
+
     def test_id_fallback(self):
         found = Found("ppsspp", ("psp",), ids=("NOPE1",))
         self.assertEqual(self.run_name(found), ("psp", "NOPE1", None))

@@ -31,7 +31,7 @@ saves/<user>/<system>/<game>/<card>/
   system's ROM folder); the stash, apply and manage lists show a MAME or FBNeo set or a PICO-8 cart by its scraped
   name, others by `<game>`.
 - Stashes are cached in `cache/saves/` by storage tag (a dry run of `apply` downloads the picked ones too, to compare
-  them with the card). Ids read from ROM headers are cached in `cache/rom-ids.json`,
+  them with the card). Ids read from ROM headers are cached in `cache/rom-ids.json` (per storage),
   Redump serial lists in `cache/serials/`.
 
 ## Matching a save to a ROM
@@ -48,7 +48,7 @@ PSP and PS2 ROMs are CHD, whose header can't be read without decoding it, so `sy
 Redump's lists into storage (`scrapes/psp/serials.json`, `scrapes/ps2/serials.json`, `{serial: release name}`). A
 serial is looked up as: its release in storage, else the same game's release of another region in storage (the Redump
 name without its region and language parentheses), else the title in the save compared with the ROMs' titles, else
-the title, else the id. Without a list in storage, `saves stash` says once to run `sync-roms saves serials`.
+the title, else the id. Without a list in storage, `saves stash` says once per system to run `sync-roms saves serials`.
 
 ## Supported emulators
 
