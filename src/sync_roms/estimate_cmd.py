@@ -1,5 +1,5 @@
 """`sync-roms estimate`: pick systems and see what their ROMs, scrapes and BIOS add up to. Read-only."""
-from . import estimate, picker, store, ui
+from . import estimate, picker, runtime, s3, store, ui, usersettings
 from .cardedit import SIZING, size_text
 
 GROUP_KEYS = {"D": "d", "C": "c", "R": "r", "H": "h"}  # hotkey -> estimate.GROUPS key
@@ -32,14 +32,14 @@ def summary(layout, systems, usages, enabled):
 
 
 def show(data):
-    ui.table([(s["name"], size(ui_usage(s))) for s in data["systems"]], ("System", "Size"))
+    ui.table([(s["name"], size(usage_of(s))) for s in data["systems"]], ("System", "Size"))
     for label, g in data["groups"].items():
-        print(f"{label}: {size(ui_usage(g))}")
+        print(f"{label}: {size(usage_of(g))}")
     t = data["total"]
-    print(f"Total: {len(data['systems'])} systems · {size(ui_usage(t))}")
+    print(f"Total: {len(data['systems'])} systems · {size(usage_of(t))}")
 
 
-def ui_usage(d):
+def usage_of(d):
     return estimate.Usage(d["bytes"], d["files"], d["partial"])
 
 
@@ -95,6 +95,14 @@ def choose(layout, systems, usages):
 
 
 def estimate_cmd(args):
+    usersettings.load_settings()  # reads settings only: this command never asks for or saves storage
+    usersettings.apply_settings()
+    if not (runtime.BUCKET or runtime.ROOT):
+        ui.fail("no storage configured: set ROMS_ROOT/ROMS_BUCKET or run `sync-roms config set root DIR`", 3)
+    if problem := s3.root_problem():
+        ui.fail(problem, 3)
+    if args.json:  # the JSON document is all that reaches stdout
+        ui.set_output(True, ui.VERBOSE)
     layouts = store.repo_json("layouts")
     layout = args.layout
     if layout is None:
