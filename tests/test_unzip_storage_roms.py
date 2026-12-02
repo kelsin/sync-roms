@@ -4,6 +4,7 @@ import io
 import os
 import struct
 import zipfile
+import zlib
 from unittest import mock
 
 from sync_roms import inventory, upload, usersettings
@@ -179,3 +180,122 @@ class Split(helpers.StorageDir):
         self.assertIn("Aa.zip", [s[0] for s in splits])
         self.assertIn(("Solo.zip", "3ds/Solo.3ds is also the target of another file"), skipped)
         self.assertNotIn("Solo.3ds", [t[2] for t in todo])
+
+    def listing(self, extra=(), drop=()):
+        """Patch the storage listing (what a storage cache would answer) to the disk's plus extra minus drop."""
+        real = inventory.files
+
+        def files(prefix, sizes=True):
+            out = {k: v for k, v in real(prefix, sizes).items() if k not in drop}
+            out.update({k: v for k, v in dict(extra).items() if k.startswith(prefix)})
+            return out
+        return mock.patch.object(inventory, "files", files)
+
+    def test_a_target_the_cache_lists_but_the_disk_lacks_is_written(self):
+        with self.listing({"3ds/Solo.3ds": len(ncsd(GAME_A)), "3ds/Game A.3ds": len(ncsd(GAME_A))}):
+            todo, _, splits = unzip.plan("3ds")
+            self.assertIn(("Solo.zip", "Solo.3ds", "Solo.3ds", len(ncsd(GAME_A)), False), todo)
+            game_a = dict((n, p) for n, _, p in splits)["Game A.zip"]
+            self.assertFalse(game_a[0][4])
+            code, out = self.main("--write")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.read("3ds/Solo.3ds"), ncsd(GAME_A))
+        self.assertEqual(self.read("3ds/Game A.3ds"), ncsd(GAME_A))
+        self.assertFalse(self.exists("3ds/Solo.zip"))
+
+    def test_a_target_on_disk_the_cache_lacks_is_never_overwritten(self):
+        self.put("3ds/Solo.3ds", b"mine")  # another size
+        self.put("os/3ds/sd/000400000ABCD000/fti/x/tables.bin", b"TABLES")  # the same size
+        with self.listing(drop=("3ds/Solo.3ds",)):
+            _, skipped, splits = unzip.plan("3ds")
+            self.assertIn(("Solo.zip", "Solo.3ds is already there at another size"), skipped)
+            game_b = dict((n, p) for n, _, p in splits)["Game B.zip"]
+            self.assertTrue(game_b[1][4])  # out already: kept as it is
+            self.main("--write")
+        self.assertEqual(self.read("3ds/Solo.3ds"), b"mine")
+        self.assertEqual(self.read("os/3ds/sd/000400000ABCD000/fti/x/tables.bin"), b"TABLES")
+        self.assertTrue(self.exists("3ds/Solo.zip"))
+
+    def test_a_target_that_appears_after_the_plan_is_never_overwritten(self):
+        todo, _, splits = unzip.plan("3ds")
+        self.put("3ds/Solo.3ds", b"z" * len(ncsd(GAME_A)))
+        self.put("os/3ds/install/Game A Update.cia", b"u" * len(UPDATE))
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(unzip.run("3ds", todo, 2), 1)
+            game_a = [s for s in splits if s[0] == "Game A.zip"][0]
+            self.assertEqual(unzip.split("3ds", *game_a), 1)
+        self.assertEqual(self.read("3ds/Solo.3ds"), b"z" * len(ncsd(GAME_A)))
+        self.assertEqual(self.read("os/3ds/install/Game A Update.cia"), b"u" * len(UPDATE))
+        self.assertTrue(self.exists("3ds/Solo.zip"))
+        self.assertTrue(self.exists("3ds/Game A.zip"))
+
+    def test_a_zip_whose_target_went_missing_is_kept(self):
+        todo, _, _ = unzip.plan("3ds")
+        with mock.patch.object(unzip, "extract"), contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):  # "written", but nothing is on the disk
+            self.assertEqual(unzip.run("3ds", todo, 1), 1)
+        self.assertTrue(self.exists("3ds/Solo.zip"))
+        self.moves.assert_not_called()
+
+    def test_targets_match_ignoring_case(self):
+        self.put("3ds/solo.3DS", b"mine")
+        self.put("OS/3ds/Install/game a update.CIA", b"other")
+        _, skipped, _ = unzip.plan("3ds")
+        self.assertIn(("Solo.zip", "Solo.3ds is already there at another size"), skipped)
+        self.assertIn(("Game A.zip", "os/3ds/install/Game A Update.cia is already there at another size"), skipped)
+
+    def test_existing_matches_another_case_on_a_case_sensitive_disk(self):
+        self.put("3ds/solo.3DS", b"mine")
+        real = os.stat
+
+        def stat(path, *a, **k):  # as a case-sensitive disk answers
+            if os.path.basename(path) not in os.listdir(os.path.dirname(path)):
+                raise FileNotFoundError(path)
+            return real(path, *a, **k)
+        with mock.patch.object(unzip.os, "stat", stat):
+            self.assertEqual(unzip.existing("3ds/Solo.3ds"), 4)
+            self.assertIsNone(unzip.existing("3ds/Other.3ds"))
+
+    def test_any_zip_error_leaves_that_zip_and_the_run_goes_on(self):
+        self.zip("3ds/Other.zip", {"Other.3ds": ncsd(GAME_B)})
+        real = unzip.extract
+
+        def extract(bucket, name, member, new):
+            if name == "Solo.zip":
+                raise zlib.error("Error -3 while decompressing data")
+            return real(bucket, name, member, new)
+
+        def write_part(bucket, name, member, key, at=None):
+            raise NotImplementedError("That compression method is not supported")
+        with mock.patch.object(unzip, "extract", extract), mock.patch.object(unzip, "write_part", write_part):
+            code, out = self.main("--write")
+        self.assertEqual(code, 1)
+        self.assertIn("Solo.zip: Error -3", out)
+        self.assertEqual(self.read("3ds/Other.3ds"), ncsd(GAME_B))
+        self.assertFalse(self.exists("3ds/Other.zip"))
+        for name in ("Solo.zip", "Game A.zip", "Game B.zip"):
+            self.assertTrue(self.exists(f"3ds/{name}"), name)
+
+    def test_a_zip_that_fails_to_read_while_planning_is_left(self):
+        real = unzip._reader
+
+        def reader(z, info):
+            if info.filename == "Game A.3ds":
+                def read(a, b):
+                    raise zlib.error("Error -3 while decompressing data")
+                return read
+            return real(z, info)
+        with mock.patch.object(unzip, "_reader", reader):
+            todo, skipped, splits = unzip.plan("3ds")
+        self.assertIn(("Game A.zip", "error: Error -3 while decompressing data"), skipped)
+        self.assertIn("Game B.zip", [s[0] for s in splits])
+        self.assertEqual([t[0] for t in todo], ["Solo.zip"])
+
+    def test_finder_litter_is_ignored(self):
+        self.zip("3ds/Mac.zip", {"Mac.3ds": ncsd(GAME_B), "__MACOSX/._Mac.3ds": b"x", ".DS_Store": b"d"})
+        self.zip("3ds/MacSplit.zip", {"MacSplit.3ds": ncsd(GAME_B), "data/a.bin": b"a", "__MACOSX/data/._a.bin": b"x",
+                                      "data/.DS_Store": b"d"})
+        todo, _, splits = unzip.plan("3ds")
+        self.assertIn("Mac.zip", [t[0] for t in todo])
+        parts = dict((n, p) for n, _, p in splits)["MacSplit.zip"]
+        self.assertEqual([p[1] for p in parts], ["3ds/MacSplit.3ds", "os/3ds/sd/000400000ABCD000/data/a.bin"])

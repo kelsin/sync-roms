@@ -9,6 +9,11 @@ entry, card picks, collections, surprise history and scrape state are moved onto
 in batches), and only then is the zip deleted. A run that stops is safe to rerun: a ROM already out at the right size
 is just finished. Storage must be a folder. Without --write nothing is written.
 
+Targets are looked up on the disk itself (never the storage cache), ignoring case and Unicode form: a file already
+there at another size leaves the zip, a file is never written over one that is there, and a zip is deleted only while
+every file it went to is on the disk at its size. A zip that can't be read (any error) is listed and left. Finder
+litter in a zip (__MACOSX/, .DS_Store) is ignored.
+
 A 3DS zip holding more than one file and exactly one game is split instead: the game (a .3ds/.cci, or a game CIA cut
 to its content 0 as `<stem>.cxi`) into the system folder, update and DLC CIAs into os/3ds/install/, and every other
 file into os/3ds/sd/<game title ID>/<its path in the zip>. The zip's references move to the game once it is out, and
@@ -18,6 +23,7 @@ import argparse
 import os
 import shutil
 import sys
+import unicodedata
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -28,6 +34,63 @@ from sync_roms import azahar, inventory, runtime, s3, ui, upload, usersettings  
 BATCH = 25
 HEAD = 64 << 10  # a CIA's header, certificates, ticket and TMD fit in this
 INSTALL_TYPES = ("0004000E", "0004008C")  # update, DLC
+
+
+def _fold(name):
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def existing(key, folders=None):
+    """The size of the file on the disk at key, matched ignoring case and Unicode form (as the share does), or None
+    when there is none. folders memoizes each folder's names ({folder: {folded name: name}}) within a plan."""
+    path = s3.safe_join(runtime.ROOT, key)
+    try:
+        return os.stat(path).st_size
+    except FileNotFoundError:
+        pass
+    folder = os.path.dirname(path)
+    names = None if folders is None else folders.get(folder)
+    if names is None:
+        try:
+            names = {_fold(n): n for n in os.listdir(folder)}
+        except FileNotFoundError:
+            names = {}
+        if folders is not None:
+            folders[folder] = names
+    found = names.get(_fold(os.path.basename(key)))
+    if found is None:
+        return None
+    try:
+        return os.stat(os.path.join(folder, found)).st_size
+    except FileNotFoundError:
+        return None
+
+
+def _fresh(key):
+    """Raise when a file is at key (written since the plan, or missed by it): nothing is ever written over one."""
+    if existing(key) is not None:
+        raise FileExistsError(f"{key} is already there")
+
+
+def _verified(keys):
+    """The (key, size) pairs whose file is on the disk at that size, warning for the others."""
+    ok = []
+    for key, size in keys:
+        try:
+            there = existing(key)
+        except Exception as e:  # noqa: BLE001  (any error: the zip stays)
+            there = e
+        if there == size:
+            ok.append((key, size))
+        else:
+            ui.warn(f"{key} isn't there at {size} bytes ({there}): keeping its zip")
+    return ok
+
+
+def _junk(info):
+    """Finder litter in a zip: neither a part nor a reason to leave it."""
+    parts = info.filename.split("/")
+    return "__MACOSX" in parts or parts[-1] == ".DS_Store"
 
 
 def _reader(z, info):
@@ -43,11 +106,11 @@ def _reader(z, info):
     return read
 
 
-def split_plan(bucket, z, members, have, claimed):
+def split_plan(bucket, z, members, size_of, claimed):
     """(game name, [(member, target key, size, cut, already out)]) for a zip holding one 3DS game and its extras, or
-    (None, why). cut is (offset, size) of the content 0 to take out of a game CIA, else None. A target in claimed
-    (casefolded keys other zips of the run write) or written twice by this zip leaves the zip; a planned zip's targets
-    are added to claimed."""
+    (None, why). cut is (offset, size) of the content 0 to take out of a game CIA, else None. size_of(key) is the size
+    of the file on the disk at key, or None. A target in claimed (folded keys other zips of the run write) or written
+    twice by this zip leaves the zip; a planned zip's targets are added to claimed."""
     games, parts = [], []
     for info in members:
         if info.filename.startswith("/") or ".." in info.filename.split("/"):
@@ -85,10 +148,10 @@ def split_plan(bucket, z, members, have, claimed):
     parts = [(info, game, size, cut)] + [(m, k or f"{azahar.PREFIX_SD}{tid}/{m.filename}", n, c) for m, k, n, c in parts]
     out, mine = [], set()
     for info, key, size, cut in parts:
-        if key.casefold() in claimed or key.casefold() in mine:
+        if _fold(key) in claimed or _fold(key) in mine:
             return None, f"{key} is also the target of another file"
-        mine.add(key.casefold())
-        there = have.get(key)
+        mine.add(_fold(key))
+        there = size_of(key)
         if there is not None and there != size:
             return None, f"{key} is already there at another size"
         out.append((info.filename, key, size, cut, there is not None))
@@ -98,46 +161,48 @@ def split_plan(bucket, z, members, have, claimed):
 
 def plan(bucket):
     """([(zip name, member, new name, member size, already out)], [(zip name, why)],
-    [(zip name, game name, split_plan's parts)]) for the folder's zips."""
+    [(zip name, game name, split_plan's parts)]) for the folder's zips. Targets are looked up on the disk itself."""
     todo, skipped, splits = [], [], []
-    have = inventory.files(bucket + "/")
-    extras, claimed = None, set()
-    for key in sorted(k for k in have if k.lower().endswith(".zip") and "/" not in k[len(bucket) + 1:]):
+    folders, claimed = {}, set()
+    for key in sorted(k for k in inventory.files(bucket + "/") if k.lower().endswith(".zip") and "/" not in k[len(bucket) + 1:]):
         name = key[len(bucket) + 1:]
         try:
-            with zipfile.ZipFile(s3.safe_join(runtime.ROOT, key)) as z:
-                members = [i for i in z.infolist() if not i.is_dir()]
-                if len(members) > 1:
-                    if extras is None:
-                        extras = inventory.files("os/3ds/")
-                    game, parts = split_plan(bucket, z, members, {**have, **extras}, claimed)
-                    if game is None:
-                        skipped.append((name, parts))
-                    else:
-                        splits.append((name, game, parts))
-                    continue
-        except (OSError, zipfile.BadZipFile) as e:
-            skipped.append((name, str(e)))
-            continue
-        stem = os.path.splitext(name)[0]
-        if len(members) != 1 or "/" in members[0].filename or os.path.splitext(members[0].filename)[0] != stem:
-            skipped.append((name, f"{len(members)} files: " + ", ".join(m.filename for m in members[:3])))
-            continue
-        member = members[0]
-        new = member.filename
-        if f"{bucket}/{new}".casefold() in claimed:
-            skipped.append((name, f"{bucket}/{new} is also the target of another file"))
-            continue
-        out = have.get(f"{bucket}/{new}")
-        if out is not None and out != member.file_size:
-            skipped.append((name, f"{new} is already there at another size"))
-            continue
-        claimed.add(f"{bucket}/{new}".casefold())
-        todo.append((name, member.filename, new, member.file_size, out is not None))
+            entry = _plan_zip(bucket, name, lambda k: existing(k, folders), claimed)
+        except Exception as e:  # noqa: BLE001  (a zip that can't be read, whatever the error, is left)
+            entry = f"{type(e).__name__}: {e}"
+        if isinstance(entry, str):
+            skipped.append((name, entry))
+        elif len(entry) == 2:
+            splits.append((name, *entry))
+        else:
+            todo.append((name, *entry))
     return todo, skipped, splits
 
 
+def _plan_zip(bucket, name, size_of, claimed):
+    """Why the zip is left, (game, parts) to split it or (member, new name, member size, already out) to unzip it."""
+    with zipfile.ZipFile(s3.safe_join(runtime.ROOT, f"{bucket}/{name}")) as z:
+        members = [i for i in z.infolist() if not i.is_dir() and not _junk(i)]
+        if len(members) > 1:
+            game, parts = split_plan(bucket, z, members, size_of, claimed)
+            return parts if game is None else (game, parts)
+    stem = os.path.splitext(name)[0]
+    if len(members) != 1 or "/" in members[0].filename or os.path.splitext(members[0].filename)[0] != stem:
+        return f"{len(members)} files: " + ", ".join(m.filename for m in members[:3])
+    member = members[0]
+    new = member.filename
+    if _fold(f"{bucket}/{new}") in claimed:
+        return f"{bucket}/{new} is also the target of another file"
+    out = size_of(f"{bucket}/{new}")
+    if out is not None and out != member.file_size:
+        return f"{new} is already there at another size"
+    claimed.add(_fold(f"{bucket}/{new}"))
+    return member.filename, new, member.file_size, out is not None
+
+
 def extract(bucket, name, member, new):
+    _fresh(f"{bucket}/{new}")
+
     def write(tmp):
         with zipfile.ZipFile(s3.safe_join(runtime.ROOT, f"{bucket}/{name}")) as z, z.open(member) as src, open(tmp, "wb") as dst:
             shutil.copyfileobj(src, dst, 8 << 20)  # a CRC mismatch raises at the end, and write_file drops the .part
@@ -146,7 +211,9 @@ def extract(bucket, name, member, new):
 
 def write_part(bucket, name, member, key, at=None):
     """Stream the zip's member to key; with at, (offset, size), only those bytes of it. The member is read to its end
-    either way, so zipfile checks its CRC."""
+    either way, so zipfile checks its CRC. Never writes over a file that is there."""
+    _fresh(key)
+
     def write(tmp):
         with zipfile.ZipFile(s3.safe_join(runtime.ROOT, f"{bucket}/{name}")) as z, z.open(member) as src, open(tmp, "wb") as dst:
             if at is None:
@@ -171,7 +238,7 @@ def write_part(bucket, name, member, key, at=None):
 
 def split(bucket, name, game, parts):
     """Write a split zip's missing files, move its references to the game once the game is out and delete the zip once
-    every file is. 1 when a file failed, else 0."""
+    every file is on the disk at its size. 1 when a file failed, else 0."""
     failed = False
     for member, key, _, at, out in parts:
         if out:
@@ -179,15 +246,17 @@ def split(bucket, name, game, parts):
             continue
         try:
             write_part(bucket, name, member, key, at)
-        except (OSError, zipfile.BadZipFile, *s3.ERRORS) as e:
+        except Exception as e:  # noqa: BLE001  (any error leaves the zip)
             failed = True
             ui.warn(f"{name}: {member}: {e}")
             if key == parts[0][1]:
                 return 1  # no game, no references to move
             continue
         print(f"  {name}: {member} → {key}")
+    if not _verified([parts[0][1:3]]):
+        return 1
     upload.move_references(bucket, [(name, game)])
-    if failed:
+    if failed or len(_verified([p[1:3] for p in parts[1:]])) != len(parts) - 1:
         return 1
     for e in s3.delete_keys([f"{bucket}/{name}"]):
         ui.warn(f"Couldn't delete {e['Key']}: {e['Message']}")
@@ -195,43 +264,48 @@ def split(bucket, name, game, parts):
 
 
 def finish(bucket, done):
-    """Move the references of the batch's ROMs, then delete their zips."""
+    """Move the references of the batch's ROMs ((zip name, new name, size)) that are on the disk at their size, then
+    delete their zips. The number of zips kept because their ROM isn't."""
     if not done:
-        return
-    upload.move_references(bucket, [(old, new) for old, new in done])
-    errors = s3.delete_keys([f"{bucket}/{old}" for old, _ in done])
-    for e in errors:
-        ui.warn(f"Couldn't delete {e['Key']}: {e['Message']}")
+        return 0
+    ok = {key for key, _ in _verified([(f"{bucket}/{new}", size) for _, new, size in done])}
+    good = [(old, new) for old, new, _ in done if f"{bucket}/{new}" in ok]
+    kept = len(done) - len(good)
     done.clear()
+    if good:
+        upload.move_references(bucket, good)
+        for e in s3.delete_keys([f"{bucket}/{old}" for old, _ in good]):
+            ui.warn(f"Couldn't delete {e['Key']}: {e['Message']}")
+    return kept
 
 
 def run(bucket, todo, workers):
     done, failed, total = [], 0, len(todo)
-    ready = [(name, new) for name, _, new, _, out in todo if out]
+    ready = [(name, new, size) for name, _, new, size, out in todo if out]
     for pair in ready:
         print(ui.dim(f"  already out: {pair[1]}"))
     done += ready
     with ThreadPoolExecutor(workers) as ex:
-        jobs = {ex.submit(extract, bucket, name, member, new): (name, new) for name, member, new, _, out in todo if not out}
+        jobs = {ex.submit(extract, bucket, name, member, new): (name, new, size) for name, member, new, size, out in todo if not out}
         try:
             for n, job in enumerate(as_completed(jobs), len(ready) + 1):
-                name, new = jobs[job]
+                name, new, size = jobs[job]
                 try:
                     job.result()
-                except (OSError, zipfile.BadZipFile, *s3.ERRORS) as e:
+                except Exception as e:  # noqa: BLE001  (any error leaves the zip; the others go on)
                     failed += 1
                     ui.warn(f"{name}: {e}")
                     continue
                 print(f"  [{n}/{total}] {new}")
-                done.append((name, new))
+                done.append((name, new, size))
                 if len(done) >= BATCH:
-                    finish(bucket, done)
+                    failed += finish(bucket, done)
         except KeyboardInterrupt:
             for job in jobs:
                 job.cancel()
             raise
         finally:
-            finish(bucket, done)  # the ROMs already out keep their names moved, also when stopped
+            failed += finish(bucket, done)  # the ROMs already out keep their names moved, also when stopped
     return failed
 
 
