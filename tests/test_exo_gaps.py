@@ -37,6 +37,26 @@ class GapsTest(helpers.StorageDir):
             with self.assertRaises(ValueError):
                 exo_gaps.bdecode(bad)
 
+    def test_bad_torrents_raise_value_error(self):
+        for bad in (b"de", b"d4:infoi1ee", b"d4:infod5:filesi1eee", b"d4:infod5:filesli1eeee",
+                    b"d4:infod5:filesld6:lengthi1eeeee", b"d4:infod5:filesld6:lengthi1e4:pathli1eeeeee",
+                    b"d4:infod5:filesld6:lengthi1e4:pathleeeee", b"l" * 5000 + b"e" * 5000, b"[]"):
+            with self.assertRaises(ValueError, msg=bad[:30]):
+                exo_gaps.torrent_files(bad)
+
+    def test_padding_skipped(self):
+        data = (b"d4:infod5:filesld6:lengthi5e4:pathl1:aeed4:attr1:p6:lengthi3e4:pathl4:.pad1:0eee4:name1:xee")
+        self.assertEqual(exo_gaps.torrent_files(data), {"a": 5})
+
+    def test_command_bad_torrent_exits_2(self):
+        bad = os.path.join(self.tmp.name, "bad.torrent")
+        with open(bad, "wb") as f:
+            f.write(b"junk")
+        for path in (bad, os.path.join(self.tmp.name, "missing.torrent")):
+            with self.assertRaises(SystemExit) as cm:
+                self.run_gaps(path)
+            self.assertEqual(cm.exception.code, 2)
+
     def test_drive_gaps(self):
         expected = {"Content/Manual.pdf": 6, "Content/IFBooks.zip": 99, "gone.txt": 1,
                     "eXo/eXoWin3x/A.zip": 7, "eXo/eXoWin3x/run.bat": 1, "eXo/util/tool.exe": 5, "Content/LaunchBox.zip": 1,
@@ -44,7 +64,6 @@ class GapsTest(helpers.StorageDir):
         g = exo_gaps.drive_gaps(expected, self.pack_root)
         self.assertEqual(g, {"missing": ["gone.txt"], "short": ["Content/IFBooks.zip"], "extra": []})
         os.remove(os.path.join(self.pack_root, "Content", "Manual.pdf"))
-        self.put("x")
         self.assertEqual(exo_gaps.drive_gaps({"Content/IFBooks.zip": 5}, self.pack_root)["extra"],
                          sorted(r for r in ("Content/LaunchBox.zip", "Content/Dependencies/x.dll", "eXo/eXoWin3x/A.zip",
                                             "eXo/eXoWin3x/run.bat", "eXo/util/tool.exe")))

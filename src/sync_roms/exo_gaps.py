@@ -8,7 +8,7 @@ def bdecode(data):
     """Decode bencoded bytes: ints, bytes, lists and dicts (keys as str). Raises ValueError on bad input."""
     try:
         value, end = _decode(data, 0)
-    except (IndexError, UnicodeDecodeError) as e:
+    except (IndexError, UnicodeDecodeError, RecursionError) as e:
         raise ValueError(f"bad bencode: {e}") from None
     if end != len(data):
         raise ValueError("bad bencode: trailing data")
@@ -41,17 +41,30 @@ def _decode(data, i):
 
 
 def torrent_files(data):
-    """{path under the torrent's top folder ('/'-separated): size} from its info dictionary."""
-    info = bdecode(data)
-    info = info.get("info") if isinstance(info, dict) else None
+    """{path under the torrent's top folder ('/'-separated): size} from its info dictionary (BEP 47 padding left out)."""
+    try:
+        return _torrent_files(bdecode(data))
+    except (KeyError, TypeError, AttributeError, UnicodeDecodeError) as e:
+        raise ValueError(f"not a torrent: bad {e.__class__.__name__}") from None
+
+
+def _torrent_files(meta):
+    info = meta.get("info") if isinstance(meta, dict) else None
     if not isinstance(info, dict):
         raise ValueError("not a torrent: no info dictionary")
     if "files" not in info:
         if not isinstance(info.get("length"), int) or not isinstance(info.get("name"), bytes):
             raise ValueError("not a torrent: no files")
         return {info["name"].decode("utf-8"): info["length"]}
+    if not isinstance(info["files"], list):
+        raise ValueError("not a torrent: files isn't a list")
     out = {}
     for f in info["files"]:
+        if not isinstance(f, dict) or not isinstance(f.get("length"), int) or not isinstance(f.get("path"), list) \
+                or not f["path"] or not all(isinstance(p, bytes) for p in f["path"]):
+            raise ValueError("not a torrent: a files entry lacks a path or length")
+        if isinstance(f.get("attr"), bytes) and b"p" in f["attr"]:
+            continue
         out["/".join(p.decode("utf-8") for p in f["path"])] = f["length"]
     return out
 
