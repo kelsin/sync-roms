@@ -34,7 +34,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
-    "exo": ("import PATH|archive PATH|gaps PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/; archive a pack's other files; list what storage lacks"),
+    "exo": ("import PATH|archive PATH|gaps PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/, an eXoWin3x's in windows3x/, an eXoAppleIIGS's in apple2gs/; archive a pack's other files; list what storage lacks"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
     "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
