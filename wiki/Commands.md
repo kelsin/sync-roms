@@ -61,7 +61,7 @@ For every command they make sense with:
 | --- | --- |
 | `-n`, `--dry-run` | Show what would be done (a sync: what would be downloaded, with total sizes) and change nothing. Commands that only read (`diff`, `check`, `doctor`, `guide`, `cache`, `refresh`, `config` (except `config apply` and `config push`, which list what they would set), `completion`, `themes pick`/`build`/`palettes`, `games list`/`export`) or can't honor it (`edit`, `scrape review`, `scrape missing`, ...) refuse it with exit 2 |
 | `-y`, `--yes` | Answer prompts with their default. It is the confirmation of `upload` (overwrites), `scrape clean`, `storage clean`, `prepare` (removes the originals), `cards clean`, `cards layout`, `cards install` (deletes the card's other files), `cards delete`, `cards export` (overwrites FILE), `saves manage` (deletes the picked stashes), `themes publish` (stale theme files), `download pico8` and `scrape match` (`upload`, `prepare`, `scrape clean`, `storage clean`, `cards install`, `cards export`, `themes publish`, `download pico8` and `scrape match` ask otherwise, `scrape clean` with default no and the others with default yes, and exit 2 without a terminal) |
-| `--json` | `devices`, `layouts`, `games list`, `cards list`, `diff` and `sync --dry-run`: one JSON document on stdout, nothing else (pass `--device`/`--layout` so no picker is needed; `diff` also needs `--system ID` unless the folder is named after a system) |
+| `-j`, `--json` | `devices`, `layouts`, `games list`, `cards list`, `diff` and `sync --dry-run`: one JSON document on stdout, nothing else (pass `--device`/`--layout` so no picker is needed; `diff` also needs `--system ID` unless the folder is named after a system) |
 | `--quiet` | Print only errors (failed files and a sync's failure count included, and `check`'s problems), warnings and `--json` data, all on stderr except the JSON; commands whose whole output is the answer (`doctor`, `config show`, `cache`, `cards list`, `games list`, ...) still print it; prompts are asked on stderr |
 | `--verbose` | Also print the effective settings and where each came from, on stderr |
 | `--profile P`, `--write-profile P`, `--bucket B`, `--root DIR`, `--endpoint URL` | Override those settings for this run. Precedence: flag, then environment variable, then `settings.json`, then the default |
@@ -73,33 +73,33 @@ For one command:
 | Flag | Command | Description |
 | --- | --- | --- |
 | `-a`, `--ask` | `sync` | Confirm the saved device and layout instead of using them silently |
-| `--device ID\|full`, `--layout NAME` | `sync`, `cards new`, `cards set` | Choose the setup without the picker (it is saved for the card). `cards layout` takes `--layout` too |
-| `--guest` | `sync` | Make the card a guest card (saved): each sync seeds its picks from the storage ROMs on it (name and size), copies only ROMs, BIOS and scrapes, never overwrites a file and deletes only the seeded ROMs you deselect, with their media |
-| `--no-delete`, `--no-clean`, `--no-eject` | `sync` | Never delete from the card (what would have been deleted is listed instead); skip the end-of-run card tidy; leave the card mounted |
-| `--size SIZE` | `cards new`, `cards set` | The card's size as people read it (`256`, `512GB`, `1TB`), shown by `cards list` and on sync |
-| `--card NAME` | `games` | The card whose games to change (required) |
-| `--replace` | `upload`, `scrape art` | `upload`: make the storage folder match `DIR`. `scrape art`: remake the art files that already exist |
-| `--system ID` | `diff`, `scrape`, `scrape missing`, `scrape art` | `diff`: the system to compare with, instead of the picker. `scrape`, `scrape missing`, `scrape art`: only that storage folder (the same as `scrape SYSTEM`) |
-| `--for onion\|spruce\|both` | `scrape art` | Which art to make (default both) |
-| `--workers N` | `scrape art` | How many sources to download at once (default: your CPU count); conversion always uses one process per core |
-| `--all` | `scrape`, `scrape missing`, `cards list` | Every ROM in storage, not only the games your cards reference; with `cards list`, guest cards too |
-| `--retry` | `scrape` | Also try the ROMs ScreenScraper didn't know before (ROMs whose lookup failed are always tried again; non-games never are) and, with `--fill-media`, the ROMs missing only media it didn't offer |
-| `--fill-media` | `scrape` | Also scrape ROMs that have metadata but lack some media type in storage; their metadata is kept. Media types ScreenScraper didn't offer for a ROM, or offered but gave no usable file for, are remembered, and a ROM missing only those isn't asked for again until `--retry` |
-| `--skip-media TYPES` | `scrape`, `scrape match` | Comma-separated media folders not to download (e.g. `manuals,fanart`) |
-| `--translated` | `scrape match` | The ROM is a fan translation |
-| `--set-credentials` | `scrape` | Ask for your ScreenScraper username and password and save them in `settings.json` |
-| `--full` | `cache update`, `refresh` | `cache update`: list every folder and stat every file of a storage folder. `refresh`: also run the slow steps: `storage clean` (deletes macOS litter from all of storage), a full `cache update` and `scrape clean` |
-| `--retroarch DIR` | `saves stash`, `saves apply` | Read or write RetroArch's saves and states in `DIR` instead of a mounted card's RetroArch folder |
-| `--user NAME` | `site publish`, `saves stash`, `saves apply`, `saves manage` | The site folder to publish to, `collections/NAME/`, or the user whose saves to use, `saves/NAME/` in storage (lowercase letters, digits, `-` and `_`), instead of your login name |
-| `--no-wait` | `site publish` | Don't wait, after the push, for GitHub Pages to deploy the page |
-| `--out DIR` | `themes build` | Build into `DIR/<theme name>` (replaced) instead of the cache |
-| `--count N` | `download pico8` | Stop after N carts to add or upgrade |
-| `--update` | `ports download` | Replace the zips storage has when PortMaster's catalogue has a newer version (another md5); with no ZIP, every such port |
-| `--undo` | `ports done` | Forget that the card has the ports' game data |
-| `--needs-data`, `--ready` | `ports search` | Only the ports that need game data added by hand, or only the ready-to-run ones (not both) |
-| `--refresh` | `ports download`, `ports search` | Fetch PortMaster's catalogue again even when the cached copy is less than a day old |
-| `--bucket-keys` | `check` | Also verify with the read-only profile that every game key in your cards and tags exists in storage |
-| `--fix` | `doctor` | After the checks, run `install` when 7z, unar or chdman is missing |
+| `-d`, `--device ID\|full`, `-l`, `--layout NAME` | `sync`, `cards new`, `cards set` | Choose the setup without the picker (it is saved for the card). `cards layout` takes `--layout` too |
+| `-g`, `--guest` | `sync` | Make the card a guest card (saved): each sync seeds its picks from the storage ROMs on it (name and size), copies only ROMs, BIOS and scrapes, never overwrites a file and deletes only the seeded ROMs you deselect, with their media |
+| `-D`, `--no-delete`, `-C`, `--no-clean`, `-E`, `--no-eject` | `sync` | Never delete from the card (what would have been deleted is listed instead); skip the end-of-run card tidy; leave the card mounted |
+| `-S`, `--size SIZE` | `cards new`, `cards set` | The card's size as people read it (`256`, `512GB`, `1TB`), shown by `cards list` and on sync |
+| `-c`, `--card NAME` | `games` | The card whose games to change (required) |
+| `-r`, `--replace` | `upload`, `scrape art` | `upload`: make the storage folder match `DIR`. `scrape art`: remake the art files that already exist |
+| `-s`, `--system ID` | `diff`, `scrape`, `scrape missing`, `scrape art` | `diff`: the system to compare with, instead of the picker. `scrape`, `scrape missing`, `scrape art`: only that storage folder (the same as `scrape SYSTEM`) |
+| `-O`, `--for onion\|spruce\|both` | `scrape art` | Which art to make (default both) |
+| `-w`, `--workers N` | `scrape art` | How many sources to download at once (default: your CPU count); conversion always uses one process per core |
+| `-A`, `--all` | `scrape`, `scrape missing`, `cards list` | Every ROM in storage, not only the games your cards reference; with `cards list`, guest cards too |
+| `-T`, `--retry` | `scrape` | Also try the ROMs ScreenScraper didn't know before (ROMs whose lookup failed are always tried again; non-games never are) and, with `--fill-media`, the ROMs missing only media it didn't offer |
+| `-M`, `--fill-media` | `scrape` | Also scrape ROMs that have metadata but lack some media type in storage; their metadata is kept. Media types ScreenScraper didn't offer for a ROM, or offered but gave no usable file for, are remembered, and a ROM missing only those isn't asked for again until `--retry` |
+| `-k`, `--skip-media TYPES` | `scrape`, `scrape match` | Comma-separated media folders not to download (e.g. `manuals,fanart`) |
+| `-L`, `--translated` | `scrape match` | The ROM is a fan translation |
+| `-p`, `--set-credentials` | `scrape` | Ask for your ScreenScraper username and password and save them in `settings.json` |
+| `-f`, `--full` | `cache update`, `refresh` | `cache update`: list every folder and stat every file of a storage folder. `refresh`: also run the slow steps: `storage clean` (deletes macOS litter from all of storage), a full `cache update` and `scrape clean` |
+| `-t`, `--retroarch DIR` | `saves stash`, `saves apply` | Read or write RetroArch's saves and states in `DIR` instead of a mounted card's RetroArch folder |
+| `-u`, `--user NAME` | `site publish`, `saves stash`, `saves apply`, `saves manage` | The site folder to publish to, `collections/NAME/`, or the user whose saves to use, `saves/NAME/` in storage (lowercase letters, digits, `-` and `_`), instead of your login name |
+| `-W`, `--no-wait` | `site publish` | Don't wait, after the push, for GitHub Pages to deploy the page |
+| `-o`, `--out DIR` | `themes build` | Build into `DIR/<theme name>` (replaced) instead of the cache |
+| `-N`, `--count N` | `download pico8` | Stop after N carts to add or upgrade |
+| `-U`, `--update` | `ports download` | Replace the zips storage has when PortMaster's catalogue has a newer version (another md5); with no ZIP, every such port |
+| `-x`, `--undo` | `ports done` | Forget that the card has the ports' game data |
+| `-m`, `--needs-data`, `-e`, `--ready` | `ports search` | Only the ports that need game data added by hand, or only the ready-to-run ones (not both) |
+| `-R`, `--refresh` | `ports download`, `ports search` | Fetch PortMaster's catalogue again even when the cached copy is less than a day old |
+| `-b`, `--bucket-keys` | `check` | Also verify with the read-only profile that every game key in your cards and tags exists in storage |
+| `-F`, `--fix` | `doctor` | After the checks, run `install` when 7z, unar or chdman is missing |
 
 | Environment variable | Description |
 | --- | --- |
