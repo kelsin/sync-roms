@@ -811,7 +811,7 @@ def config_cmd(args):
     return 0
 
 
-REFRESH_STEPS = (["cache", "update"], ["scrape", "--all", "--yes"], ["scrape", "clean", "--yes"], ["collections", "retitle"], ["scrape", "art", "--for", "both"], ["site", "update"])
+REFRESH_STEPS = (["storage", "clean", "--yes"], ["cache", "update"], ["scrape", "--all", "--yes"], ["scrape", "clean", "--yes"], ["collections", "retitle"], ["scrape", "art", "--for", "both"], ["site", "update"])
 
 
 def refresh_cmd(args):

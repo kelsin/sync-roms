@@ -11,6 +11,9 @@ class RefreshTests(unittest.TestCase):
             self.assertEqual(commands.refresh_cmd(None), 0)
         self.assertEqual([c.args[0] for c in run.call_args_list], list(commands.REFRESH_STEPS))
 
+    def test_cleans_litter_before_the_cache_walk(self):
+        self.assertEqual(list(commands.REFRESH_STEPS)[:2], [["storage", "clean", "--yes"], ["cache", "update"]])
+
     def test_stops_at_first_failure(self):
         with mock.patch.object(commands, "run", side_effect=[0, 3, 0, 0]) as run:
             self.assertEqual(commands.refresh_cmd(None), 3)
