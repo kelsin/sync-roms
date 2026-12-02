@@ -117,9 +117,9 @@ class SaveStoreTest(helpers.StorageDir):
         self.write()
         quiet(inventory.update, True)
         self.put("saves/kelsin/gc/Other/RGCUBE/stash.json", json.dumps(
-            {"system": "gc", "game": "Other", "card": "RGCUBE", "stamp": "s", "files": [
+            {"system": "gc", "game": "Other", "card": "RGCUBE", "stamp": "20261202-090005", "files": [
                 {"emulator": "dolphin", "rel": "r", "kind": "save"}]}).encode())
-        self.put("saves/kelsin/gc/Other/RGCUBE/s/dolphin/r")
+        self.put("saves/kelsin/gc/Other/RGCUBE/20261202-090005/dolphin/r")
         self.assertEqual([s["card"] for s in save_store.stashes("kelsin")], ["POCKETNOVA", "RGCUBE"])
 
     def test_unmounted_storage_fails(self):
@@ -134,6 +134,42 @@ class SaveStoreTest(helpers.StorageDir):
             {"system": "gc", "game": "E", "card": "F", "stamp": "s", "files": [
                 {"emulator": "dolphin", "rel": "missing", "kind": "save"}]}).encode())
         self.assertEqual(save_store.stashes("kelsin"), [])
+
+    def test_unsafe_stash_json_is_invalid(self):
+        good = {"system": "gba", "game": "Game", "card": "MU", "stamp": "20261201-151800",
+                "files": [{"emulator": "pickles", "rel": "mGBA/GBA/Game.srm", "kind": "save", "core": "mGBA",
+                           "pickles_rel": "GBA/Hacks"},
+                          {"emulator": "dolphin", "rel": GCI, "kind": "save", "ids": ["GFZE"]}]}
+        self.assertTrue(save_store._valid(good))
+        file_changes = ({"rel": "../x"}, {"rel": "/x"}, {"rel": "a\\b"}, {"rel": "a//b"}, {"rel": 5},
+                        {"core": "../c"}, {"core": "a/b"}, {"core": 5}, {"pickles_rel": "../x"}, {"pickles_rel": "/x"},
+                        {"emulator": "../../x"}, {"emulator": "nope"}, {"kind": None})
+        for change in file_changes:
+            with self.subTest(change=change):
+                bad = dict(good, files=[dict(good["files"][0], **change), good["files"][1]])
+                self.assertFalse(save_store._valid(bad))
+        for change in ({"stamp": "../../.."}, {"stamp": "s"}, {"stamp": "20261201-151800/.."}, {"game": ".."}):
+            with self.subTest(change=change):
+                self.assertFalse(save_store._valid(dict(good, **change)))
+        self.assertFalse(save_store._valid(dict(good, files=[dict(good["files"][0], core=None)])))  # Pickles: a core
+        self.assertTrue(save_store._valid(dict(good, game="..", files=[good["files"][1]])))  # only Pickles uses game
+
+    def test_stashes_drops_an_unsafe_stash_json(self):
+        quiet(save_store.write, "kelsin", "gba", "G", "C", "esde",
+              [self.entry(rel="G.srm") | {"emulator": "retroarch", "core": "gpSP"}], T1)
+        key = "saves/kelsin/gba/G/C/stash.json"
+        meta = self.read_json(key)
+        self.put(key, json.dumps(dict(meta, files=[dict(meta["files"][0], core="../../x")])).encode())
+        self.assertEqual(save_store.stashes("kelsin"), [])
+
+    def test_fetch_never_writes_outside_its_folder(self):
+        self.write()
+        (stash,) = save_store.stashes("kelsin")
+        bad = dict(stash, files=[dict(stash["files"][0], rel="../../../../escaped.gci")])
+        with self.assertRaises(ValueError):
+            save_store.fetch(bad)
+        found = [n for _, _, ns in os.walk(self.tmp.name) for n in ns if n == "escaped.gci"]
+        self.assertEqual(found, [])
 
     def test_move_refuses_emulator_stash(self):
         self.write()

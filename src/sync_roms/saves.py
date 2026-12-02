@@ -668,26 +668,6 @@ def apply_command(args):
             session.close()
 
 
-def _rel_ok(path):
-    """Whether a `/`-separated path from storage stays inside the folder it is joined to."""
-    return isinstance(path, str) and not path.startswith("/") and "\\" not in path \
-        and not any(_unsafe(p) for p in path.split("/"))
-
-
-def _sound(stash):
-    """Whether every card path the stash's files name stays in its own folder (stash.json comes from storage)."""
-    for f in stash["files"]:
-        if not _rel_ok(f["rel"]) or not isinstance(f.get("kind"), str):
-            return False
-        core = f.get("core")
-        if core is not None and (not isinstance(core, str) or _unsafe(core)):
-            return False
-        if f["emulator"] == "pickles" and (core is None or _unsafe(stash["game"])
-                                           or f.get("pickles_rel", "") != "" and not _rel_ok(f.get("pickles_rel"))):
-            return False
-    return True
-
-
 def _label(stash):
     """The core of each RetroArch or Pickles file, else its emulator's name: the Emulator column."""
     return ", ".join(sorted({f["core"] if f["emulator"] in NAMES and f.get("core") else emulator_name(f["emulator"])
@@ -717,7 +697,7 @@ def _apply(args, user, base, card, layout_name, layout, device, catalog, session
     stashes.sort(key=lambda s: (store.sort_key(s["game"]), s["system"]))  # by game, then newest
     rows = []
     for stash in stashes:
-        if pickles != any(f["emulator"] == "pickles" for f in stash["files"]) or not _sound(stash):
+        if pickles != any(f["emulator"] == "pickles" for f in stash["files"]):  # paths: save_store checks them
             continue
         system = _target_system(stash, by_id, catalog["layouts"], stems)
         if system and store.system_applies(system, device, layout_name):
@@ -765,8 +745,8 @@ def _apply(args, user, base, card, layout_name, layout, device, catalog, session
                 if f["emulator"] != eid:
                     continue
                 ids = f.get("ids") if isinstance(f.get("ids"), list) else []
-                rel = EMULATORS[eid].place(f["rel"], tuple(str(x) for x in ids), set_up[eid])
-                if not _rel_ok(rel):
+                rel = EMULATORS[eid].place(f["rel"], tuple(x for x in ids if isinstance(x, str) and x), set_up[eid])
+                if not save_store.safe_rel(rel):
                     ui.warn(f"Skipped {f['rel']} of {stash['game']}: {name} would put it outside its folder")
                     continue
                 src = os.path.join(local, eid, *f["rel"].split("/"))

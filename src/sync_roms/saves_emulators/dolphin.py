@@ -50,7 +50,7 @@ def scan(local_root):
 def place(rel, found_ids, local_root):
     """The path on the target: the region folder from the game code's last letter, else the stashed one."""
     parts = rel.split("/")
-    region = REGIONS.get(found_ids[0][-1]) if found_ids else None
+    region = REGIONS.get(found_ids[0][-1:]) if found_ids else None
     if region and len(parts) == 4:
         parts[1] = region
     return "/".join(parts)

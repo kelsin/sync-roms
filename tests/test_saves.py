@@ -15,6 +15,7 @@ import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
 from sync_roms import (adb, android, commands, inventory, picker, runtime, s3, save_store, saves,  # noqa: E402
                        saves_match, store, ui)
+from sync_roms.saves_emulators import EMULATORS  # noqa: E402
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "emulator-saves")
 GCI = "8P-GFZE-f_zero.dat.gci"
@@ -929,6 +930,28 @@ class ApplyCommandTest(CommandTest):
         self.assertIn("Couldn't read the stash of Game from SHARE: share gone", err)
         self.assertFalse(os.path.exists(os.path.join(base, "saves")))
 
+    def test_unsafe_stash_json_never_reaches_the_card(self):
+        self.muos_catalog()
+        new = self.card("MU2", "muos")
+        changes = ({"pickles_rel": "../../.."}, {"core": "../.."}, {"rel": "../Game.srm"}, {"emulator": "../x"})
+        for change in changes:
+            with self.subTest(change=change):
+                folder = self.pickles_stash({"GBA": "x"})
+                meta = json.loads(self.read_stored(folder + "stash.json"))
+                meta["files"] = [dict(f, **change) for f in meta["files"]]
+                helpers.touch(os.path.join(self.storage, folder, "stash.json"), json.dumps(meta))
+                self.assertEqual(self.stored(), {})
+                self.lists(lambda labels: self.fail(f"offered {labels}"))
+                code, out, _ = self.run_cmd("saves", "apply", new)
+                self.assertEqual(code, 0)
+                self.assertIn("No stashed saves", out)
+        src = os.path.join(self.cards_dir.name, "src")
+        self.assertEqual([d for d, _, ns in os.walk(self.cards_dir.name) if ns and not d.startswith(src)], [])
+        pickles_game = self.pickles_stash({"GBA": "x"})
+        meta = json.loads(self.read_stored(pickles_game + "stash.json"))
+        helpers.touch(os.path.join(self.storage, pickles_game, "stash.json"), json.dumps(dict(meta, game="..")))
+        self.assertEqual(self.stored(), {})
+
     def test_apply_on_a_muos_card(self):
         self.muos_catalog()
         self.pickles_stash({"GBA/Hacks": "x"})
@@ -1533,6 +1556,19 @@ class AndroidCommandTest(CommandTest):
         self.assertIn("Skipped the WatermelonDS files of Puyo: WatermelonDS not set up on POCKETNOVA", err)
         self.assertEqual(self.read_file(self.base, "RetroArch/saves/melonDS/Puyo.srm"), "ra")
         self.assertFalse(os.path.exists(os.path.join(self.base, "emulators")))
+
+    def test_apply_empty_ids_keep_the_stashed_region(self):
+        self.put_stash("gc", "F-Zero GX (USA)", "OTHER", "esde",
+                       [({"emulator": "dolphin", "rel": f"GC/EUR/Card A/{GCI}", "kind": "save", "ids": ["", 5]},
+                         self.gci())])
+        dolphin = os.path.join(self.base, "emulators", "dolphin")
+        self.session.emulators = {"dolphin": dolphin}
+        self.lists([True])
+        with mock.patch.object(EMULATORS["dolphin"], "place", wraps=EMULATORS["dolphin"].place) as place:
+            code, out, err = self.run_cmd("saves", "apply", "POCKETNOVA")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(place.call_args.args[1], ())
+        self.assertTrue(os.path.isfile(os.path.join(dolphin, "GC", "EUR", "Card A", GCI)))
 
     def test_apply_locked_when_emulator_missing(self):
         self.dolphin_stash()

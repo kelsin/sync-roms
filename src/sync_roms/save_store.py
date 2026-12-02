@@ -9,11 +9,14 @@ import re
 import shutil
 
 from . import inventory, pages_site, s3, store, ui
+from .saves_emulators import EMULATORS
 
 ROOT = "saves"
 RULE = "use lowercase letters, digits, '-' and '_', starting with a letter or digit, at most 39 (pick one with --user NAME)"
 Entry = dict  # path (local file), emulator, rel (path under <emulator>/), kind; optional core, pickles_rel, ids
 EXTRA = ("core", "pickles_rel", "ids")  # Entry keys kept in stash.json when present
+STAMP = re.compile(r"\d{8}-\d{6}")
+KNOWN = ("retroarch", "pickles", *EMULATORS)  # the emulator ids a stash's files may name
 
 
 def user(args):
@@ -73,13 +76,37 @@ def write(user, system, game, card, layout, entries, now, dry_run=False):
     return folder
 
 
+def safe_segment(name):
+    """Whether name is one folder or file name that stays where it is joined."""
+    return isinstance(name, str) and name not in ("", ".", "..") and not any(c in name for c in "/\\\0")
+
+
+def safe_rel(path):
+    """Whether a `/`-separated relative path stays inside the folder it is joined to."""
+    return isinstance(path, str) and all(safe_segment(p) for p in path.split("/"))
+
+
+def _valid_file(f, game):
+    if not isinstance(f, dict) or f.get("emulator") not in KNOWN or not safe_rel(f.get("rel")) \
+            or not isinstance(f.get("kind"), str):
+        return False
+    core = f.get("core")
+    if core is not None and not safe_segment(core):
+        return False
+    if f["emulator"] == "pickles":  # its core, ROM dir and game name folders on the card
+        rel = f.get("pickles_rel", "")
+        return core is not None and safe_segment(game) and (rel == "" or safe_rel(rel))
+    return True
+
+
 def _valid(data):
-    """Whether data is a stash.json of a stash whose listed files are all there."""
+    """Whether data is a stash.json whose paths (stamp, each file's emulator, rel, core, Pickles ROM dir and game)
+    all stay inside their folders, locally and on a card."""
     if not isinstance(data, dict) or not all(isinstance(data.get(k), str) for k in ("system", "game", "card", "stamp")):
         return False
     files = data.get("files")
-    return isinstance(files, list) and all(isinstance(f, dict) and isinstance(f.get("emulator"), str)
-                                           and isinstance(f.get("rel"), str) for f in files)
+    return STAMP.fullmatch(data["stamp"]) is not None and isinstance(files, list) \
+        and all(_valid_file(f, data["game"]) for f in files)
 
 
 def stashes(user):
@@ -125,7 +152,9 @@ def fetch(stash):
     changed = False
     for f in stash["files"]:
         key = file_key(stash, f)
-        path = os.path.join(folder, f["emulator"], *f["rel"].split("/"))
+        path = os.path.normpath(os.path.join(folder, f["emulator"], *f["rel"].split("/")))
+        if not path.startswith(os.path.normpath(folder) + os.sep):
+            raise ValueError(f"{key} would be saved outside {folder}")
         tag = inventory.tag(key)
         if not os.path.isfile(path) or tags.get(key) != tag:
             s3.download((key, path, 0), storage=True)

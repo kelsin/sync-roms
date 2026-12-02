@@ -50,6 +50,8 @@ class DolphinTests(Base):
         self.assertEqual(dolphin.place(f"GC/USA/Card B/{GCI}", ("GFZP",), self.root), f"GC/EUR/Card B/{GCI}")
         self.assertEqual(dolphin.place(f"GC/USA/Card A/{GCI}", ("GFZJ",), self.root), f"GC/JAP/Card A/{GCI}")
         self.assertEqual(dolphin.place(f"GC/EUR/Card A/{GCI}", ("GFZD",), self.root), f"GC/EUR/Card A/{GCI}")
+        self.assertEqual(dolphin.place(f"GC/EUR/Card A/{GCI}", ("",), self.root), f"GC/EUR/Card A/{GCI}")
+        self.assertEqual(dolphin.place(f"GC/EUR/Card A/{GCI}", (), self.root), f"GC/EUR/Card A/{GCI}")
 
 
 class WatermelonDSTests(Base):
