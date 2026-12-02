@@ -54,6 +54,20 @@ class Login(helpers.DataDir):
             self.assertIn(word, out)
         self.assertEqual(usersettings.load_settings(), {"bucket": "b"})
 
+    def test_dash_user_refused(self):
+        usersettings.save_settings({"bucket": "b"})
+        code, _, run = self.run_login(user="-n")
+        self.assertNotEqual(code, 0)
+        run.assert_not_called()
+        self.assertEqual(usersettings.load_settings(), {"bucket": "b"})
+
+    def test_htpasswd_stderr_shown(self):
+        bad = subprocess.CompletedProcess(["htpasswd"], 1, stdout="", stderr="\nhtpasswd: bad things\nmore\n")
+        code, out, _ = self.run_login(run=mock.Mock(return_value=bad))
+        self.assertNotEqual(code, 0)
+        self.assertIn("htpasswd: bad things", out)
+        self.assertNotIn("more", out)
+
     def test_htpasswd_failure(self):
         code, _, _ = self.run_login(run=mock.Mock(return_value=completed("", 1)))
         self.assertNotEqual(code, 0)

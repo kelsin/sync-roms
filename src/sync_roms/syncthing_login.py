@@ -16,7 +16,8 @@ def htpasswd_hash(user, password):
     except FileNotFoundError:
         ui.fail(MISSING, 2)
     if done.returncode != 0:
-        ui.fail(f"htpasswd failed (exit {done.returncode})", 2)
+        detail = next((line.strip() for line in done.stderr.splitlines() if line.strip()), "")
+        ui.fail(f"htpasswd failed (exit {done.returncode}){f': {detail}' if detail else ''}", 2)
     hashed = done.stdout.partition(":")[2].strip()
     if not spruce_syncthing.PASSWORD_HASH.fullmatch(hashed):
         ui.fail("htpasswd didn't return a bcrypt hash", 2)
@@ -31,6 +32,8 @@ def run():
     user = input(f"Syncthing web UI user{f' [{saved}]' if saved else ''}: ").strip() or saved
     if not user or ":" in user:
         ui.fail("The user can't be empty or hold a colon", 2)
+    if user.startswith("-"):
+        ui.fail("The user can't start with a dash (htpasswd would read it as an option)", 2)
     password = getpass.getpass("Password: ")
     if password != getpass.getpass("Password again: "):
         ui.fail("The passwords differ; nothing saved", 2)
