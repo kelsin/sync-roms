@@ -9,7 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import applied, steamos_settings as ss, steamos_syncthing, store, ui, usersettings  # noqa: E402
+from sync_roms import applied, dosbox_conf, steamos_settings as ss, steamos_syncthing, store, ui, usersettings  # noqa: E402
 
 LAYOUT = {"roms_dir": "Emulation/roms"}
 
@@ -230,6 +230,37 @@ class Apply(helpers.DataDir):
             _, _, err = self.run_apply(dry_run)
             self.assertIn("Cloud Saves", err)
             self.assertIn("mGBA.cfg", err)
+
+    def test_core_options_path(self):
+        ra = os.path.join(self.tmp.name, "ra")
+        self.assertEqual(ss.core_options_path("", ra), os.path.join(ra, "config", "DOSBox-pure", "DOSBox-pure.opt"))
+        self.assertEqual(ss.core_options_path('rgui_config_directory = ":/cfg"\n', ra), os.path.join(ra, "cfg", "DOSBox-pure", "DOSBox-pure.opt"))
+        self.assertEqual(ss.core_options_path('rgui_config_directory = "/x/cfg"\n', ra), "/x/cfg/DOSBox-pure/DOSBox-pure.opt")
+
+    def test_steamos_writes_the_opt_and_notes_emudeck(self):
+        opt = os.path.join(self.ra, "config", "DOSBox-pure", "DOSBox-pure.opt")
+        code, out, _ = self.run_apply(True)
+        self.assertEqual(code, 0)
+        self.assertFalse(os.path.exists(opt))
+        self.assertIn("would set   dosbox_pure_conf = outside", out)
+        code, out, _ = self.run_apply(False)
+        self.assertEqual(code, 0)
+        self.assertEqual(read(opt), dosbox_conf.edit_options(""))
+        self.assertEqual(out.count('"inside"'), 1)
+        write(opt, 'dosbox_pure_conf = "inside"\r\nother = "1"\r\n')
+        self.run_apply(False)
+        self.assertEqual(read(opt), dosbox_conf.edit_options('dosbox_pure_conf = "inside"\r\nother = "1"\r\n'))
+
+    def test_steamos_opt_waits_for_retroarch(self):
+        self.run_apply(False)  # the cfg is right from now on
+        opt = os.path.join(self.ra, "config", "DOSBox-pure", "DOSBox-pure.opt")
+        write(opt, 'dosbox_pure_conf = "inside"\n')
+        self.running["org.libretro.RetroArch"] = True
+        with mock.patch.object(ui, "has_terminal", lambda: False):
+            code, _, err = self.run_apply(False)
+        self.assertEqual(code, 1)
+        self.assertIn("RetroArch is open", err)
+        self.assertEqual(read(opt), 'dosbox_pure_conf = "inside"\n')
 
 
 if __name__ == "__main__":

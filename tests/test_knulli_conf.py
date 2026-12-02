@@ -112,11 +112,11 @@ class Install(helpers.CardDir):
     def test_hotkeys_written(self):
         self.put("")
         self.run_install()
-        self.assertEqual(self.content(), "\n".join(f"{k}={v}" for k, v in knulli_conf.hotkey_values().items()) + "\n")
         self.assertEqual(self.content().split("\n")[:-1], [
             "global.hotkey_b=x", "global.hotkey_y=pagedown", "global.hotkey_x=pageup", "global.hotkey_down=left",
             "global.hotkey_up=right", "global.hotkey_right=r2",
-            "global.hotkey_left=up", "global.toggle_fast_forward=1"])
+            "global.hotkey_left=up", "global.toggle_fast_forward=1",
+            "dos.retroarchcore.dosbox_pure_conf=outside", "dos.retroarchcore.dosbox_pure_menu_time=0"])
 
     def test_wifi_fills_slots_in_order(self):
         self.put("foo=1\n")
@@ -174,6 +174,11 @@ class Install(helpers.CardDir):
             self.run_install(knulli_settings=bad)
             self.assertNotIn("global.smooth", self.content())
             self.assertIn("knulli_settings in settings.json must be {key: value}; ignored", self.err.getvalue())
+
+
+    def test_knulli_wanted_has_the_core_options(self):
+        w = knulli_conf.wanted({})
+        self.assertEqual((w["dos.retroarchcore.dosbox_pure_conf"], w["dos.retroarchcore.dosbox_pure_menu_time"]), ("outside", "0"))
 
 
 class Import(helpers.Cmd):

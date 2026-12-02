@@ -8,7 +8,7 @@ from unittest import mock
 
 import helpers
 from test_apk import manifest_bytes
-from sync_roms import adb, android, android_access, android_handheld, android_settings, android_syncthing, applied, bezels, inventory, raofflineproxy, s3, store, ui, usersettings
+from sync_roms import adb, android, android_access, android_handheld, android_settings, android_syncthing, applied, bezels, dosbox_conf, inventory, raofflineproxy, s3, store, ui, usersettings
 
 E = applied.Entry
 
@@ -197,6 +197,7 @@ TARGET = android.Target("S", "Pixel", "6AF3-53E9", "card")
 LAYOUT = {"roms_dir": "ROMs"}
 APKS = "os/android/APKs/"
 CARD_APK = "/storage/6AF3-53E9/APKs/app.apk"
+OPT = "/storage/emulated/0/RetroArch/config/DOSBox-pure/DOSBox-pure.opt"
 
 
 class Apply(helpers.DataDir):
@@ -215,6 +216,7 @@ class Apply(helpers.DataDir):
         self.refreshed = []
         self.files = {}
         self.dirs = {"/storage/6AF3-53E9/ROMs/nes"}
+        self.files[OPT] = dosbox_conf.edit_options("")  # right unless a test changes it
         self.tmps = []
         self.pull_error = None
         self.push_error = None
@@ -859,6 +861,48 @@ class Apply(helpers.DataDir):
         self.assertIn(("shell", "mkdir", "-p", "/storage/6AF3-53E9/ES-DE/gamelists/nes"), self.calls)
         self.assertLess(self.calls.index(("shell", "mkdir", "-p", "/storage/6AF3-53E9/ES-DE/gamelists/nes")),
                         self.calls.index(("push", gamelist)))
+
+    def test_android_core_options_path_default_and_custom(self):
+        self.assertEqual(android_settings.core_options_path(""), OPT)
+        self.assertEqual(android_settings.core_options_path('rgui_config_directory = "/storage/emulated/0/RA/cfg"\n'),
+                         "/storage/emulated/0/RA/cfg/DOSBox-pure/DOSBox-pure.opt")
+        for written in ("~/RA/cfg", ":/RA/cfg"):
+            self.assertEqual(android_settings.core_options_path(f'rgui_config_directory = "{written}"\n'),
+                             "/storage/emulated/0/RA/cfg/DOSBox-pure/DOSBox-pure.opt")
+
+    def test_android_apply_pushes_the_opt(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        old = 'dosbox_pure_conf = "inside"\ndosbox_pure_cycles = "auto"\n'
+        self.files[OPT] = old
+        self.assertEqual(self.run_apply(), 0)
+        self.assertEqual(self.files[OPT], dosbox_conf.edit_options(old))
+        self.assertEqual(self.calls, [("wait_closed",), ("shell", "mkdir", "-p", "/storage/emulated/0/RetroArch/config/DOSBox-pure"),
+                                      ("push", OPT)])
+        self.assertIn("dosbox_pure_conf = outside", self.out.getvalue())
+        self.calls.clear()
+        self.assertEqual(self.run_apply(), 0)
+        self.assertEqual(self.calls, [])
+
+    def test_android_apply_makes_a_missing_opt_in_the_cfgs_folder(self):
+        self.files[self.cfg_path] = RIGHT_CFG + 'rgui_config_directory = "~/RA/cfg"\n'
+        self.assertEqual(self.run_apply(), 0)
+        remote = "/storage/emulated/0/RA/cfg/DOSBox-pure/DOSBox-pure.opt"
+        self.assertEqual(self.files[remote], dosbox_conf.edit_options(""))
+        self.assertIn(("shell", "mkdir", "-p", "/storage/emulated/0/RA/cfg/DOSBox-pure"), self.calls)
+
+    def test_android_dry_run_pushes_nothing(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.files[OPT] = 'dosbox_pure_conf = "inside"\n'
+        self.assertEqual(self.run_apply(dry_run=True), 0)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.files[OPT], 'dosbox_pure_conf = "inside"\n')
+        self.assertIn("would set   dosbox_pure_conf = outside (was inside)", self.out.getvalue())
+
+    def test_android_no_cfg_skips_the_opt(self):
+        del self.files[OPT]
+        with mock.patch.object(ui, "warn"):
+            self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn(OPT, self.files)
 
 
 def apk_zip(package="com.example.app", version=65):
