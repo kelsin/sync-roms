@@ -1475,9 +1475,12 @@ def sync_card(args):
 
     rom_jobs, missing, extras, moved, renames = [], [], [], set(), []
     for s in chosen:  # picked ScummVM games this card's release can't run still sync, with a warning
-        if s["bucket"] == scummvm_games.BUCKET:
-            for key in sorted(scummvm_compat.hidden(layout_name, available(s), set())):
+        if s["bucket"] == scummvm_games.BUCKET and device is not None:  # a Full card hides and warns of nothing
+            cant = sorted(scummvm_compat.hidden(layout_name, available(s), set()))
+            for key in cant[:5]:
                 ui.warn(f"{names.title(key)}: this card's ScummVM ({scummvm_compat.release(layout_name)}) can't run it")
+            if len(cant) > 5:
+                ui.warn(f"… and {len(cant) - 5} more this card's ScummVM ({scummvm_compat.release(layout_name)}) can't run")
     # each DOS game's .conf (os/dosbox/conf/) goes beside its zip, where DOSBox Pure reads it
     confs = (inventory.files(dosbox_conf.PREFIX)
              if layout_name in dosbox_conf.LAYOUTS and any(s["bucket"] == "dos" for s in chosen) else {})

@@ -2037,6 +2037,14 @@ class ScummvmHidden(Flow):
         self.assertTrue(any("Good" in x for x in labels) and any("Bad2" in x for x in labels))
         self.assertIn("2 hidden: this card's ScummVM (2.9.0) can't run them", kw["filters"])
 
+    def test_a_full_card_shows_everything(self):
+        self.write_json("cards.json", {"c": {"device": "full", "layout": "knulli"}})
+        script = Script(lambda labels, kw: kw["session"]["sel"])
+        with mock.patch.object(picker, "filter_list", script), contextlib.redirect_stdout(io.StringIO()):
+            edit.edit_card_system("c", "scummvm", (None, "knulli"))
+        self.assertEqual(len(script.calls[0][1]), 4)
+        self.assertNotIn("hidden", script.calls[0][2]["filters"])
+
     def test_a_layout_with_no_version_shows_everything(self):
         _, labels, kw = self.labels("esde")
         self.assertEqual(len(labels), 4)

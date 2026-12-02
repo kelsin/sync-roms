@@ -98,7 +98,7 @@ def scummvm_hidden(setup, sps, keys):
     list's filters line, empty when none). sps: {system bucket: SystemPicks}."""
     sp = sps.get("scummvm")
     mine = [k for k in keys if k.startswith("scummvm/")]
-    if sp is None or not mine:
+    if sp is None or not mine or setup[0] is None:  # a Full card runs whatever it is given
         return set(), ""
     states = sp.states()
     gone = scummvm_compat.hidden(setup[1], mine, {k for k in mine if states.get(k)})

@@ -1533,25 +1533,41 @@ class SyncSmokeTest(DataDir):
             with open(emu) as f:
                 self.assertEqual(json.load(f)["ignoreList"], ["x.bin"])
 
-    def test_sync_warns_about_a_picked_scummvm_game_the_release_cant_run_and_still_syncs_it(self):
+    def scummvm_sync(self, device, bad=1):
+        """(code, stderr) of a knulli sync with `bad` picked ScummVM games the release can't run."""
         root = storage_tags(self, None)
-        touch(os.path.join(root, "scummvm", "Bad.zip"), b"zip")
+        zips = {f"Bad{i}.zip": {"version": "v", "id": f"a:bad{i}", "size": 1} for i in range(bad)}
+        for z in zips:
+            touch(os.path.join(root, "scummvm", z), b"zip")
         inventory.reset()
         layouts = {"knulli": {"label": "Knulli", "roms_dir": "roms", "bios_dir": "bios"}}
         svm = {"name": "ScummVM", "bucket": "scummvm", "folders": {"knulli": "scummvm"}, "versions": {"knulli": "2.9.0"},
-               "bios": {"files": []}, "games": [{"bucket": "scummvm/Bad.zip"}]}
+               "bios": {"files": []}, "games": [{"bucket": f"scummvm/{z}"} for z in zips]}
         patches = ((store, {"load_manifest": lambda names=(): {**MANIFEST, "layouts": layouts, "systems": [svm]}, "load_cards": REAL_LOAD_CARDS}),
                    (s3, {"list_sizes": REAL_LIST_SIZES}),
                    (usersettings, {"apply_settings": lambda: None}),
-                   (cli.picker, {"saved_setup": lambda *a: (None, "knulli")}),
+                   (cli.picker, {"saved_setup": lambda *a: (device, "knulli")}),
                    (cli, {"free_space": lambda path: 10**9}),
-                   (cli.scummvm_compat, {"data": lambda: {"2.9.0": {"a:bad": "Broken"}}}),
-                   (cli.scummvm_games, {"load": lambda: {"Bad.zip": {"version": "v", "id": "a:bad", "size": 1}}}),
+                   (cli.scummvm_compat, {"data": lambda: {"2.9.0": {f"a:bad{i}": "Broken" for i in range(bad)}}}),
+                   (cli.scummvm_games, {"load": lambda: zips}),
                    (cli.downloads, {"run_downloads": downloads.run_downloads}))
         with tempfile.TemporaryDirectory() as card:
-            self.assertEqual(self.run_sync(False, patches=patches, card_dir=card), 0, self.out.getvalue() + self.err.getvalue())
-            self.assertIn("⚠️  Bad: this card's ScummVM (2.9.0) can't run it", self.err.getvalue())
-            self.assertTrue(os.path.exists(os.path.join(card, "roms", "scummvm", "Bad.zip")))
+            code = self.run_sync(False, patches=patches, card_dir=card)
+            self.assertEqual(code, 0, self.out.getvalue() + self.err.getvalue())
+            self.assertTrue(os.path.exists(os.path.join(card, "roms", "scummvm", "Bad0.zip")))
+        return self.err.getvalue()
+
+    def test_sync_warns_about_a_picked_scummvm_game_the_release_cant_run_and_still_syncs_it(self):
+        err = self.scummvm_sync({"id": "d", "name": "D", "systems": ["scummvm"], "note": ""})
+        self.assertIn("⚠️  Bad0: this card's ScummVM (2.9.0) can't run it", err)
+
+    def test_sync_warns_of_at_most_five_scummvm_games(self):
+        err = self.scummvm_sync({"id": "d", "name": "D", "systems": ["scummvm"], "note": ""}, bad=8)
+        self.assertEqual(err.count("can't run it"), 5)
+        self.assertIn("… and 3 more this card's ScummVM (2.9.0) can't run", err)
+
+    def test_a_full_card_gets_no_scummvm_warning(self):
+        self.assertNotIn("can't run", self.scummvm_sync(None))
 
     def test_onion_card_with_nothing_to_sync_removes_a_stale_surprise_list(self):
         layouts = {"onion": {"label": "Onion", "roms_dir": "Roms", "bios_dir": "BIOS"}}
