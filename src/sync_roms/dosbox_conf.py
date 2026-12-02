@@ -32,6 +32,11 @@ def jobs(layout_name, system, keys, confs, dest):
     return out
 
 
+def names(conf_jobs):
+    """The sorted card file names of CONF_JOBS (jobs' output)."""
+    return sorted({os.path.basename(path) for _, path, _ in conf_jobs})
+
+
 def edit_options(text):
     for key, value in CORE_OPTIONS.items():
         text = spruce_hotkeys._edit(text, key, value)

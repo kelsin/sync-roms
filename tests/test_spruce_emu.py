@@ -44,6 +44,19 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(self.read()["ignoreList"], ["neogeo.zip", "neocd.zip", "pgm.zip"])
         self.assertEqual(plan["owned"], {"ARCADE": ["pgm.zip"]})
 
+    def test_conf_names_are_added_and_removed_with_the_record(self):
+        self.path = os.path.join(self.base, "Emu", "DOS", "config.json")
+        self.put({"ignoreList": ["x.bin"]})
+        plan = spruce_emu.plan(self.base, {"DOS": ["A (1990).conf"]}, None)
+        spruce_emu.apply(plan)
+        cardfs.flush()
+        self.assertEqual(self.read()["ignoreList"], ["x.bin", "A (1990).conf"])
+        self.assertEqual(plan["owned"], {"DOS": ["A (1990).conf"]})
+        plan = spruce_emu.plan(self.base, {"DOS": []}, plan["owned"])
+        spruce_emu.apply(plan)
+        cardfs.flush()
+        self.assertEqual(self.read()["ignoreList"], ["x.bin"])
+
     def test_the_rest_of_the_file_and_its_format_are_kept(self):
         self.put(CONFIG, indent=4, newline="")
         self.run_plan(["pgm.zip"])

@@ -859,6 +859,15 @@ class HiddenDiscsTest(unittest.TestCase):
             _, entries = self.entries(self.build(base, meta={"G (Disc 1).chd": {"name": "G"}}))
         self.assertEqual(entries["G (Disc 1).chd"], {"name": "G", "hidden": "true"})
 
+    def test_a_dos_conf_is_hidden(self):
+        dos = {"name": "DOS", "bucket": "dos", "folders": {"esde": "dos"}}
+        with tempfile.TemporaryDirectory() as base:
+            plan = scrape_plan.build_scrape_plan("esde", [dos], {"dos": ({}, {})}, {"dos": ["A (1990).zip"]},
+                                                 lambda s: os.path.join(base, "dos"), os.path.join(base, "ES-DE"),
+                                                 lambda p: True, base, hidden={"dos": ["A (1990).conf"]})
+        (_, entries), = plan["gamelists"].items()
+        self.assertEqual(entries, {"A (1990).conf": {"hidden": "true"}})
+
     def test_only_discs_on_the_card_are_hidden(self):
         with tempfile.TemporaryDirectory() as base:
             _, entries = self.entries(self.build(base, present=lambda p: "Disc 2" not in p))

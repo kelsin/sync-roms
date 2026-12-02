@@ -1519,13 +1519,19 @@ class SyncSmokeTest(DataDir):
                    (cli.downloads, {"run_downloads": downloads.run_downloads}))
         with tempfile.TemporaryDirectory() as card:
             folder = os.path.join(card, "Roms", "DOS")
+            emu = os.path.join(card, "Emu", "DOS", "config.json")
+            touch(emu, json.dumps({"ignoreList": ["x.bin"]}) + "\n")
             self.assertEqual(self.run_sync(False, patches=patches, card_dir=card), 0, self.out.getvalue() + self.err.getvalue())
             self.assertEqual(sorted(os.listdir(folder)), ["A (1990).conf", "A (1990).zip"])
+            with open(emu) as f:
+                self.assertEqual(json.load(f)["ignoreList"], ["x.bin", "A (1990).conf"])
             with open(os.path.join(folder, "A (1990).conf"), "rb") as f:
                 self.assertEqual(f.read(), b"[autoexec]\r\nA.EXE\r\n")
             picks[0] = ["dos/B (1991).zip"]
             self.assertEqual(self.run_sync(False, patches=patches, card_dir=card), 0, self.out.getvalue() + self.err.getvalue())
             self.assertEqual(sorted(os.listdir(folder)), ["B (1991).zip"])
+            with open(emu) as f:
+                self.assertEqual(json.load(f)["ignoreList"], ["x.bin"])
 
     def test_onion_card_with_nothing_to_sync_removes_a_stale_surprise_list(self):
         layouts = {"onion": {"label": "Onion", "roms_dir": "Roms", "bios_dir": "BIOS"}}

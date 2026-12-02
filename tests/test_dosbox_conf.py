@@ -30,6 +30,10 @@ class OptionsTest(unittest.TestCase):
         self.assertEqual(dosbox_conf.conf_key("dos/11th Hour, The (1995).zip"), "os/dosbox/conf/11th Hour, The (1995).conf")
         self.assertEqual(dosbox_conf.conf_rel("Brix II (1988).zip"), "Brix II (1988).conf")
 
+    def test_conf_names_are_the_sorted_card_file_names(self):
+        jobs = [("os/dosbox/conf/B.conf", "/c/Roms/DOS/B.conf", 1), ("os/dosbox/conf/A (1990).conf", "/c/Roms/DOS/sub/A (1990).conf", 2)]
+        self.assertEqual(dosbox_conf.names(jobs), ["A (1990).conf", "B.conf"])
+
 
 class JobsTest(unittest.TestCase):
     def test_jobs_only_for_dos_on_conf_layouts(self):
