@@ -3794,6 +3794,10 @@
     },
     "bios": {
       "files": [],
+      "rom_files": [
+        "apple2gs.zip"
+      ],
+      "note": "MAME is the only Apple IIGS emulator and needs its machine zip in the same folder as the game zips, so it is copied there from BIOS/",
       "libretro_cores": [
         "mame"
       ]
