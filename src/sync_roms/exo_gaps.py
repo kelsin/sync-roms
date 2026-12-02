@@ -1,7 +1,7 @@
 """`exo gaps`: what an eXo pack on a drive has that storage lacks, and what a pack's torrent lists that the drive lacks."""
 import os
 
-from . import exo_archive, inventory, s3, ui
+from . import exo_archive, ignore, inventory, s3, ui
 
 
 def bdecode(data):
@@ -96,8 +96,8 @@ def storage_gaps(pack, root, listing, bucket_listing=None):
     out = sorted(rel for rel, (_, size) in files.items() if listing.get(rel) != size)
     if bucket_listing is not None and pack in exo_archive.GAME_BUCKETS:
         bucket = exo_archive.GAME_BUCKETS[pack]
-        out += sorted(f"{bucket}/{rel.rsplit('/', 1)[-1]}" for rel in games
-                      if f"{bucket}/{rel.rsplit('/', 1)[-1]}" not in bucket_listing)
+        keys = (f"{bucket}/{rel.rsplit('/', 1)[-1]}" for rel in games)
+        out += sorted(k for k in keys if k not in bucket_listing and not ignore.is_ignored(k))
     return out
 
 

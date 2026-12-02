@@ -91,6 +91,17 @@ class ArchiveTest(helpers.StorageDir):
         code, out = self.run_archive()
         self.assertIn("Nothing to upload", out)
 
+    def test_malformed_stored_manifest_is_rewritten(self):
+        self.run_archive()
+        path = os.path.join(self.root, "os/exo/eXoWin3x/manifest.json")
+        with open(path, "w") as f:
+            f.write("{not json")
+        inventory.reset()
+        code, _ = self.run_archive()
+        self.assertEqual(code, 0)
+        with open(path) as f:
+            self.assertEqual(json.load(f)["games"], {"eXo/eXoWin3x/A.zip": 7})
+
 
 if __name__ == "__main__":
     unittest.main()

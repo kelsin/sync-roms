@@ -8,7 +8,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import exo_gaps, inventory  # noqa: E402
+from unittest import mock  # noqa: E402
+from sync_roms import exo_gaps, ignore, inventory  # noqa: E402
 from test_exo_archive import make_pack  # noqa: E402
 from test_exo_import import snapshot  # noqa: E402
 
@@ -74,6 +75,11 @@ class GapsTest(helpers.StorageDir):
         self.assertEqual(got, ["Content/IFBooks.zip", "eXo/util/tool.exe", "windows3x/A.zip"])
         self.assertNotIn("Content/LaunchBox.zip", got)
         got = exo_gaps.storage_gaps("eXoWin3x", self.pack_root, listing, {"windows3x/A.zip": 7})
+        self.assertNotIn("windows3x/A.zip", got)
+
+    def test_storage_gaps_skips_ignored_zips(self):
+        self.enterContext(mock.patch.object(ignore, "_keys", frozenset({"windows3x/A.zip"})))
+        got = exo_gaps.storage_gaps("eXoWin3x", self.pack_root, {}, {})
         self.assertNotIn("windows3x/A.zip", got)
 
     def test_command_exit_codes(self):

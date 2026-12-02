@@ -11,16 +11,12 @@ from typing import NamedTuple
 from . import dosbox_conf, drivers, exo_conf, ignore, inventory, runtime, s3, scummvm_detect, scummvm_exo_meta, scummvm_games, scummvm_pick, store, ui, upload
 
 BUCKET = "dos"
-GAMES = ("eXo", "eXoDOS")
-METADATA = ("Content", "!DOSmetadata.zip")
 DOS = "eXo/eXoDOS/!dos/"  # each game's folder in the metadata zip
 SCUMMVM_GAMES = ("eXo", "eXoScummVM")
 SCUMMVM_METADATA = ("eXo", "util", "utilSVM.zip")
 SCUMMVM_IMAGES = ("Content", "XOScummVMMetadata.zip")  # LaunchBox XML and pictures: eXo's metadata for what ScreenScraper misses
 SCUMMVM_INDEX = "scummvm.txt"  # in the metadata zip: `name;id;exe` per game
 NO_SCUMMVM = "ScummVM isn't installed: brew install --cask scummvm-app"
-
-
 
 
 class PackKind(NamedTuple):
@@ -71,9 +67,8 @@ def find_pack(path):
     for name, k in PACKS.items():
         games, metadata = os.path.join(root, *k.games_dir.split("/")), os.path.join(root, *k.metadata.split("/"))
         if os.path.isdir(games):
-            missing = [rel for rel, ok in ((k.games_dir, True), (k.metadata, os.path.isfile(metadata))) if not ok]
-            if missing:
-                ui.fail(f"{root} isn't an {name} pack: no {' or '.join(missing)}", 2)
+            if not os.path.isfile(metadata):
+                ui.fail(f"{root} isn't an {name} pack: no {k.metadata}", 2)
             images = os.path.join(root, *EXO_META[k.kind].images) if k.kind in EXO_META else None
             return Pack(k.kind, games, metadata, images if images and os.path.isfile(images) else None,
                         k.bucket, k.meta_dir, k.conf_prefix)

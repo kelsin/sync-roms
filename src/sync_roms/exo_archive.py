@@ -83,6 +83,14 @@ def _parse(text):
     return data
 
 
+def _lenient(text):
+    """The stored manifest, or {} when it doesn't parse (it is replaced whole)."""
+    try:
+        return _parse(text)
+    except ValueError:
+        return {}
+
+
 def _dump(data):
     return json.dumps(data, ensure_ascii=False, indent=1) + "\n"
 
@@ -141,7 +149,7 @@ def archive_command(args):
     files = {key[len(prefix):]: size for key, _, size in p["new"] + p["changed"] + p["same"] if held.get(key) == size}
     manifest = {"files": dict(sorted(files.items())), "games": dict(sorted(games.items()))}
     try:
-        shared.update(prefix + "manifest.json", _parse, {}, lambda data: manifest, _dump)
+        shared.update(prefix + "manifest.json", _lenient, {}, lambda data: manifest, _dump)
     except s3.ERRORS as e:
         ui.fail(f"Couldn't write {prefix}manifest.json: {e}", 3)
     print(ui.green("\n🎉 Done!") if not failed else ui.red(f"\n⚠️  Done with {failed} failure(s)"))
@@ -151,7 +159,7 @@ def archive_command(args):
 def _manifest_stale(prefix, p, games):
     """Whether the stored manifest differs from what a complete archive would list."""
     try:
-        have = _parse(shared.read(prefix + "manifest.json"))
+        have = _lenient(shared.read(prefix + "manifest.json"))
     except s3.ERRORS:
         return True
     return have != {"files": {k[len(prefix):]: s for k, _, s in sorted(p["same"])}, "games": dict(sorted(games.items()))}
