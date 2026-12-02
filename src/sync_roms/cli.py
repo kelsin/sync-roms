@@ -1535,7 +1535,7 @@ def sync_card(args):
     bios_paths = {p for _, p, _ in bios_jobs}  # a BIOS file owns its card path over a same-named ROM in storage
     rom_jobs = [j for j in rom_jobs if j[1] not in bios_paths]
     ui.report_missing([k for k in bios_keys if k not in bios_have], "BIOS file(s)")
-    # Android cards also get storage's os/android/APKs/ files (APKs, the Obtainium app list) in an APKs/ folder to install from
+    # Android cards also get storage's os/android/APKs/ files in an APKs/ folder to install from, and the Obtainium app list at the card's root
     apk_dir = os.path.join(base, "APKs")
     if layout_name == "esde" and not guest:
         android_releases.update(args.dry_run)  # the tracked APKs, kept up to date in storage first
@@ -1543,6 +1543,8 @@ def sync_card(args):
                  if not k.endswith("/") and (store.card_flag(store.saved_card(card), "raofflineproxy")
                                              or not raofflineproxy.APK_NAME.fullmatch(os.path.basename(k)))] if layout_name == "esde" and not guest else [])
     apk_jobs = downloads.with_sizes(apk_jobs)
+    if layout_name == "esde" and not guest:
+        apk_jobs += [(k, os.path.join(base, os.path.basename(k)), size) for k, size in inventory.stat_one(runtime.OBTAINIUM_LIST).items()]
     # and the device's bezels (os/android/bezels/<device id>/) in a Bezels/ folder
     bezel_dir = os.path.join(base, "Bezels")
     bezel_jobs = (downloads.with_sizes(bezels.jobs((device or {}).get("id"), base))
