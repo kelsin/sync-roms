@@ -132,14 +132,26 @@ def remove_parts():
             os.remove(safe_join(runtime.ROOT, key + ".part"))
 
 
-def write_file(key, write):
+def write_file(key, write, atomic=True):
     """Create the file for a key under the storage folder; write(tmp_path) fills a temporary file that then replaces it.
-    Returns the file's tag (inventory.tag), taken from the temporary file: only this write's, whoever writes next."""
+    Returns the file's tag (inventory.tag), taken from the temporary file: only this write's, whoever writes next.
+    With atomic=False, write(path) fills the file itself (no rename), and a failed write removes it."""
     check_root()  # an unmounted share: never create the file on the local disk
     from . import inventory  # imported here: inventory reads storage through this module
     before = inventory.trusted([key])
     path = safe_join(runtime.ROOT, key)
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    if not atomic:
+        try:
+            write(path)
+            tag = inventory.path_tag(safe_join(runtime.ROOT, key))  # a share may have stored another spelling
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.remove(safe_join(runtime.ROOT, key))
+                inventory.removed([key], before=before)  # an overwritten file is gone: the cache mustn't list it
+            raise
+        inventory.wrote(key, os.path.getsize(safe_join(runtime.ROOT, key)), before=before)
+        return tag
     _writing.add(key)
     try:
         write(path + ".part")

@@ -1596,10 +1596,10 @@ class ProgressTest(RunBase):
         self.put("gba/a.zip")
         real = s3.write_file
 
-        def write_file(key, write):
+        def write_file(key, write, atomic=True):
             if key == "scrapes/gba/covers/a.png":
                 raise OSError("disk full")
-            return real(key, write)
+            return real(key, write, atomic=atomic)
         with mock.patch.object(s3, "write_file", side_effect=write_file):
             self.assertEqual(self.run_scrape(), 1)
         self.assertIn("❌ scrapes/gba/covers/a.png: disk full", self.out.getvalue())
