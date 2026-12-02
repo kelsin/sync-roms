@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
-from sync_roms import exo_import, exo_tags, ignore, inventory, store  # noqa: E402
+from sync_roms import collections, commands, edit, exo_import, exo_tags, ignore, inventory, s3, store, tags, ui  # noqa: E402
 
 MAPPING = {
     "tags": {"quest": {"name": "Quest", "emoji": "🗡️", "description": "Quests"}},
@@ -170,6 +170,127 @@ class Suggest(Base):
         self.assertEqual(out["picks"], {"quest-col": ["dos/Alpha Quest (1990).zip"]})
         out = self.run_suggest(collections=[col], declined_picks={"quest-col": ["dos/Alpha Quest (1990).zip"]})
         self.assertEqual(out["picks"], {})
+
+
+class Command(Base):
+    def setUp(self):
+        super().setUp()
+        self.pack = self.enterContext(tempfile.TemporaryDirectory())
+        os.makedirs(os.path.join(self.pack, "eXo", "eXoDOS"))
+        zipped(os.path.join(self.pack, "Content", "!DOSmetadata.zip"), {})
+        zipped(os.path.join(self.pack, "Content", "XODOSMetadata.zip"), {"xml/all/MS-DOS.xml": XML})
+        self.col = {"id": "quest-col", "name": "Quest", "games": [{"system": "dos", "bucket": "dos/Owned (1990).zip"}]}
+        collections.save_collection(self.col)
+        self.enterContext(mock.patch.object(ui, "ASSUME_YES", False))
+        self.enterContext(mock.patch.object(ui, "has_terminal", return_value=True))
+        self.declined_path = os.path.join(store.data_dir(), "exo-declined.json")
+        helpers.touch(os.path.join(self.root, "dos/Mystery (1994).zip"))  # unknown series and genre, no suggestion
+        inventory.reset()
+
+    def run_cmd(self, *flags, uncheck=(), confirm=True):
+        """`exo tags PACK` with the rows whose Tag cell contains one of uncheck switched off: (code, stdout, stderr,
+        the Tag cells shown)."""
+        shown = []
+
+        def fake(title, rows, **kw):
+            for row, cells in zip(rows, kw["extra_cells"]):
+                shown.append(cells[0][0].strip())
+                if any(u in cells[0][0] for u in uncheck):
+                    row[0]["games"] = []
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(edit, "toggle_games", fake), mock.patch.object(ui, "confirm", return_value=confirm), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = commands.run(["exo", "tags", self.pack, *flags])
+        tags.reset()
+        return code, out.getvalue(), err.getvalue(), shown
+
+    def state(self):
+        with open(os.path.join(self.root, tags.KEY), encoding="utf-8") as f:
+            text = f.read()
+        with open(os.path.join(collections.collections_dir(), "quest-col.json"), encoding="utf-8") as f:
+            return text, f.read(), os.path.exists(self.declined_path)
+
+    def col_keys(self):
+        return [g["bucket"] for g in next(c for c in collections.load_collections() if c["id"] == "quest-col")["games"]]
+
+    def test_dry_run_writes_nothing(self):
+        before = self.state()
+        code, out, _, shown = self.run_cmd("--dry-run")
+        self.assertEqual(code, 0)
+        self.assertEqual(shown, [])
+        self.assertEqual(self.state(), before)
+        self.assertFalse(before[2])
+        self.assertIn("Mystery series", out)
+        self.assertIn("Bowling", out)
+
+    def test_yes_accepts_all(self):
+        with mock.patch.object(ui, "has_terminal", return_value=False):
+            code, _, _, shown = self.run_cmd("--yes")
+        self.assertEqual(code, 0)
+        self.assertEqual(shown, [])
+        self.assertEqual(tags.tags_of("dos/Alpha Quest (1990).zip"), ["fps", "quest", "rpg"])
+        self.assertEqual(tags.all_tags()["quest"], MAPPING["tags"]["quest"])
+        self.assertIn("dos/Alpha Quest (1990).zip", self.col_keys())
+        entry = next(c for c in collections.load_collections() if c["id"] == "quest-col")["games"][-1]
+        self.assertEqual(entry, {"title": "Alpha Quest (1990)", "system": "dos", "bucket": "dos/Alpha Quest (1990).zip"})
+
+    def test_list_rows_and_columns(self):
+        _, _, _, shown = self.run_cmd(confirm=False)
+        self.assertEqual(shown, ["🔫 FPS", "🗡️ Quest (new)", "🗡️ Quest (new)", "📚 Quest", "🧙 RPG"])
+
+    def test_not_confirmed_saves_nothing(self):
+        before = self.state()
+        self.run_cmd(confirm=False)
+        self.assertEqual(self.state(), before)
+
+    def test_unchecked_rows_declined_and_not_offered_again(self):
+        code, out, _, _ = self.run_cmd(uncheck=("RPG", "📚"))
+        self.assertEqual(code, 0)
+        self.assertEqual(tags.tags_of("dos/Alpha Quest (1990).zip"), ["fps", "quest"])
+        self.assertIn("Added 3 tag(s)", out)
+        self.assertEqual(tags.load()["declined"]["dos/Alpha Quest (1990).zip"], ["rpg"])
+        with open(self.declined_path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"quest-col": ["dos/Alpha Quest (1990).zip"]})
+        self.assertNotIn("dos/Alpha Quest (1990).zip", self.col_keys())
+        games, _ = exo_tags.pack_games(exo_import.find_pack(self.pack))
+        again = exo_tags.suggest(games, MAPPING, collections.load_collections(), exo_tags.load_declined_picks())
+        self.assertNotIn("dos/Alpha Quest (1990).zip", again["tags"])
+        self.assertEqual(again["picks"], {})
+
+    def test_rerun_after_accepting_suggests_nothing(self):
+        self.run_cmd("--yes")
+        code, out, _, shown = self.run_cmd()
+        self.assertEqual(code, 0)
+        self.assertEqual(shown, [])
+        self.assertIn("No new eXo suggestions", out)
+
+    def test_new_tag_with_taken_emoji_not_created(self):
+        helpers.storage_tags(self, {"tags": {"rpg": {"name": "RPG", "emoji": "🧙"}, "fps": {"name": "FPS", "emoji": "🔫"},
+                                             "sword": {"name": "Sword", "emoji": "🗡️"}},
+                                    "games": {}, "declined": {}}, root=self.root)
+        code, _, err, shown = self.run_cmd("--yes")
+        self.assertEqual(code, 0)
+        self.assertNotIn("quest", tags.all_tags())
+        self.assertEqual(tags.tags_of("dos/Alpha Quest (1990).zip"), ["fps", "rpg"])
+        self.assertIn("quest", err)
+
+    def test_no_terminal_without_yes_fails(self):
+        before = self.state()
+        with mock.patch.object(ui, "has_terminal", return_value=False), self.assertRaises(SystemExit) as cm:
+            self.run_cmd()
+        self.assertEqual(cm.exception.code, 2)
+        self.assertEqual(self.state(), before)
+
+    def test_storage_error_fails(self):
+        with mock.patch.object(s3, "check_root", side_effect=FileNotFoundError("share gone")), \
+                self.assertRaises(SystemExit) as cm:
+            self.run_cmd()
+        self.assertEqual(cm.exception.code, 3)
+
+    def test_collection_with_empty_normalized_name_gets_no_picks(self):
+        col = {"id": "dots", "name": "...", "games": []}
+        games = {"dos/X.zip": {"stem": "X", "series": ["Series"], "genres": [], "genre": ""}}
+        self.assertEqual(exo_tags.suggest(games, MAPPING, [col], {})["picks"], {})
 
 
 if __name__ == "__main__":
