@@ -41,6 +41,8 @@ ia list ITEM --glob='*.zip' --location | aria2c -i - -j 8 -x 2 -c --auto-file-re
 
 Ask before starting one (file names and total size), and leave no `.aria2` files behind before a sync or upload.
 
+`tools/arcade_sets.py plan` lists, from each set's DAT, the real games (no BIOS, bootlegs, hacks, prototypes or demos; clones and regions kept) of the `mame` (MAME 2003-Plus), `fbneo` and `arcade` (MAME 0.139) folders that storage lacks, the BIOS zips they need for `BIOS/<system>/` (the `bios.rom_files` lists) and the files to clean; `clean` deletes the latter only with `--apply`.
+
 ## Commits and releases
 
 Use [Conventional Commits](https://www.conventionalcommits.org) for every commit and for PR titles: `<type>[scope]: <description>` (`feat`, `fix`, `refactor`, `docs`, `chore`, ...), imperative and lowercase. Merge PRs with squash so the PR title becomes the commit message on `main`.
