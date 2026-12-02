@@ -354,7 +354,7 @@ class Apply(helpers.DataDir):
             with mock.patch.object(android_settings, "_apk_part", lambda *a: order.append("apks")), \
                     mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed, ps2=None: order.append(("syncthing", serial, dry, ps2))), \
                     mock.patch.object(android_settings.android_ps2, "apply", lambda serial, target, dry, failed: order.append("ps2") or "/p"), \
-                    mock.patch.object(android_settings.android_emulators, "apply", lambda serial, target, dry, failed: order.append("emulators")):
+                    mock.patch.object(android_settings.android_emulators, "apply", lambda serial, target, dry, failed, device_id=None: order.append("emulators")):
                 self.assertEqual(self.run_apply(dry_run), 0)
             self.assertEqual(order, ["apks", "ps2", "emulators", ("syncthing", TARGET.serial, dry_run, "/p")])
 
