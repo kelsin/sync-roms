@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_handheld, android_ps2, android_releases, android_syncthing, apk, applied, bezels, inventory, obtainium, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_handheld, android_ps2, android_releases, android_syncthing, apk, applied, bezels, dosbox_conf, inventory, obtainium, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
@@ -17,6 +17,9 @@ RA_MODES = {"Disabled": {"cheevos_enable": "false"},
             "Softcore": {"cheevos_enable": "true", "cheevos_hardcore_mode_enable": "false"},
             "Hardcore": {"cheevos_enable": "true", "cheevos_hardcore_mode_enable": "true"}}
 XML_DECLARATION = '<?xml version="1.0"?>\n'
+INTERNAL = "/storage/emulated/0"
+CONFIG_DIR = INTERNAL + "/RetroArch/config"  # RetroArch's default rgui_config_directory
+OPT = "DOSBox-pure/DOSBox-pure.opt"
 BLOCK = re.compile(r"<alternativeEmulator>\s*<label>(.*?)</label>\s*</alternativeEmulator>[ \t]*\r?\n?", re.S)
 
 
@@ -156,12 +159,56 @@ def _pull_cfg(serial, remote, tmp):
 
 
 def _retroarch_part(serial, pkg, tmp, overlay=None, device_id=None):
-    """(entries, remote path) for retroarch.cfg; ([], path) with a warning when it can't be read."""
+    """(entries, remote path, text) for retroarch.cfg; ([], path, None) with a warning when it can't be read."""
     remote = f"/storage/emulated/0/Android/data/{pkg}/files/{CFG}"
     if not adb.is_file(serial, remote):
         ui.warn(f"Can't read RetroArch's settings at {remote}: skipping them")
-        return [], remote
-    return cfg_entries(_pull_cfg(serial, remote, tmp), cfg_wanted(overlay, device_id=device_id)), remote
+        return [], remote, None
+    text = _pull_cfg(serial, remote, tmp)
+    return cfg_entries(text, cfg_wanted(overlay, device_id=device_id)), remote, text
+
+
+def core_options_path(cfg_text):
+    """DOSBox Pure's core options file under retroarch.cfg's rgui_config_directory, `~` and `:` (as RetroArch writes them)
+    read as internal storage."""
+    folder = android.parse_config(cfg_text).get("rgui_config_directory", "")
+    if not folder or folder == "default":
+        folder = CONFIG_DIR
+    elif folder[0] in "~:":
+        folder = posixpath.join(INTERNAL, folder[1:].lstrip("/"))
+    return posixpath.join(folder, OPT)
+
+
+def _pull_opt(serial, remote, tmp):
+    """The option file's text, "" when it is missing (it is made); None, with a warning, when it can't be read."""
+    try:
+        if not adb.is_file(serial, remote):
+            return ""
+        local = os.path.join(tmp, posixpath.basename(remote))
+        adb.pull(serial, remote, local)
+        return _read(local)
+    except (adb.AdbError, OSError, UnicodeDecodeError) as e:
+        ui.warn(f"Can't read {remote}: {e}; DOSBox Pure's options left as they are")
+        return None
+
+
+def _write_dosbox(serial, pkg, remote, tmp, failed):
+    """Wait for RetroArch to close (it rewrites its option files on quit), then set DOSBox Pure's core options, other lines kept."""
+    android.wait_closed(serial, pkg)
+    text = _pull_opt(serial, remote, tmp)
+    if text is None:
+        return
+    entries = dosbox_conf.option_entries(remote, text)
+    if not any(applied.changed(e) for e in entries):
+        return
+    local = os.path.join(tmp, "new-" + posixpath.basename(remote))
+    _write(local, dosbox_conf.edit_options(text))
+    if not adb.shell_ok(serial, "mkdir", "-p", posixpath.dirname(remote)):
+        failed.append(remote)
+        ui.warn(f"Couldn't make {posixpath.dirname(remote)}; DOSBox Pure's options left as they are")
+        return
+    if _push(serial, local, remote, failed):
+        applied.show(entries, False)
 
 
 def is_gamelist(text):
@@ -490,7 +537,7 @@ def _handheld_part(serial, device_id, dry_run, failed):
 
 
 def apply(target, layout, systems, dry_run, device_id=None):
-    """Set the wanted RetroArch and ES-DE settings on the device; 0, or 1 when a write failed. adb errors propagate."""
+    """Set the wanted RetroArch (DOSBox Pure's core options among them) and ES-DE settings on the device; 0, or 1 when a write failed. adb errors propagate."""
     serial = target.serial
     pkg = android.retroarch_package(serial, required=False)
     if pkg is None:
@@ -506,11 +553,14 @@ def apply(target, layout, systems, dry_run, device_id=None):
         ui.warn(f"Can't list the bezels in storage: {e}")
     try:
         android_releases.update(dry_run)
-        ra_entries, cfg_remote = _retroarch_part(serial, pkg, tmp, overlay, device_id) if pkg else ([], None)
+        ra_entries, cfg_remote, cfg_text = _retroarch_part(serial, pkg, tmp, overlay, device_id) if pkg else ([], None, None)
+        opt_remote = core_options_path(cfg_text) if cfg_text is not None else None
+        opt_text = _pull_opt(serial, opt_remote, tmp) if opt_remote else None
+        opt_entries = dosbox_conf.option_entries(opt_remote, opt_text) if opt_text is not None else []
         gamelists = _esde_part(serial, target.volume, layout["roms_dir"], systems, tmp)
         esde_entries = [g[0] for g in gamelists]
         if dry_run:
-            applied.show(ra_entries + esde_entries, True)
+            applied.show(ra_entries + opt_entries + esde_entries, True)
             _handheld_part(serial, device_id, True, failed)
             _apk_part(serial, target, tmp, True, failed)
             _obtainium_import(serial, target, True)
@@ -521,6 +571,8 @@ def apply(target, layout, systems, dry_run, device_id=None):
             return 1 if failed else 0
         if any(applied.changed(e) for e in ra_entries):
             _write_retroarch(serial, pkg, cfg_remote, tmp, failed, overlay, device_id)
+        if any(applied.changed(e) for e in opt_entries):
+            _write_dosbox(serial, pkg, opt_remote, tmp, failed)
         if any(applied.changed(e) for e in esde_entries):
             _write_esde(serial, target.volume, gamelists, tmp, failed)
         _handheld_part(serial, device_id, False, failed)

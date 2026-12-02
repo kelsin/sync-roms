@@ -81,6 +81,6 @@ def apply(plan):
 def describe(plan):
     """Print what apply(plan) would do."""
     for path, _ in plan["writes"]:
-        print(ui.dim(f"🎮 would update {'/'.join(path.replace(os.sep, '/').split('/')[-3:])} (ignored BIOS zips)"))
+        print(ui.dim(f"🎮 would update {'/'.join(path.replace(os.sep, '/').split('/')[-3:])} (ignored BIOS zips and game configs)"))
     for warning in plan["warnings"]:
         ui.warn(warning)

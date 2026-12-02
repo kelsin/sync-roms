@@ -481,6 +481,16 @@ class EsdeExtrasSyncTest(unittest.TestCase):
                                   "os/onion/Themes/t/a.png": 2, "os/drivers/a.zip": 6, "os/drivers/a.tag": 7})
         self.assertNotIn("scrapes/esde/", [c.args[0] for c in ls.call_args_list])
 
+    def test_mirror_wants_the_confs_of_picked_dos_games(self):
+        listings = {"dos/": {"dos/A (1990).zip": 1, "dos/B (1991).zip": 2},
+                    "os/dosbox/conf/": {"os/dosbox/conf/A (1990).conf": 3, "os/dosbox/conf/B (1991).conf": 4}}
+        manifest = {"systems": [{"bucket": "dos", "games": [{"bucket": "dos/A (1990).zip"}], "bios": {"files": []}}]}
+        with mock.patch.object(mirroring.s3, "read_root", return_value=None), \
+                mock.patch.object(mirroring.s3, "list_sizes", side_effect=lambda p, sizes=True: listings.get(p, {})):
+            wanted = mirroring.mirror_wanted(manifest)
+        self.assertEqual(wanted.get("os/dosbox/conf/A (1990).conf"), 3)
+        self.assertNotIn("os/dosbox/conf/B (1991).conf", wanted)
+
     def test_mirror_wanted_includes_the_newest_surprise_app_zip(self):
         listings = {"os/onion/": {"os/onion/Surprise-v0.2.0.zip": 8, "os/onion/Surprise-v0.10.0.zip": 9,
                                   "os/onion/Surprise-eadef4e.zip": 1, "os/onion/Themes/t/a.png": 2}}
@@ -848,6 +858,15 @@ class HiddenDiscsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as base:
             _, entries = self.entries(self.build(base, meta={"G (Disc 1).chd": {"name": "G"}}))
         self.assertEqual(entries["G (Disc 1).chd"], {"name": "G", "hidden": "true"})
+
+    def test_a_dos_conf_is_hidden(self):
+        dos = {"name": "DOS", "bucket": "dos", "folders": {"esde": "dos"}}
+        with tempfile.TemporaryDirectory() as base:
+            plan = scrape_plan.build_scrape_plan("esde", [dos], {"dos": ({}, {})}, {"dos": ["A (1990).zip"]},
+                                                 lambda s: os.path.join(base, "dos"), os.path.join(base, "ES-DE"),
+                                                 lambda p: True, base, hidden={"dos": ["A (1990).conf"]})
+        (_, entries), = plan["gamelists"].items()
+        self.assertEqual(entries, {"A (1990).conf": {"hidden": "true"}})
 
     def test_only_discs_on_the_card_are_hidden(self):
         with tempfile.TemporaryDirectory() as base:

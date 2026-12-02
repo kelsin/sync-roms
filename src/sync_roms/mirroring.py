@@ -4,7 +4,7 @@ import hashlib
 import os
 from concurrent.futures import ThreadPoolExecutor
 
-from . import bezels, downloads, drivers, guest, inventory, onion_surprise, portmaster, portmaster_catalog, portmaster_needed, raofflineproxy, runtime, s3, scrape_plan, spruce_os, spruce_themes, store, themeart, ui, usersettings
+from . import bezels, dosbox_conf, downloads, drivers, guest, inventory, onion_surprise, portmaster, portmaster_catalog, portmaster_needed, raofflineproxy, runtime, s3, scrape_plan, spruce_os, spruce_themes, store, themeart, ui, usersettings
 
 
 MIRROR_PRUNE_ASK = 25  # delete more unreferenced mirror files than this (or over a tenth of it) only after confirming
@@ -12,23 +12,25 @@ MIRROR_PRUNE_ASK = 25  # delete more unreferenced mirror files than this (or ove
 
 def mirror_wanted(manifest):
     """{bucket key: size} of everything the game lists and BIOS requirements reference that is in storage: the ROMs a sync
-    installs, every system's BIOS files, the scraped data of those ROMs, storage's Onion themes, its ES-DE theme archives,
+    installs with the .conf files of its DOS games, every system's BIOS files, the scraped data of those ROMs, storage's Onion themes, its ES-DE theme archives,
     its GPU driver zips, its PICO-8 zips, its Android APKs folder, the bezels, the newest Surprise app zip, the newest RAOfflineProxy
     file of each layout, the newest spruceOS 7z, and the PyUI themes of the default list and the cards' current themes."""
     systems = manifest["systems"]
     todo = [s for s in systems if s.get("full_system") or store.listed(s)]
     with ThreadPoolExecutor(runtime.WORKERS) as ex:
-        others = [ex.submit(inventory.files, prefix) for prefix in ("BIOS/", runtime.THEMES_PREFIX, runtime.ESDE_THEMES_PREFIX, drivers.PREFIX, runtime.PICO8_PREFIX, runtime.APKS_PREFIX, bezels.PREFIX, runtime.ONION_PREFIX, runtime.SPRUCE_PREFIX, runtime.SPRUCE_THEMES_PREFIX, portmaster.RUNTIMES, portmaster_needed.GAMEDATA)]
+        others = [ex.submit(inventory.files, prefix) for prefix in ("BIOS/", runtime.THEMES_PREFIX, runtime.ESDE_THEMES_PREFIX, drivers.PREFIX, runtime.PICO8_PREFIX, runtime.APKS_PREFIX, bezels.PREFIX, runtime.ONION_PREFIX, runtime.SPRUCE_PREFIX, runtime.SPRUCE_THEMES_PREFIX, portmaster.RUNTIMES, portmaster_needed.GAMEDATA, dosbox_conf.PREFIX)]
         proxy_listings = {prefix: ex.submit(inventory.files, prefix) for prefix in raofflineproxy.prefixes()}
         roms = list(ex.map(store.list_system, todo))
         scrapes = list(ex.map(lambda s: scrape_plan.scrape_listing(s["bucket"]), todo))
-        bios, themes, esde_themes, driver_zips, pico8_zips, apks, bezel_files, onion, spruce, spruce_theme_files, port_runtimes, port_data = (f.result() for f in others)
+        bios, themes, esde_themes, driver_zips, pico8_zips, apks, bezel_files, onion, spruce, spruce_theme_files, port_runtimes, port_data, confs = (f.result() for f in others)
     wanted, picked_ports = {}, set()
     for s, have, scraped in zip(todo, roms, scrapes):
         keys = [k for k in store.available_keys(s, have) if k in have]
         wanted.update((k, have[k]) for k in keys)
         if s["bucket"] == portmaster.PORTS:
             picked_ports.update(k.split("/", 1)[1] for k in keys)
+        if s["bucket"] == "dos":  # each game's .conf, copied beside its zip
+            wanted.update((c, confs[c]) for c in map(dosbox_conf.conf_key, keys) if c in confs)
         stems = {os.path.splitext(k.split("/", 1)[1])[0] for k in keys}
         for key, size in scraped.items():
             parts = key.split("/")

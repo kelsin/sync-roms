@@ -3,7 +3,7 @@ keys' lines change, everything else (other keys, comments, order) stays. The fil
 import os
 import re
 
-from . import applied, cardfs, spruce_wifi, store, ui, usersettings
+from . import applied, cardfs, dosbox_conf, spruce_wifi, store, ui, usersettings
 from .spruce_settings import API_KEY, MODES
 
 FILE = os.path.join("system", "knulli.conf")
@@ -119,8 +119,9 @@ def wanted_settings():
 
 
 def wanted(current):
-    """{key: value} of every setting to write, given the file's current values."""
-    return {**ra_values(), **wifi_values(current), **hotkey_values(), **wanted_settings()}
+    """{key: value} of every setting to write, given the file's current values: DOSBox Pure's core options among them."""
+    dos = {f"dos.retroarchcore.{k}": v for k, v in dosbox_conf.CORE_OPTIONS.items()}
+    return {**ra_values(), **wifi_values(current), **hotkey_values(), **dos, **wanted_settings()}
 
 
 def entries(base):

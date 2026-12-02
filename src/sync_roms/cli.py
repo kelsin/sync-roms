@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
 from . import __version__, android, android_releases, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, mirroring, picker, runtime, s3, scrape_plan, store
-from . import knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
+from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
 
@@ -35,6 +35,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
+    "exo": ("import PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
     "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
@@ -311,6 +312,19 @@ TOPICS = {
   so a sync stops asking for it, and takes the card off the needed list; --undo forgets that.
   needed lists every port waiting for game data (title, instructions, where in storage to put the
   files, the cards), and drops the ones storage now has data for. Neither takes --dry-run.
+""",
+    "exo": """
+  sync-roms exo import PATH [--dry-run] [--yes]
+      put an eXoDOS pack's games in storage, each with a DOSBox Pure config
+
+  PATH is the pack's root, the folder holding eXo/eXoDOS/ (the game zips) and
+  Content/!DOSmetadata.zip (each game's DOSBox config); the pack is only read. Each zip goes to
+  dos/ unchanged, and its config, converted for DOSBox Pure, to os/dosbox/conf/<zip name>.conf. A
+  zip with no config, or one that can't be converted, still goes up without one; the report lists
+  them, and the approximate conversions. Zips storage already has at the same size and configs with
+  the same text are skipped, so a rerun picks up where an interrupted one stopped. It asks once
+  before uploading (--yes answers it; without a terminal and --yes it exits 2), then offers to
+  scrape the new games (`scrape dos --all` and `scrape art`). --dry-run stops after the report.
 """,
     "flash": """
   sync-roms flash [--dry-run]                 write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image
@@ -1399,6 +1413,7 @@ def sync_card(args):
         failed += spruce_syncthing.run(card, layout_name, base, dry_run)
         failed += spruce_hotkeys.install(card, layout_name, base, dry_run)
         failed += spruce_retroarch.install(card, layout_name, base, dry_run)
+        failed += dosbox_conf.install(card, layout_name, base, dry_run)
         failed += knulli_conf.install(card, layout_name, base, dry_run)
         failed += spruce_splore.install(card, layout_name, base, dry_run)
         failed += portmaster.stage(card, device, layout_name, base, port_picks, dry_run, args.no_delete)[0]
@@ -1452,6 +1467,10 @@ def sync_card(args):
         return {os.path.basename(f) for f in s["bios"].get("rom_files", [])}
 
     rom_jobs, missing, extras, moved, renames = [], [], [], set(), []
+    # each DOS game's .conf (os/dosbox/conf/) goes beside its zip, where DOSBox Pure reads it
+    confs = (inventory.files(dosbox_conf.PREFIX)
+             if layout_name in dosbox_conf.LAYOUTS and any(s["bucket"] == "dos" for s in chosen) else {})
+    conf_jobs = []
     for s in chosen:
         wanted = available(s)
         if not wanted:
@@ -1470,6 +1489,8 @@ def sync_card(args):
                 downloads.add_job(rom_jobs, key, dest, downloads.rom_rel(key, disc_dir, disc_keys, folders_of(s)), have[key])
             else:
                 missing.append(key)
+        conf_jobs += dosbox_conf.jobs(layout_name, s, [k for k in wanted if k in have], confs, dest)
+    rom_jobs += conf_jobs
     ui.report_missing(missing, "ROM(s)")
     # systems can share a folder (Onion: WS, NGP), so a folder's expected files are the union over all of them
     # a system with nothing to sync is always scanned, selected or not: whatever it has on the card is unwanted
@@ -1625,6 +1646,10 @@ def sync_card(args):
                 disc_set = {k for g in m3u.file_groups(available(s)).values() if g[0].lower().endswith(".m3u") for k in g[1:]}
                 if discs := [r for r in scraped["rels"][s["bucket"]] if f"{s['bucket']}/{r}" in disc_set]:
                     hidden[s["bucket"]] = discs
+            if conf_jobs:  # DOS: each game's .conf sits beside its zip, out of the game list
+                dos_dest = next((dest_of(s) for s in chosen if s["bucket"] == "dos"), None)
+                if dos_dest:
+                    hidden.setdefault("dos", []).extend(os.path.relpath(p, dos_dest) for _, p, _ in conf_jobs)
         plan = scrape_plan.build_scrape_plan(layout_name, chosen, scraped["data"], scraped["rels"], dest_of, es_dir, present, base,
                                              recheck=recheck, **({"hidden": hidden} if hidden else {}))
         if esde_problem and plan["gamelists"]:
@@ -1825,11 +1850,15 @@ def sync_card(args):
                 clean._clean_root = base
 
     def spruce_emu_step(dry_run):
-        """On a spruce card: hide the BIOS zips in the ROM folders from PyUI's game list (Emu/<folder>/config.json)."""
+        """On a spruce card: hide the BIOS zips and DOS game configs in the ROM folders from PyUI's game list (Emu/<folder>/config.json)."""
         if layout_name != "spruce":
             return
         owned = store.saved_card(card).get("spruce_emu")
-        plan = spruce_emu.plan(base, spruce_emu.wanted(chosen, lambda s: bool(available(s))), owned)
+        wanted = spruce_emu.wanted(chosen, lambda s: bool(available(s)))
+        if names := dosbox_conf.names(conf_jobs):  # DOS game configs sit beside their zips
+            folder = next(s["folders"]["spruce"] for s in chosen if s["bucket"] == "dos")
+            wanted[folder] = sorted({*wanted.get(folder, []), *names})
+        plan = spruce_emu.plan(base, wanted, owned)
         if dry_run:
             spruce_emu.describe(plan)
             return

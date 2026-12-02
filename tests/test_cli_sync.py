@@ -1500,6 +1500,39 @@ class SyncSmokeTest(DataDir):
         self.assertEqual([g["bucket"] for g in games[0]], ["pico8/a-0.p8.png", "pico8/h-0.p8.png"])
         self.assertNotIn(os.path.join("Roms", "PICO8", "h-0.p8.png"), out)  # not listed as an extra
 
+    def test_spruce_sync_copies_each_dos_conf_beside_its_zip(self):
+        root = storage_tags(self, None)
+        touch(os.path.join(root, "dos", "A (1990).zip"), b"zip a")
+        touch(os.path.join(root, "dos", "B (1991).zip"), b"zip b")
+        touch(os.path.join(root, "os", "dosbox", "conf", "A (1990).conf"), b"[autoexec]\r\nA.EXE\r\n")
+        inventory.reset()
+        layouts = {"spruce": {"label": "Spruce", "roms_dir": "Roms", "bios_dir": "BIOS"}}
+        dos = {"name": "MS-DOS", "bucket": "dos", "folders": {"spruce": "DOS"}, "bios": {"files": []}}
+        picks = [["dos/A (1990).zip"]]
+        patches = ((store, {"load_manifest": lambda names=(): {**MANIFEST, "layouts": layouts, "systems": [
+                       {**dos, "games": [{"bucket": k} for k in picks[0]]}]}, "load_cards": REAL_LOAD_CARDS}),
+                   (s3, {"list_sizes": REAL_LIST_SIZES}),
+                   (usersettings, {"apply_settings": lambda: None}),
+                   (cli.picker, {"saved_setup": lambda *a: (None, "spruce")}),
+                   (cli, {"free_space": lambda path: 10**9}),
+                   (cli.ui, {"choose": lambda *a, **k: "y"}),
+                   (cli.downloads, {"run_downloads": downloads.run_downloads}))
+        with tempfile.TemporaryDirectory() as card:
+            folder = os.path.join(card, "Roms", "DOS")
+            emu = os.path.join(card, "Emu", "DOS", "config.json")
+            touch(emu, json.dumps({"ignoreList": ["x.bin"]}) + "\n")
+            self.assertEqual(self.run_sync(False, patches=patches, card_dir=card), 0, self.out.getvalue() + self.err.getvalue())
+            self.assertEqual(sorted(os.listdir(folder)), ["A (1990).conf", "A (1990).zip"])
+            with open(emu) as f:
+                self.assertEqual(json.load(f)["ignoreList"], ["x.bin", "A (1990).conf"])
+            with open(os.path.join(folder, "A (1990).conf"), "rb") as f:
+                self.assertEqual(f.read(), b"[autoexec]\r\nA.EXE\r\n")
+            picks[0] = ["dos/B (1991).zip"]
+            self.assertEqual(self.run_sync(False, patches=patches, card_dir=card), 0, self.out.getvalue() + self.err.getvalue())
+            self.assertEqual(sorted(os.listdir(folder)), ["B (1991).zip"])
+            with open(emu) as f:
+                self.assertEqual(json.load(f)["ignoreList"], ["x.bin"])
+
     def test_onion_card_with_nothing_to_sync_removes_a_stale_surprise_list(self):
         layouts = {"onion": {"label": "Onion", "roms_dir": "Roms", "bios_dir": "BIOS"}}
         manifest = {**MANIFEST, "layouts": layouts, "systems": [{**SYSTEM, "games": [], "folders": {"onion": "GBA"}}]}
