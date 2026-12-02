@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import dosbox_conf, exo_conf, exo_import, inventory, upload  # noqa: E402
+from sync_roms import dosbox_conf, exo_conf, exo_import, ignore, inventory, upload  # noqa: E402
 
 CONFS = {
     "a": "[cpu]\r\ncycles=max\r\n[autoexec]\r\nmount c .\\eXoDOS\\a\\\r\nc:\r\ncall run\r\n",
@@ -62,7 +62,7 @@ class ImportTest(helpers.StorageDir):
         pairs = exo_import.pairs(self.pack)
         with contextlib.redirect_stdout(io.StringIO()):
             confs, _ = exo_import.convert_all(self.pack, pairs)
-            return exo_import.plan(self.pack, confs)
+            return exo_import.plan(self.pack, pairs, confs)
 
     def stored(self, key):
         with open(os.path.join(self.root, key), "rb") as f:
@@ -121,6 +121,34 @@ class ImportTest(helpers.StorageDir):
         plan = self.plan()
         self.assertEqual(plan["confs"], [key])
         self.assertEqual((plan["zips_new"], plan["zips_changed"]), ([], []))
+
+    def test_only_top_level_zips_go_to_dos(self):
+        helpers.touch(os.path.join(self.pack_dir, "eXo", "eXoDOS", "!dos", "a", "dosbox.conf"), b"[cpu]\r\n")
+        helpers.touch(os.path.join(self.pack_dir, "eXo", "eXoDOS", "a", "GAME.EXE"), b"game")
+        plan = self.plan()
+        self.assertEqual(sorted(k for k, _, _ in plan["zips_new"]), ["dos/A (1990).zip", "dos/B (1991).zip", "dos/C (1992).zip"])
+        self.run_import()
+        written = sorted(os.path.relpath(os.path.join(d, f), self.root) for d, _, fs in os.walk(os.path.join(self.root, "dos")) for f in fs)
+        self.assertEqual(written, ["dos/A (1990).zip", "dos/B (1991).zip", "dos/C (1992).zip"])
+
+    def test_ignored_zip_gets_no_conf(self):
+        self.enterContext(mock.patch.object(ignore, "_keys", frozenset({"dos/A (1990).zip"})))
+        self.assertEqual(exo_import.pairs(self.pack), {"B (1991).zip": "b", "C (1992).zip": None})
+        self.run_import()
+        self.assertFalse(os.path.exists(os.path.join(self.root, "dos", "A (1990).zip")))
+        self.assertFalse(os.path.exists(os.path.join(self.root, dosbox_conf.conf_key("dos/A (1990).zip"))))
+        self.assertTrue(os.path.exists(os.path.join(self.root, dosbox_conf.conf_key("dos/B (1991).zip"))))
+
+    def test_non_ascii_conf_bytes_survive(self):
+        conf = "[autoexec]\r\nmount c .\\eXoDOS\\a\\\r\nc:\r\necho caf\xe9 \xc4\r\n".encode("latin-1")
+        os.remove(self.pack.metadata)
+        with zipfile.ZipFile(self.pack.metadata, "w") as z:
+            z.writestr("eXo/eXoDOS/!dos/a/A (1990).bat", "")
+            z.writestr("eXo/eXoDOS/!dos/a/dosbox.conf", conf)
+        self.run_import()
+        stored = self.stored(dosbox_conf.conf_key("dos/A (1990).zip"))
+        self.assertIn("echo caf\xe9 \xc4\r\n".encode("latin-1"), stored)
+        self.assertEqual(self.plan()["confs"], [])
 
     def test_never_writes_the_pack(self):
         before = snapshot(self.pack_dir)

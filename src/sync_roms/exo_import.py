@@ -3,9 +3,10 @@
 import os
 import tempfile
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
-from . import dosbox_conf, drivers, exo_conf, inventory, s3, ui, upload
+from . import dosbox_conf, drivers, exo_conf, ignore, inventory, runtime, s3, ui, upload
 
 BUCKET = "dos"
 GAMES = ("eXo", "eXoDOS")
@@ -40,14 +41,16 @@ def _dos_files(pack):
 
 
 def pairs(pack):
-    """{zip file name: its !dos folder, or None}: a folder holding `<zip stem>.bat` is the zip's."""
+    """{zip file name: its !dos folder, or None}: a folder holding `<zip stem>.bat` is the zip's. Only the zips at the
+    top of eXo/eXoDOS/ (not eXoDOS's own installed games or folders), and not those in ignored.json."""
     by_bat = {}
     for short, names in sorted(_dos_files(pack).items()):
         for name in names:
             if name.lower().endswith(".bat"):
                 by_bat.setdefault(name[:-4], short)
     with os.scandir(pack.games) as entries:
-        zips = sorted(e.name for e in entries if e.is_file() and e.name.lower().endswith(".zip"))
+        zips = sorted(e.name for e in entries if e.is_file() and e.name.lower().endswith(".zip")
+                      and not ignore.is_ignored(f"{BUCKET}/{e.name}"))
     return {name: by_bat.get(os.path.splitext(name)[0]) for name in zips}
 
 
@@ -65,9 +68,9 @@ def convert_all(pack, pairs):
                 if short is None or member not in names:
                     report["no conf"].append((name, ""))
                 else:
-                    result = exo_conf.convert(short, z.read(member).decode("utf-8", "replace"))
-                    if result.kind in report:
-                        report[result.kind].append((name, result.reason or ""))
+                    result = exo_conf.convert(short, z.read(member).decode("latin-1"))
+                    if result.kind != "clean":
+                        report.setdefault(result.kind, []).append((name, result.reason or ""))
                     if result.text is not None:
                         confs[dosbox_conf.conf_key(f"{BUCKET}/{name}")] = result.text
                 bar.draw(done)
@@ -76,15 +79,22 @@ def convert_all(pack, pairs):
     return confs, report
 
 
-def plan(pack, confs):
-    """The zips as upload plans them (new, changed by size, same) and the conf keys whose storage text is missing or
-    differs."""
-    new, changed, same = upload.plan_rom_upload(pack.games, BUCKET, inventory.files(BUCKET + "/"))
-    stored = inventory.files(dosbox_conf.PREFIX)
-    texts = s3.fetch_texts([k for k in confs if k in stored])
-    lf = lambda t: t and t.replace("\r\n", "\n")  # noqa: E731  a storage folder's text reads come back with LF line ends
+def conf_bytes(text):
+    """A converted conf as written to storage: latin-1, as its source was read, so every byte survives."""
+    return text.encode("latin-1")
+
+
+def plan(pack, pairs, confs):
+    """The paired zips as upload plans them (new, changed by size, same) and the conf keys whose storage bytes are
+    missing or differ. Only the zips of pairs are planned, never the other files under eXo/eXoDOS/."""
+    planned = upload.plan_rom_upload(pack.games, BUCKET, inventory.files(BUCKET + "/"))
+    zips = {f"{BUCKET}/{name}" for name in pairs}
+    new, changed, same = ([job for job in jobs if job[0] in zips] for jobs in planned)
+    stored = sorted(k for k in confs if k in inventory.files(dosbox_conf.PREFIX))
+    with ThreadPoolExecutor(runtime.WORKERS) as ex:  # bytes, not text: a storage folder's text reads turn CRLF into LF
+        data = dict(zip(stored, ex.map(s3.get_bytes, stored)))
     return {"zips_new": new, "zips_changed": changed, "zips_same": same,
-            "confs": sorted(k for k, text in confs.items() if lf(texts.get(k)) != lf(text))}
+            "confs": sorted(k for k, text in confs.items() if data.get(k) != conf_bytes(text))}
 
 
 def import_command(args):
@@ -94,14 +104,14 @@ def import_command(args):
     confs, report = convert_all(pack, paired)
     try:
         print("☁️  Listing what's already there...")
-        p = plan(pack, confs)
+        p = plan(pack, paired, confs)
     except s3.ERRORS as e:
         ui.fail(f"{e}", 3)
     new, changed = p["zips_new"], p["zips_changed"]
     print(f"\n⚙️  Configs converted: {ui.bold(str(len(confs)))} of {len(paired)}"
           f"  ({len(report['subst'])} with subst, {len(report['approximate'])} approximate,"
           f" {len(report['skipped'])} skipped, {len(report['no conf'])} with no conf)")
-    for kind in ("approximate", "skipped", "no conf"):
+    for kind in [k for k in report if k != "subst"]:  # an unknown kind is listed too
         ui.print_head(report[kind], 20, lambda r, k=kind: f"{k}: {r[0]}" + (f"  {ui.dim(r[1])}" if r[1] else ""), indent=5,
                       paint=ui.yellow if kind == "skipped" else str)
     print(f"💿 New zips: {ui.bold(str(len(new)))} ({ui.human_size(sum(f[2] for f in new))})")
@@ -135,7 +145,7 @@ def import_command(args):
         jobs = list(new + changed)
         for n, key in enumerate(p["confs"]):
             path = os.path.join(tmp, f"{n}.conf")
-            data = confs[key].encode("utf-8")
+            data = conf_bytes(confs[key])
             with open(path, "wb") as f:
                 f.write(data)
             jobs.append((key, path, len(data)))
