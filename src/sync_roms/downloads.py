@@ -266,8 +266,11 @@ def spruce_sample(roms_dir, path):
 
 
 def never_uploaded(bucket, rel):
-    """Whether rel, a path in a local copy of the bucket's folder, is one of sync-roms's own files or a RetroArch save,
-    state or thumbnail (ROCKNIX keeps them beside the ROMs): never a ROM."""
+    """Whether rel, a path in a local copy of the bucket's folder, is one of sync-roms's own files, a RetroArch save,
+    state or thumbnail (ROCKNIX keeps them beside the ROMs), or, in `scummvm`, anything in a subfolder or a `.scummvm`
+    file (an unpacked game's, list or not: storage holds only the zips): never a ROM."""
+    if bucket == "scummvm" and ("/" in rel or rel.lower().endswith(".scummvm")):
+        return True
     return rel in OWN_ROOT_FILES.get(bucket, ()) or bool(saves.classify(rel.rsplit("/", 1)[-1]))
 
 

@@ -45,6 +45,13 @@ class ScummvmTest(unittest.TestCase):
             for rel in ("Mine/a.dat", "Mine.scummvm", "G.zip"):
                 self.assertFalse(downloads.card_only(folder, rel), rel)
 
+    def test_never_uploaded_unpacked_files_even_without_a_list(self):
+        for rel in ("G/a.dat", "G/sub/b.dat", "G.scummvm", "E.scummvm/a.dat", "E.scummvm/E.scummvm"):
+            self.assertTrue(downloads.never_uploaded("scummvm", rel), rel)
+        self.assertFalse(downloads.never_uploaded("scummvm", "G.zip"))
+        self.assertFalse(downloads.never_uploaded("dos", "G/a.dat"))
+        self.assertFalse(downloads.never_uploaded("dos", "G.scummvm"))
+
     def test_find_extras_keeps_unrecorded_games_and_removes_recorded_ones_no_longer_wanted(self):
         with tempfile.TemporaryDirectory() as dest:
             for name, text in (("G.zip", "z"), ("G/a.dat", "a"), ("G/.sync-roms-files", "a.dat\n"), ("G/save.sav", "s"),
