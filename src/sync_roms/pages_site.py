@@ -128,7 +128,7 @@ def _require_cdn():
     art = cdn_mod.Cdn.from_settings()
     if art is None:
         ui.fail("The pictures go to a CDN, which isn't set up: set cdn_bucket, cdn_url and cdn_endpoint "
-                "(see docs/github-pages.md)", 1)
+                "(see https://github.com/kelsin/sync-roms/wiki/Publishing-to-GitHub-Pages)", 1)
     return art
 
 

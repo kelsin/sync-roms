@@ -213,7 +213,8 @@ TOPICS = {
   Only your own folders, pixel/ and zelda/ are replaced. When storage can't be reached, or
   has no SPRUCE base theme, it publishes nothing.
   --dry-run lists what would change and pushes nothing.
-  Setting up the repo and domain: docs/github-pages.md.
+  Setting up the repo and domain:
+  https://github.com/kelsin/sync-roms/wiki/Publishing-to-GitHub-Pages
 
   site prune-art resets the Pages repo clone to its main, finds the pictures on the CDN
   that no page there references (other users' pages count), lists them (a count and the first
@@ -445,8 +446,9 @@ TOPICS = {
   onto a temp copy, then pushes the files it wrote; --dry-run never writes to the device. A name of
   another layout's card fails: pass its mounted folder. stash lists the card's games that have
   saves or states (RetroArch's .srm, .rtc, .state, .stateN, .state.auto and their .png; over adb
-  also Dolphin, PPSSPP, ARMSX2, Azahar and WatermelonDS, see docs/emulator-saves.md), sorted by
-  name, and copies every file of the picked games into storage, at
+  also Dolphin, PPSSPP, ARMSX2, Azahar and WatermelonDS, see
+  https://github.com/kelsin/sync-roms/wiki/Emulator-saves), sorted by name, and
+  copies every file of the picked games into storage, at
   saves/<user>/<system>/<game>/<card>/ (with stash.json): one stash per game per card, replaced
   by the next stash of that card once the new files are in storage. <user> is your login name or
   --user NAME. On layouts sorted by core a save whose game isn't on the card is
