@@ -129,7 +129,7 @@ class ManageCommandTest(helpers.Cmd):
         self.lists(("m", 0), None)
         code, out, err = self.run_cmd("saves", "manage")
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.notes, ["Only RetroArch stashes can move to another system"])
+        self.assertEqual(self.notes, ["Only RetroArch stashes can move to another system: F-Zero GX (USA) · POCKETNOVA"])
         self.assertEqual(len(self.calls), 2)  # no system list
         self.assertEqual(self.keys(), before)
         self.assertIn("Nothing changed", out)
@@ -287,6 +287,52 @@ class ManageCommandTest(helpers.Cmd):
         code, out, err = self.run_cmd("saves", "manage")
         self.assertEqual(code, 0, err)
         self.assertEqual(self.calls[0][1], [folder])
+
+    def test_reads_each_stash_json_once(self):
+        self.retroarch()
+        self.lists(None)
+        real = s3.get_bytes
+        with mock.patch.object(s3, "get_bytes", side_effect=real) as get:
+            code, out, err = self.run_cmd("saves", "manage")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(get.call_count, 1)
+
+    def test_mixed_move_names_the_refused(self):
+        self.retroarch(game="A")
+        self.dolphin(game="F-Zero GX (USA)", card="POCKETNOVA")
+
+        def pick(labels):
+            self.calls[-1][2]["session"]["sel"][:] = [True, True]
+            return ("m", 0)
+        self.lists(pick, 0, None)
+        code, out, err = self.run_cmd("saves", "manage")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.notes, ["Only RetroArch stashes can move to another system: F-Zero GX (USA) · POCKETNOVA"])
+        self.assertIn("moved 1", out)
+
+    def test_dry_run_delete_keeps_the_rows(self):
+        self.retroarch(game="A")
+        self.retroarch(game="B")
+        self.lists(("d", 0), ("d", 0), None)
+        with mock.patch.object(ui, "confirm", lambda *a, **k: True):
+            code, out, err = self.run_cmd("saves", "manage", "--dry-run")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls[1][1], ["A", "B"])
+        self.assertEqual(self.calls[2][1], ["A", "B"])
+        self.assertIn("Would delete 1 stash(es)", out)
+
+    def test_stray_files_listed_and_deleted(self):
+        self.retroarch()
+        helpers.touch(os.path.join(self.storage, "saves/tester/gba/stray.bin"), "x")
+        self.lists(("d", 1), None)
+        with mock.patch.object(ui, "confirm", lambda *a, **k: True):
+            code, out, err = self.run_cmd("saves", "manage")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls[0][1], ["Game", "saves/tester/gba/"])
+        self.assertEqual([text.strip() for text, _ in self.calls[0][2]["extras"][1]][-2], "1 file(s), outside a card folder")
+        self.assertIn("saves/tester/gba/ (1 file(s), outside a card folder)", out)
+        self.assertNotIn("saves/tester/gba/stray.bin", self.keys())
+        self.assertEqual(len(save_store.stashes("tester")), 1)
 
     def test_needs_a_terminal(self):
         self.retroarch()

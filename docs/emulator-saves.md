@@ -17,8 +17,10 @@ saves/<user>/<system>/<game>/<card>/
   its own `<emulator>/` folder; `apply` puts each back into that emulator only.
 - A stash's files go to a new `<stamp>/` folder, then `stash.json` (which names the `<stamp>`), then the old `<stamp>/`
   is deleted. Readers trust only `stash.json`, so a failed stash leaves the earlier one whole. A restash within the
-  same second takes the next second's stamp. A card folder holding files but no valid `stash.json` is listed by
-  `saves manage` by its folder, to delete.
+  same second takes the next second's stamp. A card folder holding files but no valid `stash.json` (one that can't
+  be read, isn't valid, names a missing file or another system than its folder) is listed by `saves manage` by its
+  folder, to delete; so are files above the card folders, by the folder holding them (deleting them never touches the
+  stashes beside them).
 - `<user>` is the login name or `--user NAME`; `<system>` the system id; `<card>` the card name (over adb, the SD
   card's volume name).
 - `<game>` is the ROM's file name without extension, matched against storage's ROMs (never the card's, so every card

@@ -1,6 +1,6 @@
 """`sync-roms saves manage`: list the user's stashes in storage, list their files, move them to another system and
-delete them. A card folder holding files but no valid stash.json (save_store.broken) is a row that can only be listed
-and deleted."""
+delete them. A card folder holding files but no valid stash.json, and files above the card folders (save_store.broken),
+are rows that can only be listed and deleted."""
 from . import gamecols, inventory, picker, s3, save_store, saves, store, ui
 
 KEY_HELP = [("Space/Tab", "pick the stash"), ("Enter", "list the stash's files"),
@@ -47,7 +47,7 @@ def _show_files(stash):
 
 def _describe(stash, names):
     if stash.get("broken"):
-        return f"{stash['key']} ({len(stash['files'])} file(s), no valid stash.json)"
+        return f"{stash['key']} ({_what(stash)})"
     return f"{stash['game']} · {names.get(stash['system'], stash['system'])} · from {stash['card']}"
 
 
@@ -58,7 +58,8 @@ def _move(targets, systems, dry_run, moved):
     if len(stashes) < len(targets):
         _note(BROKEN)
     if len(movable) < len(stashes):
-        _note(REFUSED)
+        refused = [f"{s['game']} · {s['card']}" for s in stashes if s not in movable]
+        _note(f"{REFUSED}: {', '.join(refused)}")
     if not movable:
         return
     current = next((n for n, s in enumerate(systems) if s["bucket"] == movable[0]["system"]), 0)
@@ -106,9 +107,14 @@ def _delete(targets, names, dry_run):
     return gone
 
 
+def _what(row):
+    """What a broken row is: a card folder without a valid stash.json, or files above the card folders."""
+    return f"{len(row['files'])} file(s), " + ("outside a card folder" if row.get("stray") else "no valid stash.json")
+
+
 def _broken_cells(row):
-    """A broken folder's STASH_COLUMNS cells: only the Saves column, saying what it is."""
-    return [("", ""), ("", "dim"), (f"{len(row['files'])} file(s), no valid stash.json", "red"), ("", "cyan")]
+    """A broken row's STASH_COLUMNS cells: only the Saves column, saying what it is."""
+    return [("", ""), ("", "dim"), (_what(row), "red"), ("", "cyan")]
 
 
 @picker.one_app
@@ -116,7 +122,7 @@ def _manage(rows, systems, dry_run):
     """The stash list until Esc; (deleted, moved) counts."""
     names = {s["bucket"]: s.get("name", s["bucket"]) for s in systems}
     session = {"sel": [False] * len(rows)}
-    deleted, moved = 0, set()
+    deleted, moved = set(), set()
     while rows:
         extras = [saves._pad(_broken_cells(r) if r.get("broken") else saves.stash_cells(r)) for r in rows]
         cols = gamecols.GameColumns([(r["key"].split("/")[2], r["key"], None) if r.get("broken") else (r["system"], r["game"], None)
@@ -139,13 +145,15 @@ def _manage(rows, systems, dry_run):
                 session["sel"][:] = [False] * len(rows)
         elif key == "d" and targets:
             gone = {id(r) for r in _delete(targets, names, dry_run)}
-            deleted += len(gone)
+            deleted.update(r["key"] for r in rows if id(r) in gone)
+            if dry_run:  # nothing went: the rows stay listed
+                continue
             kept = [n for n, r in enumerate(rows) if id(r) not in gone]
             if session.get("row") is not None:
                 session["row"] = min(sum(1 for n in kept if n < session["row"]), max(len(kept) - 1, 0))
             session["sel"] = [session["sel"][n] for n in kept]
             rows[:] = [rows[n] for n in kept]
-    return deleted, len(moved)
+    return len(deleted), len(moved)
 
 
 def manage_command(args):
@@ -155,7 +163,8 @@ def manage_command(args):
     user = save_store.user(args)
     where = f"{save_store.ROOT}/{user}/"
     try:
-        rows = save_store.stashes(user) + [dict(b, broken=True) for b in save_store.broken(user)]
+        good, bad = save_store.scan(user)
+        rows = good + [dict(b, broken=True) for b in bad]
     except s3.ERRORS as e:
         ui.fail(f"Couldn't read the stashes in {where}: {e}", 1)
     if not rows:
