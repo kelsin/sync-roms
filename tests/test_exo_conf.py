@@ -62,3 +62,29 @@ class ConvertTest(unittest.TestCase):
         a, b = self.conv("11thHour").text, self.conv("11thHour").text
         self.assertEqual(a, b)
         self.assertNotIn("\n", a.replace("\r\n", ""))
+
+
+class EdgeCaseTest(unittest.TestCase):
+    @staticmethod
+    def conv(short, autoexec):
+        return exo_conf.convert(short, "[autoexec]\r\n" + autoexec)
+
+    def test_program_named_like_mount_is_kept(self):
+        r = self.conv("MoonMoun", "@mount c .\\eXoDOS\\MoonMoun\r\nc:\r\n@mountain\r\nexit\r\n")
+        self.assertEqual(r.kind, "clean")
+        self.assertIn("@mountain\r\n", r.text)
+
+    def test_exodos_root_without_trailing_backslash(self):
+        r = self.conv("bludbowl", "@mount c .\\eXoDOS\r\nc:\r\nexit\r\n")
+        self.assertEqual(r.kind, "clean")
+        self.assertNotIn("mount", r.text.lower())
+
+    def test_own_folder_without_trailing_backslash_and_any_case(self):
+        r = self.conv("brixII", "mount c .\\eXoDOS\\BRIXII\r\nc:\r\nexit\r\n")
+        self.assertEqual(r.kind, "clean")
+        self.assertIn("c:\r\ncd \\brixII\r\n", r.text)
+
+    def test_parent_and_util_paths_are_skipped(self):
+        for line in ("call ..\\other\\x.bat", "call .\\util\\x.bat"):
+            r = self.conv("brixII", f"c:\r\n{line}\r\n")
+            self.assertEqual((r.kind, r.text, r.reason), ("skipped", None, line))

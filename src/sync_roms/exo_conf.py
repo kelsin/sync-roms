@@ -34,6 +34,10 @@ def _skip(line):
     return Result(None, "skipped", line)
 
 
+def _is_exodos(path):
+    return (path.lower().rstrip("\\") + "\\").startswith(EXODOS)
+
+
 def _split(path, short):
     """Split a `.\\eXoDOS\\...` path into (folder, rest), or None when it is another game's."""
     rest = path[len(EXODOS):].strip("\\")
@@ -62,7 +66,7 @@ def _convert_autoexec(short, lines):
         if m:
             drive = m.group(1).lower()
             path = _mount_path(m)
-            split = _split(path, short) if path.lower().startswith(EXODOS) else None
+            split = _split(path, short) if _is_exodos(path) else None
             if split is None:
                 return _skip(line)
             folder, sub = split
@@ -78,13 +82,13 @@ def _convert_autoexec(short, lines):
             if kind == "clean":
                 kind = "subst"
             continue
-        if bare.lower().startswith("mount"):
+        if re.match(r"mount\s", bare, re.I):
             return _skip(line)
         if IMGMOUNT.match(bare):
             parts = []
             for tok in TOKEN.findall(line):
                 raw = tok.strip('"')
-                if raw.lower().startswith(EXODOS):
+                if _is_exodos(raw):
                     split = _split(raw, short)
                     if split is None or not split[0]:
                         return _skip(line)
@@ -122,16 +126,16 @@ def convert(short, source):
         elif name in KEPT:
             keys = KEPT[name]
             body = []
-            for l in lines:
-                if not l or l.startswith("#") or ".\\" in l:
+            for text in lines:
+                if not text or text.startswith("#") or ".\\" in text:
                     continue
-                if keys is not None and l.split("=", 1)[0].strip().lower() not in keys:
+                if keys is not None and text.split("=", 1)[0].strip().lower() not in keys:
                     continue
-                body.append(l)
+                body.append(text)
             if not body:
                 continue
         else:
             continue
         out.append(header)
         out.extend(body)
-    return Result("".join(l + "\r\n" for l in out), kind, None)
+    return Result("".join(text + "\r\n" for text in out), kind, None)
