@@ -1994,13 +1994,20 @@
     "folders": {
       "esde": "scummvm",
       "knulli": "scummvm",
-      "onion": "SCUMMVM",
-      "allium": "SCUMMVM",
+      "onion": null,
+      "allium": null,
       "spruce": "SCUMMVM",
       "muos": "scummvm",
       "emudeck": "scummvm",
       "rocknix": null,
       "nextui": null
+    },
+    "versions": {
+      "esde": "2026.4.0",
+      "emudeck": "2026.4.0",
+      "knulli": "2.9.0",
+      "muos": "2026.1.0",
+      "spruce": "2026.2.0"
     },
     "muos_catalogue": "ScummVM",
     "bios": {
