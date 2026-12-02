@@ -7,7 +7,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
-from . import dosbox_conf, drivers, exo_conf, ignore, inventory, runtime, s3, scummvm_detect, scummvm_games, scummvm_pick, ui, upload
+from . import dosbox_conf, drivers, exo_conf, ignore, inventory, runtime, s3, scummvm_detect, scummvm_exo_meta, scummvm_games, scummvm_pick, ui, upload
 
 BUCKET = "dos"
 GAMES = ("eXo", "eXoDOS")
@@ -15,6 +15,7 @@ METADATA = ("Content", "!DOSmetadata.zip")
 DOS = "eXo/eXoDOS/!dos/"  # each game's folder in the metadata zip
 SCUMMVM_GAMES = ("eXo", "eXoScummVM")
 SCUMMVM_METADATA = ("eXo", "util", "utilSVM.zip")
+SCUMMVM_IMAGES = ("Content", "XOScummVMMetadata.zip")  # LaunchBox XML and pictures: eXo's metadata for what ScreenScraper misses
 SCUMMVM_INDEX = "scummvm.txt"  # in the metadata zip: `name;id;exe` per game
 NO_SCUMMVM = "ScummVM isn't installed: brew install --cask scummvm-app"
 
@@ -23,7 +24,7 @@ class Pack(NamedTuple):
     kind: str  # "dos" or "scummvm"
     games: str  # the folder of the game zips
     metadata: str  # the zip holding each game's !dos folder (dos), or utilSVM.zip with scummvm.txt (scummvm)
-    images: str | None = None
+    images: str | None = None  # scummvm: Content/XOScummVMMetadata.zip, when the pack has it
 
 
 def find_pack(path):
@@ -32,7 +33,8 @@ def find_pack(path):
     games, metadata = os.path.join(root, *GAMES), os.path.join(root, *METADATA)
     svm_games, svm_metadata = os.path.join(root, *SCUMMVM_GAMES), os.path.join(root, *SCUMMVM_METADATA)
     if not os.path.isdir(games) and os.path.isdir(svm_games) and os.path.isfile(svm_metadata):
-        return Pack("scummvm", svm_games, svm_metadata)
+        images = os.path.join(root, *SCUMMVM_IMAGES)
+        return Pack("scummvm", svm_games, svm_metadata, images if os.path.isfile(images) else None)
     if not os.path.isdir(games) and not os.path.isdir(svm_games):
         ui.fail(f"{root} isn't an eXo pack: no {'/'.join(GAMES)} with {'/'.join(METADATA)} (eXoDOS), nor "
                 f"{'/'.join(SCUMMVM_GAMES)} with {'/'.join(SCUMMVM_METADATA)} (eXoScummVM)", 2)
@@ -183,6 +185,19 @@ def scummvm_zips(pack):
                       and not ignore.is_ignored(f"{scummvm_games.BUCKET}/{e.name}"))
 
 
+def _exo_fill(pack, zips):
+    """eXo's own metadata and covers for the games ScreenScraper missed (after a scrape)."""
+    if not pack.images:
+        print(ui.dim(f"No {'/'.join(SCUMMVM_IMAGES)} in the pack: eXo's own metadata isn't filled in"))
+        return
+    try:
+        count = scummvm_exo_meta.fill(pack, zips, False)
+    except (s3.ERRORS, OSError, ValueError, zipfile.BadZipFile) as e:
+        print(ui.yellow(f"⚠️  eXo's metadata wasn't filled in: {e}"))
+        return
+    print(f"📝 Filled {count} game(s) from eXo's metadata" if count else ui.dim("No game needed eXo's metadata"))
+
+
 def scummvm_import(args, pack):
     bucket = scummvm_games.BUCKET
     print(ui.bold("💾 eXoScummVM import") + ui.dim(f"  {os.path.dirname(os.path.dirname(pack.games))} → {s3.location()}/{bucket}/"))
@@ -252,6 +267,9 @@ def scummvm_import(args, pack):
     print(ui.green("\n🎉 Done!") if not failed else ui.red(f"\n⚠️  Done with {failed} failure(s)"))
     if jobs and ui.confirm("Scrape the new ScummVM games now? It looks each one up on ScreenScraper", default=True):
         upload.scrape_uploaded(bucket)
+        _exo_fill(pack, zips)
+    elif jobs:
+        print(ui.dim("No scrape, so eXo's own metadata isn't filled in either"))
     return 1 if failed else 0
 
 

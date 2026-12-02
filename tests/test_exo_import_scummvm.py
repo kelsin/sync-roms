@@ -63,6 +63,28 @@ class ScummvmImportTest(helpers.StorageDir):
             code = exo_import.import_command(args)
         return code, out.getvalue()
 
+    def test_images_zip_found_and_filled_after_the_scrape(self):
+        meta = os.path.join(self.pack_dir, "Content", "XOScummVMMetadata.zip")
+        os.makedirs(os.path.dirname(meta))
+        write_zip(meta, {})
+        self.pack = exo_import.find_pack(self.pack_dir)
+        self.assertEqual(self.pack.images, meta)
+        order = []
+        self.scrape.side_effect = lambda b: order.append("scrape")
+        with mock.patch.object(exo_import.scummvm_exo_meta, "fill",
+                               side_effect=lambda pack, zips, dry: order.append("fill") or len(zips)) as fill:
+            code, out = self.run_import()
+        self.assertEqual((code, order), (0, ["scrape", "fill"]))
+        self.assertEqual(fill.call_args.args[0].images, meta)
+        self.assertEqual(fill.call_args.args[1], ["A (DOS).zip", "B (Multi-Platform).zip", "C (IF).zip"])
+        self.assertIn("Filled 3 game(s)", out)
+
+    def test_no_images_zip_skips_the_fill_with_a_note(self):
+        with mock.patch.object(exo_import.scummvm_exo_meta, "fill") as fill:
+            code, out = self.run_import()
+        fill.assert_not_called()
+        self.assertIn("XOScummVMMetadata.zip", out)
+
     def test_find_pack_kinds(self):
         self.assertEqual(self.pack.kind, "scummvm")
         self.assertIsNone(self.pack.images)

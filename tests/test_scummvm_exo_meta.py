@@ -1,0 +1,111 @@
+import json
+import os
+import sys
+import unittest
+import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import isolate  # noqa: E402,F401
+import helpers  # noqa: E402
+from sync_roms import exo_import, inventory, scrape_state, scummvm_exo_meta  # noqa: E402
+
+FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "exoscummvm", "launchbox.xml")
+BRAIN, FANTASY, CHEST = "Island of Dr. Brain (Floppy DOS).zip", "Fantasy Quest (Macintosh).zip", "Inside the Chest (DOS).zip"
+IMAGES = {
+    "Images/ScummVM/Box - Front/Fantasy Quest-01.png": b"box",
+    "Images/ScummVM/Screenshot - Game Title/Fantasy Quest-01.png": b"title",
+    "Images/ScummVM/Screenshot - Game Title/Inside the Chest-01.png": b"chest",
+    "Images/ScummVM/Box - Front/United States/The Island of Dr. Brain-01.jpg": b"brain",
+}
+
+
+def xml_text():
+    with open(FIXTURE, encoding="utf-8") as f:
+        return f.read()
+
+
+class GamesTest(unittest.TestCase):
+    def test_games_by_zip_stem(self):
+        found = scummvm_exo_meta.games(xml_text())
+        self.assertEqual(set(found), {"island of dr. brain (floppy dos)", "fantasy quest (macintosh)", "inside the chest (dos)"})
+        chest = found["inside the chest (dos)"]
+        self.assertEqual((chest["name"], chest["developer"], chest["publisher"], chest["genre"], chest["releasedate"]),
+                         ("Inside the Chest", "Sierra On-Line, Inc.", "Sierra On-Line, Inc.", "Adventure", "1994-01-01"))
+        self.assertIn("King's Quest", chest["desc"])
+        brain = found["island of dr. brain (floppy dos)"]
+        self.assertEqual((brain["name"], brain["genre"]), ("The Island of Dr. Brain", "Adventure / Point & Click; Education"))
+
+    def test_empty_fields_left_out(self):
+        text = ("<LaunchBox><Game><ApplicationPath>x\\y\\Z (DOS).bat</ApplicationPath><Title>Z</Title><Notes /></Game>"
+                "<Game><Title>no path</Title></Game></LaunchBox>")
+        self.assertEqual(scummvm_exo_meta.games(text), {"z (dos)": {"name": "Z"}})
+
+
+class CoverTest(unittest.TestCase):
+    def test_box_front_before_screenshot(self):
+        names = [*IMAGES, "Images/ScummVM SVN/Box - Front/Fantasy Quest-01.png"]
+        self.assertEqual(scummvm_exo_meta.cover(names, "Fantasy Quest (Macintosh)", "Fantasy Quest"),
+                         "Images/ScummVM/Box - Front/Fantasy Quest-01.png")
+
+    def test_screenshot_when_no_box_and_region_folder(self):
+        names = list(IMAGES)
+        self.assertEqual(scummvm_exo_meta.cover(names, "Inside the Chest (DOS)", "Inside the Chest"),
+                         "Images/ScummVM/Screenshot - Game Title/Inside the Chest-01.png")
+        self.assertEqual(scummvm_exo_meta.cover(names, "Island of Dr. Brain (Floppy DOS)", "The Island of Dr. Brain"),
+                         "Images/ScummVM/Box - Front/United States/The Island of Dr. Brain-01.jpg")
+
+    def test_launchbox_character_replacements_and_case(self):
+        names = ["Images/ScummVM SVN/Box - Front/living books_ the berenstain bears-01.jpg"]
+        self.assertEqual(scummvm_exo_meta.cover(names, "Living Books (CD)", "Living Books: The Berenstain Bears"), names[0])
+
+    def test_unknown(self):
+        self.assertIsNone(scummvm_exo_meta.cover(list(IMAGES), "Nope (DOS)", "Nope"))
+
+
+class FillTest(helpers.StorageDir):
+    def setUp(self):
+        super().setUp()
+        inventory.reset()
+        self.addCleanup(inventory.reset)
+        scrape_state.reset()
+        path = os.path.join(self.tmp.name, "meta.zip")
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("xml/all/ScummVM.xml", xml_text())
+            z.writestr("xml/all/ScummVM SVN.xml", "<LaunchBox></LaunchBox>")
+            for name, data in IMAGES.items():
+                z.writestr(name, data)
+        self.pack = exo_import.Pack("scummvm", "", "", path)
+        self.brain = {"name": "Island of Dr. Brain", "desc": "from ScreenScraper"}
+        self.put("scrapes/scummvm/metadata.json", json.dumps({BRAIN: self.brain}).encode())
+        scrape_state.mark_notgame("scummvm", CHEST, {"name": "x", "genre": "", "year": "", "desc": ""})
+
+    def test_fills_only_what_screenscraper_missed(self):
+        before = self.read_json("scrapes/scummvm/metadata.json")[BRAIN]
+        self.assertEqual(scummvm_exo_meta.fill(self.pack, [BRAIN, FANTASY, CHEST], False), 2)
+        meta = self.read_json("scrapes/scummvm/metadata.json")
+        self.assertEqual(meta[BRAIN], before)
+        self.assertEqual(meta[FANTASY]["name"], "Fantasy Quest")
+        self.assertEqual(meta[CHEST]["name"], "Inside the Chest")
+        self.assertEqual(meta[CHEST]["releasedate"], "1994-01-01")
+        with open(os.path.join(self.root, "scrapes/scummvm/covers/Fantasy Quest (Macintosh).png"), "rb") as f:
+            self.assertEqual(f.read(), b"box")
+        with open(os.path.join(self.root, "scrapes/scummvm/covers/Inside the Chest (DOS).png"), "rb") as f:
+            self.assertEqual(f.read(), b"chest")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "scrapes/scummvm/covers/Island of Dr. Brain (Floppy DOS).jpg")))
+        scrape_state.reset()
+        self.assertNotIn(f"scummvm/{CHEST}", scrape_state.notgames())
+
+    def test_dry_run_writes_nothing(self):
+        self.assertEqual(scummvm_exo_meta.fill(self.pack, [BRAIN, FANTASY, CHEST], True), 2)
+        self.assertEqual(list(self.read_json("scrapes/scummvm/metadata.json")), [BRAIN])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "scrapes/scummvm/covers")))
+        scrape_state.reset()
+        self.assertIn(f"scummvm/{CHEST}", scrape_state.notgames())
+
+    def test_zip_unknown_to_exo_is_left_alone(self):
+        self.assertEqual(scummvm_exo_meta.fill(self.pack, ["Other (DOS).zip"], False), 0)
+        self.assertEqual(list(self.read_json("scrapes/scummvm/metadata.json")), [BRAIN])
+
+
+if __name__ == "__main__":
+    unittest.main()
