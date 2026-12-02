@@ -1,12 +1,12 @@
 # Azahar installs and SD data — plan
 
-**Goal:** 3DS updates and DLC (`.cia`) and a game's SD-card files reach Android cards next to the games they belong to, matched by title ID; the four multi-file 3DS zips in storage are split into that layout.
+**Goal:** 3DS updates and DLC (`.cia`) and a game's SD-card files reach Android cards next to the games they belong to, matched by title ID; multi-file 3DS zips are split into that layout.
 
 **Spec:** this plan (agreed in conversation). Facts it rests on:
 
 - Azahar plays `.3ds`/`.cci` and `.cxi` directly; a `.cia` must be installed from Azahar's menu (Install CIA), after which Azahar applies an update or DLC to the game with the same title ID.
 - On Android cards Azahar's user folder is the card's `3DS/` folder (PR #781, `android.CARD_DIRS`), so its emulated SD card is `3DS/sdmc/`.
-- The Rocket Slime 3 fan translation is a decrypted game CIA whose code reads `/fti/rocket_slime_3ds/...` from the SD card root, so its `fti/` folder must sit at `3DS/sdmc/fti/rocket_slime_3ds/`.
+- A fan translation can be a decrypted game CIA whose code reads its own files from the SD card root, so those files must sit at the same path under `3DS/sdmc/`.
 
 ## Global constraints
 
