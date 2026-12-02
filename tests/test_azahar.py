@@ -96,10 +96,12 @@ class Jobs(unittest.TestCase):
             "os/3ds/install/update.cia": cia(0x0004000E00197100),
             "os/3ds/install/other.cia": cia(0x0004000E00123400),
             "os/3ds/install/notes.txt": b"x",
+            "os/3ds/install/sub/nested.cia": cia(0x0004000E00197100),
         }
         self.listing = {k: len(v) for k, v in self.data.items()}
         self.listing.update({"os/3ds/sd/": 0, "os/3ds/sd/0004000000197100/data/save.bin": 5,
-                             "os/3ds/sd/0004000000197100/.DS_Store": 1, "os/3ds/sd/0004000000123400/x": 2})
+                             "os/3ds/sd/0004000000197100/.DS_Store": 1,
+                             "os/3ds/sd/0004000000197100/__MACOSX/data/._save.bin": 1, "os/3ds/sd/0004000000123400/x": 2})
         self.reads = []
 
         def read_range(key, a, b):
@@ -112,12 +114,13 @@ class Jobs(unittest.TestCase):
             self.enterContext(p)
 
     def test_matches_on_last_eight_digits(self):
-        install, sd = azahar.jobs(["3ds/Game.3ds"], "/card")
+        install, sd, complete = azahar.jobs(["3ds/Game.3ds"], "/card")
+        self.assertTrue(complete)
         self.assertEqual(install, [("os/3ds/install/update.cia", "/card/3DS/Install/update.cia", len(self.data["os/3ds/install/update.cia"]))])
         self.assertEqual(sd, [("os/3ds/sd/0004000000197100/data/save.bin", "/card/3DS/sdmc/data/save.bin", 5)])
 
     def test_no_games_reads_nothing(self):
-        self.assertEqual(azahar.jobs(["gba/x.gba"], "/card"), ([], []))
+        self.assertEqual(azahar.jobs(["gba/x.gba"], "/card"), ([], [], True))
         self.assertEqual(self.reads, [])
 
     def test_cache_second_call_reads_nothing_and_size_change_rereads(self):
@@ -130,9 +133,34 @@ class Jobs(unittest.TestCase):
         azahar.jobs(["3ds/Game.3ds"], "/card")
         self.assertEqual(self.reads, ["os/3ds/install/other.cia"] * 3)
 
+    def test_nested_install_cias_are_left_out(self):
+        install, _, complete = azahar.jobs(["3ds/Game.3ds"], "/card")
+        self.assertTrue(complete)
+        self.assertNotIn("os/3ds/install/sub/nested.cia", [k for k, _, _ in install])
+        self.assertNotIn("os/3ds/install/sub/nested.cia", self.reads)
+
     def test_read_error_warns_and_skips(self):
         with mock.patch.object(s3, "read_range", side_effect=OSError("boom")), mock.patch("sync_roms.ui.warn") as warn:
-            self.assertEqual(azahar.jobs(["3ds/Game.3ds"], "/card"), ([], []))
+            self.assertEqual(azahar.jobs(["3ds/Game.3ds"], "/card"), ([], [], False))
+        warn.assert_called()
+
+    def test_an_install_cia_that_cant_be_read_makes_it_incomplete(self):
+        real = s3.read_range
+
+        def read_range(key, a, b):
+            if key == "os/3ds/install/other.cia":
+                raise OSError("boom")
+            return real(key, a, b)
+        with mock.patch.object(s3, "read_range", read_range), mock.patch("sync_roms.ui.warn"):
+            install, _, complete = azahar.jobs(["3ds/Game.3ds"], "/card")
+        self.assertEqual([k for k, _, _ in install], ["os/3ds/install/update.cia"])
+        self.assertFalse(complete)
+
+    def test_listing_error_makes_it_incomplete(self):
+        def files(prefix, sizes=True):
+            raise OSError("share gone")
+        with mock.patch.object(inventory, "files", files), mock.patch("sync_roms.ui.warn") as warn:
+            self.assertEqual(azahar.jobs(["3ds/Game.3ds"], "/card"), ([], [], False))
         warn.assert_called()
 
 

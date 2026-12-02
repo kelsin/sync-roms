@@ -1526,8 +1526,9 @@ def sync_card(args):
     # and the 3DS games' updates and DLC (os/3ds/install/) in 3DS/Install/ to install in Azahar, and their SD-card files
     # (os/3ds/sd/<title ID>/) in 3DS/sdmc/
     install_dir, sd_dir = os.path.join(base, "3DS", "Install"), os.path.join(base, "3DS", "sdmc")
-    install_jobs, sd_jobs = (azahar.jobs([k for k, _, _ in rom_jobs], base)
-                             if "3DS" in android.card_dirs(device["id"] if device else "full", layout_name, guest) else ([], []))
+    install_jobs, sd_jobs, installs_complete = (azahar.jobs([k for k, _, _ in rom_jobs], base)
+                                                if "3DS" in android.card_dirs(device["id"] if device else "full", layout_name, guest)
+                                                else ([], [], True))
     install_jobs, sd_jobs = downloads.with_sizes(install_jobs), downloads.with_sizes(sd_jobs)
     # and the suggested GPU drivers for the device's Adreno GPU, kept up to date in storage first, in a Drivers/ folder
     driver_entries = [] if guest else drivers.for_device(device, layout_name)
@@ -1866,8 +1867,14 @@ def sync_card(args):
                 print(f"  {ui.red('would delete')} {os.path.join(drivers_dir, name)}" if dry_run else ui.green(f"🧹 Removed old driver {name}"))
 
     def prune_azahar(dry_run):
-        """Remove the 3DS installs an earlier sync copied that the card doesn't get now, saying which (kept with --no-delete)."""
-        old = azahar.prune(card, install_dir, [os.path.basename(p) for _, p, _ in install_jobs], dry_run, keep=args.no_delete)
+        """Remove the 3DS installs an earlier sync copied that the card doesn't get now, saying which (kept with --no-delete,
+        and when storage couldn't be read fully: the card may still get them)."""
+        current = [os.path.basename(p) for _, p, _ in install_jobs]
+        if not installs_complete:
+            azahar.prune(card, install_dir, current, dry_run, keep=True)
+            print(ui.dim("📥 not removing old 3DS installs: storage's 3DS files couldn't all be read"))
+            return
+        old = azahar.prune(card, install_dir, current, dry_run, keep=args.no_delete)
         if args.no_delete:
             list_kept([os.path.join(install_dir, name) for name in old], "old 3DS install(s)")
         else:

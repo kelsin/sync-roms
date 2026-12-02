@@ -707,7 +707,7 @@ class SyncSmokeTest(DataDir):
         self.assertIn("os/drivers/a.zip", self.out.getvalue())
         self.assertFalse([u for u in updates if "drivers" in u])
 
-    def azahar_sync(self, layout="esde", device_id="rp5", saved=None, prepare=None, dry_run=False, args=(), after=None):
+    def azahar_sync(self, layout="esde", device_id="rp5", saved=None, prepare=None, dry_run=False, args=(), after=None, complete=True):
         """Sync a card with a 3DS game while storage holds its update CIA and an SD file, and the card's saved
         azahar_installs list; ({label: [(key, card rel path)]} of the downloads run, game keys asked for, cards.json updates)."""
         got, asked, updates = defaultdict(list), [], []
@@ -724,9 +724,9 @@ class SyncSmokeTest(DataDir):
         def jobs(keys, base):
             asked.append(sorted(keys))
             if "3ds/Game.3ds" not in keys:
-                return [], []
+                return [], [], True
             return ([("os/3ds/install/Game Update.cia", os.path.join(base, "3DS", "Install", "Game Update.cia"), 9)],
-                    [("os/3ds/sd/0004000000123400/luma/x.bin", os.path.join(base, "3DS", "sdmc", "luma", "x.bin"), 4)])
+                    [("os/3ds/sd/0004000000123400/luma/x.bin", os.path.join(base, "3DS", "sdmc", "luma", "x.bin"), 4)], complete)
 
         def prep(card):
             card_dir.append(card)
@@ -780,6 +780,19 @@ class SyncSmokeTest(DataDir):
         self.assertEqual(left, [False])
         self.assertIn("🧹 Removed old 3DS install Old.cia", self.out.getvalue())
         self.assertIn({"azahar_installs": ["Game Update.cia"]}, updates)
+
+    def test_a_recorded_3ds_install_is_kept_when_storage_couldnt_be_read_fully(self):
+        for dry_run in (False, True):
+            with self.subTest(dry_run=dry_run):
+                left = []
+                _, _, updates = self.azahar_sync(saved=["Old.cia"], complete=False, dry_run=dry_run,
+                                                 after=lambda card: left.append(os.path.exists(os.path.join(card, "3DS", "Install", "Old.cia"))))
+                self.assertEqual(left, [True])
+                self.assertIn("not removing old 3DS installs", self.out.getvalue())
+                self.assertNotIn("Removed old 3DS install", self.out.getvalue())
+                self.assertNotIn("would delete", self.out.getvalue())
+                if not dry_run:
+                    self.assertIn({"azahar_installs": ["Game Update.cia", "Old.cia"]}, updates)
 
     def test_a_stale_3ds_install_is_kept_with_no_delete_and_in_a_dry_run(self):
         for args, dry_run, text in ((["--no-delete"], False, "--no-delete: keeping 1 old 3DS install(s)"), ([], True, "would delete")):

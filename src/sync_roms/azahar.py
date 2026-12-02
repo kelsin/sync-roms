@@ -117,23 +117,29 @@ def _title_ids(sizes):
 
 def _listing(prefix):
     return {k: v for k, v in inventory.files(prefix).items()
-            if not k.endswith("/") and os.path.basename(k) != ".DS_Store"}
+            if not k.endswith("/") and os.path.basename(k) != ".DS_Store" and "__MACOSX" not in k.split("/")}
 
 
 def jobs(game_keys, card_base):
-    """(install_jobs, sd_jobs), download jobs (key, path, size) of the files that belong to the games: the matching
-    os/3ds/install/*.cia into card_base/3DS/Install/ and os/3ds/sd/<title ID>/<rel> into card_base/3DS/sdmc/<rel>.
-    Sizes come from the listing (None for a folder listing without them)."""
+    """(install_jobs, sd_jobs, complete), download jobs (key, path, size) of the files that belong to the games: the
+    matching top-level os/3ds/install/*.cia into card_base/3DS/Install/ and os/3ds/sd/<title ID>/<rel> into
+    card_base/3DS/sdmc/<rel>. Sizes come from the listing (None for a folder listing without them). complete is False
+    when a listing or a title ID couldn't be read (warned about), so the jobs may lack files that belong."""
     games = [k for k in game_keys if k.split("/", 1)[0] in ("3ds", "n3ds") and os.path.splitext(k)[1].lower() in GAME_EXTS]
     if not games:
-        return [], []
+        return [], [], True
     try:
-        wanted = {tid[-8:] for tid in _title_ids(inventory.stat(games)).values() if tid}
+        sizes = inventory.stat(games)
+        game_ids = _title_ids(sizes)
+        complete = len(game_ids) == len(sizes)
+        wanted = {tid[-8:] for tid in game_ids.values() if tid}
         if not wanted:
-            return [], []
+            return [], [], complete
         install, sd = [], []
-        cias = {k: v for k, v in _listing(PREFIX_INSTALL).items() if k.lower().endswith(".cia")}
+        cias = {k: v for k, v in _listing(PREFIX_INSTALL).items()
+                if k.lower().endswith(".cia") and "/" not in k[len(PREFIX_INSTALL):]}
         ids = _title_ids({k: v for k, v in cias.items() if v is not None})
+        complete = complete and len(ids) == len(cias)  # a CIA listed without a size can't be read either
         for k, size in sorted(cias.items()):
             if (ids.get(k) or "")[-8:] in wanted:
                 downloads.add_job(install, k, os.path.join(card_base, "3DS", "Install"), k[len(PREFIX_INSTALL):], size)
@@ -143,8 +149,8 @@ def jobs(game_keys, card_base):
                 downloads.add_job(sd, k, os.path.join(card_base, "3DS", "sdmc"), rel, size)
     except s3.ERRORS as e:
         ui.warn(f"Couldn't list the 3DS install files ({e})")
-        return [], []
-    return install, sd
+        return [], [], False
+    return install, sd, complete
 
 
 def prune(card, install_dir, current, dry_run, keep=False):
