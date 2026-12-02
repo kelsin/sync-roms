@@ -1,4 +1,4 @@
-"""Android settings on every handheld (screen timeout, Do Not Disturb, no lock screen, dark mode, no adb authorization timeout), the Retroid and AYN vendor ones and one device's own (120 Hz on devices with a 120 Hz panel), over adb, and a check that the Wireless debugging Quick Settings tile is on (adb can't enable it)."""
+"""Android settings on every handheld (screen timeout, Do Not Disturb, no lock screen, dark mode off, no adb authorization timeout), the Retroid and AYN vendor ones and one device's own (120 Hz on devices with a 120 Hz panel), over adb, and a check that the Wireless debugging Quick Settings tile is on (adb can't enable it)."""
 from . import adb, applied, store, ui
 
 WHERE = "Handheld settings"
@@ -22,7 +22,7 @@ def wanted(device_id):
 
 
 def entries(serial, device_id):
-    """[Entry]: each wanted setting (a key that reads `null` or empty is missing, old None), then Do Not Disturb, the lock screen, dark mode and the adb authorization timeout."""
+    """[Entry]: each wanted setting (a key that reads `null` or empty is missing, old None), then Do Not Disturb, the lock screen, dark mode (off) and the adb authorization timeout."""
     result = []
     for key, value in wanted(device_id).items():
         old = adb.shell(serial, "settings", "get", "system", key).strip()
@@ -32,7 +32,7 @@ def entries(serial, device_id):
     disabled = adb.shell(serial, "locksettings", "get-disabled").strip() == "true"
     result.append(applied.Entry(WHERE, LOCK, "off" if disabled else "on", "off", False))
     night = adb.shell(serial, "settings", "get", "secure", "ui_night_mode").strip()
-    result.append(applied.Entry(WHERE, DARK, NIGHT.get(night), "on", False))
+    result.append(applied.Entry(WHERE, DARK, NIGHT.get(night), "off", False))
     # Android's default (null) is 7 days, after which a paired computer must be authorized again
     timeout = adb.shell(serial, "settings", "get", "global", "adb_allowed_connection_time").strip()
     result.append(applied.Entry(WHERE, ADB_TIMEOUT, "off" if timeout == "0" else "on", "off", False))
@@ -73,8 +73,8 @@ def apply(serial, entries):
             if adb.shell(serial, "locksettings", "get-disabled", check=False).strip() != "true":
                 ui.warn("The lock screen was left on: the device has a PIN, pattern or password (remove it in Android's Settings).")
         elif entry.key == DARK:
-            # a bare `settings put secure ui_night_mode 2` only applies after a reboot
-            adb.shell(serial, "cmd", "uimode", "night", "yes")
+            # a bare `settings put secure ui_night_mode 1` only applies after a reboot
+            adb.shell(serial, "cmd", "uimode", "night", "no")
         elif entry.key == ADB_TIMEOUT:
             adb.shell(serial, "settings", "put", "global", "adb_allowed_connection_time", "0")
         else:

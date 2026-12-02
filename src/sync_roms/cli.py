@@ -1802,6 +1802,25 @@ def sync_card(args):
         names the gamelists and collections."""
         for step in (frontend_step, pixel_step) if esde_problem else (pixel_step, frontend_step):
             step(dry_run)
+        auto_step(dry_run)
+
+    def auto_step(dry_run):
+        """On esde and emudeck: turn on ES-DE's All Games, Favorites and Last Played (CollectionSystemsAuto)."""
+        if layout_name not in frontend.ESDE_LAYOUTS or esde_problem:  # the steps before already said it was skipped
+            return
+        path = frontend.settings_path(layout_name, base)
+        old = cardfs.text(path)
+        before = (frontend.get_string(old, "CollectionSystemsAuto") or "").split(",")
+        missing = ", ".join(n for n in frontend.AUTO_COLLECTIONS if n not in before)
+        if not missing:
+            return
+        if dry_run:
+            print(ui.dim(f"💖 would enable ES-DE's automatic collections in es_settings.xml: {missing}"))
+            return
+        if cardfs.write_text(path, frontend.enable_auto(old, layout_name)):
+            print(ui.green(f"💖 Enabled ES-DE's automatic collections: {missing}"))
+            if clean_card and layout_name != "emudeck":  # EmuDeck's ES-DE is on this computer
+                clean._clean_root = base
 
     def spruce_emu_step(dry_run):
         """On a spruce card: hide the BIOS zips in the ROM folders from PyUI's game list (Emu/<folder>/config.json)."""
