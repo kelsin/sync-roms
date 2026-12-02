@@ -1739,7 +1739,9 @@ def sync_card(args):
             wanted = frontend.wanted_collections(layout_name, card_colls, systems, on_card,
                                                  {k: d for s in systems for k, d in folders_of(s).items()})
             plan = frontend.plan_collections(layout_name, base, wanted, owned, args.no_delete)
-        arts = {frontend.safe_name(c["name"]): c["art"] for c in card_colls if c.get("art")}
+        # ES-DE groups collections without theme art, so on its layouts only main menu ones keep theirs
+        arts = {frontend.safe_name(c["name"]): c["art"] for c in card_colls
+                if c.get("art") and (layout_name not in frontend.ESDE_LAYOUTS or c.get("esde_main"))}
         if surprise.COLLECTION in plan["enable"]:
             arts[surprise.COLLECTION] = themeart.SURPRISE_ART
         arts = {name: art for name, art in arts.items() if name in plan["enable"]}

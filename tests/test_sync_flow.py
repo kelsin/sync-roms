@@ -887,8 +887,8 @@ class SyncFlowTest(unittest.TestCase):
         def arts(d):
             return [os.path.exists(os.path.join(esde_pixel.dest("esde", d), "systems", "consoles", "favs.png")),
                     os.path.exists(os.path.join(esde_zelda.dest("esde", d), "systems", "favs.png"))]
-        self.run_sync(cards={"collections": ["favs"]}, colls=[{**FAVS, "art": "rpg"}], files=["ROMs/gba/Game.zip"],
-                      plan=[], after=arts)
+        self.run_sync(cards={"collections": ["favs"]}, colls=[{**FAVS, "art": "rpg", "esde_main": True}],
+                      files=["ROMs/gba/Game.zip"], plan=[], after=arts)
         self.assertEqual(self.after, [True, True])
 
     def put_pixel(self, card_dir):
@@ -1144,7 +1144,7 @@ class SyncFlowTest(unittest.TestCase):
 
     def test_surprise_and_collections_with_art_get_theme_art(self):
         saved = [{"system": "gba", "bucket": "gba/Game.zip", "title": "Game"}]
-        favs = {**FAVS, "art": "rpg"}
+        favs = {**FAVS, "art": "rpg", "esde_main": True}
         installed, described = [], []
         art = ((cli.themeart, "install", lambda layout, base, arts, keep=False: installed.append((layout, arts)) or True),
                (cli.themeart, "describe", lambda layout, base, arts, keep=False: described.append((layout, arts))))
@@ -1155,6 +1155,30 @@ class SyncFlowTest(unittest.TestCase):
         self.run_sync(cards={"surprises": saved, "collections": ["favs"]}, colls=[favs], files=["ROMs/gba/Game.zip"],
                       dry_run=True, extra=art)
         self.assertEqual((installed, described), (want, want))
+
+    def test_an_es_de_collection_off_the_main_menu_gets_no_art_but_surprise_does(self):
+        saved = [{"system": "gba", "bucket": "gba/Game.zip", "title": "Game"}]
+        installed, described = [], []
+        art = ((cli.themeart, "install", lambda layout, base, arts, keep=False: installed.append((layout, arts)) or True),
+               (cli.themeart, "describe", lambda layout, base, arts, keep=False: described.append((layout, arts))))
+        want = [("esde", {"Surprise": "surprise"})]
+        self.run_sync(cards={"surprises": saved, "collections": ["favs"]}, colls=[{**FAVS, "art": "rpg"}],
+                      files=["ROMs/gba/Game.zip"], plan=[], extra=art,
+                      after=lambda d: read_from(d, "ES-DE", "collections", "custom-Favs.cfg"))
+        self.assertEqual(installed, want)
+        self.assertEqual(self.after, "%ROMPATH%/gba/Game.zip\n")
+        self.run_sync(cards={"surprises": saved, "collections": ["favs"]}, colls=[{**FAVS, "art": "rpg"}],
+                      files=["ROMs/gba/Game.zip"], dry_run=True, extra=art)
+        self.assertEqual((installed, described), (want, want))
+
+    def test_other_layouts_keep_every_collection_s_art(self):
+        manifest = {**MANIFEST, "systems": [{**MANIFEST["systems"][0], "folders": {"knulli": "gba"}}],
+                    "layouts": {"knulli": {"label": "Knulli", "roms_dir": "roms", "bios_dir": "bios"}}}
+        installed = []
+        self.run_sync(cards={"collections": ["favs"], "surprise": False}, colls=[{**FAVS, "art": "rpg"}],
+                      manifest=manifest, setup=(None, "knulli"), files=["roms/gba/Game.zip"], plan=[],
+                      extra=((cli.themeart, "install", lambda layout, base, arts, keep=False: installed.append(arts) or True),))
+        self.assertEqual(installed, [{"Favs": "rpg"}])
 
     def test_theme_off_installs_no_theme_art_but_still_writes_the_collections(self):
         saved = [{"system": "gba", "bucket": "gba/Game.zip", "title": "Game"}]

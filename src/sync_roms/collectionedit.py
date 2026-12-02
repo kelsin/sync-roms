@@ -40,12 +40,13 @@ CLEAR_KEY = "x"
 
 
 def settings_menu(collection, others=()):
-    """The collection's name, description and theme art; Esc returns. The art row shows the current picture. others:
+    """The collection's name, description, theme art and ES-DE main menu flag; Esc returns. The art row shows the current picture. others:
     the ids of the other collections, which a new name can't collide with; x clears the description, Q raises Quit."""
     cursor = 0
     while True:
         rows = [f"Name: {collection['name']}", f"Description: {collection.get('description') or 'none'}",
-                f"{themeart.art_emoji(collection.get('art'))} Theme art: {art_label(collection.get('art'))}"]
+                f"{themeart.art_emoji(collection.get('art'))} Theme art: {art_label(collection.get('art'))}",
+                f"🏠 ES-DE main menu: {'yes' if collection.get('esde_main') else 'no'}"]
         i = picker.filter_list(f"{header(collection)}: settings (Esc = back)", rows, cursor=cursor,
                                preview=lambda j: themeart.art_png(collection.get("art")), hotkeys=(CLEAR_KEY, QUIT_KEY),
                                hint=f"Enter edit · x clear description · {edit.QUIT_HINT} · Esc back",
@@ -72,8 +73,12 @@ def settings_menu(collection, others=()):
             desc = ui.ask("   One-line description (empty keeps it): ").strip()
             if desc:
                 collection["description"] = desc
-        else:
+        elif i == 2:
             pick_art(collection)
+        elif collection.get("esde_main"):
+            collection.pop("esde_main")
+        else:
+            collection["esde_main"] = True
 
 
 def toggle_filtered(s, title, rows):
