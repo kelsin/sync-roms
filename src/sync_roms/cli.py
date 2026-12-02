@@ -1518,7 +1518,7 @@ def sync_card(args):
     apk_jobs = downloads.with_sizes(apk_jobs)
     if layout_name == "esde" and not guest:
         apk_jobs += [(k, os.path.join(base, os.path.basename(k)), size) for k, size in inventory.stat_one(runtime.OBTAINIUM_LIST).items()]
-    # and the device's bezels (os/android/bezels/<device id>/) in a Bezels/ folder
+    # and the device's bezels (os/bezels/<device id>/) in a Bezels/ folder
     bezel_dir = os.path.join(base, "Bezels")
     bezel_jobs = (downloads.with_sizes(bezels.jobs((device or {}).get("id"), base))
                   if layout_name == "esde" and not guest else [])

@@ -697,7 +697,7 @@ class Apply(helpers.DataDir):
 
     def test_apply_dry_run_lists_overlay_only_with_bezels(self):
         self.files[self.cfg_path] = RIGHT_CFG
-        with mock.patch.object(bezels, "files", lambda d: {"os/android/bezels/d/retroarch/a.cfg": 1}):
+        with mock.patch.object(bezels, "files", lambda d: {"os/bezels/d/retroarch/a.cfg": 1}):
             self.run_apply(dry_run=True, device_id="d")
         self.assertIn("overlay_directory", self.out.getvalue())
         self.assertIn("/storage/6AF3-53E9/Bezels/retroarch", self.out.getvalue())
@@ -706,9 +706,9 @@ class Apply(helpers.DataDir):
             self.run_apply(dry_run=True, device_id="d")
         self.assertNotIn("overlay_directory", self.out.getvalue())
 
-    def test_apply_no_overlay_for_drastic_only_bezels(self):
+    def test_apply_no_overlay_for_seedlessds_only_bezels(self):
         self.files[self.cfg_path] = RIGHT_CFG
-        with mock.patch.object(bezels, "files", lambda d: {"os/android/bezels/d/drastic/a.png": 1}):
+        with mock.patch.object(bezels, "files", lambda d: {"os/bezels/d/seedlessds/a.png": 1}):
             self.run_apply(dry_run=True, device_id="d")
         self.assertNotIn("overlay_directory", self.out.getvalue())
 
