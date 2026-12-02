@@ -3,14 +3,15 @@ import contextlib
 import os
 import shutil
 import stat
+import sys
 import threading
 import time
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from botocore.exceptions import BotoCoreError, ClientError, ProfileNotFound
 
-from . import runtime, ui
+from . import clean, runtime, ui
 
 
 def safe_join(base, rel):
@@ -39,14 +40,20 @@ def _on_disk(base, rel):
     return os.path.join(_on_disk(base, head), tail) if head else path
 
 
-JUNK_NAMES = {".DS_Store"}  # macOS Finder litter: never listed, cached, synced or scraped
+JUNK_NAMES = {".DS_Store"}  # macOS Finder litter, like ._ AppleDouble files: never listed, cached, synced or scraped
+
+
+def litter(name):
+    """Whether a file name is macOS litter: a ._ AppleDouble file or a JUNK_NAMES name, never a .part file (a write in
+    flight)."""
+    return (name.startswith("._") or name in JUNK_NAMES) and not name.endswith(".part")
 
 
 def junk(key):
-    """Whether a storage key or local path names OS litter, or one of sync-roms's own .part files, that sync-roms never
-    treats as a file."""
+    """Whether a storage key or local path names OS litter (._ AppleDouble files, JUNK_NAMES), or one of sync-roms's
+    own .part files, that sync-roms never treats as a file."""
     name = key.replace("\\", "/").rsplit("/", 1)[-1]
-    return name in JUNK_NAMES or name.endswith(".part")
+    return litter(name) or name.endswith(".part")
 
 
 def folder_sizes(root, prefix="", sizes=True):
@@ -169,6 +176,87 @@ def list_bucket(prefix):
     """{key: size} of the bucket's objects whose key starts with prefix."""
     pages = s3_client().get_paginator("list_objects_v2").paginate(Bucket=runtime.BUCKET, Prefix=prefix)
     return {o["Key"]: o["Size"] for page in pages for o in page.get("Contents", [])}
+
+
+class _Ticker:
+    """A progress line redrawn at most every ui.POLL seconds on a terminal, or printed every ui.PLAIN_INTERVAL seconds
+    on a pipe, as clean.delete_appledouble shows its walk."""
+
+    def __init__(self):
+        self.tty = sys.stdout.isatty()
+        self.last = time.monotonic()
+        self.drawn = False
+
+    def __call__(self, line, plain):
+        now = time.monotonic()
+        if now - self.last < (ui.POLL if self.tty else ui.PLAIN_INTERVAL):
+            return
+        self.last = now
+        if self.tty:
+            sys.stdout.write("\r\033[J" + ui.cut_cells(line, shutil.get_terminal_size().columns - 1))  # never wraps, so \r redraws it
+            sys.stdout.flush()
+            self.drawn = True
+        else:
+            print(plain)
+
+    def done(self):
+        if self.drawn:
+            sys.stdout.write("\r\033[J")
+            sys.stdout.flush()
+
+
+def _scan_litter(path):
+    """([subfolder paths], [litter file paths]) of one storage folder, leaving out symlinked folders and the folders
+    macOS keeps for itself."""
+    folders, found = [], []
+    with os.scandir(path) as entries:
+        for e in entries:
+            if e.is_dir(follow_symlinks=False):
+                if e.name not in clean.SKIPPED_FOLDERS:
+                    folders.append(e.path)
+            elif litter(e.name):
+                found.append(e.path)
+    return folders, found
+
+
+def list_litter():
+    """Sorted keys of the macOS litter files (litter) in all of storage, read from storage itself, never the cache
+    (which leaves them out). A folder is walked in parallel, since each listing is a round trip on a network share, and
+    a listing error raises; a bucket is one listing."""
+    tick, found = _Ticker(), []
+    try:
+        if not runtime.ROOT:
+            listed = 0
+            for page in s3_client().get_paginator("list_objects_v2").paginate(Bucket=runtime.BUCKET):
+                for o in page.get("Contents", []):
+                    listed += 1
+                    if litter(o["Key"].rsplit("/", 1)[-1]):
+                        found.append(o["Key"])
+                tick(f"  🧼 {listed:,} files listed · {len(found):,} macOS files",
+                     f"progress: {listed} files listed, {len(found)} macOS file(s) found")
+            return sorted(found)
+        check_root()
+        root = runtime.ROOT
+        folders = 0
+        with ThreadPoolExecutor(STAT_WORKERS) as ex:
+            pending = {ex.submit(_scan_litter, root): root}
+            try:
+                while pending:
+                    done, _ = wait(pending, timeout=ui.POLL, return_when=FIRST_COMPLETED)
+                    for f in done:
+                        folder = pending.pop(f)
+                        subfolders, files = f.result()
+                        folders += 1
+                        found += files
+                        pending.update((ex.submit(_scan_litter, p), p) for p in subfolders)
+                        tick(f"  🧼 {folders:,} folders · {len(found):,} macOS files · {os.path.relpath(folder, root)}",
+                             f"progress: {folders} folders checked, {len(found)} macOS file(s) found")
+            finally:
+                for f in pending:  # after an error: stop the listings still queued
+                    f.cancel()
+        return sorted(os.path.relpath(p, root).replace(os.sep, "/") for p in found)
+    finally:
+        tick.done()
 
 
 def list_folders():
@@ -551,8 +639,9 @@ def _remove(key):
         return str(e)
 
 
-def delete_keys(keys):
-    """Delete storage objects (or storage folder files) in batches of 1000. Returns the errors reported."""
+def delete_keys(keys, deleted=None):
+    """Delete storage objects (or storage folder files) in batches of 1000. Returns the errors reported. deleted, a list,
+    gets each batch's deleted keys as it goes, so a caller still knows them when a later batch raises."""
     from . import inventory
     errors = []
     for i in range(0, len(keys), 1000):
@@ -562,13 +651,19 @@ def delete_keys(keys):
             with ThreadPoolExecutor(STAT_WORKERS) as ex:  # each unlink is a round trip on a network share
                 results = list(zip(batch, ex.map(_remove, batch)))
             errors += [{"Key": k, "Message": m} for k, m in results if m is not None]
-            inventory.removed([k for k, m in results if m is None], before)
+            gone = [k for k, m in results if m is None]
+            inventory.removed(gone, before)
+            if deleted is not None:
+                deleted += gone
             print(ui.dim(f"  deleted {min(i + 1000, len(keys))}/{len(keys)}"))
             continue
         out = s3_client(runtime.WRITE_PROFILE).delete_objects(
             Bucket=runtime.BUCKET, Delete={"Objects": [{"Key": k} for k in batch], "Quiet": True})
         failed = out.get("Errors", [])
         errors += failed
-        inventory.removed(set(batch) - {e.get("Key") for e in failed})
+        failed_keys = {e.get("Key") for e in failed}
+        inventory.removed(set(batch) - failed_keys)
+        if deleted is not None:
+            deleted += [k for k in batch if k not in failed_keys]
         print(ui.dim(f"  deleted {min(i + 1000, len(keys))}/{len(keys)}"))
     return errors

@@ -62,9 +62,11 @@ class Retitle(helpers.DataDir):
             self.run_cmd()
         self.assertEqual(self.titles("a"), ["x"])
 
-    def test_refresh_runs_it_after_scrape_clean(self):
+    def test_refresh_runs_it_after_the_scrape(self):
         steps = list(commands.REFRESH_STEPS)
-        self.assertEqual(steps[steps.index(["scrape", "clean", "--yes"]) + 1], ["collections", "retitle"])
+        self.assertEqual(steps[steps.index(["scrape", "--all"]) + 1], ["collections", "retitle"])
+        full = list(commands.REFRESH_FULL_STEPS)
+        self.assertEqual(full[full.index(["scrape", "clean"]) + 1], ["collections", "retitle"])
 
 
 if __name__ == "__main__":

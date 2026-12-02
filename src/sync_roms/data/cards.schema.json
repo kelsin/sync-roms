@@ -33,6 +33,11 @@
         "type": "array",
         "items": {"type": "string"}
       },
+      "azahar_installs": {
+        "description": "3DS update and DLC CIA names sync-roms copied to an Android card's 3DS/Install folder",
+        "type": "array",
+        "items": {"type": "string"}
+      },
       "boot_logos": {
         "description": "Boot logo file names sync-roms copied to a spruce card's App/BootLogo/Imgs",
         "type": "array",

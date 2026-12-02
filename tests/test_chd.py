@@ -714,6 +714,8 @@ class ChdTest(unittest.TestCase):
         self.assertEqual(systems["xbox"]["chd"], {"mode": "xiso", "m3u": False})
         self.assertEqual(systems["xbox360"]["chd"], {"mode": "zar", "m3u": False})
         self.assertEqual(systems["pc98"]["chd"], {"mode": "extract", "m3u": False})
+        self.assertEqual(systems["3ds"]["chd"], {"mode": "extract", "m3u": False})  # Azahar can't open a zip
+        self.assertEqual(systems["n3ds"]["chd"], {"mode": "extract", "m3u": False})
         self.assertNotIn("chd", systems["gba"])
         folders = chd.chd_folders(systems.values())
         self.assertIs(folders["megacd"], systems["segacd"])
