@@ -29,7 +29,7 @@ saves/<user>/<system>/<game>/<card>/
 | Emulator | Id in the save | Matched to a ROM by |
 |---|---|---|
 | WatermelonDS | the ROM's file name | the `nds` ROM of that name |
-| Dolphin | GCI game code (`GFZE`) | the game id in each `gc` and `wii` ROM's header (ISO, GCM, RVZ, WIA) |
+| Dolphin | GCI game code (`GFZE`) | the game id in each `gc` ROM's header (ISO, GCM, RVZ, WIA); Wii saves aren't stashed yet |
 | Azahar | title id (`000400000F700100`) | the media id in each `3ds` and `n3ds` ROM's NCSD header (offset 0x108; `.3ds`, `.cci`, or a `.zip`'s first member) |
 | PPSSPP | save id (`UCES00465`), state id (`UCUS98712`) | the disc serial in Redump's PSP list, then the ROM of that name; else `PARAM.SFO`'s `TITLE` |
 | ARMSX2 | serial (`SCUS-97258`) | the same, with Redump's PS2 list |
