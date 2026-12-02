@@ -1,5 +1,21 @@
 # Changelog
 
+## [5.4.0](https://github.com/kelsin/sync-roms/compare/v5.3.0...v5.4.0) (2026-12-02)
+
+
+### :video_game: Features
+
+* **android:** go home on one home press on retroid devices ([#767](https://github.com/kelsin/sync-roms/issues/767)) ([3a089df](https://github.com/kelsin/sync-roms/commit/3a089df86cafc6e99360f8697e35fc0b1dea1251))
+* **android:** set handheld system settings in config apply ([#764](https://github.com/kelsin/sync-roms/issues/764)) ([a045d14](https://github.com/kelsin/sync-roms/commit/a045d140951fdaaae06ffe6bb974ed685433f864))
+* **esde:** show zelda character art on the zelda theme's special entries ([#765](https://github.com/kelsin/sync-roms/issues/765)) ([32f880f](https://github.com/kelsin/sync-roms/commit/32f880f27170993e7efd749f0da2e62ea49b91ce))
+* **retroarch:** use the xmb menu at 1.0 scale with ok and cancel unswapped ([#761](https://github.com/kelsin/sync-roms/issues/761)) ([235ed99](https://github.com/kelsin/sync-roms/commit/235ed990639067178b417b6ba0d26cb643c716ce))
+* **themes:** add gamecube palette and bigger es-de game lists and menu ([#762](https://github.com/kelsin/sync-roms/issues/762)) ([dc61dae](https://github.com/kelsin/sync-roms/commit/dc61daeb4773650c0ea809af86a563f3ccdae01f))
+
+
+### :book: Documentation
+
+* **guide:** add 1password to the google play store apps ([#766](https://github.com/kelsin/sync-roms/issues/766)) ([16477ec](https://github.com/kelsin/sync-roms/commit/16477ecd09288434e6143521cf1859652d3100db))
+
 ## [5.3.0](https://github.com/kelsin/sync-roms/compare/v5.2.0...v5.3.0) (2026-12-01)
 
 
