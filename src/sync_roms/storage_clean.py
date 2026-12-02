@@ -27,10 +27,11 @@ def clean_command(args):
         if not ui.confirm(question):
             print(ui.yellow("↩️  Keeping everything"))
             return 0
+    deleted = []
     try:
-        errors = s3.delete_keys(keys)
+        errors = s3.delete_keys(keys, deleted)
     except s3.ERRORS as e:
-        ui.fail(f"{e}", 3)
+        ui.fail(f"{e} (deleted {len(deleted):,} of {len(keys):,} before it)", 3)
     for e in errors[:10]:
         ui.failure(ui.red(f"  ❌ {e.get('Key')}: {e.get('Message') or e.get('Code')}"))
     if len(errors) > 10:

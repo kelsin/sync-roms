@@ -152,6 +152,44 @@ class CommandTest(helpers.Cmd):
         self.assertIn("share gone", err)
 
 
+    def test_never_offers_to_build_the_cache(self):
+        with mock.patch.object(inventory, "prepare", side_effect=AssertionError("cache offered")):
+            code, _, _ = self.run_cmd("storage", "clean", "--dry-run")
+        self.assertEqual(code, 0)
+
+    def test_missing_root_exits_3(self):
+        os.rename(self.root, self.root + "-gone")
+        code, _, err = self.run_cmd("storage", "clean", "--yes")
+        self.assertEqual(code, 3)
+        self.assertIn("is missing", err)
+
+    def test_error_after_a_batch_says_how_many_went(self):
+        def delete(keys, deleted):
+            deleted += keys[:2]
+            raise OSError("share gone")
+        with mock.patch.object(s3, "delete_keys", delete):
+            code, _, err = self.run_cmd("storage", "clean", "--yes")
+        self.assertEqual(code, 3)
+        self.assertIn("deleted 2 of 5 before it", err)
+
+
+class BucketDeleteTest(unittest.TestCase):
+    def setUp(self):
+        for name, value in (("ROOT", None), ("BUCKET", "roms"), ("ENDPOINT", None)):
+            self.enterContext(mock.patch.object(runtime, name, value))
+        self.client = mock.Mock()
+        self.enterContext(mock.patch.object(s3, "s3_client", return_value=self.client))
+        self.enterContext(mock.patch.object(inventory, "removed"))
+
+    def test_deleted_collects_each_batch_before_a_later_one_raises(self):
+        keys = [f"gba/._{i}" for i in range(1500)]
+        self.client.delete_objects.side_effect = [{"Errors": [{"Key": "gba/._3"}]}, OSError("gone")]
+        deleted = []
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(OSError):
+            s3.delete_keys(keys, deleted)
+        self.assertEqual(deleted, [k for k in keys[:1000] if k != "gba/._3"])
+
+
 class WiringTest(unittest.TestCase):
     def test_listed_everywhere(self):
         self.assertIn("storage", commands.COMMANDS)

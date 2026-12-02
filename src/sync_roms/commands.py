@@ -833,7 +833,9 @@ def cache_cmd(args):
 
 def storage_clean_cmd(args):
     from . import storage_clean
-    prepare_storage(args)
+    usersettings.ensure_bucket()  # not prepare_storage: it never reads the storage cache, so building one isn't offered
+    if problem := s3.root_problem():
+        ui.fail(problem, 3)
     return storage_clean.clean_command(args)
 
 

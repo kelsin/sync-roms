@@ -639,8 +639,9 @@ def _remove(key):
         return str(e)
 
 
-def delete_keys(keys):
-    """Delete storage objects (or storage folder files) in batches of 1000. Returns the errors reported."""
+def delete_keys(keys, deleted=None):
+    """Delete storage objects (or storage folder files) in batches of 1000. Returns the errors reported. deleted, a list,
+    gets each batch's deleted keys as it goes, so a caller still knows them when a later batch raises."""
     from . import inventory
     errors = []
     for i in range(0, len(keys), 1000):
@@ -650,13 +651,19 @@ def delete_keys(keys):
             with ThreadPoolExecutor(STAT_WORKERS) as ex:  # each unlink is a round trip on a network share
                 results = list(zip(batch, ex.map(_remove, batch)))
             errors += [{"Key": k, "Message": m} for k, m in results if m is not None]
-            inventory.removed([k for k, m in results if m is None], before)
+            gone = [k for k, m in results if m is None]
+            inventory.removed(gone, before)
+            if deleted is not None:
+                deleted += gone
             print(ui.dim(f"  deleted {min(i + 1000, len(keys))}/{len(keys)}"))
             continue
         out = s3_client(runtime.WRITE_PROFILE).delete_objects(
             Bucket=runtime.BUCKET, Delete={"Objects": [{"Key": k} for k in batch], "Quiet": True})
         failed = out.get("Errors", [])
         errors += failed
-        inventory.removed(set(batch) - {e.get("Key") for e in failed})
+        failed_keys = {e.get("Key") for e in failed}
+        inventory.removed(set(batch) - failed_keys)
+        if deleted is not None:
+            deleted += [k for k in batch if k not in failed_keys]
         print(ui.dim(f"  deleted {min(i + 1000, len(keys))}/{len(keys)}"))
     return errors
