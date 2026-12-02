@@ -28,6 +28,11 @@ ES-DE's "Group custom collections" setting (default "If unthemed") moves a custo
 - No per-card override; no change for Knulli, ROCKNIX, muOS, Spruce or NextUI.
 - Sync never writes ES-DE's "Group custom collections" setting.
 
+## Limits
+
+- A collection named like an ES-DE system or special entry (`Arcade`, `Favorites`) is themed by the theme itself, so it stays on the main menu without the flag.
+- With ES-DE on Pixel or Zelda, the Art Book Next copy keeps a grouped collection's old art until a sync runs while Art Book Next is selected.
+
 ## Left to verify
 
 On a device: with "If unthemed", a collection with no `<name>/theme.xml` lands in Collections and a flagged one keeps its own slot with its art.
