@@ -17,7 +17,7 @@ from . import bezels, budget, cardedit, cardshare, collection_import, collection
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
-COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "games", "tags", "collections", "site", "themes", "download", "ports", "exo", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "config", "doctor", "guide", "check", "scrape", "refresh", "completion"}
+COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "games", "tags", "collections", "site", "themes", "download", "ports", "exo", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "storage", "config", "doctor", "guide", "check", "scrape", "refresh", "completion"}
 SCRAPE_ACTIONS = ("match", "review", "missing", "art", "clean")
 LITERAL = frozenset()  # the values after `scrape match` that start with a dash: values, never options
 
@@ -811,12 +811,16 @@ def config_cmd(args):
     return 0
 
 
-REFRESH_STEPS = (["cache", "update"], ["scrape", "--all", "--yes"], ["scrape", "clean", "--yes"], ["collections", "retitle"], ["scrape", "art", "--for", "both"], ["site", "update"])
+REFRESH_STEPS = (["cache", "update"], ["scrape", "--all"], ["collections", "retitle"], ["scrape", "art", "--for", "both"], ["site", "update"])
+REFRESH_FULL_STEPS = (["storage", "clean"], ["cache", "update", "--full"], ["scrape", "--all"], ["scrape", "clean"], ["collections", "retitle"], ["scrape", "art", "--for", "both"], ["site", "update"])
 
 
 def refresh_cmd(args):
-    """Run the storage upkeep steps in order, stopping at the first one that fails."""
-    for step in REFRESH_STEPS:
+    """Run the storage upkeep steps in order, stopping at the first one that fails. `--full` adds the slow ones, which ask before deleting. No step hard-codes `--yes`: refresh's own `--yes` is passed to every step."""
+    full = getattr(args, "full", False)
+    for step in REFRESH_FULL_STEPS if full else REFRESH_STEPS:
+        if getattr(args, "yes", False):
+            step = step + ["--yes"]
         print(ui.bold("▶ sync-roms " + " ".join(step)))
         code = run(step)
         if code:
@@ -829,6 +833,14 @@ def cache_cmd(args):
         ui.fail("--full only applies to `cache update`", 2)
     usersettings.ensure_bucket()
     return inventory.update_command(args.full) if args.action == "update" else inventory.status_command()
+
+
+def storage_clean_cmd(args):
+    from . import storage_clean
+    usersettings.ensure_bucket()  # not prepare_storage: it never reads the storage cache, so building one isn't offered
+    if problem := s3.root_problem():
+        ui.fail(problem, 3)
+    return storage_clean.clean_command(args)
 
 
 def check_game_file(problems, path, where, systems):
@@ -1957,7 +1969,10 @@ def build_parser():
     p = sub.add_parser("config", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["show", "path", "set", "unset", "import", "apply", "push"], nargs="?", default="show")
     p.add_argument("name", nargs="?"); p.add_argument("value", nargs="?"); p.set_defaults(fn=config_cmd)
     p = sub.add_parser("cache", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["update"], nargs="?"); p.add_argument("--full", action="store_true"); p.set_defaults(fn=cache_cmd)
-    p = sub.add_parser("refresh", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=refresh_cmd)
+    storage = sub.add_parser("storage", add_help=False, allow_abbrev=False)
+    stsub = storage.add_subparsers(dest="action", required=True)
+    p = stsub.add_parser("clean", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=storage_clean_cmd)
+    p = sub.add_parser("refresh", allow_abbrev=False); common(p, card=False); p.add_argument("--full", action="store_true"); p.set_defaults(fn=refresh_cmd)
     p = sub.add_parser("doctor", allow_abbrev=False); common(p, card=False); p.add_argument("--fix", action="store_true"); p.set_defaults(fn=doctor_cmd)
     p = sub.add_parser("guide", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=guide_cmd)
     p = sub.add_parser("check", allow_abbrev=False); common(p, card=False); p.add_argument("--bucket-keys", action="store_true"); p.set_defaults(fn=check_cmd)

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from collections import defaultdict
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
@@ -705,6 +706,100 @@ class SyncSmokeTest(DataDir):
         self.assertEqual(refreshed, [(["a", "b"], True)])
         self.assertIn("os/drivers/a.zip", self.out.getvalue())
         self.assertFalse([u for u in updates if "drivers" in u])
+
+    def azahar_sync(self, layout="esde", device_id="rp5", saved=None, prepare=None, dry_run=False, args=(), after=None, complete=True):
+        """Sync a card with a 3DS game while storage holds its update CIA and an SD file, and the card's saved
+        azahar_installs list; ({label: [(key, card rel path)]} of the downloads run, game keys asked for, cards.json updates)."""
+        got, asked, updates = defaultdict(list), [], []
+        device = {"id": device_id, "name": device_id, "systems": ["3ds"], "note": "", "firmwares": [layout]}
+        n3ds = {"name": "Nintendo 3DS", "bucket": "3ds", "folders": {layout: "n3ds"}, "bios": {"files": []},
+                "games": [{"bucket": "3ds/Game.3ds"}]}
+        layouts = {**MANIFEST["layouts"], "onion": {"label": "onion", "roms_dir": "Roms", "bios_dir": "BIOS"}}
+        card_dir = []
+
+        class Cards(dict):  # every card has the saved azahar_installs list
+            def get(self, key, default=None):
+                return {"azahar_installs": saved} if saved else default
+
+        def jobs(keys, base):
+            asked.append(sorted(keys))
+            if "3ds/Game.3ds" not in keys:
+                return [], [], True
+            return ([("os/3ds/install/Game Update.cia", os.path.join(base, "3DS", "Install", "Game Update.cia"), 9)],
+                    [("os/3ds/sd/0004000000123400/luma/x.bin", os.path.join(base, "3DS", "sdmc", "luma", "x.bin"), 4)], complete)
+
+        def prep(card):
+            card_dir.append(card)
+            for name in saved or ():
+                touch(os.path.join(card, "3DS", "Install", name), b"x")
+            if prepare:
+                prepare(card)
+        patches = ((cli, {"free_space": lambda path: 10**9}),
+                   (store, {"load_manifest": lambda names=(): {**MANIFEST, "systems": [n3ds], "layouts": layouts, "devices": [device]},
+                            "update_card": lambda card, **v: updates.append(v), "load_cards": lambda: Cards()}),
+                   (cli.picker, {"saved_setup": lambda *a: (device, layout)}),
+                   (cli.s3, {"list_sizes": lambda prefix, sizes=True: {"3ds/Game.3ds": 5} if prefix == "3ds/" else {}}),
+                   (cli.azahar, {"jobs": jobs}),
+                   (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: got[label].extend(
+                       (j[0], os.path.relpath(j[1], card_dir[0])) for j in todo) or 0}),
+                   (cli.ui, {"choose": lambda q, *a, **k: "n"}))
+        self.run_sync(dry_run, prepare=prep, patches=patches, args=args, after=after)
+        return got, asked, updates
+
+    def test_3ds_installs_and_sd_data_are_copied_on_android_esde_cards(self):
+        got, asked, updates = self.azahar_sync()
+        self.assertEqual(asked, [["3ds/Game.3ds"]])
+        self.assertEqual(got["3DS installs"], [("os/3ds/install/Game Update.cia", os.path.join("3DS", "Install", "Game Update.cia"))])
+        self.assertEqual(got["3DS SD data"], [("os/3ds/sd/0004000000123400/luma/x.bin", os.path.join("3DS", "sdmc", "luma", "x.bin"))])
+        self.assertIn("📥 3DS installs:", self.out.getvalue())
+        self.assertIn("💾 3DS SD data:", self.out.getvalue())
+        self.assertIn({"azahar_installs": ["Game Update.cia"]}, updates)
+
+    def test_3ds_installs_and_sd_data_skip_guest_and_non_android_cards(self):
+        for layout, device_id, args in (("onion", "rp5", ()), ("esde", "windows-pc", ()), ("esde", "rp5", ("--guest",))):
+            with self.subTest(layout=layout, device=device_id, args=args):
+                got, asked, updates = self.azahar_sync(layout, device_id, args=args)
+                self.assertEqual((got["3DS installs"], got["3DS SD data"], asked), ([], [], []))
+                self.assertNotIn("3DS installs", self.out.getvalue())
+
+    def test_3ds_sd_data_never_overwrites_a_card_file(self):
+        got, _, _ = self.azahar_sync(prepare=lambda card: touch(os.path.join(card, "3DS", "sdmc", "luma", "x.bin"), b"changed by the game"))
+        self.assertEqual(got["3DS SD data"], [])
+        self.assertEqual(len(got["3DS installs"]), 1)
+
+    def test_3ds_dry_run_lists_both_kinds_in_json(self):
+        self.azahar_sync(dry_run=True, args=["--json"])
+        plan = json.loads(self.out.getvalue())
+        self.assertEqual(sorted((d["kind"], d["key"]) for d in plan["downloads"] if d["kind"].startswith("3ds")),
+                         [("3ds_install", "os/3ds/install/Game Update.cia"), ("3ds_sd", "os/3ds/sd/0004000000123400/luma/x.bin")])
+
+    def test_a_stale_recorded_3ds_install_is_removed(self):
+        left = []
+        _, _, updates = self.azahar_sync(saved=["Old.cia"],
+                                         after=lambda card: left.append(os.path.exists(os.path.join(card, "3DS", "Install", "Old.cia"))))
+        self.assertEqual(left, [False])
+        self.assertIn("🧹 Removed old 3DS install Old.cia", self.out.getvalue())
+        self.assertIn({"azahar_installs": ["Game Update.cia"]}, updates)
+
+    def test_a_recorded_3ds_install_is_kept_when_storage_couldnt_be_read_fully(self):
+        for dry_run in (False, True):
+            with self.subTest(dry_run=dry_run):
+                left = []
+                _, _, updates = self.azahar_sync(saved=["Old.cia"], complete=False, dry_run=dry_run,
+                                                 after=lambda card: left.append(os.path.exists(os.path.join(card, "3DS", "Install", "Old.cia"))))
+                self.assertEqual(left, [True])
+                self.assertIn("not removing old 3DS installs", self.out.getvalue())
+                self.assertNotIn("Removed old 3DS install", self.out.getvalue())
+                self.assertNotIn("would delete", self.out.getvalue())
+                if not dry_run:
+                    self.assertIn({"azahar_installs": ["Game Update.cia", "Old.cia"]}, updates)
+
+    def test_a_stale_3ds_install_is_kept_with_no_delete_and_in_a_dry_run(self):
+        for args, dry_run, text in ((["--no-delete"], False, "--no-delete: keeping 1 old 3DS install(s)"), ([], True, "would delete")):
+            with self.subTest(args=args, dry_run=dry_run), mock.patch.object(cli.ui, "dim", lambda t: t):
+                self.azahar_sync(saved=["Old.cia"], dry_run=dry_run, args=args)
+                self.assertIn(text, self.out.getvalue())
+                self.assertNotIn("Removed old 3DS install", self.out.getvalue())
 
     def test_themes_are_copied_to_themes_on_onion_cards_only(self):
         listing = lambda prefix, sizes=True: ({"os/onion/Themes/": 0, "os/onion/Themes/A/config.json": 5, "os/onion/Themes/A/.DS_Store": 1}

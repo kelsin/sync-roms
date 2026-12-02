@@ -249,6 +249,12 @@ def uncached(keys):
         return {k for k, t in zip(keys, ex.map(tag, keys)) if t is not None}
 
 
+def litter():
+    """Sorted keys of the macOS litter files (._ AppleDouble files, .DS_Store) in all of storage, as s3.list_litter: read
+    from storage itself, since the cache and every listing leave them out."""
+    return s3.list_litter()
+
+
 def folders():
     """Names of the top-level folders in storage."""
     tree = current()
