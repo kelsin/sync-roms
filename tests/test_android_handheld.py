@@ -37,15 +37,15 @@ class Handheld(helpers.DataDir):
                 return night if w[-1] == "ui_night_mode" else "true\n" if w[0] == "locksettings" else "0"
             with mock.patch.object(adb, "shell", shell):
                 got = android_handheld.entries("s", None)
-            self.assertEqual(got[-1], applied.Entry("Handheld settings", "dark mode", old, "on", False))
+            self.assertEqual(got[-1], applied.Entry("Handheld settings", "dark mode", old, "off", False))
 
     def test_apply_dark_mode(self):
-        for old, runs in (("off", True), ("on", False)):
+        for old, runs in (("on", True), ("off", False)):
             calls = []
-            entry = applied.Entry("Handheld settings", "dark mode", old, "on", False)
+            entry = applied.Entry("Handheld settings", "dark mode", old, "off", False)
             with mock.patch.object(adb, "shell", lambda serial, *w: calls.append(w)):
                 android_handheld.apply("s", [entry])
-            self.assertEqual(calls, [("cmd", "uimode", "night", "yes")] if runs else [])
+            self.assertEqual(calls, [("cmd", "uimode", "night", "no")] if runs else [])
 
     def test_wanted_other_or_none(self):
         for device in ("anbernic-rg-sp", "full", "", None):
