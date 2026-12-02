@@ -94,6 +94,34 @@ class UnpackTests(unittest.TestCase):
         self.assertEqual(self.run_unpack(dry=True), 0)
         self.assertFalse(os.path.exists(self.dest))
 
+    def test_unsafe_zip_names_write_nothing_outside(self):
+        bad = os.path.join(self.tmp, "B.zip")
+        with zipfile.ZipFile(bad, "w") as z:
+            z.writestr("G/V1/ok.dat", "ok")
+            z.writestr("G/V1/../../evil", "x")
+            z.writestr("G/V1//abs", "x")
+            z.writestr("G/V1/back\\slash", "x")
+        self.assertGreater(U.unpack(bad, ENTRY1, "spruce", self.dest, "G", False), 0)
+        for rel in ("evil", "abs"):
+            self.assertFalse(os.path.exists(os.path.join(self.dest, rel)))
+            self.assertFalse(os.path.exists(os.path.join(self.tmp, rel)))
+        self.assertFalse(os.path.exists(os.path.join(self.folder, U.LIST)))
+        self.assertFalse(os.path.exists(os.path.join(self.dest, "G.scummvm")))
+        self.assertEqual(self.read(self.folder, "ok.dat"), "ok")
+
+    def test_list_with_escape_is_ignored(self):
+        outside = os.path.join(self.dest, "x")
+        os.makedirs(self.folder)
+        with open(outside, "w") as f:
+            f.write("keep")
+        with open(os.path.join(self.folder, U.LIST), "w") as f:
+            f.write("../x\n/abs\n")
+        self.assertEqual(self.run_unpack(), 0)
+        self.assertTrue(os.path.exists(outside))
+        with open(os.path.join(self.folder, U.LIST), "w") as f:
+            f.write("../x\n")
+        self.assertNotIn(outside, U.remove("spruce", self.dest, "G", "e:g"))
+
     def test_unpacked_size(self):
         with zipfile.ZipFile(self.zip) as zf:
             self.assertEqual(U.unpacked_size(zf, "V1"), 6)

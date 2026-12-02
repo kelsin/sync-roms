@@ -28,8 +28,24 @@ def _rel(name: str, version: str) -> str:
     return name.partition("/")[2][len(version) + 1:]
 
 
+def safe(folder: str, rel: str) -> bool:
+    """Whether rel is a plain relative path that stays inside folder."""
+    if not rel or os.path.isabs(rel) or os.path.splitdrive(rel)[0] or "\\" in rel:
+        return False
+    if any(part in ("", ".", "..") for part in rel.split("/")):
+        return False
+    return os.path.commonpath([folder, os.path.join(folder, rel)]) == folder
+
+
 def _listed(folder: str) -> list[str]:
-    return [line for line in cardfs.text(os.path.join(folder, LIST)).splitlines() if line]
+    return [line for line in cardfs.text(os.path.join(folder, LIST)).splitlines() if safe(folder, line)]
+
+
+def _members(zf: zipfile.ZipFile, version: str, folder: str) -> tuple[list[str], list[str]]:
+    """`(safe member names, unsafe ones)` under the version folder."""
+    names = scummvm_pick.version_entries([i.filename for i in zf.infolist()], version)
+    good = [n for n in names if safe(folder, _rel(n, version))]
+    return good, [n for n in names if n not in good]
 
 
 def plan(zf: zipfile.ZipFile, version: str, folder: str) -> tuple[list[zipfile.ZipInfo], list[str]]:
@@ -37,7 +53,7 @@ def plan(zf: zipfile.ZipFile, version: str, folder: str) -> tuple[list[zipfile.Z
     folder's old LIST that this version lacks."""
     infos = {i.filename: i for i in zf.infolist()}
     todo, wanted = [], set()
-    for name in scummvm_pick.version_entries(list(infos), version):
+    for name in _members(zf, version, folder)[0]:
         rel = _rel(name, version)
         wanted.add(downloads.name_key(rel))
         try:
@@ -73,6 +89,9 @@ def unpack(source, entry: dict, layout_name: str, dest: str, stem: str, dry_run:
             todo, stale = plan(zf, version, folder)
             if dry_run:
                 return 0
+            for name in _members(zf, version, folder)[1]:
+                failures += 1
+                print(f"  skipped unsafe path {name!r}")
             for info in todo:
                 try:
                     _write(zf, info, os.path.join(folder, _rel(info.filename, version)))
@@ -89,17 +108,17 @@ def unpack(source, entry: dict, layout_name: str, dest: str, stem: str, dry_run:
                     print(f"  could not delete {path}: {e}")
                     continue
                 parent = os.path.dirname(path)
-                while parent != folder and parent.startswith(folder) and not os.listdir(parent):
+                while parent != folder and os.path.commonpath([folder, parent]) == folder and not os.listdir(parent):
                     os.rmdir(parent)
                     parent = os.path.dirname(parent)
             if not failures:
-                rels = [_rel(n, version) for n in scummvm_pick.version_entries([i.filename for i in zf.infolist()], version)]
+                rels = [_rel(n, version) for n in _members(zf, version, folder)[0]]
                 cardfs.write_text(os.path.join(folder, LIST), "".join(r + "\n" for r in rels))
+        if not failures and (layout_name != "muos" or not os.path.exists(id_file)):
+            cardfs.write_text(id_file, game_id + "\n")
     except (OSError, zipfile.BadZipFile) as e:
         print(f"  could not unpack {stem}: {e}")
         return failures + 1
-    if layout_name != "muos" or not os.path.exists(id_file):
-        cardfs.write_text(id_file, game_id + "\n")
     return failures
 
 
@@ -133,4 +152,4 @@ def remove(layout_name: str, dest: str, stem: str, game_id: str) -> list[str]:
 
 def unpacked_size(zf: zipfile.ZipFile, version: str) -> int:
     infos = {i.filename: i for i in zf.infolist()}
-    return sum(infos[n].file_size for n in scummvm_pick.version_entries(list(infos), version))
+    return sum(infos[n].file_size for n in _members(zf, version, "/")[0])
