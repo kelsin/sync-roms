@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -16,12 +18,13 @@ class Match(unittest.TestCase):
         saves_match.reset()
         self.addCleanup(saves_match.reset)
 
-    def run_name(self, found, files=None, index=None, lookup=None):
+    def run_name(self, found, files=None, index=None, lookup=None, missing=False):
         files = files or {}
         index = index or {}
         with mock.patch.object(inventory, "files", side_effect=lambda p: files.get(p, {})), \
                 mock.patch.object(rom_ids, "index", side_effect=lambda s: index.get(s, {})), \
-                mock.patch.object(serials, "lookup", side_effect=lookup or (lambda *a: None)):
+                mock.patch.object(serials, "lookup", side_effect=lookup or (lambda *a: None)), \
+                mock.patch.object(serials, "missing", return_value=missing):
             return saves_match.name(found)
 
     def test_stem_match(self):
@@ -46,7 +49,8 @@ class Match(unittest.TestCase):
         files = {"psp/": {f"psp/{WIPEOUT}.iso": 1}}
         with mock.patch.object(inventory, "files", side_effect=lambda p: files.get(p, {})), \
                 mock.patch.object(rom_ids, "index", return_value={}), \
-                mock.patch.object(serials, "lookup", return_value=WIPEOUT) as look:
+                mock.patch.object(serials, "lookup", return_value=WIPEOUT) as look, \
+                mock.patch.object(serials, "missing", return_value=False):
             groups = saves_match.group([save, state])
         self.assertEqual(groups, {("psp", WIPEOUT): [save, state]})
         self.assertEqual(look.call_args.args[2], {WIPEOUT})
@@ -54,6 +58,35 @@ class Match(unittest.TestCase):
     def test_title_fallback(self):
         found = Found("ppsspp", ("psp",), ids=("NOPE1",), title="Some Game")
         self.assertEqual(self.run_name(found), ("psp", "Some Game", None))
+
+    def test_title_matches_a_rom_title(self):
+        found = Found("ppsspp", ("psp",), ids=("UCES00465",), title="WipEout® Pulse")
+        files = {"psp/": {f"psp/{WIPEOUT}.chd": 1, "psp/Wipeout Pure (USA).chd": 1}}
+        self.assertEqual(self.run_name(found, files=files), ("psp", WIPEOUT, f"psp/{WIPEOUT}.chd"))
+
+    def test_title_match_prefers_usa(self):
+        found = Found("ppsspp", ("psp",), ids=("X",), title="WIPEOUT  PULSE™")
+        files = {"psp/": {"psp/Wipeout Pulse (Europe).chd": 1, f"psp/{WIPEOUT}.chd": 1,
+                          "psp/Wipeout Pulse (Japan).chd": 1}}
+        self.assertEqual(self.run_name(found, files=files)[1], WIPEOUT)
+
+    def test_title_normalised(self):
+        self.assertEqual(saves_match.normal_title("WipEout® Pulse"), "wipeout pulse")
+        self.assertEqual(saves_match.normal_title("Ｆ-ＺＥＲＯ:  GX™"), "fzero gx")
+
+    def test_serial_list_hint_once_per_run(self):
+        found = Found("ppsspp", ("psp",), ids=("UCES00465",), title="WipEout® Pulse")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.run_name(found, missing=True)
+            self.run_name(found, missing=True)
+        self.assertEqual(out.getvalue().count("run `sync-roms saves serials`"), 1)
+        saves_match.reset()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.run_name(found, missing=False)
+            self.run_name(Found("dolphin", ("gc",), ids=("GFZE",)), missing=True)  # not a serial system
+        self.assertEqual(out.getvalue(), "")
 
     def test_id_fallback(self):
         found = Found("ppsspp", ("psp",), ids=("NOPE1",))
@@ -67,7 +100,8 @@ class Match(unittest.TestCase):
         found = Found("ppsspp", ("psp",), ids=("A1", "B2"))
         with mock.patch.object(inventory, "files", return_value={}) as files, \
                 mock.patch.object(rom_ids, "index", return_value={}) as index, \
-                mock.patch.object(serials, "lookup", return_value=None):
+                mock.patch.object(serials, "lookup", return_value=None), \
+                mock.patch.object(serials, "missing", return_value=False):
             saves_match.name(found)
             saves_match.name(found)
         self.assertEqual(files.call_count, 1)

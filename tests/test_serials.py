@@ -64,6 +64,14 @@ class Serials(StorageDir):
             serials.lookup("psp", "UCES00465", {USA})
         self.assertEqual(tag.call_count, 1)
 
+    def test_missing_only_without_a_list(self):
+        self.assertTrue(serials.missing("psp"))
+        self.refreshed()
+        self.assertFalse(serials.missing("psp"))
+        self.put("scrapes/ps2/serials.json", b"{not json")  # unreadable, not missing: warned about instead
+        with mock.patch.object(serials.ui, "warn"):
+            self.assertFalse(serials.missing("ps2"))
+
     def test_load_invalid_json_warns(self):
         self.put("scrapes/psp/serials.json", b"{not json")
         with mock.patch.object(serials.ui, "warn") as warn:

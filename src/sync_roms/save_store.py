@@ -2,6 +2,7 @@
 of the stashed files (`<emulator>/<rel>`). A card's new stash replaces only its own: the files go up first and
 `stash.json`, which names them, last, so a failed upload leaves the old stash whole."""
 import contextlib
+import datetime
 import getpass
 import json
 import os
@@ -48,10 +49,13 @@ def write(user, system, game, card, layout, entries, now, dry_run=False):
     folder = card_dir(user, system, game, card)
     if dry_run:
         return folder
-    stamp = now.strftime("%Y%m%d-%H%M%S")
     s3.check_root()
     inventory.relist(folder)
     old = set(inventory.files(folder, sizes=False))
+    stamp, later = now.strftime("%Y%m%d-%H%M%S"), now
+    while any(k.startswith(f"{folder}{stamp}/") for k in old):  # a stash of this second already: never write into it
+        later += datetime.timedelta(seconds=1)
+        stamp = later.strftime("%Y%m%d-%H%M%S")
     files, uploads = [], []
     for e in entries:
         files.append({**{k: e[k] for k in ("emulator", "rel", "kind")}, **{k: e[k] for k in EXTRA if k in e}})
@@ -109,26 +113,42 @@ def _valid(data):
         and all(_valid_file(f, data["game"]) for f in files)
 
 
-def stashes(user):
-    """Every stash of the user in storage, as its stash.json plus "key" (the card folder), sorted by game, system, card."""
+def _scan(user):
+    """(stashes, broken) of the user's card folders in storage: see stashes and broken."""
     prefix = f"{ROOT}/{user}/"
     s3.check_root()
     inventory.relist(prefix)
     listing = inventory.files(prefix, sizes=False)
-    out = []
+    folders = {}
     for key in sorted(listing):
         parts = key.split("/")
-        if len(parts) != 6 or parts[-1] != "stash.json":
-            continue
-        folder = key[:-len("stash.json")]
-        try:
-            data = json.loads(s3.get_bytes(key, storage=True).decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
-            continue
+        if len(parts) >= 6:  # saves/<user>/<system>/<game>/<card>/...
+            folders.setdefault("/".join(parts[:5]) + "/", []).append(key)
+    good, bad = [], []
+    for folder, keys in folders.items():
+        data = None
+        if folder + "stash.json" in listing and all(safe_segment(p) for p in folder.split("/")[2:5]):
+            try:
+                data = json.loads(s3.get_bytes(folder + "stash.json", storage=True).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                pass
         if _valid(data) and all(f"{folder}{data['stamp']}/{f['emulator']}/{f['rel']}" in listing
-                                         for f in data["files"]):
-            out.append({**data, "key": folder})
-    return sorted(out, key=lambda d: (store.sort_key(d["game"]), d["system"], d["card"]))
+                                for f in data["files"]):
+            good.append({**data, "key": folder})
+        else:
+            bad.append({"key": folder, "files": keys})
+    return sorted(good, key=lambda d: (store.sort_key(d["game"]), d["system"], d["card"])), bad
+
+
+def stashes(user):
+    """Every stash of the user in storage, as its stash.json plus "key" (the card folder), sorted by game, system, card."""
+    return _scan(user)[0]
+
+
+def broken(user):
+    """The user's card folders in storage that hold files but no valid stash.json (unreadable, invalid, naming a file
+    that's missing, or a move cut short), as {"key": card folder, "files": [keys]}, sorted by folder."""
+    return _scan(user)[1]
 
 
 def file_key(stash, f):
@@ -142,8 +162,10 @@ def _tags_path():
 def fetch(stash):
     """The stash's files in a local folder (`cache/saves/<card folder key>/<stamp>/`), downloading those missing or whose
     storage tag changed. Returns the folder."""
-    base = os.path.join(store.cache_dir(), ROOT)
+    base = os.path.normpath(os.path.join(store.cache_dir(), ROOT))
     folder = os.path.join(base, *stash["key"].rstrip("/").split("/")[1:], stash["stamp"])
+    if not os.path.normpath(folder).startswith(base + os.sep):
+        raise ValueError(f"{stash['key']} would be saved outside {base}")
     try:
         with open(_tags_path(), encoding="utf-8") as f:
             tags = json.load(f)
@@ -191,14 +213,32 @@ def move(stash, system, dry_run=False):
     tmp = os.path.join(store.cache_dir(), ROOT, ".move")
     meta = {k: v for k, v in stash.items() if k != "key"}
     meta["system"] = system
+    copied = []
     try:
         for key in old:
             if not key.endswith("/stash.json"):
                 path = os.path.join(tmp, *key.split("/"))
                 s3.download((key, path, 0), storage=True)
-                s3.put_file(new + key[len(stash["key"]):], path)
+                copied.append(new + key[len(stash["key"]):])  # before the upload: a failed one may have landed
+                s3.put_file(copied[-1], path)
+    except BaseException:
+        _delete_warn(copied)  # the new folder's partial copy; the stash is whole where it was
+        raise
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     s3.put_text(new + "stash.json", _text(meta))
-    s3.delete_keys(old)
+    _delete_warn(old)
     return new
+
+
+def _delete_warn(keys):
+    """Delete keys from storage, warning about each one that stays."""
+    if not keys:
+        return
+    try:
+        errors = s3.delete_keys(keys)
+    except s3.ERRORS as e:
+        ui.warn(f"couldn't delete {len(keys)} file(s): {e}")
+        return
+    for e in errors:
+        ui.warn(f"couldn't delete {e.get('Key')}: {e.get('Message')}")

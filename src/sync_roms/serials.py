@@ -14,11 +14,13 @@ URL = "http://redump.org/datfile/{system}/serial"
 SYSTEMS = ("psp", "ps2")
 MAX_BYTES = 64 << 20
 _loaded = {}
+_missing = set()  # systems storage has no list of, as load found
 
 
 def reset():
     """Forget the lists read so far (each system's is read once per run)."""
     _loaded.clear()
+    _missing.clear()
 
 
 def _key(system):
@@ -63,6 +65,7 @@ def refresh(system, dry_run=False):
     if not dry_run:
         s3.put_text(_key(system), json.dumps(serials, indent=1, sort_keys=True) + "\n")
         _loaded.pop(system, None)
+        _missing.discard(system)
     return len(serials)
 
 
@@ -74,12 +77,19 @@ def load(system):
     return _loaded[system]
 
 
+def missing(system):
+    """Whether storage has no serial list of the system (`sync-roms saves serials` fetches it)."""
+    load(system)
+    return system in _missing
+
+
 def _read(system):
     key = _key(system)
     path = os.path.join(store.cache_dir(), "serials", f"{system}.json")
     try:
         tag = inventory.tag(key)
         if tag is None:
+            _missing.add(system)
             return {}
         try:
             with open(path, encoding="utf-8") as f:
@@ -103,6 +113,16 @@ def _title(name):
     return name.split(" (")[0]
 
 
+def pick(stems):
+    """The stem to use of several of one game: USA, then Europe, then the first in sorted order. None when empty."""
+    same = sorted(stems)
+    for region in ("(USA", "(Europe"):
+        for s in same:
+            if region in s:
+                return s
+    return same[0] if same else None
+
+
 def lookup(system, serial, stems):
     """The stem in stems (storage ROM stems of the system) that the serial names: exactly, else one with the same title
     (USA preferred, then Europe, then the rest in sorted order). None when there is none."""
@@ -111,9 +131,4 @@ def lookup(system, serial, stems):
         if name in stems:
             return name
     titles = {_title(n) for n in names}
-    same = sorted(s for s in stems if _title(s) in titles)
-    for region in ("(USA", "(Europe"):
-        for s in same:
-            if region in s:
-                return s
-    return same[0] if same else None
+    return pick(s for s in stems if _title(s) in titles)

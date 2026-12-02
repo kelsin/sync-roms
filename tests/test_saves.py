@@ -1441,6 +1441,22 @@ class AndroidCommandTest(CommandTest):
         self.session.push.assert_called_once_with([dst])
         self.assertIn("Applied 1 file(s) of 1 game(s) to POCKETNOVA", out)
 
+    def test_apply_skips_a_file_it_cant_write(self):
+        dolphin = self.dolphin_stash()
+        helpers.touch(os.path.join(dolphin, "GC"), "a file where a folder goes")  # as a file memory card would
+        self.gambatte_stash()
+        self.session.emulators = {"dolphin": dolphin}
+        self.lists(ALL_ON)
+        code, out, err = self.run_cmd("saves", "apply", "POCKETNOVA")
+        self.assertEqual(code, 1)
+        self.assertIn("Skipped /storage/", err)
+        self.assertIn(f"Card A/{GCI}: Not a directory", err)
+        ra = os.path.join(self.base, "RetroArch/saves/Gambatte/Game.srm")
+        self.assertEqual(self.read_file(ra), "save")
+        self.session.push.assert_called_once_with([ra])
+        self.assertIn("Applied 1 file(s) of 1 game(s) to POCKETNOVA", out)
+        self.assertIn("1 file(s) not copied to POCKETNOVA", err)
+
     def test_apply_never_crosses_emulators(self):
         self.put_stash("nds", "Puyo", "OTHER", "esde",
                        [({"emulator": "retroarch", "rel": "Puyo.srm", "kind": "save", "core": "melonDS"}, "ra"),

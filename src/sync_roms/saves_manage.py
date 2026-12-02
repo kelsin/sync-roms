@@ -1,5 +1,6 @@
 """`sync-roms saves manage`: list the user's stashes in storage, list their files, move them to another system and
-delete them."""
+delete them. A card folder holding files but no valid stash.json (save_store.broken) is a row that can only be listed
+and deleted."""
 from . import gamecols, inventory, picker, s3, save_store, saves, store, ui
 
 KEY_HELP = [("Space/Tab", "pick the stash"), ("Enter", "list the stash's files"),
@@ -9,6 +10,7 @@ KEY_HELP = [("Space/Tab", "pick the stash"), ("Enter", "list the stash's files")
 
 HINT = "Enter files · m move · d delete · Esc done"  # fits 80 cells after the picker's "? help · "
 REFUSED = "Only RetroArch stashes can move to another system"
+BROKEN = "A folder without a valid stash.json can only be deleted"
 FILES_SORT = picker.Sort(("name",))  # the files list's sort, for the run
 
 
@@ -17,7 +19,13 @@ def _note(text):
         ui.warn(text)
 
 
+def _show_broken(row):
+    picker.filter_list(f"💾 {row['key']} files", [k[len(row["key"]):] for k in row["files"]], hint="Esc back")
+
+
 def _show_files(stash):
+    if stash.get("broken"):
+        return _show_broken(stash)
     files = stash["files"]
     try:
         sizes = inventory.stat([save_store.file_key(stash, f) for f in files])
@@ -38,13 +46,18 @@ def _show_files(stash):
 
 
 def _describe(stash, names):
+    if stash.get("broken"):
+        return f"{stash['key']} ({len(stash['files'])} file(s), no valid stash.json)"
     return f"{stash['game']} · {names.get(stash['system'], stash['system'])} · from {stash['card']}"
 
 
 def _move(targets, systems, dry_run, moved):
     """Move the targets' RetroArch stashes to a picked system, noting the others."""
-    movable = [s for s in targets if all(f["emulator"] == "retroarch" for f in s["files"])]
-    if len(movable) < len(targets):
+    stashes = [s for s in targets if not s.get("broken")]
+    movable = [s for s in stashes if all(f["emulator"] == "retroarch" for f in s["files"])]
+    if len(stashes) < len(targets):
+        _note(BROKEN)
+    if len(movable) < len(stashes):
         _note(REFUSED)
     if not movable:
         return
@@ -93,6 +106,11 @@ def _delete(targets, names, dry_run):
     return gone
 
 
+def _broken_cells(row):
+    """A broken folder's STASH_COLUMNS cells: only the Saves column, saying what it is."""
+    return [("", ""), ("", "dim"), (f"{len(row['files'])} file(s), no valid stash.json", "red"), ("", "cyan")]
+
+
 @picker.one_app
 def _manage(rows, systems, dry_run):
     """The stash list until Esc; (deleted, moved) counts."""
@@ -100,12 +118,13 @@ def _manage(rows, systems, dry_run):
     session = {"sel": [False] * len(rows)}
     deleted, moved = 0, set()
     while rows:
-        extras = [saves._pad(saves.stash_cells(r)) for r in rows]
-        cols = gamecols.GameColumns([(r["system"], r["game"], None) for r in rows],
+        extras = [saves._pad(_broken_cells(r) if r.get("broken") else saves.stash_cells(r)) for r in rows]
+        cols = gamecols.GameColumns([(r["key"].split("/")[2], r["key"], None) if r.get("broken") else (r["system"], r["game"], None)
+                                     for r in rows],
                                     extra_columns=list(saves.STASH_COLUMNS),
                                     extra_values=lambda i, col: saves.stash_value(extras[i], col))
         state = picker.filter_list(
-            "🗂️ Stashed saves", [saves.stash_label(r) for r in rows], multi=True, initial=[False] * len(rows),
+            "🗂️ Stashed saves", [r["key"] if r.get("broken") else saves.stash_label(r) for r in rows], multi=True, initial=[False] * len(rows),
             esc_asks=False, session=session, hotkeys=("enter", "m", "d"), hint=HINT, key_help=KEY_HELP,
             **{**cols.kwargs(extras), "sort": saves.NAME_SORT})
         if not isinstance(state, tuple):
@@ -136,7 +155,7 @@ def manage_command(args):
     user = save_store.user(args)
     where = f"{save_store.ROOT}/{user}/"
     try:
-        rows = save_store.stashes(user)
+        rows = save_store.stashes(user) + [dict(b, broken=True) for b in save_store.broken(user)]
     except s3.ERRORS as e:
         ui.fail(f"Couldn't read the stashes in {where}: {e}", 1)
     if not rows:

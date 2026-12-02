@@ -194,6 +194,90 @@ class SaveStoreTest(helpers.StorageDir):
         with self.assertRaises(ValueError):
             quiet(save_store.move, stash, "gb")
 
+    def test_broken_lists_folders_without_a_valid_stash_json(self):
+        self.write()
+        self.put("saves/kelsin/gc/A/B/stash.json", b"{nope")
+        self.put("saves/kelsin/gc/C/D/x/y.gci")  # no stash.json: a move cut short
+        self.put("saves/kelsin/gc/E/F/stash.json", json.dumps(
+            {"system": "gc", "game": "E", "card": "F", "stamp": "20261201-151800", "files": [
+                {"emulator": "dolphin", "rel": "missing", "kind": "save"}]}).encode())
+        self.assertEqual(save_store.broken("kelsin"), [
+            {"key": "saves/kelsin/gc/A/B/", "files": ["saves/kelsin/gc/A/B/stash.json"]},
+            {"key": "saves/kelsin/gc/C/D/", "files": ["saves/kelsin/gc/C/D/x/y.gci"]},
+            {"key": "saves/kelsin/gc/E/F/", "files": ["saves/kelsin/gc/E/F/stash.json"]}])
+        self.assertEqual([s["key"] for s in save_store.stashes("kelsin")], ["saves/kelsin/gc/F-Zero GX (USA)/POCKETNOVA/"])
+
+    def test_stash_json_key_must_stay_in_its_folder(self):
+        key = "saves/kelsin/../../../stash.json"  # a bucket can hold it; a folder can't
+        meta = {"system": "gc", "game": "G", "card": "C", "stamp": "20261201-151800",
+                "files": [{"emulator": "dolphin", "rel": "r", "kind": "save"}]}
+        listing = {key: 1, "saves/kelsin/../../../20261201-151800/dolphin/r": 1}
+        with mock.patch.object(inventory, "files", return_value=listing), \
+                mock.patch.object(inventory, "relist"), \
+                mock.patch.object(s3, "get_bytes", return_value=json.dumps(meta).encode()) as get:
+            self.assertEqual(save_store.stashes("kelsin"), [])
+            self.assertEqual([b["key"] for b in save_store.broken("kelsin")], ["saves/kelsin/../../../"])
+        get.assert_not_called()
+
+    def test_fetch_never_writes_outside_the_cache(self):
+        stash = {"key": "saves/kelsin/../../../", "stamp": "20261201-151800",
+                 "files": [{"emulator": "dolphin", "rel": "r", "kind": "save"}]}
+        with mock.patch.object(s3, "download") as download, self.assertRaises(ValueError):
+            save_store.fetch(stash)
+        download.assert_not_called()
+
+    def test_restash_in_the_same_second_gets_a_new_stamp(self):
+        self.write(entries=[self.entry(data=b"one")])
+        uploads = []
+        real = s3.put_file
+        with mock.patch.object(s3, "put_file", lambda k, p: (uploads.append(k), real(k, p))[1]):
+            self.write(entries=[self.entry(data=b"two")])
+        (stash,) = save_store.stashes("kelsin")
+        self.assertEqual(stash["stamp"], "20261201-151801")
+        self.assertTrue(save_store._valid(stash))
+        self.assertTrue(uploads and all("/20261201-151801/" in k for k in uploads))
+        self.assertEqual([k.split("/")[5] for k in self.keys()], ["20261201-151801", "stash.json"])
+        with open(os.path.join(save_store.fetch(stash), "dolphin", *GCI.split("/")), "rb") as f:
+            self.assertEqual(f.read(), b"two")
+
+    def retroarch(self, system="gba", files=("G.srm",)):
+        quiet(save_store.write, "kelsin", system, "G", "C", "esde",
+              [self.entry(rel=rel, name=rel) | {"emulator": "retroarch"} for rel in files], T1)
+        return next(s for s in save_store.stashes("kelsin") if s["system"] == system)
+
+    def test_failed_move_removes_its_partial_copy(self):
+        stash = self.retroarch(files=("G.srm", "G.state"))
+        before = self.keys()
+        real = s3.put_file
+        calls = []
+
+        def flaky(key, path):
+            calls.append(key)
+            if len(calls) == 2:
+                raise OSError("boom")
+            return real(key, path)
+        with mock.patch.object(s3, "put_file", flaky), self.assertRaises(OSError):
+            quiet(save_store.move, stash, "gb")
+        self.assertEqual(self.keys(), before)
+        self.assertEqual(save_store.broken("kelsin"), [])
+        self.assertEqual(quiet(save_store.move, stash, "gb"), "saves/kelsin/gb/G/C/")  # nothing left in the way
+
+    def test_failed_move_cleanup_warns(self):
+        stash = self.retroarch()
+        with mock.patch.object(s3, "put_file", side_effect=OSError("boom")), \
+                mock.patch.object(s3, "delete_keys", return_value=[{"Key": "k", "Message": "denied"}]), \
+                mock.patch.object(save_store.ui, "warn") as warn, self.assertRaises(OSError):
+            quiet(save_store.move, stash, "gb")
+        warn.assert_called_once_with("couldn't delete k: denied")
+
+    def test_move_warns_when_old_files_stay(self):
+        stash = self.retroarch()
+        real = s3.delete_keys
+        with mock.patch.object(s3, "delete_keys", lambda keys: real(keys[1:]) + [{"Key": keys[0], "Message": "denied"}]), \
+                mock.patch.object(save_store.ui, "warn") as warn:
+            quiet(save_store.move, stash, "gb")
+        warn.assert_called_once_with("couldn't delete saves/kelsin/gba/G/C/20261201-151800/retroarch/G.srm: denied")
+
     def test_delete_removes_card_folder(self):
         self.write("RGCUBE")
         self.write()

@@ -16,11 +16,15 @@ saves/<user>/<system>/<game>/<card>/
 - One stash per game per card. A game with saves in two emulators on one card is one stash, each emulator's files in
   its own `<emulator>/` folder; `apply` puts each back into that emulator only.
 - A stash's files go to a new `<stamp>/` folder, then `stash.json` (which names the `<stamp>`), then the old `<stamp>/`
-  is deleted. Readers trust only `stash.json`, so a failed stash leaves the earlier one whole.
+  is deleted. Readers trust only `stash.json`, so a failed stash leaves the earlier one whole. A restash within the
+  same second takes the next second's stamp. A card folder holding files but no valid `stash.json` is listed by
+  `saves manage` by its folder, to delete.
 - `<user>` is the login name or `--user NAME`; `<system>` the system id; `<card>` the card name (over adb, the SD
   card's volume name).
 - `<game>` is the ROM's file name without extension, matched against storage's ROMs (never the card's, so every card
-  names a game the same); else the title read from the save; else the id.
+  names a game the same), by file name, header id, serial list, then the title read from the save compared with the
+  ROMs' titles (the name before the first ` (`; both casefolded, NFKC, without ®, ™ and punctuation; of several, USA,
+  then Europe, then sorted); else the title read from the save; else the id.
 - Stashes are cached in `cache/saves/` by storage tag. Ids read from ROM headers are cached in `cache/rom-ids.json`,
   Redump serial lists in `cache/serials/`.
 
@@ -31,13 +35,14 @@ saves/<user>/<system>/<game>/<card>/
 | WatermelonDS | the ROM's file name | the `nds` ROM of that name |
 | Dolphin | GCI game code (`GFZE`) | the game id in each `gc` ROM's header (ISO, GCM, RVZ, WIA); Wii saves aren't stashed yet |
 | Azahar | title id (`000400000F700100`) | the media id in each `3ds` and `n3ds` ROM's NCSD header (offset 0x108; `.3ds`, `.cci`, or a `.zip`'s first member) |
-| PPSSPP | save id (`UCES00465`), state id (`UCUS98712`) | the disc serial in Redump's PSP list, then the ROM of that name; else `PARAM.SFO`'s `TITLE` |
+| PPSSPP | save id (`UCES00465`), state id (`UCUS98712`) | the disc serial in Redump's PSP list, then the ROM of that name; else `PARAM.SFO`'s `TITLE` compared with the `psp` ROMs' titles |
 | ARMSX2 | serial (`SCUS-97258`) | the same, with Redump's PS2 list |
 
 PSP and PS2 ROMs are CHD, whose header can't be read without decoding it, so `sync-roms saves serials` downloads
 Redump's lists into storage (`scrapes/psp/serials.json`, `scrapes/ps2/serials.json`, `{serial: release name}`). A
 serial is looked up as: its release in storage, else the same game's release of another region in storage (the Redump
-name without its region and language parentheses), else the title in the save, else the id.
+name without its region and language parentheses), else the title in the save compared with the ROMs' titles, else
+the title, else the id. Without a list in storage, `saves stash` says once to run `sync-roms saves serials`.
 
 ## Supported emulators
 

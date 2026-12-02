@@ -436,11 +436,12 @@ TOPICS = {
   each emulator must be closed first. A different file already there is only overwritten
   after you confirm (default yes); identical ones are skipped. A stash without a core going to a
   layout sorted by core asks which core folder to use (skipped with --yes). manage lists every stash
-  in storage (unreadable ones too, which can only be inspected and deleted). Space picks; m and d
-  act on the picked stashes, else the highlighted one. Enter lists a stash's files, m moves a
-  RetroArch stash to another system (its game never changes), d deletes from storage after you
-  confirm (default no; it can't be undone; --yes skips the question). --dry-run changes nothing and
-  says what it would do.
+  in storage, and each card folder holding files but no valid stash.json, which can only have its
+  files listed and be deleted. Space picks; m and d act on the picked stashes, else the highlighted
+  one. Enter lists a stash's files, m moves a stash to another system (only RetroArch stashes; its
+  game never changes; refused when that system already holds files of that game from that
+  card), d deletes from storage after you confirm (default no; it can't be undone; --yes skips the
+  question). --dry-run changes nothing and says what it would do.
 
   Layout    RetroArch folder             saves            states
   esde      RetroArch                    saves/<core>     states/<core>

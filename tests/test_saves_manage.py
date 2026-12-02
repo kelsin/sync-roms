@@ -86,12 +86,14 @@ class ManageCommandTest(helpers.Cmd):
         self.dolphin()
         self.put("gc", "Bad", "X", [({"emulator": "dolphin", "rel": GCI, "kind": "save"}, "x")])
         with open(os.path.join(self.storage, "saves/tester/gc/Bad/X/stash.json"), "w") as f:
-            f.write("{")  # skipped by save_store.stashes
+            f.write("{")  # a broken folder: listed last, by its folder
         self.lists(None)
         code, out, err = self.run_cmd("saves", "manage")
         self.assertEqual(code, 0, err)
         title, labels, kw = self.calls[0]
-        self.assertEqual(labels, ["F-Zero GX (USA)", "Game", "Game"])
+        self.assertEqual(labels, ["F-Zero GX (USA)", "Game", "Game", "saves/tester/gc/Bad/X/"])
+        self.assertEqual([text.strip() for text, _ in kw["extras"][3]][-4:],
+                         ["", "", "2 file(s), no valid stash.json", ""])
         self.assertEqual([c.id for c in kw["columns"]], ["name", "system", "year", "from", "stashed", "kinds",
                                                          "emulator"])
         self.assertEqual([[text.strip() for text, _ in cells] for cells in kw["extras"]][1][-4:],
@@ -239,6 +241,52 @@ class ManageCommandTest(helpers.Cmd):
         self.assertIs(kw["sort"], saves_manage.FILES_SORT)
         self.assertEqual(kw["sort_value"](0, "size"), 3)
         self.assertIn("Nothing changed", out)
+
+    def broken(self):
+        """A RetroArch stash whose stash.json is gone (as after a move cut short): its folder key."""
+        folder = self.retroarch(game="Lost")
+        os.remove(os.path.join(self.storage, folder, "stash.json"))
+        return folder
+
+    def test_broken_folder_lists_its_files(self):
+        folder = self.broken()
+        self.lists(("enter", 0), None, None)
+        code, out, err = self.run_cmd("saves", "manage")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls[0][1], [folder])
+        self.assertEqual(self.calls[1][1], ["20261201-100000/retroarch/Lost.srm",
+                                            "20261201-100000/retroarch/Lost.state.auto"])
+
+    def test_broken_folder_cant_move(self):
+        self.broken()
+        before = self.keys()
+        self.lists(("m", 0), None)
+        code, out, err = self.run_cmd("saves", "manage")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.notes, ["A folder without a valid stash.json can only be deleted"])
+        self.assertEqual(len(self.calls), 2)  # no system list
+        self.assertEqual(self.keys(), before)
+
+    def test_broken_folder_deleted_after_asking(self):
+        folder = self.broken()
+        self.retroarch(game="Kept")
+        asked = []
+        self.lists(("d", 1), None)
+        with mock.patch.object(ui, "confirm", lambda text, default=True: asked.append((text, default)) or True):
+            code, out, err = self.run_cmd("saves", "manage")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls[0][1], ["Kept", folder])
+        self.assertEqual(asked, [("Delete 1 stash(es) from storage? This can't be undone.", False)])
+        self.assertIn(f"{folder} (2 file(s), no valid stash.json)", out)
+        self.assertEqual({k.split("/")[3] for k in self.keys()}, {"Kept"})
+        self.assertEqual(self.calls[1][1], ["Kept"])
+
+    def test_only_broken_folders_still_listed(self):
+        folder = self.broken()
+        self.lists(None)
+        code, out, err = self.run_cmd("saves", "manage")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls[0][1], [folder])
 
     def test_needs_a_terminal(self):
         self.retroarch()

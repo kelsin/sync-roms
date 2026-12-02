@@ -697,20 +697,27 @@ def _apply(args, user, base, card, layout_name, layout, device, catalog, session
         for dst in differs:
             print(ui.dim(f"  {shown(dst)}"))
         overwrite = ui.confirm("Overwrite them?")
-    copied, games, state_cores, written = 0, 0, set(), []
+    copied, games, state_cores, written, unwritten = 0, 0, set(), [], 0
     for steps in plan:
         todo = [step for step in steps if step[-1] == "new" or step[-1] == "differs" and overwrite]
+        done = 0
         for f, src, dst, _ in todo:
-            if f["kind"] == "state" and f["emulator"] in NAMES:
-                state_cores.add(f.get("core"))  # None: made with a core not recorded
             if args.dry_run:
                 print(ui.dim(f"  {src} → {shown(dst)}"))
-                continue
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy2(src, dst)
-            written.append(dst)
-        copied += len(todo)
-        games += bool(todo)
+            else:
+                try:  # e.g. ARMSX2's memcards/mcd001.ps2 a file card, not a folder
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy2(src, dst)
+                except OSError as e:
+                    ui.warn(f"Skipped {shown(dst)}: {e.strerror or e}")
+                    unwritten += 1
+                    continue
+                written.append(dst)
+            if f["kind"] == "state" and f["emulator"] in NAMES:
+                state_cores.add(f.get("core"))  # None: made with a core not recorded
+            done += 1
+        copied += done
+        games += bool(done)
     failed = []
     if session and written:
         for pkg in sorted(session.packages(written)):  # each app may have been reopened during the pickers
@@ -729,8 +736,8 @@ def _apply(args, user, base, card, layout_name, layout, device, catalog, session
     if differs and not overwrite:
         print(ui.dim(f"  {len(differs)} different file(s) kept"))
     _states_note(state_cores)
-    if failed:
-        ui.fail(f"{len(failed)} file(s) not copied to {card}", 1)
+    if failed or unwritten:
+        ui.fail(f"{len(failed) + unwritten} file(s) not copied to {card}", 1)
     if unread:
         ui.fail(f"{unread} stash(es) not read from {where}", 1)
     return 0
