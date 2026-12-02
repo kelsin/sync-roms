@@ -74,3 +74,10 @@ Calls made (not the user's):
 - A changed storage tag shows as a `⟳` mark in the picker and a line on stdout; it never re-copies.
 - `play SYSTEM QUERY`: case-insensitive substring on the scraped title and file name; one match plays, several open the picker prefilled, none is an error; with no terminal, several matches or no query is an error listing the matches (exit 2).
 - `mount c` path is quoted; Windows backslashes need no escaping in DOSBox. Binary lookup covers the macOS bundle path and Windows Program Files.
+
+## Added: the eXoIF and eXoDREAMM packs (user: "both if possible")
+
+These have no storage system; `play` reads their zips from the archive, `os/exo/eXoIF/eXo/eXoIF/*.zip` (2331) and `os/exo/eXoDREAMM/eXo/eXoDREAMM/*.zip` (62), listed through `inventory`. Picker systems: `if` and `dreamm`. Titles are the zip stems (no scrapes). Same library, copy-on-first-play and space check as the rest.
+
+- **if**: each zip has a folder per interpreter (`Lectrote/`, `WinFrotz/`, ... each with `launch.file` and the story file) or per old computer (`TI99/`, `BBC Micro/`, ...). Interpreter: Gargoyle (macOS `brew install --cask gargoyle`, Windows via its release; hint verified when building), run on the story file. Games whose story file Gargoyle can't play (the retro-computer ones; decided from the file extension, Gargoyle's supported list kept in `play/tools.py`) are greyed in the picker as "needs a retro-computer emulator". Saves go to the game's local folder (Gargoyle's `--save`/working directory, builder's call).
+- **dreamm**: the DREAMM emulator, which the pack's `utilDRM.zip` ships for Windows. First build step is a spike: confirm a DREAMM build exists for macOS and how a game is started from the command line. If macOS has none, `dreamm` is Windows-only and `play check` says so on a Mac. The `!DREAMMmetadata.zip` and `.part` files in `os/exo/eXoDREAMM/` mean `exo archive` must be rerun before DREAMM games are all listed; a `.part` is never listed (`s3.junk`).
