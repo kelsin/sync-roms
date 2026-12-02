@@ -1,0 +1,4 @@
+GameID                         Description                                                Full Path
+------------------------------ ---------------------------------------------------------- ---------------------------------------------------------
+sci:kq6                        King's Quest VI: Heir Today, Gone Tomorrow (CD/DOS/English) /games/kq6
+sci:kq6                        King's Quest VI: Heir Today, Gone Tomorrow (CD/Windows/English) /games/kq6
