@@ -18,8 +18,7 @@ def paths(layout_name: str, dest: str, stem: str, game_id: str) -> tuple[str, st
     """`(data folder, .scummvm file path)` of a game on a card."""
     if layout_name in ("esde", "emudeck"):
         folder = os.path.join(dest, stem + ".scummvm")
-        inner = game_id.partition(":")[2].lower() if layout_name == "emudeck" else stem
-        return folder, os.path.join(folder, (inner or stem) + ".scummvm")
+        return folder, os.path.join(folder, stem + ".scummvm")
     folder = os.path.join(dest, stem)
     if layout_name == "knulli":
         return folder, os.path.join(folder, stem + ".scummvm")

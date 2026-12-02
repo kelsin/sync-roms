@@ -3,7 +3,7 @@ Flatpak RetroArch, ES-DE's emulator per system, and Syncthing for RetroArch's sa
 import os
 import subprocess
 
-from . import android, android_settings, applied, dosbox_conf, frontend, steamos_syncthing, store, ui
+from . import android, android_settings, applied, dosbox_conf, frontend, scummvm_games, steamos_syncthing, store, ui
 
 RA_DIR = "~/.var/app/org.libretro.RetroArch/config/retroarch"
 RA_PROCESS = "org.libretro.RetroArch"
@@ -14,6 +14,10 @@ ESDE_PROCESS = "es-de"
 # github.com/dragoonDorise/EmuDeck, main at d181675e.
 EMUDECK_SETTINGS = ("~/.config/EmuDeck/settings.sh", "~/emudeck/settings.sh")
 SAVE_KEYS = ("savefile_directory", "savestate_directory")
+# ES-DE's label for the ScummVM libretro core: the scummvm system's first <command label="ScummVM"> in ES-DE's Linux
+# resources/systems/linux/es_systems.xml (gitlab.com/es-de/emulationstation-de, master). An unpacked game is
+# <Name>.scummvm/<Name>.scummvm, which the core runs; the standalone runs `scummvm %BASENAME%`, which needs the game id.
+SCUMMVM_LABEL = "ScummVM"
 EMUDECK_NOTE = ('EmuDeck sets dosbox_pure_conf back to "inside" when it updates: run `sync-roms config apply` again after '
                 "an EmuDeck update")
 
@@ -141,11 +145,14 @@ def _read_gamelist(path):
 
 
 def _esde_part(base, layout, systems):
-    """[(Entry, gamelist path, text or None, label, ES-DE folder)] for the wanted ES-DE folders the card has; [] with a warning when this
-    computer's ES-DE doesn't serve the card."""
+    """[(Entry, gamelist path, text or None, label, ES-DE folder)] for the wanted ES-DE folders the card has (the Syncthing
+    cores, and ScummVM's libretro core for the unpacked games); [] with a warning when this computer's ES-DE doesn't serve
+    the card."""
     roms = os.path.join(base, layout["roms_dir"])
     have = {s["folders"]["esde"] for s in systems if s.get("folders", {}).get("esde")}
-    wanted = [(f, label) for f, label in android_settings.esde_wanted(have) if os.path.isdir(os.path.join(roms, f))]
+    scummvm = [s["folders"]["esde"] for s in systems if s["bucket"] == scummvm_games.BUCKET and s.get("folders", {}).get("esde")]
+    wanted = [(f, label) for f, label in android_settings.esde_wanted(have) + [(f, SCUMMVM_LABEL) for f in scummvm]
+              if os.path.isdir(os.path.join(roms, f))]
     if not wanted:
         return []
     problem = frontend.emudeck_problem(base, roms)

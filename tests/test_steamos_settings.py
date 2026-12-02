@@ -157,6 +157,19 @@ class Apply(helpers.DataDir):
         self.assertEqual([os.stat(p).st_mtime_ns for p in mtimes], [1, 1])
         self.assertNotIn("sort_savefiles_enable", out)
 
+    def test_apply_sets_scummvms_libretro_core(self):
+        os.makedirs(os.path.join(self.roms, "scummvm"))
+        svm = os.path.join(self.esde, "gamelists", "scummvm", "gamelist.xml")
+        code, out, _ = self.run_apply(True)
+        self.assertEqual(code, 0)
+        self.assertIn("ES-DE/gamelists/scummvm/gamelist.xml", out)
+        self.assertFalse(os.path.exists(svm))
+        usersettings.save_settings({"syncthing": False})  # the unpacked games' shape needs the core, Syncthing or not
+        code, _, _ = self.run_apply(False)
+        self.assertEqual(code, 0)
+        self.assertIn("<label>ScummVM</label>", read(svm))
+        self.assertFalse(os.path.exists(os.path.join(self.esde, "gamelists", "snes", "gamelist.xml")))
+
     def test_apply_missing_cfg_skips(self):
         os.remove(self.cfg)
         code, _, err = self.run_apply(False)
