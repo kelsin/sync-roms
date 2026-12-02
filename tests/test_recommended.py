@@ -76,5 +76,34 @@ class Recommended(unittest.TestCase):
         self.assertEqual(got, base - {"nes"})
 
 
+class SystemGroups(unittest.TestCase):
+    def test_media_portable_and_generation_are_valid(self):
+        for s in SYSTEMS:
+            b = s["bucket"]
+            self.assertIn(s.get("media"), ("cartridge", "disc", "other"), b)
+            if "portable" in s:
+                self.assertIs(s["portable"], True, b)
+            if "generation" in s:
+                self.assertIsInstance(s["generation"], int, b)
+                self.assertNotIsInstance(s["generation"], bool, b)
+                self.assertIn(s["generation"], range(1, 10), b)
+
+    def test_kind_is_set_exactly_on_systems_without_a_generation(self):
+        for s in SYSTEMS:
+            b = s["bucket"]
+            if "generation" in s:
+                self.assertNotIn("kind", s, b)
+            else:
+                self.assertIn(s.get("kind"), ("arcade", "computer", "engine"), b)
+
+    def test_cd_systems_are_discs_and_dual_screen_ones_are_cartridges(self):
+        by = {s["bucket"]: s for s in SYSTEMS}
+        for b, s in by.items():
+            if (s.get("chd") or {}).get("mode") == "cd":
+                self.assertEqual(s["media"], "disc", b)
+        for b in store.repo_json("ratio-systems")["dual_screen"]:
+            self.assertEqual(by[b]["media"], "cartridge", b)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -17,7 +17,7 @@ from . import bezels, budget, cardedit, cardshare, collection_import, collection
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
-COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "games", "tags", "collections", "site", "themes", "download", "ports", "exo", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "storage", "config", "doctor", "guide", "check", "scrape", "refresh", "completion"}
+COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "games", "tags", "collections", "site", "themes", "download", "ports", "exo", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "storage", "config", "doctor", "guide", "check", "estimate", "scrape", "refresh", "completion"}
 SCRAPE_ACTIONS = ("match", "review", "missing", "art", "clean")
 LITERAL = frozenset()  # the values after `scrape match` that start with a dash: values, never options
 
@@ -1215,6 +1215,11 @@ def check_notices(repo_systems):
             + ", ".join(missing)] if missing else []
 
 
+def estimate_cmd(args):
+    from . import estimate_cmd as ec
+    return ec.estimate_cmd(args)
+
+
 def check_cmd(args):
     repo_systems = store.repo_json("systems")
     problems = check_data(bucket_lister() if args.bucket_keys else None, repo_systems)
@@ -2027,6 +2032,7 @@ def build_parser():
     p = sub.add_parser("refresh", allow_abbrev=False); common(p, card=False); p.add_argument("-f", "--full", action="store_true"); p.set_defaults(fn=refresh_cmd)
     p = sub.add_parser("doctor", allow_abbrev=False); common(p, card=False); p.add_argument("-F", "--fix", action="store_true"); p.set_defaults(fn=doctor_cmd)
     p = sub.add_parser("guide", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=guide_cmd)
+    p = sub.add_parser("estimate", allow_abbrev=False); common(p, card=False); p.add_argument("-l", "--layout"); p.add_argument("-j", "--json", action="store_true"); p.set_defaults(fn=estimate_cmd)
     p = sub.add_parser("check", allow_abbrev=False); common(p, card=False); p.add_argument("-b", "--bucket-keys", action="store_true"); p.set_defaults(fn=check_cmd)
     p = sub.add_parser("completion", allow_abbrev=False); common(p, card=False); p.add_argument("shell", choices=["bash", "zsh", "fish", "list"])
     p.add_argument("what", nargs="?"); p.set_defaults(fn=completion_cmd)

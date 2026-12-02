@@ -61,7 +61,7 @@ class Base(unittest.TestCase):
                       json.dumps({"Gamma.zip": {"genre": "Role-Playing"}}))
         helpers.touch(os.path.join(self.root, "ignored.json"), json.dumps({"dos": ["Ignored (1995).zip"]}))
         ignore.reset()
-        self.addCleanup(ignore.reset)
+        self.addCleanup(setattr, ignore, "_keys", frozenset())  # back to isolate's empty ignore list
         inventory.reset()
         self.enterContext(mock.patch.object(
             store, "repo_json", lambda name: MAPPING if name == "exo-tags" else []))
