@@ -24,7 +24,7 @@ class Apply(unittest.TestCase):
         self.addCleanup(quiet.close)
         self.shells, self.failed = [], []
         self.packages = f"package:{android_ps2.PACKAGE}\npackage:other"
-        self.dirs, self.files, self.listing = set(), set(), "memcards\n"
+        self.dirs, self.files = set(), set()
         self.srv = {"id": "X", "address": "dynamic", "folders": [], "ps2": "ps2-memcards"}
         for target, name, value in ((spruce_syncthing, "enabled", lambda: True),
                                     (spruce_syncthing, "server", lambda: self.srv),
@@ -46,8 +46,6 @@ class Apply(unittest.TestCase):
             path = words[-1]
             found = self.dirs if "test -d" in words[2] else self.files
             return "y\n" if path in found else "n\n"
-        if words[0] == "ls" and words[-1] == "/storage/V/PS2":
-            return self.listing
         return ""
 
     def run_apply(self, dry_run=False):
@@ -88,18 +86,6 @@ class Apply(unittest.TestCase):
         with mock.patch.object(android_ps2, "plays_ps2", lambda card: False):
             self.assertIsNone(self.run_apply())
         self.assertEqual(self.shells, [])
-
-    def test_reminder_only_while_ps2_holds_just_memcards(self):
-        self.listing = "memcards\n"
-        self.run_apply()
-        self.assertIn("set the data folder to Custom → /storage/V/PS2", self.out.getvalue())
-        self.assertIn("not a file card named mcd001.ps2", self.out.getvalue())
-        self.assertIn("mcd002.ps2", self.out.getvalue())
-        self.out.truncate(0)
-        self.out.seek(0)
-        self.listing = "memcards\nsstates\n"
-        self.run_apply()
-        self.assertNotIn("set the data folder", self.out.getvalue())
 
     def test_adb_error_fails(self):
         with mock.patch.object(adb, "shell", side_effect=adb.AdbError("gone")):

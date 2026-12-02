@@ -53,11 +53,6 @@ def apply(serial, target, dry_run, failed):
             if not dry_run:
                 adb.shell(serial, "mkdir", "-p", card)
         applied.show(entries, dry_run)
-        root = ps2_root(target.volume)
-        if adb.shell(serial, "ls", "-A", root, check=False).split() == [path.rpartition("/")[2]]:
-            print(f"📱 In ARMSX2's setup, set the data folder to Custom → {root} (copy an existing memcards/ there first; "
-                  "copy other memory cards into it, but not a file card named mcd001.ps2: slot 1 stays the folder card "
-                  "sync-roms made. Slot 2, mcd002.ps2, is a normal file card and syncs whole, the newest copy winning)")
         return path
     except (adb.AdbError, OSError, ValueError) as e:
         ui.warn(f"{WHERE}: {e}")
