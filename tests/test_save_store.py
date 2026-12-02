@@ -82,6 +82,19 @@ class SaveStoreTest(helpers.StorageDir):
             self.assertEqual(f.read(), b"old")
         self.assertFalse([k for k in self.keys() if "20261202" in k])
 
+    def test_failed_stash_json_write_keeps_a_valid_stash(self):
+        self.write(entries=[self.entry(data=b"old")])
+        rt = s3.put_text
+
+        def landed_then_failed(key, text):
+            rt(key, text)
+            raise OSError("timeout")
+        with mock.patch.object(s3, "put_text", landed_then_failed), self.assertRaises(OSError):
+            self.write(now=T2)
+        (stash,) = save_store.stashes("kelsin")
+        self.assertEqual(stash["stamp"], "20261202-090005")
+        self.assertTrue(os.path.isdir(save_store.fetch(stash)))
+
     def test_stash_json_written_last(self):
         order = []
         rf, rt = s3.put_file, s3.put_text
@@ -136,6 +149,14 @@ class SaveStoreTest(helpers.StorageDir):
         self.assertEqual(new, "saves/kelsin/gb/G/C/")
         self.assertEqual(self.keys(), [new + "20261201-151800/retroarch/G.srm", new + "stash.json"])
         self.assertEqual(save_store.stashes("kelsin")[0]["system"], "gb")
+
+    def test_move_refuses_a_taken_destination(self):
+        for system in ("gba", "gb"):
+            quiet(save_store.write, "kelsin", system, "G", "C", "esde",
+                  [self.entry(rel="G.srm") | {"emulator": "retroarch"}], T1)
+        stash = next(s for s in save_store.stashes("kelsin") if s["system"] == "gba")
+        with self.assertRaises(ValueError):
+            quiet(save_store.move, stash, "gb")
 
     def test_delete_removes_card_folder(self):
         self.write("RGCUBE")

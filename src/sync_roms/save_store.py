@@ -60,14 +60,16 @@ def write(user, system, game, card, layout, entries, now, dry_run=False):
         for key, path in uploads:
             s3.put_file(key, path)
             done.append(key)
-        s3.put_text(folder + "stash.json", _text(meta))
     except BaseException:
         with contextlib.suppress(*s3.ERRORS):
             s3.delete_keys([k for k in done if k not in old])  # the new stamp's partial files; the old stash is whole
         raise
+    # a failed stash.json write leaves the new files: it may have landed, and then it names them
+    s3.put_text(folder + "stash.json", _text(meta))
     stale = sorted(old - {k for k, _ in uploads} - {folder + "stash.json"})
     if stale:
-        s3.delete_keys(stale)
+        for e in s3.delete_keys(stale):
+            ui.warn(f"couldn't delete {e.get('Key')}: {e.get('Message')}")
     return folder
 
 
@@ -152,6 +154,9 @@ def move(stash, system, dry_run=False):
     new = f"{ROOT}/{user}/{system}/{rest.partition('/')[2]}"
     if dry_run:
         return new
+    inventory.relist(new)
+    if inventory.files(new, sizes=False):
+        raise ValueError(f"{new} already holds files")
     inventory.relist(stash["key"])
     old = sorted(inventory.files(stash["key"], sizes=False))
     tmp = os.path.join(store.cache_dir(), ROOT, ".move")
