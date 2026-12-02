@@ -51,6 +51,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "prepare": ("[DIR]", "unzip archives and convert disc images to verified .chd"),
     "install": ("", "brew install the 7z, unar and chdman that `prepare` needs"),
     "cache": ("[update [--full]]", "show the storage cache every command reads file lists and sizes from, or update it"),
+    "storage": ("clean", "delete macOS's ._ and .DS_Store files from storage"),
     "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST", "show the effective settings and where each comes from, or change one"),
     "guide": ("", "open the device setup guide (steps to finish a device by hand) in a browser"),
     "doctor": ("", "check the AWS profile, storage access, tools and your data files"),
@@ -700,6 +701,18 @@ TOPICS = {
   With no cache for the storage in use, the first command that reads storage offers to build it.
   Saying no is remembered (storage_cache_declined in settings.json), and commands then list storage
   each run.
+""",
+    "storage": """
+  sync-roms storage clean [--dry-run] [--yes]
+
+  Delete the files macOS leaves in storage (a share mounted on a Mac, or files copied from one):
+  ._ AppleDouble files and .DS_Store. sync-roms never lists, caches or syncs them. It reads
+  storage itself (one listing of a bucket, or a parallel walk of a folder that skips .Trashes,
+  .Spotlight-V100 and .fseventsd), never the cache, and never touches .part files.
+
+  It lists a few of them and asks once (default yes). --yes deletes without asking, and without
+  a terminal it exits 2 unless --yes is given. --dry-run lists them all and deletes nothing.
+  Exits 1 when any delete failed, 3 when storage can't be read.
 """,
     "refresh": """
   sync-roms refresh

@@ -207,6 +207,7 @@ Every mode is a command (plain `sync-roms [CARD]` syncs a card). A command's ali
 | `prepare [DIR]` | [unzip and convert disc images](#preparing-disc-images-prepare) to CHD, xiso or zar | |
 | `install` | `brew install` whichever of 7z (`sevenzip`), unar and chdman (`rom-tools`) are missing, and say how to build extract-xiso and iso2zar | |
 | `cache [update [--full]]` | show the [storage cache](#storage-cache-cache), or read all of storage into it | |
+| `storage clean` | [delete macOS's `._` and `.DS_Store` files](#cleaning-macos-files-from-storage-storage-clean) from storage | |
 | `config show\|path` / `config set NAME VALUE` / `config unset NAME` / `config apply [CARD]` / `config push USER@HOST` | effective [settings](#settings-config) and where each came from, or the data folder's path; change or remove a setting; apply the saved settings to a spruce, Knulli or EmuDeck card or an Android device; copy the settings and collections to a SteamOS device over SSH | |
 | `refresh` | run `cache update`, `scrape --all --yes`, `scrape clean --yes`, `collections retitle` and `scrape art --for both` and `site update` in order, stopping at the first failure | |
 | `guide` | open the device setup guide in a browser | |
@@ -223,7 +224,7 @@ For every command they make sense with:
 | Flag | Description |
 | --- | --- |
 | `-n`, `--dry-run` | Show what would be done (a sync: what would be downloaded, with total sizes) and change nothing. Commands that only read (`diff`, `check`, `doctor`, `guide`, `cache`, `refresh`, `config` (except `config apply` and `config push`, which list what they would set), `completion`, `themes pick`/`build`/`palettes`, `games list`/`export`) or can't honor it (`edit`, `scrape review`, `scrape missing`, ...) refuse it with exit 2 |
-| `-y`, `--yes` | Answer prompts with their default. It is the confirmation of `upload` (overwrites), `scrape clean`, `prepare` (removes the originals), `cards clean`, `cards layout`, `cards install` (deletes the card's other files), `cards delete`, `cards export` (overwrites FILE), `saves manage` (deletes the picked stashes), `themes publish` (stale theme files), `download pico8` and `scrape match` (`upload`, `prepare`, `scrape clean`, `cards install`, `cards export`, `themes publish`, `download pico8` and `scrape match` ask otherwise, `scrape clean` with default no and the others with default yes, and exit 2 without a terminal) |
+| `-y`, `--yes` | Answer prompts with their default. It is the confirmation of `upload` (overwrites), `scrape clean`, `storage clean`, `prepare` (removes the originals), `cards clean`, `cards layout`, `cards install` (deletes the card's other files), `cards delete`, `cards export` (overwrites FILE), `saves manage` (deletes the picked stashes), `themes publish` (stale theme files), `download pico8` and `scrape match` (`upload`, `prepare`, `scrape clean`, `storage clean`, `cards install`, `cards export`, `themes publish`, `download pico8` and `scrape match` ask otherwise, `scrape clean` with default no and the others with default yes, and exit 2 without a terminal) |
 | `--json` | `devices`, `layouts`, `games list`, `cards list`, `diff` and `sync --dry-run`: one JSON document on stdout, nothing else (pass `--device`/`--layout` so no picker is needed; `diff` also needs `--system ID` unless the folder is named after a system) |
 | `--quiet` | Print only errors (failed files and a sync's failure count included, and `check`'s problems), warnings and `--json` data, all on stderr except the JSON; commands whose whole output is the answer (`doctor`, `config show`, `cache`, `cards list`, `games list`, ...) still print it; prompts are asked on stderr |
 | `--verbose` | Also print the effective settings and where each came from, on stderr |
@@ -656,6 +657,10 @@ Ignores are written when the review ends, by `q`, Ctrl-C or the last ROM, to `ig
 ## Cleaning scraped data (`scrape clean`)
 
 `sync-roms scrape clean` needs no folder. It compares storage's `scrapes/` media and `metadata.json` entries with every ROM file in storage's system folders (not only the games listed on your cards), lists what no longer matches (including whole systems with no folder in storage), and after you confirm (default no; `--yes` deletes without asking, and without a terminal it exits 2 unless `--yes`) deletes the media and rewrites the metadata files. `--dry-run` only lists.
+
+## Cleaning macOS files from storage (`storage clean`)
+
+`sync-roms storage clean` deletes the files macOS leaves in storage (a share mounted on a Mac, or files copied from one): `._` AppleDouble files and `.DS_Store`. sync-roms never lists, caches or syncs them, so it reads storage itself: one listing of a bucket, or a walk of a folder that lists many folders at once (a network share answers each listing slowly), skipping `.Trashes`, `.Spotlight-V100` and `.fseventsd`. `.part` files (another machine's upload in flight) are never touched. It shows how many there are and a few of them, then asks `Delete N macOS file(s) from <storage>?` (default yes; `--yes` deletes without asking, and without a terminal it exits 2 unless `--yes`). `--dry-run` lists them all and deletes nothing. It exits 1 when any delete failed and 3 when storage can't be read.
 
 ## Storage cache (`cache`)
 
