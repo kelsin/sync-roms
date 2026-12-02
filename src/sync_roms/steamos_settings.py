@@ -151,7 +151,7 @@ def _esde_part(base, layout, systems):
     roms = os.path.join(base, layout["roms_dir"])
     have = {s["folders"]["esde"] for s in systems if s.get("folders", {}).get("esde")}
     scummvm = [s["folders"]["esde"] for s in systems if s["bucket"] == scummvm_games.BUCKET and s.get("folders", {}).get("esde")]
-    wanted = [(f, label) for f, label in android_settings.esde_wanted(have) + [(f, SCUMMVM_LABEL) for f in scummvm]
+    wanted = [(f, label) for f, label in android_settings.esde_wanted(have, platform="steamos") + [(f, SCUMMVM_LABEL) for f in scummvm]
               if os.path.isdir(os.path.join(roms, f))]
     if not wanted:
         return []

@@ -3,14 +3,15 @@ import contextlib
 import os
 import shutil
 import stat
+import sys
 import threading
 import time
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from botocore.exceptions import BotoCoreError, ClientError, ProfileNotFound
 
-from . import runtime, ui
+from . import clean, runtime, ui
 
 
 def safe_join(base, rel):
@@ -39,22 +40,27 @@ def _on_disk(base, rel):
     return os.path.join(_on_disk(base, head), tail) if head else path
 
 
-JUNK_NAMES = {".DS_Store"}  # macOS Finder litter: never listed, cached, synced or scraped
+JUNK_NAMES = {".DS_Store"}  # macOS Finder litter, like ._ AppleDouble files: never listed, cached, synced or scraped
+
+
+def litter(name):
+    """Whether a file name is macOS litter: a ._ AppleDouble file or a JUNK_NAMES name, never a .part file (a write in
+    flight)."""
+    return (name.startswith("._") or name in JUNK_NAMES) and not name.endswith(".part")
 
 
 def junk(key):
-    """Whether a storage key or local path names OS litter, or one of sync-roms's own .part files, that sync-roms never
-    treats as a file."""
+    """Whether a storage key or local path names OS litter (._ AppleDouble files, JUNK_NAMES), or one of sync-roms's
+    own .part files, that sync-roms never treats as a file."""
     name = key.replace("\\", "/").rsplit("/", 1)[-1]
-    return name in JUNK_NAMES or name.endswith(".part")
+    return litter(name) or name.endswith(".part")
 
 
-def mirror_sizes(root, prefix="", sizes=True, parts=False):
+def folder_sizes(root, prefix="", sizes=True):
     """{key: size} of the files under root whose key starts with prefix (a folder, ending in /).
-    Without sizes the values are None: a network share answers a name listing fast but each size is a round trip.
-    parts keeps .part files in, for the mirror to delete its own leftovers."""
+    Without sizes the values are None: a network share answers a name listing fast but each size is a round trip."""
     paths = [os.path.join(folder, name) for folder, _, files in os.walk(os.path.join(root, prefix)) for name in files
-             if not junk(name) or (parts and name.endswith(".part"))]
+             if not junk(name)]
     keys = [os.path.relpath(path, root).replace(os.sep, "/") for path in paths]
     if not sizes:
         return dict.fromkeys(keys)
@@ -105,11 +111,6 @@ def root_problem():
     return None
 
 
-def read_root():
-    """The folder reads come from (the local mirror, else the storage folder), or None when they come from storage."""
-    return runtime._mirror_root or runtime.ROOT
-
-
 def location():
     return runtime.ROOT or f"s3://{runtime.BUCKET}"
 
@@ -158,23 +159,104 @@ def write_file(key, write):
 
 def read_range(key, start, end):
     """Bytes start..end-1 of an object."""
-    if read_root():
-        with open(safe_join(read_root(), key), "rb") as f:
+    if runtime.ROOT:
+        with open(safe_join(runtime.ROOT, key), "rb") as f:
             f.seek(start)
             return f.read(end - start)
     return s3_client().get_object(Bucket=runtime.BUCKET, Key=key, Range=f"bytes={start}-{end - 1}")["Body"].read()
 
 
 def list_sizes(prefix, sizes=True):
-    if read_root():
-        return mirror_sizes(read_root(), prefix, sizes)
+    if runtime.ROOT:
+        return folder_sizes(runtime.ROOT, prefix, sizes)
     return list_bucket(prefix)
 
 
 def list_bucket(prefix):
-    """{key: size} of the bucket's objects whose key starts with prefix, whatever mirror reads come from."""
+    """{key: size} of the bucket's objects whose key starts with prefix."""
     pages = s3_client().get_paginator("list_objects_v2").paginate(Bucket=runtime.BUCKET, Prefix=prefix)
     return {o["Key"]: o["Size"] for page in pages for o in page.get("Contents", [])}
+
+
+class _Ticker:
+    """A progress line redrawn at most every ui.POLL seconds on a terminal, or printed every ui.PLAIN_INTERVAL seconds
+    on a pipe, as clean.delete_appledouble shows its walk."""
+
+    def __init__(self):
+        self.tty = sys.stdout.isatty()
+        self.last = time.monotonic()
+        self.drawn = False
+
+    def __call__(self, line, plain):
+        now = time.monotonic()
+        if now - self.last < (ui.POLL if self.tty else ui.PLAIN_INTERVAL):
+            return
+        self.last = now
+        if self.tty:
+            sys.stdout.write("\r\033[J" + ui.cut_cells(line, shutil.get_terminal_size().columns - 1))  # never wraps, so \r redraws it
+            sys.stdout.flush()
+            self.drawn = True
+        else:
+            print(plain)
+
+    def done(self):
+        if self.drawn:
+            sys.stdout.write("\r\033[J")
+            sys.stdout.flush()
+
+
+def _scan_litter(path):
+    """([subfolder paths], [litter file paths]) of one storage folder, leaving out symlinked folders and the folders
+    macOS keeps for itself."""
+    folders, found = [], []
+    with os.scandir(path) as entries:
+        for e in entries:
+            if e.is_dir(follow_symlinks=False):
+                if e.name not in clean.SKIPPED_FOLDERS:
+                    folders.append(e.path)
+            elif litter(e.name):
+                found.append(e.path)
+    return folders, found
+
+
+def list_litter():
+    """Sorted keys of the macOS litter files (litter) in all of storage, read from storage itself, never the cache
+    (which leaves them out). A folder is walked in parallel, since each listing is a round trip on a network share, and
+    a listing error raises; a bucket is one listing."""
+    tick, found = _Ticker(), []
+    try:
+        if not runtime.ROOT:
+            listed = 0
+            for page in s3_client().get_paginator("list_objects_v2").paginate(Bucket=runtime.BUCKET):
+                for o in page.get("Contents", []):
+                    listed += 1
+                    if litter(o["Key"].rsplit("/", 1)[-1]):
+                        found.append(o["Key"])
+                tick(f"  🧼 {listed:,} files listed · {len(found):,} macOS files",
+                     f"progress: {listed} files listed, {len(found)} macOS file(s) found")
+            return sorted(found)
+        check_root()
+        root = runtime.ROOT
+        folders = 0
+        with ThreadPoolExecutor(STAT_WORKERS) as ex:
+            pending = {ex.submit(_scan_litter, root): root}
+            try:
+                while pending:
+                    done, _ = wait(pending, timeout=ui.POLL, return_when=FIRST_COMPLETED)
+                    for f in done:
+                        folder = pending.pop(f)
+                        subfolders, files = f.result()
+                        folders += 1
+                        found += files
+                        pending.update((ex.submit(_scan_litter, p), p) for p in subfolders)
+                        tick(f"  🧼 {folders:,} folders · {len(found):,} macOS files · {os.path.relpath(folder, root)}",
+                             f"progress: {folders} folders checked, {len(found)} macOS file(s) found")
+            finally:
+                for f in pending:  # after an error: stop the listings still queued
+                    f.cancel()
+        return sorted(os.path.relpath(p, root).replace(os.sep, "/") for p in found)
+    finally:
+        tick.done()
 
 
 def list_folders():
@@ -187,10 +269,10 @@ def list_folders():
 
 
 def stat_sizes(keys):
-    """{key: size} of the keys that exist as files in the read folder, checked in parallel (one stat each, no folder walk);
-    with no read folder, one bucket listing per system folder."""
+    """{key: size} of the keys that exist as files in the storage folder, checked in parallel (one stat each, no folder walk);
+    in a bucket, one listing per system folder."""
     keys = list(keys)
-    if not read_root():
+    if not runtime.ROOT:
         wanted = set(keys)
         listed = {}
         for folder in sorted({k.split("/", 1)[0] for k in wanted}):
@@ -198,7 +280,7 @@ def stat_sizes(keys):
         return {k: n for k, n in listed.items() if k in wanted and not k.endswith("/")}
     def size(key):
         try:
-            st = os.stat(safe_join(read_root(), key))
+            st = os.stat(safe_join(runtime.ROOT, key))
         except (OSError, ValueError):
             return None
         return st.st_size if stat.S_ISREG(st.st_mode) else None
@@ -216,7 +298,7 @@ def s3_client(profile=None, connections=None):
     key = profile if connections is None else (profile, connections)
     connections = connections or runtime.WORKERS * DOWNLOAD_PARTS
     if key not in _s3:
-        import boto3  # slow to import, and a folder or a mirror never needs it
+        import boto3  # slow to import, and a folder never needs it
         from botocore.config import Config
         try:
             session = boto3.Session(profile_name=profile)
@@ -331,11 +413,10 @@ def _download_known(key, f, known, callback, wrote):
     return False
 
 
-def download(job, callback=None, wrote=None, storage=False):
-    """callback(bytes) is called as data arrives, wrote(bytes) as it is written to disk. storage reads storage itself,
-    past the mirror, without switching the mirror off for the other threads (mirroring.storage_reads does)."""
+def download(job, callback=None, wrote=None):
+    """callback(bytes) is called as data arrives, wrote(bytes) as it is written to disk."""
     key, path, size = job
-    root = runtime.ROOT if storage else read_root()
+    root = runtime.ROOT
     os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
         if root:
@@ -364,18 +445,17 @@ def download(job, callback=None, wrote=None, storage=False):
 
 
 def get_text(key):
-    """A storage file's text, through the local mirror when a sync has one (see shared.read for storage itself)."""
-    if read_root():
-        with open(safe_join(read_root(), key), encoding="utf-8") as f:
+    """A storage file's text."""
+    if runtime.ROOT:
+        with open(safe_join(runtime.ROOT, key), encoding="utf-8") as f:
             return f.read()
     return s3_client().get_object(Bucket=runtime.BUCKET, Key=key)["Body"].read().decode("utf-8")
 
 
-def get_bytes(key, storage=False):
-    """A storage file's bytes, through the local mirror when a sync has one (storage: from storage itself, as in download)."""
-    root = runtime.ROOT if storage else read_root()
-    if root:
-        with open(safe_join(root, key), "rb") as f:
+def get_bytes(key):
+    """A storage file's bytes."""
+    if runtime.ROOT:
+        with open(safe_join(runtime.ROOT, key), "rb") as f:
             return f.read()
     return s3_client().get_object(Bucket=runtime.BUCKET, Key=key)["Body"].read()
 
@@ -412,7 +492,7 @@ def list_with_etags(prefix):
     """{path under prefix: (size, etag)}. A folder has no ETags: its tag is "-" (like a multipart upload's has one), so the
     same path and size count as the same file and the rest is matched by content."""
     if runtime.ROOT:
-        return {k[len(prefix):]: (size, "-") for k, size in mirror_sizes(runtime.ROOT, prefix).items()}
+        return {k[len(prefix):]: (size, "-") for k, size in folder_sizes(runtime.ROOT, prefix).items()}
     pages = s3_client().get_paginator("list_objects_v2").paginate(Bucket=runtime.BUCKET, Prefix=prefix)
     return {o["Key"][len(prefix):]: (o["Size"], o["ETag"]) for page in pages for o in page.get("Contents", [])
             if not o["Key"].endswith("/")}
@@ -559,8 +639,9 @@ def _remove(key):
         return str(e)
 
 
-def delete_keys(keys):
-    """Delete storage objects (or storage folder files) in batches of 1000. Returns the errors reported."""
+def delete_keys(keys, deleted=None):
+    """Delete storage objects (or storage folder files) in batches of 1000. Returns the errors reported. deleted, a list,
+    gets each batch's deleted keys as it goes, so a caller still knows them when a later batch raises."""
     from . import inventory
     errors = []
     for i in range(0, len(keys), 1000):
@@ -570,13 +651,19 @@ def delete_keys(keys):
             with ThreadPoolExecutor(STAT_WORKERS) as ex:  # each unlink is a round trip on a network share
                 results = list(zip(batch, ex.map(_remove, batch)))
             errors += [{"Key": k, "Message": m} for k, m in results if m is not None]
-            inventory.removed([k for k, m in results if m is None], before)
+            gone = [k for k, m in results if m is None]
+            inventory.removed(gone, before)
+            if deleted is not None:
+                deleted += gone
             print(ui.dim(f"  deleted {min(i + 1000, len(keys))}/{len(keys)}"))
             continue
         out = s3_client(runtime.WRITE_PROFILE).delete_objects(
             Bucket=runtime.BUCKET, Delete={"Objects": [{"Key": k} for k in batch], "Quiet": True})
         failed = out.get("Errors", [])
         errors += failed
-        inventory.removed(set(batch) - {e.get("Key") for e in failed})
+        failed_keys = {e.get("Key") for e in failed}
+        inventory.removed(set(batch) - failed_keys)
+        if deleted is not None:
+            deleted += [k for k in batch if k not in failed_keys]
         print(ui.dim(f"  deleted {min(i + 1000, len(keys))}/{len(keys)}"))
     return errors

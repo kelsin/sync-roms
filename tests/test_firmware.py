@@ -92,16 +92,20 @@ class ChooseCardSetupTest(unittest.TestCase):
             self.assertTrue(cli.choose_card_setup(args, tmp, "c", manifest, saved))
             return sorted(os.listdir(tmp))
 
-    def test_android_card_gets_psp_and_ps2_folders(self):
+    def test_android_card_gets_emulator_data_folders(self):
         names = self.setup_dirs({"device": "full", "layout": "esde"})
         self.assertIn("PSP", names)
         self.assertIn("PS2", names)
+        self.assertIn("3DS", names)
+        self.assertIn("NDS", names)
 
     def test_guest_android_card_gets_neither(self):
         for names in (self.setup_dirs({"device": "full", "layout": "esde", "guest": True}),
                       self.setup_dirs({"device": "full", "layout": "esde"}, guest=True)):
             self.assertNotIn("PSP", names)
             self.assertNotIn("PS2", names)
+            self.assertNotIn("3DS", names)
+            self.assertNotIn("NDS", names)
 
 
 class PrepareDirsTest(unittest.TestCase):
@@ -146,8 +150,8 @@ class PrepareDirsTest(unittest.TestCase):
         self.assertIn(os.path.join(tmp, "PS2"), out.getvalue())
 
     def test_card_dirs(self):
-        self.assertEqual(android.card_dirs("anbernic-rg-cube", "esde", False), ("PSP", "PS2"))
-        self.assertEqual(android.card_dirs("full", "esde", False), ("PSP", "PS2"))
+        self.assertEqual(android.card_dirs("anbernic-rg-cube", "esde", False), ("PSP", "PS2", "3DS", "NDS"))
+        self.assertEqual(android.card_dirs("full", "esde", False), ("PSP", "PS2", "3DS", "NDS"))
         self.assertEqual(android.card_dirs("anbernic-rg-cube", "esde", True), ())
         self.assertEqual(android.card_dirs("windows-pc", "esde", False), ())
         self.assertEqual(android.card_dirs("anbernic-rg-cube", "knulli", False), ())

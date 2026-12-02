@@ -10,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 from helpers import touch  # noqa: E402
-from sync_roms import mirroring, scrape_files, scrape_plan, store, ui  # noqa: E402
+from sync_roms import scrape_files, scrape_plan, store, ui  # noqa: E402
 
 GBA = {"name": "Game Boy Advance", "bucket": "gba",
        "folders": {"esde": "gba", "muos": "gba"}, "muos_catalogue": "Nintendo Game Boy Advance"}
@@ -467,95 +467,6 @@ class EsdeExtrasSyncTest(unittest.TestCase):
                                                      lambda s: os.path.join(base, "ROMs", "gba"), os.path.join(base, "ES-DE"),
                                                      lambda p: True, base)
                 self.assertEqual((plan["jobs"], dict(plan["gamelists"]), plan["writes"]), ([], {}, []))
-
-    def test_mirror_wanted_skips_scrapes_esde_but_keeps_onion_themes(self):
-        listings = {"BIOS/": {"BIOS/gba_bios.bin": 1}, "os/onion/Themes/": {"os/onion/Themes/t/a.png": 2},
-                    "scrapes/esde/": {"scrapes/esde/themes/t/theme.xml": 3},
-                    "os/drivers/": {"os/drivers/a.zip": 6, "os/drivers/a.tag": 7},
-                    "gba/": {"gba/A.zip": 4}, "scrapes/gba/": {"scrapes/gba/covers/A.png": 5}}
-        manifest = {"systems": [{"bucket": "gba", "games": [{"bucket": "gba/A.zip"}], "bios": {"files": ["gba_bios.bin"]}}]}
-        with mock.patch.object(mirroring.s3, "read_root", return_value=None), \
-                mock.patch.object(mirroring.s3, "list_sizes", side_effect=lambda p, sizes=True: listings.get(p, {})) as ls:
-            wanted = mirroring.mirror_wanted(manifest)
-        self.assertEqual(wanted, {"gba/A.zip": 4, "scrapes/gba/covers/A.png": 5, "BIOS/gba_bios.bin": 1,
-                                  "os/onion/Themes/t/a.png": 2, "os/drivers/a.zip": 6, "os/drivers/a.tag": 7})
-        self.assertNotIn("scrapes/esde/", [c.args[0] for c in ls.call_args_list])
-
-    def test_mirror_wants_the_confs_of_picked_dos_games(self):
-        listings = {"dos/": {"dos/A (1990).zip": 1, "dos/B (1991).zip": 2},
-                    "os/dosbox/conf/": {"os/dosbox/conf/A (1990).conf": 3, "os/dosbox/conf/B (1991).conf": 4}}
-        manifest = {"systems": [{"bucket": "dos", "games": [{"bucket": "dos/A (1990).zip"}], "bios": {"files": []}}]}
-        with mock.patch.object(mirroring.s3, "read_root", return_value=None), \
-                mock.patch.object(mirroring.s3, "list_sizes", side_effect=lambda p, sizes=True: listings.get(p, {})):
-            wanted = mirroring.mirror_wanted(manifest)
-        self.assertEqual(wanted.get("os/dosbox/conf/A (1990).conf"), 3)
-        self.assertNotIn("os/dosbox/conf/B (1991).conf", wanted)
-
-    def test_mirror_wanted_includes_the_newest_surprise_app_zip(self):
-        listings = {"os/onion/": {"os/onion/Surprise-v0.2.0.zip": 8, "os/onion/Surprise-v0.10.0.zip": 9,
-                                  "os/onion/Surprise-eadef4e.zip": 1, "os/onion/Themes/t/a.png": 2}}
-        manifest = {"systems": []}
-        with mock.patch.object(mirroring.s3, "read_root", return_value=None), \
-                mock.patch.object(mirroring.s3, "list_sizes", side_effect=lambda p, sizes=True: listings.get(p, {})):
-            wanted = mirroring.mirror_wanted(manifest)
-        self.assertEqual(wanted, {"os/onion/Surprise-v0.10.0.zip": 9})
-
-    def test_mirror_wanted_includes_the_newest_spruceos_7z(self):
-        listings = {"os/spruceos/": {"os/spruceos/spruceV4.5.6.7z": 1, "os/spruceos/spruceV4.6.0.7z": 2,
-                                     "os/spruceos/spruceOTA-v4.5.6-to-v4.6.0.7z": 3}}
-        with mock.patch.object(mirroring.s3, "read_root", return_value=None), \
-                mock.patch.object(mirroring.s3, "list_sizes", side_effect=lambda p, sizes=True: listings.get(p, {})):
-            wanted = mirroring.mirror_wanted({"systems": []})
-        self.assertEqual(wanted, {"os/spruceos/spruceV4.6.0.7z": 2})
-
-    def test_mirror_keeps_runtimes_and_gamedata_for_cards_ports(self):
-        meta = {"a.zip": {"portmaster": {"folder": "a", "runtime": ["rt1", 5, None]}},
-                "b.zip": {"portmaster": {"folder": "b", "rtr": True, "runtime": []}}}
-        listings = {"ports/": {"ports/a.zip": 1, "ports/b.zip": 2, "ports/c.zip": 3},
-                    "os/portmaster/runtimes/": {"os/portmaster/runtimes/rt1.squashfs": 4, "os/portmaster/runtimes/rt2.squashfs": 5},
-                    "os/portmaster/gamedata/": {"os/portmaster/gamedata/a/d.dat": 6, "os/portmaster/gamedata/b/d.dat": 7,
-                                                "os/portmaster/gamedata/x/d.dat": 8, "os/portmaster/gamedata/y/d.dat": 9}}
-        manifest = {"systems": [{"bucket": "ports", "games": [{"bucket": "ports/a.zip"}, {"bucket": "ports/b.zip"}],
-                                 "bios": {"files": []}}]}
-        with mock.patch.object(mirroring.s3, "read_root", return_value=None), \
-                mock.patch.object(mirroring.s3, "list_sizes", side_effect=lambda p, sizes=True: listings.get(p, {})), \
-                mock.patch.object(mirroring.scrape_plan, "load_metadata", return_value=meta), \
-                mock.patch.object(mirroring.store, "load_cards", return_value={"c": {"portmaster_ports": ["x"]}}):
-            wanted = mirroring.mirror_wanted(manifest)
-        self.assertEqual({k: v for k, v in wanted.items() if k.startswith("os/portmaster/")},
-                         {"os/portmaster/runtimes/rt1.squashfs": 4, "os/portmaster/gamedata/a/d.dat": 6,
-                          "os/portmaster/gamedata/x/d.dat": 8})
-
-    def test_mirror_wants_listed_and_current_themes(self):
-        pre = "os/spruceos/themes/"
-        listing = {pre + "A/config.json": 1, pre + "A/x.png": 2, pre + "B/config.json": 3, pre + "C/config.json": 4,
-                   pre + "D/config.json": 5, pre + "A/": 0}
-        with mock.patch.object(mirroring.s3, "read_root", return_value=None), \
-                mock.patch.object(mirroring.s3, "list_sizes", side_effect=lambda p, sizes=True: listing if p == pre else {}), \
-                mock.patch.object(mirroring.spruce_themes, "default_list", return_value=["A"]), \
-                mock.patch.object(mirroring.store, "load_cards", return_value={"c": {"spruce_theme": "C"}, "d": "x"}):
-            wanted = mirroring.mirror_wanted({"systems": []})
-        self.assertEqual(wanted, {pre + "A/config.json": 1, pre + "A/x.png": 2, pre + "C/config.json": 4})
-
-    def test_mirror_wanted_includes_the_android_apks(self):
-        listings = {"os/android/APKs/": {"os/android/APKs/": 0, "os/android/APKs/obtainium.json": 1, "os/android/APKs/ES-DE.apk": 2,
-                                         "os/android/APKs/RAOfflineProxy-v3.1.0.apk": 3}}
-        with mock.patch.object(mirroring.s3, "read_root", return_value=None), \
-                mock.patch.object(mirroring.s3, "list_sizes", side_effect=lambda p, sizes=True: listings.get(p, {})):
-            wanted = mirroring.mirror_wanted({"systems": []})
-        self.assertEqual(wanted, {"os/android/APKs/obtainium.json": 1, "os/android/APKs/ES-DE.apk": 2,
-                                  "os/android/APKs/RAOfflineProxy-v3.1.0.apk": 3})
-
-    def test_mirror_wanted_includes_the_newest_raofflineproxy_file_of_each_layout(self):
-        listings = {"os/allium/": {"os/allium/RAOfflineProxy-Allium-v3.9.0.zip": 1, "os/allium/RAOfflineProxy-Allium-v3.10.0.zip": 2},
-                    "os/muOS/": {"os/muOS/RAOfflineProxy-muOS-v3.1.0.muxapp": 3, "os/muOS/muos.img.gz": 9},
-                    "os/knulli/": {"os/knulli/RAOfflineProxy-Knulli-v3.1.0-Install.sh": 4, "os/knulli/knulli.img.gz": 9},
-                    "os/onion/": {"os/onion/RAOfflineProxy-Onion-v3.1.0.zip": 5}}
-        with mock.patch.object(mirroring.s3, "read_root", return_value=None), \
-                mock.patch.object(mirroring.s3, "list_sizes", side_effect=lambda p, sizes=True: listings.get(p, {})):
-            wanted = mirroring.mirror_wanted({"systems": []})
-        self.assertEqual(wanted, {"os/allium/RAOfflineProxy-Allium-v3.10.0.zip": 2, "os/muOS/RAOfflineProxy-muOS-v3.1.0.muxapp": 3,
-                                  "os/knulli/RAOfflineProxy-Knulli-v3.1.0-Install.sh": 4, "os/onion/RAOfflineProxy-Onion-v3.1.0.zip": 5})
 
 
 if __name__ == "__main__":

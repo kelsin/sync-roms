@@ -87,11 +87,6 @@ class LoadTest(SharedTest):
         self.assertEqual(self.load()[0], {"a": 2})
         self.assertEqual(self.mirror("x.json"), '{"a": 2}')
 
-    def test_reads_storage_not_the_storage_mirror(self):
-        self.store_file("x.json", '{"a": 1}')
-        with mock.patch.object(runtime, "_mirror_root", self.root.name + "-mirror"):
-            self.assertEqual(self.load()[0], {"a": 1})
-
     def test_without_fallback_a_storage_error_is_raised_and_not_warned(self):
         self.store_file("x.json", '{"a": 1}')
         self.load()

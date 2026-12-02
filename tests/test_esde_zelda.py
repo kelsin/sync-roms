@@ -195,26 +195,6 @@ class Install(helpers.StorageDir):
         self.assertTrue(esde_zelda.step("esde", self.base, {}, False))
         self.assertEqual(zelda_build.font_used(self.copy()), "fusion-pixel")
 
-    def test_a_mirror_without_totk_still_gets_hylia_from_storage(self):
-        """With a local mirror in use (which holds only what the cards reference), ToTK is read from storage itself, so
-        the build has HYLIA and a second build check doesn't rebuild it."""
-        self.totk()
-        mirror = os.path.join(self.tmp.name, "mirror")
-        os.makedirs(mirror)
-        builds = []
-        real = esde_zelda.build.build
-
-        def counted(*a, **kw):
-            builds.append(a)
-            return real(*a, **kw)
-        with mock.patch.object(esde_zelda.runtime, "_mirror_root", mirror), \
-                mock.patch.object(esde_zelda.build, "build", counted):
-            path = esde_zelda.cached()
-            self.assertEqual(zelda_build.font_used(path), "hylia")
-            esde_zelda.cached()
-        self.assertEqual(len(builds), 1)
-        self.assertEqual(self.warned, [])
-
     def test_fallback_note_on_a_cache_rebuild_with_an_up_to_date_card(self):
         """A sync that rebuilds the cached theme with the fallback font says so, even when the card's copy is already
         that build; one that builds nothing stays silent."""

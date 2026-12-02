@@ -194,7 +194,7 @@ class SameBytesTest(unittest.TestCase):
             return remote[start:end]
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(s3, "read_range", read_range), \
-                mock.patch.object(runtime, "ROOT", folder), mock.patch.object(runtime, "_mirror_root", None), \
+                mock.patch.object(runtime, "ROOT", folder), \
                 mock.patch.object(diff, "SAMPLE_CHUNK", 4), mock.patch.object(diff, "SAMPLES", 4):
             path = os.path.join(tmp, "b.gba")
             with open(path, "wb") as f:
@@ -230,12 +230,9 @@ class SameBytesTest(unittest.TestCase):
     def test_sampled_only_for_a_big_file_in_a_bucket(self):
         from unittest import mock
         from sync_roms import runtime
-        with mock.patch.object(diff, "SAMPLE_CHUNK", 4), mock.patch.object(diff, "SAMPLES", 4), \
-                mock.patch.object(runtime, "_mirror_root", None):
+        with mock.patch.object(diff, "SAMPLE_CHUNK", 4), mock.patch.object(diff, "SAMPLES", 4):
             with mock.patch.object(runtime, "ROOT", None):
                 self.assertEqual((diff.sampled(16), diff.sampled(17)), (False, True))
-                with mock.patch.object(runtime, "_mirror_root", "/mirror"):  # the bucket is read, not the mirror
-                    self.assertTrue(diff.sampled(17))
             with mock.patch.object(runtime, "ROOT", "/storage"):
                 self.assertFalse(diff.sampled(17))
 
@@ -350,7 +347,7 @@ class DiffContentTest(unittest.TestCase):
                     with open(os.path.join(folder, name), "wb") as f:
                         f.write(data)
             out = io.StringIO()
-            with mock.patch.object(runtime, "ROOT", storage), mock.patch.object(runtime, "_mirror_root", None), \
+            with mock.patch.object(runtime, "ROOT", storage), \
                     mock.patch.object(store, "load_manifest", lambda *a: {"systems": [{"name": "GBA", "bucket": "gba", "folders": {}}]}), \
                     mock.patch.object(picker, "filter_list", lambda *a, **k: 0), \
                     mock.patch.object(inventory, "etags", lambda prefix: {n: (len(d), "-") for n, d in remote.items()}), \

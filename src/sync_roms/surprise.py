@@ -8,7 +8,7 @@ import posixpath
 import random
 import re
 
-from . import budget, frontend, inventory, languages, m3u, mirroring, names, picker, portmaster, previews, s3, scummvm_compat, scummvm_games, store, tagui, tags, ui, usersettings, vita
+from . import budget, frontend, inventory, languages, m3u, names, picker, portmaster, previews, s3, scummvm_compat, scummvm_games, store, tagui, tags, ui, usersettings, vita
 
 SLOTS = 10
 RECOMMENDED_SHARE = 2 / 3
@@ -216,31 +216,30 @@ def pick(pools, kept, need, recommended, recent, others_current, rng):
 
 
 def _pools(chosen_systems, taken, tag_keys=None, layout_name=None):
-    """{system bucket: [units]} of the candidates in storage for the run's systems, past the mirror, full systems
+    """{system bucket: [units]} of the candidates in storage for the run's systems, full systems
     included. Every unit sharing a key with taken is left out; with tag_keys, only units sharing a key with it stay; with
     layout_name (a device's card), ScummVM games the layout's release can't run are left out. None when storage couldn't be listed."""
-    with mirroring.storage_reads():
+    try:
+        folders = inventory.folders()
+    except (*s3.ERRORS, SystemExit) as e:
+        ui.warn(f"Couldn't list storage for surprises, keeping the current ones: {e}")
+        return None
+    pools = {}
+    for s in chosen_systems:
+        bucket = s["bucket"]
+        if bucket not in folders:
+            continue
         try:
-            folders = inventory.folders()
-        except (*s3.ERRORS, SystemExit) as e:
-            ui.warn(f"Couldn't list storage for surprises, keeping the current ones: {e}")
-            return None
-        pools = {}
-        for s in chosen_systems:
-            bucket = s["bucket"]
-            if bucket not in folders:
-                continue
-            try:
-                keys = inventory.files(f"{bucket}/", sizes=False)
-            except s3.ERRORS as e:
-                ui.warn(f"Couldn't list {bucket} for surprises: {e}")
-                continue
-            if layout_name and bucket == scummvm_games.BUCKET:
-                hide = scummvm_compat.hidden(layout_name, list(keys), set())
-                keys = [k for k in keys if k not in hide]
-            found = units(s, keys, bios_names(s))
-            pools[bucket] = [u for u in found if not taken.intersection(u)
-                             and (tag_keys is None or tag_keys.intersection(u))]
+            keys = inventory.files(f"{bucket}/", sizes=False)
+        except s3.ERRORS as e:
+            ui.warn(f"Couldn't list {bucket} for surprises: {e}")
+            continue
+        if layout_name and bucket == scummvm_games.BUCKET:
+            hide = scummvm_compat.hidden(layout_name, list(keys), set())
+            keys = [k for k in keys if k not in hide]
+        found = units(s, keys, bios_names(s))
+        pools[bucket] = [u for u in found if not taken.intersection(u)
+                         and (tag_keys is None or tag_keys.intersection(u))]
     return pools
 
 

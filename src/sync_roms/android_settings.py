@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_handheld, android_ps2, android_releases, android_syncthing, apk, applied, bezels, dosbox_conf, inventory, obtainium, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_emulators, android_handheld, android_ps2, android_releases, android_syncthing, apk, applied, bezels, dosbox_conf, inventory, obtainium, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
@@ -112,18 +112,18 @@ def gamelist_apply(text, label):
     return text[:at] + block + text[at:]
 
 
-def esde_wanted(folders):
-    """[(ES-DE ROM folder, emulator label)] for the Syncthing cores on the folders the card has; [] when Syncthing is off."""
-    if not spruce_syncthing.enabled():
-        return []
+def esde_wanted(folders, platform="android"):
+    """[(ES-DE ROM folder, emulator label)] in systems.json order for the folders the card has: the Syncthing cores' labels and, on Android, esde-emulators.json's (which win)."""
     have = set(folders)
     data = spruce_syncthing.data()
-    systems = {s["bucket"]: s for s in store.repo_json("systems")}
+    labels = {system: data["esde_labels"][core] for system, core in data["cores"].items()}
+    if platform == "android":
+        labels.update(store.repo_json("esde-emulators")["android"])
     result = []
-    for system, core in data["cores"].items():
-        folder = systems.get(system, {}).get("folders", {}).get("esde")
-        if folder in have:
-            result.append((folder, data["esde_labels"][core]))
+    for s in store.repo_json("systems"):
+        folder = s.get("folders", {}).get("esde")
+        if s["bucket"] in labels and folder in have:
+            result.append((folder, labels[s["bucket"]]))
     return result
 
 
@@ -337,8 +337,8 @@ def _card_copy(serial, volume, name, size):
 
 def _fetch(key, size, tmp):
     """The storage APK as a local file: in place for folder storage, else downloaded once into tmp (see _forget)."""
-    if s3.read_root():
-        return s3.safe_join(s3.read_root(), key)
+    if runtime.ROOT:
+        return s3.safe_join(runtime.ROOT, key)
     local = os.path.join(tmp, "apks", posixpath.basename(key))
     s3.download((key, local, size))
     return local
@@ -566,6 +566,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
             _obtainium_import(serial, target, True)
             _proxy_part(serial, target, True, failed)
             ps2 = android_ps2.apply(serial, target, True, failed)
+            android_emulators.apply(serial, target, True, failed, device_id)
             android_syncthing.apply(serial, True, failed, ps2)
             _obtainium_part(serial, True)
             return 1 if failed else 0
@@ -580,6 +581,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
         _obtainium_import(serial, target, False)
         _proxy_part(serial, target, False, failed)
         ps2 = android_ps2.apply(serial, target, False, failed)
+        android_emulators.apply(serial, target, False, failed, device_id)
         android_syncthing.apply(serial, False, failed, ps2)
         _obtainium_part(serial, False)
         return 1 if failed else 0

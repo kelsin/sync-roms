@@ -164,11 +164,10 @@ class Apply(helpers.DataDir):
         self.assertEqual(code, 0)
         self.assertIn("ES-DE/gamelists/scummvm/gamelist.xml", out)
         self.assertFalse(os.path.exists(svm))
-        usersettings.save_settings({"syncthing": False})  # the unpacked games' shape needs the core, Syncthing or not
+        usersettings.save_settings({"syncthing": False})  # set Syncthing or not, like the Syncthing cores
         code, _, _ = self.run_apply(False)
         self.assertEqual(code, 0)
         self.assertIn("<label>ScummVM</label>", read(svm))
-        self.assertFalse(os.path.exists(os.path.join(self.esde, "gamelists", "snes", "gamelist.xml")))
 
     def test_apply_missing_cfg_skips(self):
         os.remove(self.cfg)

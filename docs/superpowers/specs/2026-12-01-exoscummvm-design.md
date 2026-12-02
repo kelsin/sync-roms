@@ -34,7 +34,7 @@ The user has eXoScummVM (832 games, 270 GB) at `/Volumes/RetroRocket/eXoScummVM/
 ## Approaches considered
 
 Storage format:
-1. **eXo's zips byte for byte, unpacked on sync (chosen).** Storage stays one file per game, so the editors, tags, scrapes, the storage cache and the local mirror work unchanged; repacking would gain nothing since no hash matches ScreenScraper anyway.
+1. **eXo's zips byte for byte, unpacked on sync (chosen).** Storage stays one file per game, so the editors, tags, scrapes, and the storage cache work unchanged; repacking would gain nothing since no hash matches ScreenScraper anyway.
 2. Unpacked folders in storage: card copies become plain file copies, but storage, inventory and the editors would have to treat a folder as one game. Dropped.
 
 Multi-version zips:
@@ -42,7 +42,7 @@ Multi-version zips:
 2. Every version as its own entry: duplicates in lists, and tags, editors and scrapes see one game where the card shows several. Dropped.
 
 Unpacking:
-1. **Straight from the zip to the card (chosen).** Read only the picked version's entries from the zip (storage itself on a folder, the local mirror's copy when there is one, a temp download on a bucket), checking the card file by file against the zip's index sizes. Costs: decompression per card, a bucket downloads whole zips, a stopped sync leaves a half-written folder until the next sync fills it.
+1. **Straight from the zip to the card (chosen).** Read only the picked version's entries from the zip (storage itself on a folder, a temp download on a bucket), checking the card file by file against the zip's index sizes. Costs: decompression per card, a bucket downloads whole zips, a stopped sync leaves a half-written folder until the next sync fills it.
 2. Keep an unpacked copy on the Mac and copy from it: no repeated unpacking, but up to 270 GB of extra disk. Dropped.
 
 ## Design
@@ -76,7 +76,7 @@ After ScreenScraper, for each imported zip with no metadata entry (or in `notgam
 
 ### Sync: unpacking on the card (`scummvm_unpack.py`)
 
-- On `spruce`, `esde`, `emudeck`, `knulli` and `muos` cards, for each picked `scummvm` ROM with a `games.json` entry: open the zip (local mirror copy when the sync uses one, else storage: random access on a folder, a temp download on a bucket), take the entries under the picked version folder, and write each to the layout's data folder at its path relative to that folder (eXo's side `.txt` files skipped), when missing or a different size. Then write the `.scummvm` file with the id, when missing or different (muOS: written with the id only when missing, since muOS re-detects content with a colon and writes its target back).
+- On `spruce`, `esde`, `emudeck`, `knulli` and `muos` cards, for each picked `scummvm` ROM with a `games.json` entry: open the zip from storage (random access on a folder, a temp download on a bucket), take the entries under the picked version folder, and write each to the layout's data folder at its path relative to that folder (eXo's side `.txt` files skipped), when missing or a different size. Then write the `.scummvm` file with the id, when missing or different (muOS: written with the id only when missing, since muOS re-detects content with a colon and writes its target back).
 - Card shapes, `<Name>` the zip's stem:
   - `spruce`, `muos`: `<ROM folder>/<Name>.scummvm` + `<ROM folder>/<Name>/`.
   - `esde`, `emudeck`: `<ROM folder>/<Name>.scummvm/` holding the data and `<Name>.scummvm`.
@@ -88,7 +88,6 @@ After ScreenScraper, for each imported zip with no metadata entry (or in `notgam
 - Dry runs say how many games they would unpack and their size.
 - Guest cards: unpack only games not on the card (a guest sync never overwrites); deselected seeded games are removed like other ROMs.
 - Hidden from lists: on `esde`/`emudeck` the folder is the game; on `spruce` and `muos` the data folder has no listed extension; on `knulli` ES lists `.scummvm` only.
-- The local mirror keeps the zips of the cards' `scummvm` picks, as for any ROM.
 
 ### Playing
 
@@ -126,7 +125,7 @@ Pick ScummVM games in the card editor; sync unpacks the picked version and write
 - The version preference order above, and English over other languages.
 - eXo's per-version sound and launch flags are dropped.
 - A hidden game already picked still syncs, with a warning.
-- The local mirror stays (this branch is `claude/exoscummvm-2f3ea7`; the worktree's folder name is left over from another task).
+- Main removed the local mirror (#777): the zips are read from storage only.
 - Each game folder's `.sync-roms-files` list, so a version change deletes only files sync wrote.
 - `games.json` is one shared file (not one side file per game like the DOS confs), since sync needs every entry and it is small.
 

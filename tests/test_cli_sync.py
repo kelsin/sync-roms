@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from collections import defaultdict
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
@@ -475,9 +476,20 @@ class SyncSmokeTest(DataDir):
         self.assertEqual([k for k, _ in got], ["os/android/APKs/Obtainium.apk"])
         self.assertEqual(os.path.basename(os.path.dirname(got[0][1])), "APKs")
 
+    def test_obtainium_list_is_copied_to_the_card_root_on_esde_cards(self):
+        for args, expected in (((), ["obtainium-apps.json"]), (("--guest",), [])):
+            got = []
+            patches = ((cli, {"free_space": lambda path: 10**9}),
+                       (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: (got.extend(os.path.relpath(j[1], base + "/..") for j in todo) if label == "Android" else None) or 0}),
+                       (cli.s3, {"list_sizes": lambda prefix, sizes=True: {prefix: 7} if prefix == "os/android/obtainium-apps.json" else list_sizes(prefix)}),
+                       (cli.ui, {"choose": lambda q, *a, **k: "n"}))
+            with self.subTest(args=args):
+                self.run_sync(False, patches=patches, args=args)
+                self.assertEqual(got, expected)
+
     def test_bezels_are_copied_to_bezels_for_the_cards_device_on_esde_cards(self):
-        listing = {"os/android/bezels/magicx-zero40/": 0, "os/android/bezels/magicx-zero40/retroarch/gb.cfg": 86,
-                   "os/android/bezels/other/x.cfg": 5}
+        listing = {"os/bezels/magicx-zero40/": 0, "os/bezels/magicx-zero40/retroarch/gb.cfg": 86,
+                   "os/bezels/other/x.cfg": 5}
         for layout, device_id, args, expected in (("esde", "magicx-zero40", (), ["Bezels/retroarch/gb.cfg"]),
                                                   ("esde", "magicx-zero40", ("--guest",), []),
                                                   ("esde", "magicx-zero40-pro", (), []),
@@ -488,7 +500,7 @@ class SyncSmokeTest(DataDir):
                        (store, {"load_manifest": lambda names=(): {**MANIFEST, "systems": [{**SYSTEM, "folders": {"esde": "gba", "onion": "GBA"}}], "layouts": layouts}}),
                        (cli.picker, {"saved_setup": lambda *a: ({"id": device_id, "name": device_id, "systems": ["gba"], "note": ""}, layout)}),
                        (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: (got.extend(os.path.relpath(j[1], base + "/..") for j in todo) if label == "Bezels" else None) or 0}),
-                       (cli.s3, {"list_sizes": lambda prefix, sizes=True: {k: v for k, v in listing.items() if k.startswith(prefix)} if prefix.startswith("os/android/bezels/") else list_sizes(prefix)}),
+                       (cli.s3, {"list_sizes": lambda prefix, sizes=True: {k: v for k, v in listing.items() if k.startswith(prefix)} if prefix.startswith("os/bezels/") else list_sizes(prefix)}),
                        (cli.ui, {"choose": lambda q, *a, **k: "n"}))
             with self.subTest(layout=layout, device=device_id, args=args):
                 self.run_sync(False, patches=patches, args=args)
@@ -695,6 +707,100 @@ class SyncSmokeTest(DataDir):
         self.assertEqual(refreshed, [(["a", "b"], True)])
         self.assertIn("os/drivers/a.zip", self.out.getvalue())
         self.assertFalse([u for u in updates if "drivers" in u])
+
+    def azahar_sync(self, layout="esde", device_id="rp5", saved=None, prepare=None, dry_run=False, args=(), after=None, complete=True):
+        """Sync a card with a 3DS game while storage holds its update CIA and an SD file, and the card's saved
+        azahar_installs list; ({label: [(key, card rel path)]} of the downloads run, game keys asked for, cards.json updates)."""
+        got, asked, updates = defaultdict(list), [], []
+        device = {"id": device_id, "name": device_id, "systems": ["3ds"], "note": "", "firmwares": [layout]}
+        n3ds = {"name": "Nintendo 3DS", "bucket": "3ds", "folders": {layout: "n3ds"}, "bios": {"files": []},
+                "games": [{"bucket": "3ds/Game.3ds"}]}
+        layouts = {**MANIFEST["layouts"], "onion": {"label": "onion", "roms_dir": "Roms", "bios_dir": "BIOS"}}
+        card_dir = []
+
+        class Cards(dict):  # every card has the saved azahar_installs list
+            def get(self, key, default=None):
+                return {"azahar_installs": saved} if saved else default
+
+        def jobs(keys, base):
+            asked.append(sorted(keys))
+            if "3ds/Game.3ds" not in keys:
+                return [], [], True
+            return ([("os/3ds/install/Game Update.cia", os.path.join(base, "3DS", "Install", "Game Update.cia"), 9)],
+                    [("os/3ds/sd/0004000000123400/luma/x.bin", os.path.join(base, "3DS", "sdmc", "luma", "x.bin"), 4)], complete)
+
+        def prep(card):
+            card_dir.append(card)
+            for name in saved or ():
+                touch(os.path.join(card, "3DS", "Install", name), b"x")
+            if prepare:
+                prepare(card)
+        patches = ((cli, {"free_space": lambda path: 10**9}),
+                   (store, {"load_manifest": lambda names=(): {**MANIFEST, "systems": [n3ds], "layouts": layouts, "devices": [device]},
+                            "update_card": lambda card, **v: updates.append(v), "load_cards": lambda: Cards()}),
+                   (cli.picker, {"saved_setup": lambda *a: (device, layout)}),
+                   (cli.s3, {"list_sizes": lambda prefix, sizes=True: {"3ds/Game.3ds": 5} if prefix == "3ds/" else {}}),
+                   (cli.azahar, {"jobs": jobs}),
+                   (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: got[label].extend(
+                       (j[0], os.path.relpath(j[1], card_dir[0])) for j in todo) or 0}),
+                   (cli.ui, {"choose": lambda q, *a, **k: "n"}))
+        self.run_sync(dry_run, prepare=prep, patches=patches, args=args, after=after)
+        return got, asked, updates
+
+    def test_3ds_installs_and_sd_data_are_copied_on_android_esde_cards(self):
+        got, asked, updates = self.azahar_sync()
+        self.assertEqual(asked, [["3ds/Game.3ds"]])
+        self.assertEqual(got["3DS installs"], [("os/3ds/install/Game Update.cia", os.path.join("3DS", "Install", "Game Update.cia"))])
+        self.assertEqual(got["3DS SD data"], [("os/3ds/sd/0004000000123400/luma/x.bin", os.path.join("3DS", "sdmc", "luma", "x.bin"))])
+        self.assertIn("📥 3DS installs:", self.out.getvalue())
+        self.assertIn("💾 3DS SD data:", self.out.getvalue())
+        self.assertIn({"azahar_installs": ["Game Update.cia"]}, updates)
+
+    def test_3ds_installs_and_sd_data_skip_guest_and_non_android_cards(self):
+        for layout, device_id, args in (("onion", "rp5", ()), ("esde", "windows-pc", ()), ("esde", "rp5", ("--guest",))):
+            with self.subTest(layout=layout, device=device_id, args=args):
+                got, asked, updates = self.azahar_sync(layout, device_id, args=args)
+                self.assertEqual((got["3DS installs"], got["3DS SD data"], asked), ([], [], []))
+                self.assertNotIn("3DS installs", self.out.getvalue())
+
+    def test_3ds_sd_data_never_overwrites_a_card_file(self):
+        got, _, _ = self.azahar_sync(prepare=lambda card: touch(os.path.join(card, "3DS", "sdmc", "luma", "x.bin"), b"changed by the game"))
+        self.assertEqual(got["3DS SD data"], [])
+        self.assertEqual(len(got["3DS installs"]), 1)
+
+    def test_3ds_dry_run_lists_both_kinds_in_json(self):
+        self.azahar_sync(dry_run=True, args=["--json"])
+        plan = json.loads(self.out.getvalue())
+        self.assertEqual(sorted((d["kind"], d["key"]) for d in plan["downloads"] if d["kind"].startswith("3ds")),
+                         [("3ds_install", "os/3ds/install/Game Update.cia"), ("3ds_sd", "os/3ds/sd/0004000000123400/luma/x.bin")])
+
+    def test_a_stale_recorded_3ds_install_is_removed(self):
+        left = []
+        _, _, updates = self.azahar_sync(saved=["Old.cia"],
+                                         after=lambda card: left.append(os.path.exists(os.path.join(card, "3DS", "Install", "Old.cia"))))
+        self.assertEqual(left, [False])
+        self.assertIn("🧹 Removed old 3DS install Old.cia", self.out.getvalue())
+        self.assertIn({"azahar_installs": ["Game Update.cia"]}, updates)
+
+    def test_a_recorded_3ds_install_is_kept_when_storage_couldnt_be_read_fully(self):
+        for dry_run in (False, True):
+            with self.subTest(dry_run=dry_run):
+                left = []
+                _, _, updates = self.azahar_sync(saved=["Old.cia"], complete=False, dry_run=dry_run,
+                                                 after=lambda card: left.append(os.path.exists(os.path.join(card, "3DS", "Install", "Old.cia"))))
+                self.assertEqual(left, [True])
+                self.assertIn("not removing old 3DS installs", self.out.getvalue())
+                self.assertNotIn("Removed old 3DS install", self.out.getvalue())
+                self.assertNotIn("would delete", self.out.getvalue())
+                if not dry_run:
+                    self.assertIn({"azahar_installs": ["Game Update.cia", "Old.cia"]}, updates)
+
+    def test_a_stale_3ds_install_is_kept_with_no_delete_and_in_a_dry_run(self):
+        for args, dry_run, text in ((["--no-delete"], False, "--no-delete: keeping 1 old 3DS install(s)"), ([], True, "would delete")):
+            with self.subTest(args=args, dry_run=dry_run), mock.patch.object(cli.ui, "dim", lambda t: t):
+                self.azahar_sync(saved=["Old.cia"], dry_run=dry_run, args=args)
+                self.assertIn(text, self.out.getvalue())
+                self.assertNotIn("Removed old 3DS install", self.out.getvalue())
 
     def test_themes_are_copied_to_themes_on_onion_cards_only(self):
         listing = lambda prefix, sizes=True: ({"os/onion/Themes/": 0, "os/onion/Themes/A/config.json": 5, "os/onion/Themes/A/.DS_Store": 1}
@@ -1382,15 +1488,15 @@ class SyncSmokeTest(DataDir):
     PICO8 = {"name": "PICO-8", "bucket": "pico8", "folders": {"spruce": "PICO8", "onion": "PICO"}, "bios": {"files": []},
              "games": [{"bucket": "pico8/a-0.p8.png"}]}
 
-    def splore_sync(self, layout, args=(), result=0, mirror=None, dry_run=False):
-        """Sync a card of layout with splore.run mocked: (exit code, [(its args, what had run before it, the mirror
-        it read)], the card, how often the card's games were loaded after it). mirror: the sync's local mirror folder."""
+    def splore_sync(self, layout, args=(), result=0, dry_run=False):
+        """Sync a card of layout with splore.run mocked: (exit code, [(its args, what had run before it)], the card,
+        how often the card's games were loaded after it)."""
         manifest = {**MANIFEST, "layouts": {layout: {"label": layout, "roms_dir": "Roms", "bios_dir": "BIOS"}},
                     "systems": [self.PICO8]}
         order, calls, cards, loads = [], [], [], []
 
         def run(*a):
-            calls.append((a, list(order), cli.runtime._mirror_root))
+            calls.append((a, list(order)))
             return result
 
         def load_manifest(names=()):
@@ -1401,7 +1507,6 @@ class SyncSmokeTest(DataDir):
                    (cli.picker, {"saved_setup": lambda *a: (None, layout)}),
                    (cli, {"free_space": lambda path: 10**9}),
                    (cli.splore, {"run": run}),
-                   (cli.runtime, {"_mirror_root": mirror}),
                    (cli.surprise, {"run_surprise": lambda *a, **k: order.append("editor") or []}))
         code = self.run_sync(dry_run, patches=patches, args=args, after=cards.append)
         return code, calls, cards[0], len(loads)
@@ -1409,18 +1514,17 @@ class SyncSmokeTest(DataDir):
     def test_spruce_sync_runs_splore(self):
         for result in (0, 1):
             with self.subTest(result=result):
-                code, calls, card, loads = self.splore_sync("spruce", result=result, mirror=self.path("mirror"))
+                code, calls, card, loads = self.splore_sync("spruce", result=result)
                 self.assertEqual(code, result)  # its failure is the sync's
-                [(args, before, mirror)] = calls
+                [(args, before)] = calls
                 self.assertEqual(args[:3], (os.path.basename(card), card, os.path.join(card, "Roms", "PICO8")))
                 self.assertEqual((args[3]["bucket"], args[4]), ("pico8", False))
                 self.assertEqual(before, [])  # before the card editor
-                self.assertIsNone(mirror)  # storage itself, never the mirror
                 self.assertGreater(loads, 0)  # the card's picks reloaded
         with self.subTest(dry_run=True):
             code, calls, card, loads = self.splore_sync("spruce", dry_run=True)
             self.assertEqual(code, 0)
-            [(args, _, _)] = calls
+            [(args, _)] = calls
             self.assertIs(args[4], True)
             self.assertEqual(loads, 0)  # nothing to reload: a dry run writes nothing
 
@@ -1433,18 +1537,10 @@ class SyncSmokeTest(DataDir):
         root = storage_tags(self, None)
         touch(os.path.join(root, "pico8", "a-0.p8.png"), bbs._PNG + b"a")
         listed = [{"title": "A", "bucket": "pico8/a-0.p8.png"}]
-        # a mirror (only the carts the cards pick, read in place of storage) is modelled over the storage folder
-        cases = [(cache, mirror, picks) for cache, mirror in ((False, False), (True, False), (False, True))
-                 for picks in (listed, {"full_system": True})]
-        for cache, mirror, picks in cases:
-            with self.subTest(cache=cache, full_system=isinstance(picks, dict), mirror=mirror):
+        for cache, picks in [(cache, picks) for cache in (False, True) for picks in (listed, {"full_system": True})]:
+            with self.subTest(cache=cache, full_system=isinstance(picks, dict)):
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(os.path.join(root, "pico8", "n-0.p8.png"))
-                mirror_root = None
-                if mirror:
-                    mirror_root = self.enterContext(tempfile.TemporaryDirectory())
-                    touch(os.path.join(mirror_root, cli.runtime.MIRROR_MARKER))
-                    touch(os.path.join(mirror_root, "pico8", "a-0.p8.png"), bbs._PNG + b"a")
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(inventory.path())
                 inventory.reset()
@@ -1461,8 +1557,7 @@ class SyncSmokeTest(DataDir):
                            (usersettings, {"apply_settings": lambda: None}),  # storage stays the folder above
                            (cli.picker, {"saved_setup": lambda *a: (None, "spruce")}),
                            (cli, {"free_space": lambda path: 10**9}),
-                           (cli.downloads, {"run_downloads": downloads.run_downloads}),
-                           (cli.runtime, {"_mirror_root": mirror_root}))
+                           (cli.downloads, {"run_downloads": downloads.run_downloads}))
                 code = self.run_sync(False, prepare=prepare, patches=patches, after=lambda card: found.append(
                     os.path.isfile(os.path.join(card, "Roms", "PICO8", "n-0.p8.png"))))
                 out = self.out.getvalue() + self.err.getvalue()

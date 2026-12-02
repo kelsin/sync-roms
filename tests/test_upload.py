@@ -5,7 +5,6 @@ import sys
 import tempfile
 import threading
 import unittest
-import zipfile
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from unittest import mock
 
@@ -228,8 +227,7 @@ class ReplaceContentTest(unittest.TestCase):
 
     def setUp(self):
         self.storage = self.enterContext(tempfile.TemporaryDirectory())
-        for p in (mock.patch.object(runtime, "ROOT", self.storage), mock.patch.object(runtime, "_mirror_root", None)):
-            self.enterContext(p)
+        self.enterContext(mock.patch.object(runtime, "ROOT", self.storage))
 
     def replace(self, local, remote):
         with tempfile.TemporaryDirectory() as root:
@@ -284,8 +282,7 @@ class OverwriteListTest(unittest.TestCase):
 
     def setUp(self):
         self.storage = self.enterContext(tempfile.TemporaryDirectory())
-        for p in (mock.patch.object(runtime, "ROOT", self.storage), mock.patch.object(runtime, "_mirror_root", None)):
-            self.enterContext(p)
+        self.enterContext(mock.patch.object(runtime, "ROOT", self.storage))
 
     def overwrites(self, replace):
         names = [f"{i:02}.gba" for i in range(12)]
@@ -373,7 +370,7 @@ class RenameChainTest(unittest.TestCase):
 
     def setUp(self):
         self.storage = self.enterContext(tempfile.TemporaryDirectory())
-        for p in (mock.patch.object(runtime, "ROOT", self.storage), mock.patch.object(runtime, "_mirror_root", None),
+        for p in (mock.patch.object(runtime, "ROOT", self.storage),
                   mock.patch.object(runtime, "WORKERS", 1)):  # one worker runs the moves in the order they are given
             self.enterContext(p)
         self.folder = os.path.join(self.storage, "gba")
@@ -615,46 +612,6 @@ class RenameChainTest(unittest.TestCase):
         self.assertEqual({unicodedata.normalize("NFC", n): d for n, d in self.stored().items()}, local)
 
 
-class BucketReplaceMirrorTest(unittest.TestCase):
-    """upload --replace on a bucket compares content with the bucket itself, never with the local mirror."""
-
-    def renamed(self, mirror_bytes, bucket_bytes, local_bytes=b"A" * 100, ext="gba"):
-        class Client:
-            def get_object(self, Bucket, Key, Range):
-                start, end = map(int, Range[len("bytes="):].split("-"))
-                return {"Body": io.BytesIO(bucket_bytes[start:end + 1])}
-
-        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as mirror, contextlib.ExitStack() as st:
-            with open(os.path.join(root, f"new.{ext}"), "wb") as f:
-                f.write(local_bytes)
-            os.makedirs(os.path.join(mirror, "gba"))
-            with open(os.path.join(mirror, "gba", f"old.{ext}"), "wb") as f:
-                f.write(mirror_bytes)
-            st.enter_context(mock.patch.object(runtime, "ROOT", None))
-            st.enter_context(mock.patch.object(runtime, "_mirror_root", mirror))
-            st.enter_context(mock.patch.object(s3, "s3_client", lambda *a, **k: Client()))
-            st.enter_context(mock.patch.object(inventory, "etags", lambda prefix: {f"old.{ext}": (len(bucket_bytes), '"abc-2"')}))
-            out = st.enter_context(contextlib.redirect_stdout(io.StringIO()))
-            upload.replace_command(argparse.Namespace(dry_run=True), root, SYSTEMS[0])
-        return f"old.{ext} → new.{ext}" in out.getvalue()
-
-    def test_a_mirror_copy_never_decides_a_rename(self):
-        self.assertFalse(self.renamed(b"A" * 100, b"B" * 100))
-        self.assertTrue(self.renamed(b"B" * 100, b"A" * 100))
-
-    def test_a_mirror_zip_never_decides_a_rename(self):
-        def zipped(data):
-            buf = io.BytesIO()
-            with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
-                z.writestr("g.gba", data)
-            return buf.getvalue()
-
-        a, b = zipped(b"A" * 10), zipped(b"B" * 10)
-        self.assertEqual(len(a), len(b))
-        self.assertFalse(self.renamed(a, b, a, "zip"))
-        self.assertTrue(self.renamed(b, a, a, "zip"))
-
-
 class BucketReplaceSamplesTest(unittest.TestCase):
     """upload --replace on a bucket: a big object with no MD5 is compared on samples, and the rename says so."""
 
@@ -671,8 +628,7 @@ class BucketReplaceSamplesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, contextlib.ExitStack() as st:
             with open(os.path.join(root, "new.iso"), "wb") as f:
                 f.write(b"A" * size)
-            for name in ("ROOT", "_mirror_root"):
-                st.enter_context(mock.patch.object(runtime, name, None))
+            st.enter_context(mock.patch.object(runtime, "ROOT", None))
             st.enter_context(mock.patch.object(s3, "read_range", read_range))
             st.enter_context(mock.patch.object(inventory, "etags", lambda prefix: {"old.iso": (size, '"abc-2"')}))
             out = st.enter_context(contextlib.redirect_stdout(io.StringIO()))

@@ -1,6 +1,5 @@
 """Download ROMs and BIOS files from your ROM storage."""
 import ast
-import contextlib
 import os
 import re
 import sys
@@ -10,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
-from . import __version__, android, android_releases, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, mirroring, names, picker, runtime, s3, scrape_plan, store
+from . import __version__, android, android_releases, azahar, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, names, picker, runtime, s3, scrape_plan, store
 from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, scummvm_compat, scummvm_games, scummvm_unpack, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
@@ -41,18 +40,18 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
     "mount": ("", "mount again an SD card that was unmounted but not pulled out"),
     "cards": ("[list|new|set|rename|layout|install|clean|delete|copy|export|import]", "list and manage the cards you've synced"),
-    "saves": ("stash|apply [CARD] [--retroarch DIR], manage", "copy RetroArch saves and states off a card, or onto one (Android: over adb), or tidy the stashes"),
+    "saves": ("stash|apply [CARD] [--retroarch DIR], manage, serials", "copy saves and states of RetroArch and standalone emulators to and from storage"),
     "devices": ("[ID]", "list the supported devices, or one device's systems"),
     "layouts": ("[ID]", "list the firmware card layouts, or one layout's folders and devices"),
     "upload": ("[DIR]", "upload ROMs to the storage folder of a system you pick"),
     "diff": ("[DIR]", "list the ROMs in only DIR or only storage, ignoring renames"),
     "scrape": ("[SYSTEM | match SYSTEM ROM GAME | review [SYSTEM] | missing [SYSTEM] | art [SYSTEM] | clean]", "scrape the ROMs that have no metadata from ScreenScraper into storage's scrapes/ folder"),
-    "refresh": ("", "after changing storage: update the cache, scrape every missing ROM, clean the scrapes, retitle your collections, make the box art, share and publish your collections"),
+    "refresh": ("[--full]", "after changing storage: update the cache, scrape every missing ROM, retitle your collections, make the box art, share and publish your collections"),
     "playlist": ("[DIR]", "create or fix the .m3u playlist of every multi-disc game"),
     "prepare": ("[DIR]", "unzip archives and convert disc images to verified .chd"),
     "install": ("", "brew install the 7z, unar and chdman that `prepare` needs"),
-    "mirror": ("[DIR] | use DIR | clear", "make or refresh a local copy of everything your lists reference"),
     "cache": ("[update [--full]]", "show the storage cache every command reads file lists and sizes from, or update it"),
+    "storage": ("clean", "delete macOS's ._ and .DS_Store files from storage"),
     "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST", "show the effective settings and where each comes from, or change one"),
     "guide": ("", "open the device setup guide (steps to finish a device by hand) in a browser"),
     "doctor": ("", "check the AWS profile, storage access, tools and your data files"),
@@ -77,8 +76,8 @@ TOPICS = {
       showing the card's size and how much isn't on it yet as you add games and collections;
       otherwise every surprise is replaced. Then, with Surprise on, the empty slots are filled.
    3. Every system with games picked on the card is synced. The totals to download are shown: ROMs,
-      BIOS, scraped data and, where the card gets them, Android APKs, bezels, GPU drivers and Onion
-      themes.
+      BIOS, scraped data and, where the card gets them, Android APKs, bezels, GPU drivers, 3DS
+      installs and SD data and Onion themes.
    4. Card files spelled differently from storage are renamed, and unwanted ones that match a
       missing file are moved to its place. Local ROMs no longer in a system's list, in a system with
       no games listed, or in a system the card's device no longer lists, are listed and, after you
@@ -86,7 +85,8 @@ TOPICS = {
       shown and you confirm the download.
    5. ROMs download, then BIOS: BIOS for every system with ROMs on the card is installed, games
       picked or not. Then what the card's layout gets: Android APKs, bezels, GPU drivers (old ones
-      are removed), PICO-8, the Onion Surprise app, RAOfflineProxy and Onion themes.
+      are removed), 3DS updates and DLC (old ones are removed) and SD data, PICO-8, the Onion
+      Surprise app, RAOfflineProxy and Onion themes.
    6. Scraped data for the card's games is installed from storage's scrapes/ folder, then media on
       the card for ROMs it doesn't have is removed, in every system's folder, synced or not.
    7. Onion, Allium and Spruce system folders left with no ROMs and nothing else are removed, synced
@@ -425,12 +425,15 @@ TOPICS = {
   and save nothing.
 """,
     "saves": """
-  sync-roms saves stash [CARD] [--retroarch DIR] [--dry-run]
-      copy picked saves and states off the card
-  sync-roms saves apply [CARD] [--retroarch DIR] [--dry-run]
+  sync-roms saves stash [CARD] [--retroarch DIR] [--user NAME] [--dry-run]
+      copy picked saves and states off the card into storage
+  sync-roms saves apply [CARD] [--retroarch DIR] [--user NAME] [--dry-run]
       copy picked stashed ones onto the card
-  sync-roms saves manage [--dry-run] [--yes]
-      inspect, label, move, prune and delete stashes
+  sync-roms saves manage [--user NAME] [--dry-run] [--yes]
+      inspect, move and delete stashes
+  sync-roms saves serials [--dry-run]
+      fetch the Redump serial lists of the PSP and PS2 into storage (scrapes/<system>/serials.json),
+      which name a standalone emulator's saves after the storage ROM
 
   CARD is the card's mounted folder (default: the current directory); it needs a layout
   (`sync-roms cards set NAME --layout`). An Android card (esde, not windows-pc) is reached
@@ -441,20 +444,25 @@ TOPICS = {
   to, then checks again); its save and state folders are read from its retroarch.cfg. apply copies
   onto a temp copy, then pushes the files it wrote; --dry-run never writes to the device. A name of
   another layout's card fails: pass its mounted folder. stash lists the card's games that have
-  RetroArch saves (.srm and .rtc) or states (.state, .stateN, .state.auto and their .png), then
-  their files, and copies them to ~/.sync-roms/saves/<system>/<game>/<time>-<card>/ (with
-  stash.json). On layouts sorted by core a save whose game isn't on the card is
+  saves or states (RetroArch's .srm, .rtc, .state, .stateN, .state.auto and their .png; over adb
+  also Dolphin, PPSSPP, ARMSX2, Azahar and WatermelonDS, see docs/emulator-saves.md), sorted by
+  name, and copies every file of the picked games into storage, at
+  saves/<user>/<system>/<game>/<card>/ (with stash.json): one stash per game per card, replaced
+  by the next stash of that card once the new files are in storage. <user> is your login name or
+  --user NAME. On layouts sorted by core a save whose game isn't on the card is
   skipped; on Knulli and ROCKNIX the folder gives the system (on ROCKNIX, where saves sit beside the
   ROMs, a save or state whose game isn't in the system's ROM folder is skipped too). apply lists the
-  stashes of systems the card syncs (one per game, with each one's label from `saves manage`) and
-  copies them into the card's RetroArch folders. A different file already there is only overwritten
+  stashes of systems the card syncs (one per game, sorted by name) and copies each into its own
+  emulator's folders on the card; a stash whose emulator isn't set up there can't be picked, and
+  each emulator must be closed first. A different file already there is only overwritten
   after you confirm (default yes); identical ones are skipped. A stash without a core going to a
   layout sorted by core asks which core folder to use (skipped with --yes). manage lists every stash
-  (unreadable ones too, which can only be inspected and deleted). Space picks; m and d act on the
-  picked stashes, else the highlighted one. Enter lists a stash's files, w labels it, m moves it to
-  another system (its game never changes), p picks all but the newest N of each game, d deletes
-  after you confirm (default no; it can't be undone; --yes skips the question). --dry-run changes
-  nothing and says what it would do.
+  in storage, and each card folder holding files but no valid stash.json, which can only have its
+  files listed and be deleted. Space picks; m and d act on the picked stashes, else the highlighted
+  one. Enter lists a stash's files, m moves a stash to another system (only RetroArch stashes; its
+  game never changes; refused when that system already holds files of that game from that
+  card), d deletes from storage after you confirm (default no; it can't be undone; --yes skips the
+  question). --dry-run changes nothing and says what it would do.
 
   Layout    RetroArch folder             saves            states
   esde      RetroArch                    saves/<core>     states/<core>
@@ -616,17 +624,8 @@ TOPICS = {
   brew install the 7z (sevenzip), unar and chdman (rom-tools) that `prepare` needs, and say how to
   build extract-xiso and iso2zar. `doctor --fix` runs it when one of those three is missing.
 """,
-    "mirror": """
-  sync-roms mirror [DIR] [--dry-run]     make or refresh a local copy of everything the lists
-                                         reference (no DIR: the saved mirror)
-  sync-roms mirror use DIR               refresh DIR, then save it so every sync refreshes it first
-                                         and copies from it
-  sync-roms mirror clear                 forget the saved mirror (its files stay)
-
-  Files no longer referenced are deleted (after confirming when it is a lot).
-""",
     "config": """
-  sync-roms config show                 the effective bucket, endpoint, profiles and mirror, and
+  sync-roms config show                 the effective bucket, endpoint and profiles, and
                                         where each came from; other saved settings follow (accounts
                                         and passwords as `(set, not shown)`)
   sync-roms config path                 the data folder
@@ -639,10 +638,10 @@ TOPICS = {
   sync-roms config push USER@HOST [--dry-run]   copy settings.json and the collections to a
                                                 SteamOS device over SSH
 
-  NAME is bucket, root, endpoint, profile, write_profile, mirror, screenscraper_user or
+  NAME is bucket, root, endpoint, profile, write_profile, screenscraper_user or
   screenscraper_password (text), eject, storage_cache_declined or syncthing (true or false),
   surprise_ttl_days (a positive number of days) or surprise_excluded_systems (comma-separated system
-  ids, e.g. gba,snes). root and mirror must be absolute paths (~ is expanded). The password is saved
+  ids, e.g. gba,snes). root must be an absolute path (~ is expanded). The password is saved
   but never printed; `scrape --set-credentials` asks for it without echoing it. pages_repo (text) is
   the git URL `site publish` pushes to (default git@github.com:kelsin/sync-roms.games.git).
   rom_base (text) is the http(s) URL of a WebDAV share of storage (e.g.
@@ -659,7 +658,7 @@ TOPICS = {
   from the card.
 
   config push USER@HOST copies settings.json, without bucket, root, endpoint, profile,
-  write_profile, mirror, eject, storage_cache_declined and the cdn_* settings (the device keeps
+  write_profile, eject, storage_cache_declined and the cdn_* settings (the device keeps
   its own), and every
   collection to the device's data folder over ssh (BatchMode, so an SSH key must already work);
   the device's other settings and collections are made to match this machine's (its previous
@@ -718,16 +717,40 @@ TOPICS = {
   Saying no is remembered (storage_cache_declined in settings.json), and commands then list storage
   each run.
 """,
+    "storage": """
+  sync-roms storage clean [--dry-run] [--yes]
+
+  Delete the files macOS leaves in storage (a share mounted on a Mac, or files copied from one):
+  ._ AppleDouble files and .DS_Store. sync-roms never lists, caches or syncs them. It reads
+  storage itself (one listing of a bucket, or a parallel walk of a folder that skips .Trashes,
+  .Spotlight-V100 and .fseventsd), never the cache, and never touches .part files.
+
+  It lists a few of them and asks once (default yes). --yes deletes without asking, and without
+  a terminal it exits 2 unless --yes is given. --dry-run lists them all and deletes nothing.
+  Exits 1 when any delete failed, 3 when storage can't be read.
+""",
     "refresh": """
-  sync-roms refresh
+  sync-roms refresh [--full]
 
   Runs, in order, stopping at the first that fails:
     sync-roms cache update
-    sync-roms scrape --all --yes
-    sync-roms scrape clean --yes
+    sync-roms scrape --all
     sync-roms collections retitle
     sync-roms scrape art --for both
     sync-roms site update
+
+  --full also runs the slow steps: storage clean, a full cache update and scrape clean. The
+  steps become:
+    sync-roms storage clean
+    sync-roms cache update --full
+    sync-roms scrape --all
+    sync-roms scrape clean
+    sync-roms collections retitle
+    sync-roms scrape art --for both
+    sync-roms site update
+  No step has --yes built in: the steps ask what they ask when run on their own (scrape --all
+  confirms the scrape; storage clean and scrape clean confirm their deletes), and without a
+  terminal those three exit 2 and stop refresh. `refresh --yes` passes --yes to every step.
 """,
     "doctor": """
   sync-roms doctor
@@ -1168,11 +1191,7 @@ def sync_card(args):
     age = f"  ·  cache updated {inventory._ago(max(0, inventory._clock() - tree.updated))}" if tree and tree.updated else ""
     print(ui.bold("🎮 sync-roms") + ui.dim(f"  {s3.access()}{age}"))
     card = os.path.basename(base) or base
-    mirror = usersettings.load_settings().get("mirror")
-    if mirror and not (args.guest or guests.is_guest(store.saved_card(card))):  # a guest sync reads storage itself
-        mirroring.use_mirror(mirror, args.dry_run)
     print("📄 Reading the card's games list...")
-    mirrored_theme = spruce_themes.current(card)  # the card's theme when the mirror was refreshed
     manifest = store.load_manifest([card])
     systems, layouts = manifest["systems"], manifest["layouts"]
     if not any(s["games"] or s.get("full_system") for s in systems):
@@ -1361,7 +1380,7 @@ def sync_card(args):
 
     relist()
     def reload_changes(stale=()):
-        """Pick up the card's games as saved now: refresh the mirror and the listings for the systems that changed.
+        """Pick up the card's games as saved now: refresh the listings for the systems that changed.
         stale: system ids whose storage folder changed this run, refreshed too."""
         nonlocal systems, saved
 
@@ -1370,15 +1389,6 @@ def sync_card(args):
         before = {s["bucket"]: picks(s) for s in systems}
         systems = synced(store.load_manifest([card])["systems"])  # with the card's games as they are saved now
         changed = [s["bucket"] for s in systems if picks(s) != before.get(s["bucket"]) or s["bucket"] in stale]
-        if changed and runtime._mirror_root:  # the new picks reach the mirror before they are copied from it
-            root = runtime._mirror_root
-            try:
-                with mirroring.storage_reads():
-                    failed = mirroring.refresh_mirror(root)
-                if failed:
-                    ui.warn(f"{failed} mirror download(s) failed; files missing from the mirror will fail to copy. Re-run to retry")
-            except (*s3.ERRORS, SystemExit) as e:  # S3 failed, or the folder isn't a mirror
-                ui.warn(f"Couldn't refresh the mirror ({e}); using what it has")
         for bucket in changed:
             listings.pop(bucket, None)
         relist()
@@ -1400,8 +1410,7 @@ def sync_card(args):
                 unpacked = unpacked_where(s, keys)  # ScummVM games: on the card as their .scummvm file
                 named = guests.named(dest, keys, disc_dir, folders, unpacked)  # sizes only for these: a share is slow to stat
                 if named:
-                    with mirroring.storage_reads():  # storage's sizes, not the mirror's
-                        sizes = inventory.stat(sorted(named))
+                    sizes = inventory.stat(sorted(named))
                     found = guests.recognized(dest, keys, sizes, disc_dir, folders, unpacked)
             seed[s["bucket"]] = found
         if args.dry_run:
@@ -1422,16 +1431,15 @@ def sync_card(args):
 
         def held():
             """Storage's pico8/ names (None when it can't be listed): a full system's picks don't change when carts are
-            added, so this tells whether its listing and the mirror need refreshing."""
+            added, so this tells whether its listing needs refreshing."""
             try:
                 return set(inventory.files("pico8/", sizes=False))
             except s3.ERRORS:
                 return None
-        with mirroring.storage_reads():  # storage's pico8/ itself: the mirror holds only the carts the cards pick
-            before = held() if full else None
-            splore_failed = splore.run(card, base, os.path.join(roms_dir, pico8_system["folders"][layout_name]),
-                                       pico8_system, args.dry_run, splore_keep)
-            stale = ["pico8"] if full and (before is None or held() != before) else []
+        before = held() if full else None
+        splore_failed = splore.run(card, base, os.path.join(roms_dir, pico8_system["folders"][layout_name]),
+                                   pico8_system, args.dry_run, splore_keep)
+        stale = ["pico8"] if full and (before is None or held() != before) else []
         if not args.dry_run:
             reload_changes(stale)
 
@@ -1445,7 +1453,6 @@ def sync_card(args):
             """F in the card editor turned the card into a guest card: this sync is a guest sync from here."""
             nonlocal guest
             guest = True
-            runtime._mirror_root = None  # a guest sync reads storage itself: the mirror holds only the user's own cards' games
             reseed(reload=False)  # run_surprise only returns after the editor, then the picks are reloaded
 
         # surprises come in two steps: which ones to replace first (then the card editor, which shows the ones kept), and
@@ -1628,7 +1635,7 @@ def sync_card(args):
     bios_dests |= {("BIOS/" + f, dest_of(s), os.path.basename(f))
                    for s in bios_systems if available(s) for f in s["bios"].get("rom_files", [])}
     bios_keys = sorted({k for k, _, _ in bios_dests})
-    bios_have = (inventory.stat(bios_keys) if s3.read_root() else inventory.files("BIOS/")) if bios_keys else {}
+    bios_have = (inventory.stat(bios_keys) if runtime.ROOT else inventory.files("BIOS/")) if bios_keys else {}
     bios_jobs = []
     for k, folder, rel in sorted(bios_dests):
         if k in bios_have:
@@ -1636,7 +1643,7 @@ def sync_card(args):
     bios_paths = {p for _, p, _ in bios_jobs}  # a BIOS file owns its card path over a same-named ROM in storage
     rom_jobs = [j for j in rom_jobs if j[1] not in bios_paths]
     ui.report_missing([k for k in bios_keys if k not in bios_have], "BIOS file(s)")
-    # Android cards also get storage's os/android/APKs/ files (APKs, the Obtainium app list) in an APKs/ folder to install from
+    # Android cards also get storage's os/android/APKs/ files in an APKs/ folder to install from, and the Obtainium app list at the card's root
     apk_dir = os.path.join(base, "APKs")
     if layout_name == "esde" and not guest:
         android_releases.update(args.dry_run)  # the tracked APKs, kept up to date in storage first
@@ -1644,10 +1651,19 @@ def sync_card(args):
                  if not k.endswith("/") and (store.card_flag(store.saved_card(card), "raofflineproxy")
                                              or not raofflineproxy.APK_NAME.fullmatch(os.path.basename(k)))] if layout_name == "esde" and not guest else [])
     apk_jobs = downloads.with_sizes(apk_jobs)
-    # and the device's bezels (os/android/bezels/<device id>/) in a Bezels/ folder
+    if layout_name == "esde" and not guest:
+        apk_jobs += [(k, os.path.join(base, os.path.basename(k)), size) for k, size in inventory.stat_one(runtime.OBTAINIUM_LIST).items()]
+    # and the device's bezels (os/bezels/<device id>/) in a Bezels/ folder
     bezel_dir = os.path.join(base, "Bezels")
     bezel_jobs = (downloads.with_sizes(bezels.jobs((device or {}).get("id"), base))
                   if layout_name == "esde" and not guest else [])
+    # and the 3DS games' updates and DLC (os/3ds/install/) in 3DS/Install/ to install in Azahar, and their SD-card files
+    # (os/3ds/sd/<title ID>/) in 3DS/sdmc/
+    install_dir, sd_dir = os.path.join(base, "3DS", "Install"), os.path.join(base, "3DS", "sdmc")
+    install_jobs, sd_jobs, installs_complete = (azahar.jobs([k for k, _, _ in rom_jobs], base)
+                                                if "3DS" in android.card_dirs(device["id"] if device else "full", layout_name, guest)
+                                                else ([], [], True))
+    install_jobs, sd_jobs = downloads.with_sizes(install_jobs), downloads.with_sizes(sd_jobs)
     # and the suggested GPU drivers for the device's Adreno GPU, kept up to date in storage first, in a Drivers/ folder
     driver_entries = [] if guest else drivers.for_device(device, layout_name)
     drivers_dir = os.path.join(base, "Drivers")
@@ -1674,15 +1690,16 @@ def sync_card(args):
     theme_todo = None
     if layout_name == "spruce" and not guest:
         theme_names = spruce_themes.default_list()
-        with mirroring.storage_reads() if spruce_themes.current(card) != mirrored_theme else contextlib.nullcontext():
-            theme_plan = spruce_themes.plan(card, base, theme_names, args.no_delete)
-            theme_jobs = downloads.with_sizes(theme_plan["jobs"])
-            theme_todo = spruce_themes.todo(theme_jobs)  # compares config contents with storage's
+        theme_plan = spruce_themes.plan(card, base, theme_names, args.no_delete)
+        theme_jobs = downloads.with_sizes(theme_plan["jobs"])
+        theme_todo = spruce_themes.todo(theme_jobs)  # compares config contents with storage's
 
     rom_todo, bios_todo = downloads.plan_downloads(rom_jobs, disc_dir), downloads.plan_downloads(bios_jobs)
     apk_todo = downloads.plan_downloads(apk_jobs)
     bezel_todo = downloads.plan_downloads(bezel_jobs)
     driver_todo = downloads.plan_downloads(driver_jobs)
+    install_todo = downloads.plan_downloads(install_jobs)
+    sd_todo = guests.new_files(downloads.plan_downloads(sd_jobs))  # the game writes there: a card file is never overwritten
     if not theme_plan:
         theme_todo = downloads.plan_downloads(theme_jobs)
     if guest:  # never overwrite a file on a friend's card
@@ -1798,6 +1815,7 @@ def sync_card(args):
                f"{len(jobs) - len(todo)} already present"
                for icon, label, todo, jobs, always in (("💿", "ROMs", rom_todo, rom_jobs, True), ("🧠", "BIOS", bios_todo, bios_jobs, True),
                                                        ("🤖", "Android", apk_todo, apk_jobs, False), ("🖼️", "Bezels", bezel_todo, bezel_jobs, False), ("🎮", "Drivers", driver_todo, driver_jobs, False),
+                                                       ("📥", "3DS installs", install_todo, install_jobs, False), ("💾", "3DS SD data", sd_todo, sd_jobs, False),
                                                        ("🎨", "Themes", theme_todo, theme_jobs, False))
                if always or jobs]
     if unpack_todo:
@@ -1814,7 +1832,7 @@ def sync_card(args):
     list_kept(kept_extras, "local ROM(s) no longer in the selection")
     if renames or card_moves:
         print(f"📦 Card files to rename or move instead of downloading: {ui.bold(str(len(renames) + len(card_moves)))}")
-    todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + theme_todo + scrape_todo
+    todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + install_todo + sd_todo + theme_todo + scrape_todo
     size = saved.get("size")
 
     def space(free):
@@ -2018,6 +2036,21 @@ def sync_card(args):
             store.update_card(card, scummvm=dict(recorded))
         return failed
 
+    def prune_azahar(dry_run):
+        """Remove the 3DS installs an earlier sync copied that the card doesn't get now, saying which (kept with --no-delete,
+        and when storage couldn't be read fully: the card may still get them)."""
+        current = [os.path.basename(p) for _, p, _ in install_jobs]
+        if not installs_complete:
+            azahar.prune(card, install_dir, current, dry_run, keep=True)
+            print(ui.dim("📥 not removing old 3DS installs: storage's 3DS files couldn't all be read"))
+            return
+        old = azahar.prune(card, install_dir, current, dry_run, keep=args.no_delete)
+        if args.no_delete:
+            list_kept([os.path.join(install_dir, name) for name in old], "old 3DS install(s)")
+        else:
+            for name in old:
+                print(f"  {ui.red('would delete')} {os.path.join(install_dir, name)}" if dry_run else ui.green(f"🧹 Removed old 3DS install {name}"))
+
     capacity = budget.card_capacity(saved) if surprise.enabled(saved) and not guest else None
     if capacity:
         used = budget.card_usage(cardedit.card_entry(card, (device, layout_name)), systems).bytes
@@ -2033,6 +2066,7 @@ def sync_card(args):
         plan_json = {
             "downloads": [{"kind": kind, "key": key, "path": path, "size": size or 0}
                           for kind, todo in (("rom", rom_todo), ("bios", bios_todo), ("android", apk_todo), ("bezel", bezel_todo), ("driver", driver_todo),
+                                          ("3ds_install", install_todo), ("3ds_sd", sd_todo),
                                           ("theme", theme_todo), ("scrape", scrape_todo))
                           for key, path, size in todo],
             "delete": list(extras) + samples, "kept": kept_extras, "theme_remove": theme_plan["remove"] if theme_plan else [], "rename": [{"from": a, "to": b} for a, b in renames + [(p, j[1]) for p, j in card_moves]],
@@ -2060,6 +2094,7 @@ def sync_card(args):
             theme_options.write(card, base, theme_plan["names"], True)
         if not guest:
             prune_drivers(True)
+            prune_azahar(True)
             install_apps(True)
             stage_spruce(True)
         stale_count = 0
@@ -2123,9 +2158,6 @@ def sync_card(args):
 
     # on spruce cards t picks this sync's themes; the removals wait for the answer, so a kept theme isn't copied again
     pick_themes = theme_plan is not None and not ui.ASSUME_YES and ui.has_terminal()
-    # a list picked with t, or a card theme picked since the mirror was refreshed: the mirror keeps only the default
-    # list's themes and the cards' then-current ones, so storage is read
-    themes_picked = spruce_themes.current(card) != mirrored_theme
     while todo_all or unpack_todo or pick_themes:
         if todo_all or unpack_todo:
             short = space(free_space(base) + (spruce_themes.freed(base, theme_plan["remove"]) if theme_plan else 0))
@@ -2146,15 +2178,14 @@ def sync_card(args):
             return 0
         if answer == "y":
             break
-        with mirroring.storage_reads():
-            picked = spruce_themes.pick("🎨 Themes for this sync only", theme_names, locked=store.saved_card(card).get("spruce_theme"))
-            if picked is not None:
-                theme_names, themes_picked = picked, True
-                theme_plan = spruce_themes.plan(card, base, theme_names, args.no_delete)
-                theme_jobs = downloads.with_sizes(theme_plan["jobs"])
-                theme_todo = spruce_themes.todo(theme_jobs)
+        picked = spruce_themes.pick("🎨 Themes for this sync only", theme_names, locked=store.saved_card(card).get("spruce_theme"))
         if picked is not None:
-            todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + theme_todo + scrape_todo
+            theme_names = picked
+            theme_plan = spruce_themes.plan(card, base, theme_names, args.no_delete)
+            theme_jobs = downloads.with_sizes(theme_plan["jobs"])
+            theme_todo = spruce_themes.todo(theme_jobs)
+        if picked is not None:
+            todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + install_todo + sd_todo + theme_todo + scrape_todo
             print(f"🎨 Themes: {ui.bold(str(len(theme_todo)))} to download ({ui.human_size(total_bytes(theme_todo))}), "
                   f"{len(theme_jobs) - len(theme_todo)} already present"
                   + (f"; {len(theme_plan['remove'])} to remove" if theme_plan["remove"] else ""))
@@ -2183,15 +2214,19 @@ def sync_card(args):
         failed += downloads.run_downloads(bezel_todo, "Bezels", "🖼️", bezel_dir, failures)
     if driver_entries:
         failed += downloads.run_downloads(driver_todo, "Drivers", "🎮", drivers_dir, failures)
+    if install_jobs:
+        failed += downloads.run_downloads(install_todo, "3DS installs", "📥", install_dir, failures)
+    if sd_jobs:
+        failed += downloads.run_downloads(sd_todo, "3DS SD data", "💾", sd_dir, failures)
     # also when the card gets no drivers now (another device or layout): the ones sync copied before go
     if not guest:
         prune_drivers(False)
+        prune_azahar(False)
     pico8_wrote = []
     if not guest:
         failed += install_apps(False, pico8_wrote)
     if theme_todo:
-        with mirroring.storage_reads() if themes_picked else contextlib.nullcontext():
-            failed += downloads.run_downloads(theme_todo, "Themes", "🎨", base if theme_plan else os.path.join(base, themes_dir), failures)
+        failed += downloads.run_downloads(theme_todo, "Themes", "🎨", base if theme_plan else os.path.join(base, themes_dir), failures)
     if theme_plan:
         if theme_plan["installed"] != (store.saved_card(card).get("spruce_themes_installed") or []):
             store.update_card(card, spruce_themes_installed=theme_plan["installed"])
@@ -2263,7 +2298,7 @@ def sync_card(args):
     if not failed and not args.no_eject and usersettings.load_settings().get("eject", True) is not False:
         clean._eject_root = base  # after the card tidy, which still needs it mounted
     failed_keys = {k for k, _ in failures}
-    got = [j for j in rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + theme_todo + scrape_todo if j[0] not in failed_keys]
+    got = [j for j in rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + install_todo + sd_todo + theme_todo + scrape_todo if j[0] not in failed_keys]
     done = (f"downloaded {len(got)} file(s) ({ui.human_size(total_bytes(got))}) in {ui.eta(time.monotonic() - started)}"
             + (f"; {len(missing)} listed ROM(s) not in storage" if missing else ""))
     if failed:

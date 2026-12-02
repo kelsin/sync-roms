@@ -144,31 +144,23 @@ class UnpackTests(unittest.TestCase):
         with zipfile.ZipFile(self.zip) as zf:
             self.assertEqual(U.unpacked_size(zf, "V1"), 6)
 
-    def test_source_is_the_read_folders_file(self):
-        with mock.patch.object(s3, "read_root", lambda: self.tmp), mock.patch.object(runtime, "ROOT", self.tmp):
+    def test_source_is_the_storage_folders_file(self):
+        with mock.patch.object(runtime, "ROOT", self.tmp):
             with U.source("scummvm/G.zip") as path:
                 self.assertEqual(path, os.path.join(self.tmp, "scummvm", "G.zip"))
 
     def test_source_from_a_bucket_is_a_temporary_download(self):
         got = []
 
-        def download(job, storage=False):
-            got.append((job[0], storage))
+        def download(job):
+            got.append(job[0])
             with open(job[1], "wb") as f:
                 f.write(b"zip")
-        with mock.patch.object(s3, "read_root", lambda: None), mock.patch.object(s3, "download", download), \
-                mock.patch.object(runtime, "ROOT", None):
+        with mock.patch.object(s3, "download", download), mock.patch.object(runtime, "ROOT", None):
             with U.source("scummvm/G.zip") as path:
                 self.assertTrue(os.path.isfile(path))
-        self.assertEqual(got, [("scummvm/G.zip", True)])
+        self.assertEqual(got, ["scummvm/G.zip"])
         self.assertFalse(os.path.exists(path))
-
-    def test_source_falls_back_to_the_storage_folder_when_the_mirror_lacks_the_zip(self):
-        mirror = os.path.join(self.tmp, "mirror")
-        os.makedirs(mirror)
-        with mock.patch.object(s3, "read_root", lambda: mirror), mock.patch.object(runtime, "ROOT", self.tmp):
-            with U.source("scummvm/G.zip") as path:
-                self.assertEqual(path, os.path.join(self.tmp, "scummvm", "G.zip"))
 
     def test_played_is_what_the_frontend_lists(self):
         self.assertEqual(U.played("esde", "G.zip"), "G.scummvm")

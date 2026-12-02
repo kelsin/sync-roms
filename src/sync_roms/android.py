@@ -8,6 +8,7 @@ import time
 from collections import namedtuple
 
 from . import adb, picker, store, ui
+from .saves_emulators import EMULATORS
 
 Folders = namedtuple("Folders", "saves states sort_saves sort_states")
 Target = namedtuple("Target", "serial model volume card")
@@ -26,7 +27,7 @@ def is_android(entry):
     return entry.get("layout") == "esde" and entry.get("device") != "windows-pc"
 
 
-CARD_DIRS = ("PSP", "PS2")  # PPSSPP's and ARMSX2's data folders, at the root of an Android card
+CARD_DIRS = ("PSP", "PS2", "3DS", "NDS")  # PPSSPP's, ARMSX2's, Azahar's and WatermelonDS's data folders, at the root of an Android card
 
 
 def card_dirs(device_id, layout_name, guest):
@@ -46,9 +47,15 @@ def model(serial):
     return next((d.model for d in adb.devices() if d.serial == serial and d.model), serial)
 
 
-def retroarch_package(serial, required=True):
-    """RetroArch's package; none installed fails, or returns None with required=False."""
-    out = adb.shell(serial, "pm", "list", "packages")
+def packages(serial):
+    """The output of `pm list packages`: a `package:<id>` line per installed package."""
+    return adb.shell(serial, "pm", "list", "packages")
+
+
+def retroarch_package(serial, required=True, listing=None):
+    """RetroArch's package; none installed fails, or returns None with required=False. listing: `packages(serial)`
+    already read."""
+    out = packages(serial) if listing is None else listing
     pkgs = [line[8:].strip() for line in out.splitlines() if line.startswith("package:com.retroarch")]
     if not pkgs:
         if not required:
@@ -97,12 +104,14 @@ def running(serial, pkg):
 
 
 def wait_closed(serial, pkg):
+    """Wait while the app (RetroArch, or an emulator of EMULATORS by its package) is open on the device."""
+    name = next((m.NAME for m in EMULATORS.values() if m.PACKAGE == pkg), "RetroArch")
     while running(serial, pkg):
         if ui.ASSUME_YES or not ui.has_terminal():
-            ui.fail(f"RetroArch is open on {model(serial)}: save in-game, close it, then run again", 1)
-        print("RetroArch is open on the device: save in-game, then close RetroArch on the device.")
+            ui.fail(f"{name} is open on {model(serial)}: save in-game, close it, then run again", 1)
+        print(f"{name} is open on the device: save in-game, then close {name} on the device.")
         if not ui.confirm("Closed it? (Enter checks again)", default=True):
-            print(ui.yellow("↩️  Stopped: RetroArch is still open"))
+            print(ui.yellow(f"↩️  Stopped: {name} is still open"))
             raise SystemExit(0)
 
 
@@ -246,17 +255,30 @@ def resolve(card, cards, roms_dir="ROMs", dry_run=False):
 
 
 class Session:
-    """A temp folder shaped like an esde card, holding the device's saves and states, so the saves code runs on it."""
-    def __init__(self, target, pkg, folders, base, layout):
+    """A temp folder shaped like an esde card, holding the device's saves and states, so the saves code runs on it.
+    emulators: {emulator id: local copy of its root folder} of the set-up emulators (`base/emulators/<id>/`)."""
+    def __init__(self, target, pkg, folders, base, layout, emulators=None):
         self.target, self.pkg, self.folders, self.base, self.layout = target, pkg, folders, base, layout
         self.retroarch_dir = os.path.join(base, "RetroArch")
+        self.emulators = dict(emulators or {})
+
+    def _owner(self, local):
+        """(package, remote root, local root) of the folder holding local."""
+        roots = [(self.pkg, getattr(self.folders, kind), os.path.join(self.retroarch_dir, kind))
+                 for kind in ("saves", "states")]
+        roots += [(EMULATORS[i].PACKAGE, EMULATORS[i].root(self.target.volume), root) for i, root in self.emulators.items()]
+        for found in roots:
+            if local == found[2] or local.startswith(found[2] + os.sep):
+                return found
+        raise ValueError(f"{local} isn't a saves or states path")
 
     def remote(self, local):
-        for kind in ("saves", "states"):
-            root = os.path.join(self.retroarch_dir, kind)
-            if local == root or local.startswith(root + os.sep):
-                return getattr(self.folders, kind) + local[len(root):].replace(os.sep, "/")
-        raise ValueError(f"{local} isn't a saves or states path")
+        _, remote, root = self._owner(local)
+        return remote + local[len(root):].replace(os.sep, "/")
+
+    def packages(self, paths):
+        """The packages whose folders hold the paths."""
+        return {self._owner(p)[0] for p in paths}
 
     def push(self, paths):
         """Copy the files to the device; (remote path, error) of those that failed."""
@@ -276,7 +298,9 @@ class Session:
 
 def open_session(target, layout, layout_name, systems):
     serial = target.serial
-    pkg = retroarch_package(serial)
+    listing = packages(serial)
+    installed = {line[8:].strip() for line in listing.splitlines() if line.startswith("package:")}
+    pkg = retroarch_package(serial, listing=listing)
     folders = read_folders(serial, pkg)
     wait_closed(serial, pkg)
     base = tempfile.mkdtemp(prefix="sync-roms-android-")
@@ -304,8 +328,32 @@ def open_session(target, layout, layout_name, systems):
                 os.rename(tmp, dest)
             else:
                 os.makedirs(dest)
+        emulators = _pull_emulators(serial, target.volume, installed, base)
     except BaseException:
         shutil.rmtree(base, ignore_errors=True)
         raise
-    print(f"📱 {target.card} on {target.model} (RetroArch {pkg})")
-    return Session(target, pkg, folders, base, layout)
+    names = "".join(f", {EMULATORS[i].NAME}" for i in emulators)
+    print(f"📱 {target.card} on {target.model} (RetroArch {pkg}{names})")
+    return Session(target, pkg, folders, base, layout, emulators)
+
+
+def _pull_emulators(serial, volume, installed, base):
+    """{emulator id: local root} of the installed emulators whose root folder is on the device, each root's PULL
+    sub-paths that exist copied into `base/emulators/<id>/`."""
+    out = {}
+    for eid, mod in EMULATORS.items():
+        root = mod.root(volume)
+        if mod.PACKAGE not in installed or not adb.is_dir(serial, root):
+            continue
+        wait_closed(serial, mod.PACKAGE)  # never read a folder the emulator is writing
+        local = os.path.join(base, "emulators", eid)
+        for sub in mod.PULL:
+            remote = f"{root}/{sub}" if sub else root
+            if sub and not (adb.is_dir(serial, remote) or adb.is_file(serial, remote)):
+                continue
+            dest = os.path.join(local, *sub.split("/")) if sub else local
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            adb.pull(serial, remote, dest)
+        os.makedirs(local, exist_ok=True)
+        out[eid] = local
+    return out

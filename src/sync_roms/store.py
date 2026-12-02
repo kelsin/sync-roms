@@ -6,7 +6,7 @@ import shutil
 import sys
 import tempfile
 
-from . import inventory, s3, ui
+from . import inventory, runtime, s3, ui
 
 
 REPO_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
@@ -410,7 +410,7 @@ def available_keys(s, have):
 def list_system(s):
     """{key: size} of what a sync needs from a system's bucket folder. Reading from a folder (e.g. a network share),
     a system with a game list only stats the keys a sync needs (synced_keys) instead of walking the whole folder."""
-    if not s.get("full_system") and s3.read_root():
+    if not s.get("full_system") and runtime.ROOT:
         return inventory.stat(synced_keys(s))
     return inventory.files(s["bucket"] + "/")
 

@@ -22,7 +22,7 @@ def _tags_path():
 
 
 def read(key):
-    """The storage file's text, from storage itself (never the local mirror, which holds only what syncs need)."""
+    """The storage file's text, from storage itself (never the mirror)."""
     if runtime.ROOT:
         with open(s3.safe_join(runtime.ROOT, key), encoding="utf-8") as f:
             return f.read()

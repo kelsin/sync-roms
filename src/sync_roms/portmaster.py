@@ -220,7 +220,6 @@ def game_data(card, base, ports_on_card, picked_facts, dry_run):
     card file), and list the ones storage has none for, with the picked ports not installed yet that need it, in the
     needed list. picked_facts is None when the ports metadata couldn't be read: the picked ports' entries stay as they
     are. (failure count, [(port folder, needed entry, True when PortMaster hasn't installed it yet)])."""
-    from . import mirroring  # imports this module back
     metadata_failed = picked_facts is None
     picked_facts = picked_facts or {}
     saved = store.saved_card(card)
@@ -230,14 +229,13 @@ def game_data(card, base, ports_on_card, picked_facts, dry_run):
     entries = entries if readable else {}
     had_file = os.path.exists(portmaster_needed.path())
     room = _Room(base)
-    failed, jobs, copies, needing, waiting = 0, [], {}, [], []  # copies: {folder: (title, its jobs)}
+    failed, jobs, copies, waiting = 0, [], {}, []  # copies: {folder: (title, its jobs)}
     unknown = set()  # casefolded folders whose listing failed: their entries stay as they are
 
     def stored(folder):
         """{key: size} of storage's game data for the port, or None when storage can't be read."""
         try:
-            with mirroring.storage_reads():  # the mirror doesn't hold game data
-                return inventory.files(f"{GAMEDATA}{folder}/")
+            return inventory.files(f"{GAMEDATA}{folder}/")
         except s3.ERRORS as e:
             ui.warn(f"Couldn't list the game data of {folder} in storage: {e}")
             unknown.add(folder.casefold())
@@ -253,7 +251,6 @@ def game_data(card, base, ports_on_card, picked_facts, dry_run):
         attr = port["attr"]
         if attr.get("rtr") is True:
             continue
-        needing.append(folder)
         if folder.casefold() in done:
             continue
         files = stored(folder)
@@ -290,19 +287,13 @@ def game_data(card, base, ports_on_card, picked_facts, dry_run):
         return failed, waiting
     failures = []
     if jobs:
-        with mirroring.storage_reads():  # main thread only
-            failed += downloads.run_downloads(jobs, "PortMaster game data", "🧩", base, failures)
+        failed += downloads.run_downloads(jobs, "PortMaster game data", "🧩", base, failures)
     for key, reason in failures:
         ui.warn(f"Couldn't copy {key}: {reason}")
     bad = {k for k, _ in failures}
     copied = [f for f, (_, todo) in copies.items() if not any(j[0] in bad for j in todo)]
     if copied:
         store.update_card(card, portmaster_data=sorted({n for n in saved.get("portmaster_data") or [] if isinstance(n, str)} | set(copied)))
-    if sorted(needing) != saved.get("portmaster_ports"):
-        if needing:
-            store.update_card(card, portmaster_ports=sorted(needing))
-        else:
-            store.drop_card_field(card, "portmaster_ports")
     still = {w[0].casefold() for w in waiting} | unknown
     if not metadata_failed:  # without the metadata the picked ports' folders are unknown
         for folder in [f for f in entries if f.casefold() not in still]:

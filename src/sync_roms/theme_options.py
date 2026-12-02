@@ -5,30 +5,29 @@ file is gone."""
 import json
 import os
 
-from . import mirroring, runtime, s3, store, ui
+from . import runtime, s3, store, ui
 
 SELECTED = ("options", "selected.json")
 
 
 def manifest(name):
     """Storage's os/spruceos/themes/<name>/options/manifest.json, or None without one (or when it can't be read,
-    warned about). Read from storage itself, past a sync's mirror."""
+    warned about)."""
     key = f"{runtime.SPRUCE_THEMES_PREFIX}{name}/options/manifest.json"
-    with mirroring.storage_reads():
-        try:
-            s3.check_root()  # an unmounted share, not a missing file
-        except OSError as e:
+    try:
+        s3.check_root()  # an unmounted share, not a missing file
+    except OSError as e:
+        ui.warn(f"Couldn't read {key}: {e}")
+        return None
+    try:
+        data = json.loads(s3.get_bytes(key))
+    except ValueError as e:
+        ui.warn(f"{key} can't be read: {e}")
+        return None
+    except s3.ERRORS as e:
+        if not s3.missing(e):
             ui.warn(f"Couldn't read {key}: {e}")
-            return None
-        try:
-            data = json.loads(s3.get_bytes(key))
-        except ValueError as e:
-            ui.warn(f"{key} can't be read: {e}")
-            return None
-        except s3.ERRORS as e:
-            if not s3.missing(e):
-                ui.warn(f"Couldn't read {key}: {e}")
-            return None
+        return None
     return data if isinstance(data, dict) else None
 
 

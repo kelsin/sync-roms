@@ -34,18 +34,14 @@ def played(layout_name: str, rel: str) -> str:
 
 @contextlib.contextmanager
 def source(key: str):
-    """A path to open the zip of storage key at: the local mirror's copy when the sync uses one and has it, the storage
-    folder's file, or a temporary download from the bucket, deleted after."""
-    root = s3.read_root()
-    if root and (root == runtime.ROOT or os.path.isfile(s3.safe_join(root, key))):
-        yield s3.safe_join(root, key)
-        return
-    if runtime.ROOT:  # the mirror lacks it
+    """A path to open the zip of storage key at: the storage folder's file, or a temporary download from the bucket,
+    deleted after."""
+    if runtime.ROOT:
         yield s3.safe_join(runtime.ROOT, key)
         return
     with tempfile.TemporaryDirectory(prefix="sync-roms-scummvm-") as tmp:
         path = os.path.join(tmp, "game.zip")
-        s3.download((key, path, None), storage=True)
+        s3.download((key, path, None))
         yield path
 
 

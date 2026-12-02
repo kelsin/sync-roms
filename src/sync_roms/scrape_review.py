@@ -6,7 +6,7 @@ import os
 import re
 import sys
 
-from . import ignore, inventory, s3, scrape_online, scrape_plan, scrape_state, screenscraper, ui
+from . import ignore, inventory, runtime, s3, scrape_online, scrape_plan, scrape_state, screenscraper, ui
 
 PROMPT = "[i]gnore · [s]earch · [t]ranslated · [k]eep for later · [b] undo last ignore · [q]uit · [I]gnore all the rest  (k): "
 NOTHING = "No non-game or unknown ROMs to review ✨"
@@ -164,7 +164,7 @@ def review_command(args):
     if not keys:
         print(ui.green(NOTHING))
         return 0
-    if s3.read_root() or inventory.current() is not None:
+    if runtime.ROOT or inventory.current() is not None:
         sizes = inventory.stat(keys)  # ignored or deleted ROMs are left out
     else:  # a bucket with no storage cache: one listing per system
         sizes = {}
@@ -172,8 +172,6 @@ def review_command(args):
             sizes.update(inventory.files(system + "/"))
         wanted = set(keys)
         sizes = {k: n for k, n in sizes.items() if k in wanted}
-    if not sizes and inventory.current() is None and s3.read_root() and not os.path.isdir(s3.read_root()):
-        ui.fail(f"{s3.read_root()} isn't there (is the share mounted?); nothing reviewed", 3)  # keep every mark
     uncached = inventory.uncached(k for k in keys if k not in sizes)  # in storage all the same: their marks stay
     scrape_state.clear_reviewed(k for k in keys if k not in sizes and k not in uncached)
     if uncached:

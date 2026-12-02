@@ -9,8 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402,F401
 from helpers import StorageFolder  # noqa: E402
-import tempfile  # noqa: E402
-from sync_roms import inventory, names, runtime, shared, store  # noqa: E402
+from sync_roms import inventory, names, shared, store  # noqa: E402
 
 
 class Names(StorageFolder):
@@ -115,11 +114,6 @@ class LocalCopyTest(Names):
             for _ in range(20):
                 names.title("mame/zzstand.zip")
         read.assert_called_once()
-
-    def test_reads_storage_not_mirror(self):
-        self.metadata({"zzstand.zip": {"name": "Stand Alone"}})
-        with tempfile.TemporaryDirectory() as mirror, mock.patch.object(runtime, "_mirror_root", mirror):
-            self.assertEqual(names.title("mame/zzstand.zip"), "Stand Alone")
 
 
 class Pico8Title(Names):

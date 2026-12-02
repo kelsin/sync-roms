@@ -8,7 +8,7 @@ from unittest import mock
 
 import helpers
 from test_apk import manifest_bytes
-from sync_roms import adb, android, android_access, android_handheld, android_settings, android_syncthing, applied, bezels, dosbox_conf, inventory, raofflineproxy, s3, store, ui, usersettings
+from sync_roms import adb, android, android_access, android_handheld, android_settings, android_syncthing, applied, bezels, dosbox_conf, inventory, raofflineproxy, runtime, s3, store, ui, usersettings
 
 E = applied.Entry
 
@@ -185,9 +185,32 @@ class EsdeWanted(helpers.DataDir):
         found = android_settings.esde_wanted(["nes", "sg-1000", "zzz"])
         self.assertEqual(found, [("nes", "FCEUmm"), ("sg-1000", "Genesis Plus GX")])
 
-    def test_off_without_syncthing(self):
+    def test_set_without_syncthing(self):
         usersettings.save_settings({"syncthing": False})
-        self.assertEqual(android_settings.esde_wanted(["nes"]), [])
+        self.assertEqual(android_settings.esde_wanted(["nes"]), [("nes", "FCEUmm")])
+
+    def test_android_labels_in_systems_order(self):
+        found = android_settings.esde_wanted(["xbox360", "ps2", "dreamcast", "nes"])
+        self.assertEqual(found, [("nes", "FCEUmm"), ("dreamcast", "Flycast"), ("ps2", "ARMSX2 (Standalone)"), ("xbox360", "XenDroid (Standalone)")])
+
+    def test_android_labels_by_esde_folder(self):
+        found = dict(android_settings.esde_wanted(["n3ds", "ps3"]))
+        self.assertEqual(found, {"n3ds": "Azahar (Standalone)", "ps3": "ARMSX3 Directory or ISO (Standalone)"})
+
+    def test_steamos_gets_no_android_labels(self):
+        found = android_settings.esde_wanted(["xbox360", "ps2", "dreamcast", "nes"], platform="steamos")
+        self.assertEqual(found, [("nes", "FCEUmm")])
+
+
+class EsdeEmulatorsData(unittest.TestCase):
+    def test_shape(self):
+        d = store.repo_json("esde-emulators")
+        self.assertEqual(set(d), {"note", "android"})
+        self.assertIsInstance(d["note"], str)
+        folders = {s["bucket"]: s.get("folders", {}).get("esde") for s in store.repo_json("systems")}
+        for system, label in d["android"].items():
+            self.assertTrue(folders.get(system), system)
+            self.assertIsInstance(label, str)
 
 
 OLD_CFG = 'cloud_sync_enable = "true"\nsavefile_directory = "x"\n'
@@ -198,6 +221,7 @@ LAYOUT = {"roms_dir": "ROMs"}
 APKS = "os/android/APKs/"
 CARD_APK = "/storage/6AF3-53E9/APKs/app.apk"
 OPT = "/storage/emulated/0/RetroArch/config/DOSBox-pure/DOSBox-pure.opt"
+GAMELIST = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"
 
 
 class Apply(helpers.DataDir):
@@ -217,6 +241,7 @@ class Apply(helpers.DataDir):
         self.files = {}
         self.dirs = {"/storage/6AF3-53E9/ROMs/nes"}
         self.files[OPT] = dosbox_conf.edit_options("")  # right unless a test changes it
+        self.files[GAMELIST] = android_settings.gamelist_apply(None, "FCEUmm")  # likewise
         self.tmps = []
         self.pull_error = None
         self.push_error = None
@@ -231,6 +256,7 @@ class Apply(helpers.DataDir):
         self.enterContext(mock.patch.object(adb, "pull", self.pull))
         self.enterContext(mock.patch.object(adb, "push", self.push))
         self.enterContext(mock.patch.object(adb, "shell", self.shell))
+        self.enterContext(mock.patch.object(android_settings.android_emulators, "apply", lambda *a: None))
         real_entries = android_handheld.entries  # off unless a test turns it on: it adds reads to every exact call list
         self.handheld = False
         self.enterContext(mock.patch.object(android_handheld, "entries",
@@ -327,9 +353,10 @@ class Apply(helpers.DataDir):
             order = []
             with mock.patch.object(android_settings, "_apk_part", lambda *a: order.append("apks")), \
                     mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed, ps2=None: order.append(("syncthing", serial, dry, ps2))), \
-                    mock.patch.object(android_settings.android_ps2, "apply", lambda serial, target, dry, failed: order.append("ps2") or "/p"):
+                    mock.patch.object(android_settings.android_ps2, "apply", lambda serial, target, dry, failed: order.append("ps2") or "/p"), \
+                    mock.patch.object(android_settings.android_emulators, "apply", lambda serial, target, dry, failed, device_id=None: order.append("emulators")):
                 self.assertEqual(self.run_apply(dry_run), 0)
-            self.assertEqual(order, ["apks", "ps2", ("syncthing", TARGET.serial, dry_run, "/p")])
+            self.assertEqual(order, ["apks", "ps2", "emulators", ("syncthing", TARGET.serial, dry_run, "/p")])
 
     def test_apply_sends_obtainium_list_between_apks_and_proxy(self):
         self.files[self.cfg_path] = RIGHT_CFG
@@ -579,14 +606,14 @@ class Apply(helpers.DataDir):
         self.assertEqual(self.run_apply(), 0)
         self.assertEqual(held, [("a.apk", ["a.apk"]), ("b.apk", ["b.apk"]), ("c.apk", ["c.apk"]), ("d.apk", ["d.apk"])])
 
-    def test_apply_folder_storage_reads_and_installs_in_place(self):
+    def test_apply_reads_and_installs_from_a_storage_folder_in_place(self):
         self.apk_setup()
         root = os.path.join(self.tmp.name, "root")
         path = os.path.join(root, *(APKS + "app.apk").split("/"))
         os.makedirs(os.path.dirname(path))
         with open(path, "wb") as f:
             f.write(self.apks[APKS + "app.apk"])
-        self.enterContext(mock.patch.object(s3, "read_root", lambda: root))
+        self.enterContext(mock.patch.object(runtime, "ROOT", root))
         installed = []
         self.enterContext(mock.patch.object(adb, "install", lambda s, local, replace=False: installed.append(local)))
         self.assertEqual(self.run_apply(), 0)
@@ -695,7 +722,7 @@ class Apply(helpers.DataDir):
 
     def test_apply_dry_run_lists_overlay_only_with_bezels(self):
         self.files[self.cfg_path] = RIGHT_CFG
-        with mock.patch.object(bezels, "files", lambda d: {"os/android/bezels/d/retroarch/a.cfg": 1}):
+        with mock.patch.object(bezels, "files", lambda d: {"os/bezels/d/retroarch/a.cfg": 1}):
             self.run_apply(dry_run=True, device_id="d")
         self.assertIn("overlay_directory", self.out.getvalue())
         self.assertIn("/storage/6AF3-53E9/Bezels/retroarch", self.out.getvalue())
@@ -704,9 +731,9 @@ class Apply(helpers.DataDir):
             self.run_apply(dry_run=True, device_id="d")
         self.assertNotIn("overlay_directory", self.out.getvalue())
 
-    def test_apply_no_overlay_for_drastic_only_bezels(self):
+    def test_apply_no_overlay_for_seedlessds_only_bezels(self):
         self.files[self.cfg_path] = RIGHT_CFG
-        with mock.patch.object(bezels, "files", lambda d: {"os/android/bezels/d/drastic/a.png": 1}):
+        with mock.patch.object(bezels, "files", lambda d: {"os/bezels/d/seedlessds/a.png": 1}):
             self.run_apply(dry_run=True, device_id="d")
         self.assertNotIn("overlay_directory", self.out.getvalue())
 
@@ -731,7 +758,7 @@ class Apply(helpers.DataDir):
         self.assertIn('input_enable_hotkey_btn = "98"', self.files[self.cfg_path])
 
     def test_apply_restarts_esde_after_writing_gamelists(self):
-        usersettings.save_settings({"syncthing": True})
+        del self.files[GAMELIST]
         self.files[self.cfg_path] = "".join(f'{k} = "{v}"\n' for k, v in android_settings.cfg_wanted().items())
         self.run_apply()
         gamelist = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"
@@ -740,7 +767,7 @@ class Apply(helpers.DataDir):
         self.assertIn("FCEUmm", self.files[gamelist])
 
     def test_apply_declined_esde_skips_gamelists(self):
-        usersettings.save_settings({"syncthing": True})
+        del self.files[GAMELIST]
         self.files[self.cfg_path] = "".join(f'{k} = "{v}"\n' for k, v in android_settings.cfg_wanted().items())
         self.confirm = False
         self.assertEqual(self.run_apply(), 0)
@@ -760,7 +787,7 @@ class Apply(helpers.DataDir):
         self.run_apply()
         self.assertNotIn("cloud_sync_enable", self.out.getvalue())
         self.out.truncate(0), self.out.seek(0)
-        usersettings.save_settings({"syncthing": True})
+        del self.files[GAMELIST]
         self.push_error = None
         self.files[self.cfg_path] = self.synced_cfg()
         self.confirm = False
@@ -771,7 +798,7 @@ class Apply(helpers.DataDir):
         self.assertIn("alternativeEmulator = FCEUmm", self.out.getvalue())
 
     def test_apply_relaunches_home_when_a_write_raises(self):
-        usersettings.save_settings({"syncthing": True})
+        del self.files[GAMELIST]
         self.files[self.cfg_path] = self.synced_cfg()
         self.push_error = RuntimeError("boom")
         with self.assertRaises(RuntimeError):
@@ -779,8 +806,7 @@ class Apply(helpers.DataDir):
         self.assertEqual([n for n in self.names() if n in ("force-stop", "start")], ["force-stop", "start"])
 
     def test_apply_rereads_gamelist_changed_while_esde_closes(self):
-        usersettings.save_settings({"syncthing": True})
-        gamelist = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"
+        gamelist = GAMELIST
         self.files[self.cfg_path] = self.synced_cfg()
         self.files[gamelist] = '<?xml version="1.0"?>\n<gameList>\n</gameList>\n'
         real = self.shell
@@ -795,8 +821,7 @@ class Apply(helpers.DataDir):
         self.assertIn("FCEUmm", self.files[gamelist])
 
     def test_apply_skips_gamelist_that_is_not_a_gamelist(self):
-        usersettings.save_settings({"syncthing": True})
-        gamelist = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"
+        gamelist = GAMELIST
         self.files[self.cfg_path] = self.synced_cfg()
         self.files[gamelist] = "<html>oops</html>"
         self.assertEqual(self.run_apply(), 0)
@@ -854,7 +879,7 @@ class Apply(helpers.DataDir):
         self.assertIn("retroarch.cfg", warn.call_args[0][0])
 
     def test_apply_creates_missing_gamelist(self):
-        usersettings.save_settings({"syncthing": True})
+        del self.files[GAMELIST]
         self.files[self.cfg_path] = "".join(f'{k} = "{v}"\n' for k, v in android_settings.cfg_wanted().items())
         self.run_apply()
         gamelist = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"

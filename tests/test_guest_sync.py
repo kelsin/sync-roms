@@ -7,7 +7,7 @@ from unittest import mock
 import helpers  # noqa: F401  (imports isolate first)
 import test_cli_sync
 from helpers import DataDir, touch
-from sync_roms import cli, runtime, s3, store, ui
+from sync_roms import cli, s3, store, ui
 
 GBA = {"name": "Game Boy Advance", "bucket": "gba", "folders": {"esde": "gba", "spruce": "GBA", "muos": "gba"}, "muos_catalogue": "Game Boy Advance",
        "bios": {"files": ["gba_bios.bin"]}, "games": []}
@@ -105,50 +105,6 @@ class GuestSyncTest(DataDir):
         self.assertEqual(self.picks(), {"gba": ["gba/Game.zip"]})
         self.assertNotIn("excluded", self.saved())
         self.assertNotIn("systems_off", self.saved())
-
-    def test_guest_seeding_reads_sizes_from_the_bucket_past_the_mirror(self):
-        self.save(guest=True)
-        self.card_file("ROMs/gba/Game.zip")
-        mirror = tempfile.TemporaryDirectory()
-        self.addCleanup(mirror.cleanup)
-        roots = []
-        def stat_from(keys):
-            roots.append(s3.read_root())
-            return stat_sizes(keys)
-        with mock.patch.object(runtime, "_mirror_root", mirror.name):
-            self.sync(dry_run=True, patches=((s3, {"stat_sizes": stat_from}),))
-        self.assertEqual(roots[0], None)  # the seeding, from storage itself
-
-    def mirror_setting(self):
-        """Patches for a saved mirror that is empty, with no cache: storage listings read through it find nothing."""
-        mirror = tempfile.TemporaryDirectory()
-        self.addCleanup(mirror.cleanup)
-        touch(os.path.join(mirror.name, runtime.MIRROR_MARKER), b"")
-        refresh = mock.Mock(return_value=0)
-        return refresh, ((cli.usersettings, {"load_settings": lambda: {"mirror": mirror.name}}),
-                         (s3, {"list_sizes": lambda prefix, sizes=True: {} if s3.read_root() else list_sizes(prefix)}),
-                         (cli.mirroring, {"refresh_mirror": refresh}), (runtime, {"_mirror_root": None}))
-
-    def test_a_guest_sync_with_a_mirror_seeds_from_storage_itself(self):
-        self.save(guest=True)
-        self.card_file("ROMs/gba/Game.zip")
-        self.card_file("ROMs/nes/X.zip", b"x" * 3)
-        refresh, patches = self.mirror_setting()
-        self.sync(patches=patches)
-        self.assertEqual(self.picks(), {"gba": ["gba/Game.zip"], "nes": ["nes/X.zip"]})
-        self.assertFalse(refresh.called)
-
-    def test_turning_guest_on_in_the_editor_stops_reading_the_mirror(self):
-        self.save(games=pick({"nes": ["nes/X.zip"]}))
-        self.card_file("ROMs/gba/Game.zip")
-        refresh, patches = self.mirror_setting()
-
-        def run_surprise(card, setup, chosen, interactive, dry_run, to_fetch=None, card_match=None, on_guest=None):
-            store.update_card(card, guest=True)
-            on_guest()
-            return []
-        self.sync(patches=patches + ((cli.surprise, {"run_surprise": run_surprise}),))
-        self.assertEqual(self.picks(), {"gba": ["gba/Game.zip"]})  # seeded from storage, not the empty mirror
 
     def test_a_guest_dry_run_plans_from_the_seed_and_saves_nothing(self):
         self.save(guest=True, games=pick({"nes": ["nes/X.zip"]}))
