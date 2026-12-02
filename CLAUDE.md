@@ -41,7 +41,7 @@ Releases belong to release-please: never hand-edit `__version__`, `CHANGELOG.md`
 
 - Every command is a subparser in `commands.build_parser`, listed in `commands.COMMANDS`, with its help in `cli.TOPICS` and its place in `cli.SUBCOMMANDS` (help and completion); their second words are in `commands.second_words`. Plain `sync-roms [CARD]` is `sync`; a bare word that is a command or an alias is that command, a path with a separator is a card. There are no mode flags: a new mode is a new command.
 - Aliases (singular/plural and `umount`) are in `cli.ALIASES`, alias to main name; help and completion list main names only.
-- `tests/test_readme.py` compares the README's Options table, Commands table (names and aliases), layout tables and Settings section with the parsers, `cli.SUBCOMMANDS`, `cli.ALIASES`, `layouts.json` and `commands.CONFIG_KINDS`.
+- `tests/test_wiki.py` compares the wiki's Options table, Commands table (names and aliases), layout tables and Settings section with the parsers, `cli.SUBCOMMANDS`, `cli.ALIASES`, `layouts.json` and `commands.CONFIG_KINDS`.
 
 ## Data files
 
