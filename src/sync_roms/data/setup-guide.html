@@ -1021,13 +1021,8 @@ const SECTIONS = [
           </ol>`,
       },
       {
-        title: "DraStic",
-        body: `
-          <ol>
-            <li>Copy <code>Bezels/drastic/*.png</code> into DraStic's <code>backgrounds/</code> folder, inside the folder DraStic keeps its data in.</li>
-            <li>In a game, open <span class="path">${path("Menu > Edit Screens and Virtual Pad")}</span>, pick the portrait layout and choose <b>Set background image</b>.</li>
-            <li>Place the two screens above and below the image's divider, then save.</li>
-          </ol>`,
+        title: "SeedlessDS",
+        body: `<p>SeedlessDS (1.0.3) has no setting for a background image yet, so the picture in <code>Bezels/seedlessds/</code> waits until it does.</p>`,
       },
     ],
   },
@@ -1537,7 +1532,7 @@ const SECTIONS = [
           ["Settings > RetroAchievements > Offline achievements provider", "RAOfflineProxy", "Instead of the built-in one."],
         ],
       },
-      { system: "Nintendo DS", emulator: "DraStic", when: { systems: ["nds"], device: ["magicx-zero40"] }, install: PLAY_STORE("DraStic") },
+      { system: "Nintendo DS", emulator: "SeedlessDS", when: { systems: ["nds"], device: ["magicx-zero40"] }, install: OBTAINIUM("SeedlessDS") },
     ],
   },
   {

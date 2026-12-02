@@ -486,8 +486,8 @@ class SyncSmokeTest(DataDir):
                 self.assertEqual(got, expected)
 
     def test_bezels_are_copied_to_bezels_for_the_cards_device_on_esde_cards(self):
-        listing = {"os/android/bezels/magicx-zero40/": 0, "os/android/bezels/magicx-zero40/retroarch/gb.cfg": 86,
-                   "os/android/bezels/other/x.cfg": 5}
+        listing = {"os/bezels/magicx-zero40/": 0, "os/bezels/magicx-zero40/retroarch/gb.cfg": 86,
+                   "os/bezels/other/x.cfg": 5}
         for layout, device_id, args, expected in (("esde", "magicx-zero40", (), ["Bezels/retroarch/gb.cfg"]),
                                                   ("esde", "magicx-zero40", ("--guest",), []),
                                                   ("esde", "magicx-zero40-pro", (), []),
@@ -498,7 +498,7 @@ class SyncSmokeTest(DataDir):
                        (store, {"load_manifest": lambda names=(): {**MANIFEST, "systems": [{**SYSTEM, "folders": {"esde": "gba", "onion": "GBA"}}], "layouts": layouts}}),
                        (cli.picker, {"saved_setup": lambda *a: ({"id": device_id, "name": device_id, "systems": ["gba"], "note": ""}, layout)}),
                        (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: (got.extend(os.path.relpath(j[1], base + "/..") for j in todo) if label == "Bezels" else None) or 0}),
-                       (cli.s3, {"list_sizes": lambda prefix, sizes=True: {k: v for k, v in listing.items() if k.startswith(prefix)} if prefix.startswith("os/android/bezels/") else list_sizes(prefix)}),
+                       (cli.s3, {"list_sizes": lambda prefix, sizes=True: {k: v for k, v in listing.items() if k.startswith(prefix)} if prefix.startswith("os/bezels/") else list_sizes(prefix)}),
                        (cli.ui, {"choose": lambda q, *a, **k: "n"}))
             with self.subTest(layout=layout, device=device_id, args=args):
                 self.run_sync(False, patches=patches, args=args)
