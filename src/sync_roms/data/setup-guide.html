@@ -1463,7 +1463,7 @@ const SECTIONS = [
   {
     id: "emulators",
     title: "Standalone emulators",
-    lede: "The settings I change by hand in the emulators this device uses. <code>sync-roms config apply</code> sets RetroArch's.",
+    lede: "The settings I change by hand in the emulators this device uses. <code>sync-roms config apply</code> sets RetroArch's, PPSSPP's, Flycast's, Dolphin's and ARMSX2's RetroAchievements settings from <code>ra_*</code>.",
     when: { platform: ["android"] },
     items: [
       { system: "Most older systems", emulator: "RetroArch", when: { systems: RETROARCH_SYSTEMS }, proxy: true },
@@ -1471,39 +1471,22 @@ const SECTIONS = [
       {
         system: "PSP", emulator: "PPSSPP Gold", when: { systems: ["psp"] }, proxy: true,
         settings: [
-          ["Settings > System > Memory Stick folder", "the SD card's root", "PPSSPP keeps its saves, states and settings in PSP/ there, so they stay on the card."],
-          ["Settings > Tools > RetroAchievements", "log in with your RetroAchievements username and password"],
-          ["Settings > Tools > RetroAchievements > Hardcore Mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
+          ["Settings > System > Memory Stick folder", "the SD card's root", "PPSSPP keeps its saves, states and settings in PSP/ there, so they stay on the card. config apply reminds you while it isn't set and writes the RetroAchievements settings once it is."],
         ],
       },
       { system: "Nintendo 64", emulator: "M64Plus FZ Pro", when: { systems: ["n64"] } },
       {
         system: "Dreamcast, Naomi, Atomiswave", emulator: "Flycast", when: { systems: ["dreamcast", "naomi", "atomiswave"] }, proxy: true,
-        settings: [
-          ["Settings > General > Enable RetroAchievements", "on"],
-          ["Settings > General > Username", "your RetroAchievements username"],
-          ["Settings > General > Password", "your RetroAchievements password", "Then tap Login."],
-          ["Settings > General > Hardcore Mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
-        ],
       },
       { system: "Dreamcast", emulator: "Redream", when: { tier: ["psp-n64-dc"] } },
       { system: "Saturn", emulator: "Yaba Sanshiro 2 Pro", when: { systems: ["saturn"] } },
       {
         system: "GameCube, Wii", emulator: "Dolphin", when: { systems: ["gc", "wii"] }, proxy: true,
-        settings: [
-          ["Settings > Config > RetroAchievements > Username", "your RetroAchievements username"],
-          ["Settings > Config > RetroAchievements > Password", "your RetroAchievements password", "Then tap Log In."],
-          ["Settings > Config > RetroAchievements > Enable Achievements", "on"],
-          ["Settings > Config > RetroAchievements > Enable Hardcore Mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
-        ],
       },
       {
         system: "PlayStation 2", emulator: "ARMSX2", when: { systems: ["ps2"] }, proxy: true,
         settings: [
-          ["Menu > RetroAchievements", "sign in with your RetroAchievements username and password"],
-          ["Menu > RetroAchievements > Enable RetroAchievements", "on"],
-          ["Menu > RetroAchievements > Hardcore", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
-          ["Setup > Data folder", "Custom → the SD card's PS2 folder", "Copy an existing memcards folder there first, but not a file card named mcd001.ps2 (slot 1 stays the folder card sync-roms made); slot 2 (mcd002.ps2) is a normal file card and syncs whole, the newest copy winning. config apply shares PS2/memcards over Syncthing."],
+          ["Setup > Data folder", "Custom → the SD card's PS2 folder", "Copy an existing memcards folder there first, but not a file card named mcd001.ps2 (slot 1 stays the folder card sync-roms made); slot 2 (mcd002.ps2) is a normal file card and syncs whole, the newest copy winning. config apply shares PS2/memcards over Syncthing, reminds you while the folder isn't set and writes the RetroAchievements settings once it is."],
         ],
       },
       { system: "Switch", emulator: "Eden", when: { systems: ["switch"] } },
