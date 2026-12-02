@@ -1,0 +1,71 @@
+import contextlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import isolate  # noqa: E402,F401
+from sync_roms import dosbox_conf  # noqa: E402
+
+OPTIONS = 'dosbox_pure_conf = "outside"\ndosbox_pure_menu_time = "0"\n'
+
+
+class OptionsTest(unittest.TestCase):
+    def test_empty_file_gets_both_lines(self):
+        self.assertEqual(dosbox_conf.edit_options(""), OPTIONS)
+
+    def test_other_lines_and_crlf_kept(self):
+        text = 'dosbox_pure_cycles = "auto"\r\ndosbox_pure_conf = "false"\r\n'
+        self.assertEqual(dosbox_conf.edit_options(text),
+                         'dosbox_pure_cycles = "auto"\r\ndosbox_pure_conf = "outside"\r\ndosbox_pure_menu_time = "0"\r\n')
+
+    def test_already_right_is_unchanged(self):
+        self.assertEqual(dosbox_conf.edit_options(OPTIONS), OPTIONS)
+
+    def test_names(self):
+        self.assertEqual(dosbox_conf.conf_key("dos/11th Hour, The (1995).zip"), "os/dosbox/conf/11th Hour, The (1995).conf")
+        self.assertEqual(dosbox_conf.conf_rel("Brix II (1988).zip"), "Brix II (1988).conf")
+
+
+class SpruceInstallTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = tmp.name
+        self.path = os.path.join(self.base, dosbox_conf.SPRUCE_OPT)
+
+    def run_install(self, layout, dry_run):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            failed = dosbox_conf.install("c", layout, self.base, dry_run)
+        return failed, out.getvalue() + err.getvalue()
+
+    def test_creates_the_opt_file(self):
+        os.makedirs(os.path.join(self.base, "RetroArch"))
+        self.assertEqual(self.run_install("spruce", False)[0], 0)
+        with open(self.path, encoding="utf-8") as f:
+            self.assertEqual(f.read(), dosbox_conf.edit_options(""))
+        self.assertEqual([e.new for e in dosbox_conf.entries(self.base)], ["outside", "0"])
+
+    def test_dry_run_writes_nothing(self):
+        os.makedirs(os.path.join(self.base, "RetroArch"))
+        self.assertEqual(self.run_install("spruce", True)[0], 0)
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_other_layouts_untouched(self):
+        os.makedirs(os.path.join(self.base, "RetroArch"))
+        self.assertEqual(self.run_install("onion", False)[0], 0)
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_no_retroarch_folder_warns_and_skips(self):
+        failed, output = self.run_install("spruce", False)
+        self.assertEqual(failed, 0)
+        self.assertFalse(os.path.exists(self.path))
+        self.assertIn("RetroArch", output)
+        self.assertEqual(dosbox_conf.entries(self.base), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
