@@ -52,17 +52,17 @@ class DolphinTests(Base):
 class WatermelonDSTests(Base):
     def test_watermelonds_scan(self):
         for name in ("Puyo.sav", "Puyo.ml0", "Puyo.ml3"):
-            self.put(f"NDS/{name}")
+            self.put(name)
         found = watermelonds.scan(self.root)
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].stem, "Puyo")
         self.assertEqual(found[0].ids, ())
         self.assertEqual(found[0].systems, ("nds",))
         self.assertEqual(sorted(found[0].files),
-                         [("NDS/Puyo.ml0", "state"), ("NDS/Puyo.ml3", "state"), ("NDS/Puyo.sav", "save")])
+                         [("Puyo.ml0", "state"), ("Puyo.ml3", "state"), ("Puyo.sav", "save")])
 
     def test_watermelonds_place_unchanged(self):
-        self.assertEqual(watermelonds.place("NDS/Puyo.sav", (), self.root), "NDS/Puyo.sav")
+        self.assertEqual(watermelonds.place("Puyo.sav", (), self.root), "Puyo.sav")
 
 
 class RegistryTests(unittest.TestCase):

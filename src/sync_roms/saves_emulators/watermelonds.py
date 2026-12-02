@@ -17,11 +17,10 @@ def root(volume):
 def scan(local_root):
     from . import Found
     by_stem = {}
-    folder = os.path.join(local_root, "NDS")
-    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
+    for name in sorted(os.listdir(local_root)) if os.path.isdir(local_root) else ():
         m = FILE.match(name)
         if m:
-            by_stem.setdefault(m["stem"], []).append((f"NDS/{name}", "save" if m["save"] else "state"))
+            by_stem.setdefault(m["stem"], []).append((name, "save" if m["save"] else "state"))
     return [Found(ID, SYSTEMS, (), None, stem, files) for stem, files in by_stem.items()]
 
 

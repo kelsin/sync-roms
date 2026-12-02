@@ -11,7 +11,7 @@ from . import dolphin, watermelonds
 class Found:
     """One game's files in an emulator's folder. `systems` are candidates (the first is the fallback), `ids` the game's
     ids as the emulator stores them (upper case, no spaces or dashes), `stem` a ROM name the files are named after,
-    `files` are `(rel, kind)` with rel `/`-separated under the emulator root and kind `save` or `state`."""
+    `files` are `(rel, kind)` with rel `/`-separated and relative to the module's `root(volume)` and kind `save` or `state`."""
     emulator: str
     systems: tuple
     ids: tuple = ()
