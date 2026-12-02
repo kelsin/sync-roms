@@ -27,20 +27,19 @@ KEPT = {
 MOUNT = re.compile(r'^mount\s+(\w)\s+(?:"([^"]*)"|(\S+))', re.I)
 IMGMOUNT = re.compile(r"^imgmount\s", re.I)
 TOKEN = re.compile(r'"[^"]*"|\S+')
-EXODOS = ".\\exodos\\"
 
 
 def _skip(line):
     return Result(None, "skipped", line)
 
 
-def _is_exodos(path):
-    return (path.lower().rstrip("\\") + "\\").startswith(EXODOS)
+def _is_exodos(path, prefix):
+    return (path.lower().rstrip("\\") + "\\").startswith(prefix)
 
 
-def _split(path, short):
-    """Split a `.\\eXoDOS\\...` path into (folder, rest), or None when it is another game's."""
-    rest = path[len(EXODOS):].strip("\\")
+def _split(path, short, prefix):
+    """Split a `.\\<pack>\\...` path into (folder, rest), or None when it is another game's."""
+    rest = path[len(prefix):].strip("\\")
     if not rest:
         return "", ""
     head, _, sub = rest.partition("\\")
@@ -53,7 +52,7 @@ def _mount_path(m):
     return (m.group(2) if m.group(2) is not None else m.group(3)).strip()
 
 
-def _convert_autoexec(short, lines):
+def _convert_autoexec(short, lines, prefix):
     out, kind, cd, c_done = [], "clean", None, False
     for line in lines:
         if not line.strip():
@@ -66,7 +65,7 @@ def _convert_autoexec(short, lines):
         if m:
             drive = m.group(1).lower()
             path = _mount_path(m)
-            split = _split(path, short) if _is_exodos(path) else None
+            split = _split(path, short, prefix) if _is_exodos(path, prefix) else None
             if split is None:
                 return _skip(line)
             folder, sub = split
@@ -88,8 +87,8 @@ def _convert_autoexec(short, lines):
             parts = []
             for tok in TOKEN.findall(line):
                 raw = tok.strip('"')
-                if _is_exodos(raw):
-                    split = _split(raw, short)
+                if _is_exodos(raw, prefix):
+                    split = _split(raw, short, prefix)
                     if split is None or not split[0]:
                         return _skip(line)
                     tok = f'"C:\\{short}\\{split[1]}"' if split[1] else f'"C:\\{short}"'
@@ -105,7 +104,8 @@ def _convert_autoexec(short, lines):
     return out, kind
 
 
-def convert(short, source):
+def convert(short, source, pack="eXoDOS"):
+    prefix = ".\\" + pack.lower() + "\\"
     sections, name = [], None
     for line in source.splitlines():
         s = line.strip()
@@ -117,7 +117,7 @@ def convert(short, source):
     out, kind = [], "clean"
     for header, name, lines in sections:
         if name == "autoexec":
-            res = _convert_autoexec(short, lines)
+            res = _convert_autoexec(short, lines, prefix)
             if isinstance(res, Result):
                 return res
             body, k = res
