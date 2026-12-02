@@ -1409,6 +1409,23 @@ def all_flags():
     return sorted(found)
 
 
+def short_flags():
+    """{short option: its long option} over the command parsers (a short letter means the same flag everywhere)."""
+    pairs = {}
+
+    def walk(parser):
+        for action in parser._actions:
+            short = [o for o in action.option_strings if len(o) == 2]
+            long = [o for o in action.option_strings if o.startswith("--")]
+            if short and long and short[0] != "-h":
+                pairs[short[0]] = long[0]
+            if isinstance(action, argparse._SubParsersAction):
+                for child in action.choices.values():
+                    walk(child)
+    walk(build_parser())
+    return pairs
+
+
 def collections_edit(args):
     return collectionedit.edit_collections()
 
@@ -1752,7 +1769,7 @@ def scrape_argv(argv):
     if argv[1] == "match":
         tail, n = argv[2:], 0
         while n < len(tail) and tail[n].startswith("-"):
-            n += 2 if tail[n] == "--skip-media" else 1
+            n += 2 if tail[n] in ("-k", "--skip-media") else 1
         LITERAL = frozenset(a for a in tail[n:n + 3] if a.startswith("-"))
     return argv
 
@@ -1842,6 +1859,12 @@ complete -o filenames -F _sync_roms sync-roms
                 lines.append(f'complete -c sync-roms -l {name} -x -a "(sync-roms completion list {values[name]})"')
             else:
                 lines.append(f"complete -c sync-roms -l {name}")
+        for short, flag in short_flags().items():
+            name = flag[2:]
+            if name in values:
+                lines.append(f'complete -c sync-roms -s {short[1]} -x -a "(sync-roms completion list {values[name]})"')
+            else:
+                lines.append(f"complete -c sync-roms -s {short[1]}")
         print("\n".join(lines))
     return 0
 
@@ -1872,19 +1895,19 @@ def build_parser():
         p.add_argument("-n", "--dry-run", action="store_true")
         p.add_argument("-y", "--yes", action="store_true")
         if card:
-            p.add_argument("--card")
+            p.add_argument("-c", "--card")
 
     p = sub.add_parser("sync", allow_abbrev=False); common(p, card=False); p.add_argument("base_dir", nargs="?")
-    p.add_argument("-a", "--ask", action="store_true"); p.add_argument("--json", action="store_true"); p.add_argument("--device"); p.add_argument("--layout")
-    for flag in ("--guest", "--no-clean", "--no-delete", "--no-eject"):
-        p.add_argument(flag, action="store_true")
+    p.add_argument("-a", "--ask", action="store_true"); p.add_argument("-j", "--json", action="store_true"); p.add_argument("-d", "--device"); p.add_argument("-l", "--layout")
+    for short, flag in (("-g", "--guest"), ("-C", "--no-clean"), ("-D", "--no-delete"), ("-E", "--no-eject")):
+        p.add_argument(short, flag, action="store_true")
     p.set_defaults(fn=sync_cmd)
     p = sub.add_parser("edit", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=edit_cmd)
-    p = sub.add_parser("devices", allow_abbrev=False); common(p, card=False); p.add_argument("device_id", nargs="?"); p.add_argument("--json", action="store_true")
+    p = sub.add_parser("devices", allow_abbrev=False); common(p, card=False); p.add_argument("device_id", nargs="?"); p.add_argument("-j", "--json", action="store_true")
     p.set_defaults(fn=devices_cmd)
-    p = sub.add_parser("upload", allow_abbrev=False); common(p, card=False); p.add_argument("dir", nargs="?"); p.add_argument("--replace", action="store_true")
+    p = sub.add_parser("upload", allow_abbrev=False); common(p, card=False); p.add_argument("dir", nargs="?"); p.add_argument("-r", "--replace", action="store_true")
     p.set_defaults(fn=upload_cmd)
-    p = sub.add_parser("diff", allow_abbrev=False); common(p, card=False); p.add_argument("dir", nargs="?"); p.add_argument("--system"); p.add_argument("--json", action="store_true")
+    p = sub.add_parser("diff", allow_abbrev=False); common(p, card=False); p.add_argument("dir", nargs="?"); p.add_argument("-s", "--system"); p.add_argument("-j", "--json", action="store_true")
     p.set_defaults(fn=diff_cmd)
     for name, fn in (("playlist", playlist_cmd), ("prepare", prepare_cmd)):
         p = sub.add_parser(name, allow_abbrev=False); common(p, card=False); p.add_argument("dir", nargs="?"); p.set_defaults(fn=fn)
@@ -1892,7 +1915,7 @@ def build_parser():
 
     games = sub.add_parser("games", add_help=False, allow_abbrev=False)
     gsub = games.add_subparsers(dest="action", required=True)
-    p = gsub.add_parser("list", allow_abbrev=False); common(p); p.add_argument("--json", action="store_true"); p.set_defaults(fn=games_list)
+    p = gsub.add_parser("list", allow_abbrev=False); common(p); p.add_argument("-j", "--json", action="store_true"); p.set_defaults(fn=games_list)
     p = gsub.add_parser("add", allow_abbrev=False); common(p); p.add_argument("system"); p.add_argument("keys", nargs="+"); p.set_defaults(fn=games_add)
     p = gsub.add_parser("remove", allow_abbrev=False); common(p); p.add_argument("system"); p.add_argument("keys", nargs="+"); p.set_defaults(fn=games_remove)
     p = gsub.add_parser("full", allow_abbrev=False); common(p); p.add_argument("system"); p.add_argument("state", choices=["on", "off"]); p.set_defaults(fn=games_full)
@@ -1915,15 +1938,15 @@ def build_parser():
 
     site = sub.add_parser("site", add_help=False, allow_abbrev=False)
     sitesub = site.add_subparsers(dest="action", required=True)
-    p = sitesub.add_parser("page", allow_abbrev=False); common(p, card=False); p.add_argument("--out", metavar="FILE")
+    p = sitesub.add_parser("page", allow_abbrev=False); common(p, card=False); p.add_argument("-o", "--out", metavar="FILE")
     p.set_defaults(fn=site_page_cmd)
-    p = sitesub.add_parser("publish", allow_abbrev=False); common(p, card=False); p.add_argument("--user", metavar="NAME")
-    p.add_argument("--no-wait", action="store_true")
+    p = sitesub.add_parser("publish", allow_abbrev=False); common(p, card=False); p.add_argument("-u", "--user", metavar="NAME")
+    p.add_argument("-W", "--no-wait", action="store_true")
     p.set_defaults(fn=site_publish_cmd)
     p = sitesub.add_parser("prune-art", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=site_prune_art_cmd)
     p = sitesub.add_parser("share", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=site_share_cmd)
     p = sitesub.add_parser("unshare", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=site_unshare_cmd)
-    p = sitesub.add_parser("update", allow_abbrev=False); common(p, card=False); p.add_argument("--user", metavar="NAME")
+    p = sitesub.add_parser("update", allow_abbrev=False); common(p, card=False); p.add_argument("-u", "--user", metavar="NAME")
     p.set_defaults(fn=site_update_cmd)
 
     themes = sub.add_parser("themes", add_help=False, allow_abbrev=False)
@@ -1932,7 +1955,7 @@ def build_parser():
     for action, fn in (("build", themes_build), ("publish", themes_publish)):
         p = tsub.add_parser(action, allow_abbrev=False); common(p, card=False); p.add_argument("names", nargs="*")
         if action == "build":
-            p.add_argument("--out", metavar="DIR")
+            p.add_argument("-o", "--out", metavar="DIR")
         p.set_defaults(fn=fn)
     p = tsub.add_parser("palettes", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=themes_palettes)
     p = tsub.add_parser("pick", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=themes_pick)
@@ -1940,18 +1963,18 @@ def build_parser():
     download = sub.add_parser("download", add_help=False, allow_abbrev=False)
     dsub = download.add_subparsers(dest="action", required=True)
     p = dsub.add_parser("pico8", allow_abbrev=False); common(p, card=False)
-    p.add_argument("--count", type=_positive_int, metavar="N"); p.set_defaults(fn=download_pico8)
+    p.add_argument("-N", "--count", type=_positive_int, metavar="N"); p.set_defaults(fn=download_pico8)
 
     ports = sub.add_parser("ports", add_help=False, allow_abbrev=False)
     psub = ports.add_subparsers(dest="action", required=True)
     p = psub.add_parser("download", allow_abbrev=False); common(p, card=False); p.add_argument("names", nargs="*", metavar="ZIP")
-    p.add_argument("--update", action="store_true"); p.add_argument("--refresh", action="store_true"); p.set_defaults(fn=ports_download)
+    p.add_argument("-U", "--update", action="store_true"); p.add_argument("-R", "--refresh", action="store_true"); p.set_defaults(fn=ports_download)
     p = psub.add_parser("search", allow_abbrev=False); common(p, card=False); p.add_argument("text", nargs="*", metavar="TEXT")
     group = p.add_mutually_exclusive_group()
-    group.add_argument("--needs-data", action="store_true"); group.add_argument("--ready", action="store_true")
-    p.add_argument("--refresh", action="store_true"); p.set_defaults(fn=ports_search)
+    group.add_argument("-m", "--needs-data", action="store_true"); group.add_argument("-e", "--ready", action="store_true")
+    p.add_argument("-R", "--refresh", action="store_true"); p.set_defaults(fn=ports_search)
     p = psub.add_parser("done", allow_abbrev=False); common(p, card=False); p.add_argument("card_name", metavar="CARD")
-    p.add_argument("ports", nargs="+", metavar="PORT"); p.add_argument("--undo", action="store_true"); p.set_defaults(fn=ports_done)
+    p.add_argument("ports", nargs="+", metavar="PORT"); p.add_argument("-x", "--undo", action="store_true"); p.set_defaults(fn=ports_done)
     p = psub.add_parser("needed", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=ports_needed)
 
     exo = sub.add_parser("exo", add_help=False, allow_abbrev=False)
@@ -1965,13 +1988,13 @@ def build_parser():
 
     cards = sub.add_parser("cards", add_help=False, allow_abbrev=False)
     csub = cards.add_subparsers(dest="action", required=True)
-    p = csub.add_parser("list", allow_abbrev=False); p.add_argument("--json", action="store_true"); p.add_argument("--all", action="store_true"); p.set_defaults(fn=cards_list)
+    p = csub.add_parser("list", allow_abbrev=False); p.add_argument("-j", "--json", action="store_true"); p.add_argument("-A", "--all", action="store_true"); p.set_defaults(fn=cards_list)
     for name, create in (("new", True), ("set", False)):
         p = csub.add_parser(name, allow_abbrev=False); common(p, card=False); p.add_argument("name")
-        p.add_argument("--device"); p.add_argument("--layout"); p.add_argument("--size", help="the card's size, e.g. 256, 512GB, 1TB"); p.set_defaults(fn=lambda a, c=create: cards_save_setup(a, c))
+        p.add_argument("-d", "--device"); p.add_argument("-l", "--layout"); p.add_argument("-S", "--size", help="the card's size, e.g. 256, 512GB, 1TB"); p.set_defaults(fn=lambda a, c=create: cards_save_setup(a, c))
     p = csub.add_parser("rename", allow_abbrev=False); common(p, card=False); p.add_argument("old"); p.add_argument("new"); p.set_defaults(fn=cards_rename)
     p = csub.add_parser("layout", allow_abbrev=False); common(p, card=False); p.add_argument("card", nargs="?")
-    p.add_argument("--layout", required=True); p.set_defaults(fn=cards_layout)
+    p.add_argument("-l", "--layout", required=True); p.set_defaults(fn=cards_layout)
     p = csub.add_parser("install", allow_abbrev=False); common(p, card=False); p.add_argument("card", nargs="?"); p.set_defaults(fn=cards_install)
     p = csub.add_parser("clean", allow_abbrev=False); common(p, card=False); p.add_argument("card", nargs="?"); p.set_defaults(fn=cards_clean)
     p = csub.add_parser("delete", allow_abbrev=False); common(p, card=False); p.add_argument("name"); p.set_defaults(fn=cards_delete)
@@ -1983,42 +2006,42 @@ def build_parser():
     svsub = saves.add_subparsers(dest="action", required=True)
     for name, fn in (("stash", saves_stash), ("apply", saves_apply)):
         p = svsub.add_parser(name, allow_abbrev=False); common(p, card=False); p.add_argument("card", nargs="?")
-        p.add_argument("--retroarch", metavar="DIR"); p.add_argument("--user", metavar="NAME"); p.set_defaults(fn=fn)
-    p = svsub.add_parser("manage", allow_abbrev=False); common(p, card=False); p.add_argument("--user", metavar="NAME")
+        p.add_argument("-t", "--retroarch", metavar="DIR"); p.add_argument("-u", "--user", metavar="NAME"); p.set_defaults(fn=fn)
+    p = svsub.add_parser("manage", allow_abbrev=False); common(p, card=False); p.add_argument("-u", "--user", metavar="NAME")
     p.set_defaults(fn=saves_manage)
     p = svsub.add_parser("serials", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=saves_serials)
 
-    p = sub.add_parser("layouts", allow_abbrev=False); common(p, card=False); p.add_argument("layout_id", nargs="?"); p.add_argument("--json", action="store_true"); p.set_defaults(fn=layouts_cmd)
+    p = sub.add_parser("layouts", allow_abbrev=False); common(p, card=False); p.add_argument("layout_id", nargs="?"); p.add_argument("-j", "--json", action="store_true"); p.set_defaults(fn=layouts_cmd)
     p = sub.add_parser("config", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["show", "path", "set", "unset", "import", "apply", "push", "syncthing-login"], nargs="?", default="show")
     p.add_argument("name", nargs="?"); p.add_argument("value", nargs="?"); p.set_defaults(fn=config_cmd)
-    p = sub.add_parser("cache", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["update"], nargs="?"); p.add_argument("--full", action="store_true"); p.set_defaults(fn=cache_cmd)
+    p = sub.add_parser("cache", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["update"], nargs="?"); p.add_argument("-f", "--full", action="store_true"); p.set_defaults(fn=cache_cmd)
     storage = sub.add_parser("storage", add_help=False, allow_abbrev=False)
     stsub = storage.add_subparsers(dest="action", required=True)
     p = stsub.add_parser("clean", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=storage_clean_cmd)
-    p = sub.add_parser("refresh", allow_abbrev=False); common(p, card=False); p.add_argument("--full", action="store_true"); p.set_defaults(fn=refresh_cmd)
-    p = sub.add_parser("doctor", allow_abbrev=False); common(p, card=False); p.add_argument("--fix", action="store_true"); p.set_defaults(fn=doctor_cmd)
+    p = sub.add_parser("refresh", allow_abbrev=False); common(p, card=False); p.add_argument("-f", "--full", action="store_true"); p.set_defaults(fn=refresh_cmd)
+    p = sub.add_parser("doctor", allow_abbrev=False); common(p, card=False); p.add_argument("-F", "--fix", action="store_true"); p.set_defaults(fn=doctor_cmd)
     p = sub.add_parser("guide", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=guide_cmd)
-    p = sub.add_parser("check", allow_abbrev=False); common(p, card=False); p.add_argument("--bucket-keys", action="store_true"); p.set_defaults(fn=check_cmd)
+    p = sub.add_parser("check", allow_abbrev=False); common(p, card=False); p.add_argument("-b", "--bucket-keys", action="store_true"); p.set_defaults(fn=check_cmd)
     p = sub.add_parser("completion", allow_abbrev=False); common(p, card=False); p.add_argument("shell", choices=["bash", "zsh", "fish", "list"])
     p.add_argument("what", nargs="?"); p.set_defaults(fn=completion_cmd)
 
     scrape = sub.add_parser("scrape", add_help=False, allow_abbrev=False)
     scsub = scrape.add_subparsers(dest="action", required=True)
     p = scsub.add_parser("scrape", allow_abbrev=False); common(p, card=False)  # bare `scrape`, named by scrape_argv
-    p.add_argument("word", nargs="?", metavar="SYSTEM"); p.add_argument("--system")
-    for flag in ("--retry", "--all", "--fill-media", "--set-credentials"):
-        p.add_argument(flag, action="store_true")
-    p.add_argument("--skip-media"); p.set_defaults(fn=scrape_cmd, action=None)
+    p.add_argument("word", nargs="?", metavar="SYSTEM"); p.add_argument("-s", "--system")
+    for short, flag in (("-T", "--retry"), ("-A", "--all"), ("-M", "--fill-media"), ("-p", "--set-credentials")):
+        p.add_argument(short, flag, action="store_true")
+    p.add_argument("-k", "--skip-media"); p.set_defaults(fn=scrape_cmd, action=None)
     p = scsub.add_parser("match", allow_abbrev=False); common(p, card=False)
     p.add_argument("system", metavar="SYSTEM"); p.add_argument("rom", metavar="ROM"); p.add_argument("game", metavar="GAME")
-    p.add_argument("--translated", action="store_true"); p.add_argument("--skip-media"); p.set_defaults(fn=scrape_match_cmd)
+    p.add_argument("-L", "--translated", action="store_true"); p.add_argument("-k", "--skip-media"); p.set_defaults(fn=scrape_match_cmd)
     p = scsub.add_parser("review", allow_abbrev=False); common(p, card=False); p.add_argument("word", nargs="?", metavar="SYSTEM")
     p.set_defaults(fn=scrape_review_cmd)
     p = scsub.add_parser("missing", allow_abbrev=False); common(p, card=False); p.add_argument("word", nargs="?", metavar="SYSTEM")
-    p.add_argument("--system"); p.add_argument("--all", action="store_true"); p.set_defaults(fn=scrape_missing_cmd)
+    p.add_argument("-s", "--system"); p.add_argument("-A", "--all", action="store_true"); p.set_defaults(fn=scrape_missing_cmd)
     p = scsub.add_parser("art", allow_abbrev=False); common(p, card=False); p.add_argument("word", nargs="?", metavar="SYSTEM")
-    p.add_argument("--system"); p.add_argument("--for", dest="target", choices=["onion", "spruce", "both"], default="both")
-    p.add_argument("--workers", type=_positive_int, metavar="N"); p.add_argument("--replace", action="store_true"); p.set_defaults(fn=scrape_art_cmd)
+    p.add_argument("-s", "--system"); p.add_argument("-O", "--for", dest="target", choices=["onion", "spruce", "both"], default="both")
+    p.add_argument("-w", "--workers", type=_positive_int, metavar="N"); p.add_argument("-r", "--replace", action="store_true"); p.set_defaults(fn=scrape_art_cmd)
     p = scsub.add_parser("clean", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=scrape_clean_cmd)
     return ap
 
