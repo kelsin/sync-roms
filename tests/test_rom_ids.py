@@ -51,6 +51,22 @@ class RomIds(StorageDir):
         self.assertEqual(rom_ids.index("gc"), {})
         self.assertEqual(self.read_cache()["gc/A.iso"], [3, None])
 
+    def test_read_error_is_not_cached(self):
+        self.put("gc/A.iso", b"GFZE01" + b"\0" * 10)
+        self.put("gc/B.iso", b"GALE01" + b"\0" * 10)
+        real = s3.read_range
+
+        def flaky(key, start, end):
+            if key == "gc/A.iso":
+                raise OSError("boom")
+            return real(key, start, end)
+        with mock.patch.object(s3, "read_range", flaky), mock.patch.object(rom_ids.ui, "warn") as warn:
+            self.assertEqual(rom_ids.index("gc"), {"GALE01": ["gc/B.iso"]})
+        self.assertEqual(warn.call_count, 1)
+        self.assertIn("gc/A.iso", warn.call_args[0][0])
+        self.assertNotIn("gc/A.iso", self.read_cache())
+        self.assertEqual(rom_ids.index("gc"), {"GFZE01": ["gc/A.iso"], "GALE01": ["gc/B.iso"]})
+
     def read_cache(self):
         import json
         with open(os.path.join(self.data, "cache", "rom-ids.json")) as f:

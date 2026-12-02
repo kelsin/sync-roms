@@ -123,8 +123,11 @@ def index(system):
                     rom_id = _read_zip_id(key, size)
                 else:
                     rom_id = _read_id(key)
-            except (*s3.ERRORS, zipfile.BadZipFile, struct.error, EOFError, ValueError):
+            except (zipfile.BadZipFile, struct.error, EOFError, ValueError):
                 rom_id = None
+            except s3.ERRORS as e:  # transient: not cached, tried again next run
+                ui.warn(f"Couldn't read the header of {key} ({e})")
+                continue
             entry = cache[key] = [size, rom_id]
             changed = True
         ids[key] = entry[1]
