@@ -4,6 +4,7 @@
     "short": "MAME",
     "company": "Arcade",
     "bucket": "mame",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 75,
     "folders": {
@@ -28,6 +29,8 @@
     "short": "Atari 2600",
     "company": "Atari",
     "bucket": "atari2600",
+    "media": "cartridge",
+    "generation": 2,
     "ratio": "4:3",
     "screenscraper": 26,
     "folders": {
@@ -52,6 +55,8 @@
     "short": "Atari 5200",
     "company": "Atari",
     "bucket": "atari5200",
+    "media": "cartridge",
+    "generation": 2,
     "ratio": "4:3",
     "screenscraper": 40,
     "folders": {
@@ -80,6 +85,8 @@
     "short": "Atari 7800",
     "company": "Atari",
     "bucket": "atari7800",
+    "media": "cartridge",
+    "generation": 3,
     "ratio": "4:3",
     "screenscraper": 41,
     "folders": {
@@ -108,6 +115,7 @@
     "short": "Atari 800",
     "company": "Atari",
     "bucket": "atari800",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 43,
     "folders": {
@@ -140,6 +148,9 @@
     "short": "Atari Lynx",
     "company": "Atari",
     "bucket": "atarilynx",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 4,
     "ratio": "16:10",
     "screenscraper": 28,
     "folders": {
@@ -168,6 +179,7 @@
     "short": "Atari ST",
     "company": "Atari",
     "bucket": "atarist",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 42,
     "folders": {
@@ -198,6 +210,8 @@
     "short": "ColecoVision",
     "company": "Coleco",
     "bucket": "colecovision",
+    "media": "cartridge",
+    "generation": 2,
     "ratio": "4:3",
     "screenscraper": 48,
     "folders": {
@@ -234,6 +248,9 @@
     "short": "Game Boy Advance",
     "company": "Nintendo",
     "bucket": "gba",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 6,
     "ratio": "3:2",
     "screenscraper": 12,
     "folders": {
@@ -268,6 +285,9 @@
     "short": "Game Boy Color",
     "company": "Nintendo",
     "bucket": "gbc",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 5,
     "ratio": "10:9",
     "screenscraper": 10,
     "folders": {
@@ -301,6 +321,9 @@
     "short": "Game Boy",
     "company": "Nintendo",
     "bucket": "gb",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 4,
     "ratio": "10:9",
     "screenscraper": 9,
     "folders": {
@@ -334,6 +357,8 @@
     "short": "Intellivision",
     "company": "Mattel",
     "bucket": "intellivision",
+    "media": "cartridge",
+    "generation": 2,
     "ratio": "4:3",
     "screenscraper": 115,
     "folders": {
@@ -366,6 +391,8 @@
     "short": "Neo Geo",
     "company": "SNK",
     "bucket": "neogeo",
+    "media": "cartridge",
+    "generation": 4,
     "ratio": "4:3",
     "screenscraper": 142,
     "folders": {
@@ -417,6 +444,8 @@
     "short": "NES",
     "company": "Nintendo",
     "bucket": "nes",
+    "media": "cartridge",
+    "generation": 3,
     "ratio": "4:3",
     "screenscraper": 3,
     "folders": {
@@ -441,6 +470,8 @@
     "short": "Famicom Disk System",
     "company": "Nintendo",
     "bucket": "fds",
+    "media": "cartridge",
+    "generation": 3,
     "ratio": "4:3",
     "screenscraper": 106,
     "folders": {
@@ -473,6 +504,8 @@
     "short": "N64",
     "company": "Nintendo",
     "bucket": "n64",
+    "media": "cartridge",
+    "generation": 5,
     "ratio": "4:3",
     "screenscraper": 14,
     "folders": {
@@ -497,6 +530,9 @@
     "short": "DS",
     "company": "Nintendo",
     "bucket": "nds",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 7,
     "ratio": "4:3",
     "screenscraper": 15,
     "folders": {
@@ -533,6 +569,8 @@
     "short": "Odyssey 2",
     "company": "Magnavox",
     "bucket": "odyssey2",
+    "media": "cartridge",
+    "generation": 2,
     "ratio": "4:3",
     "screenscraper": 104,
     "folders": {
@@ -565,6 +603,8 @@
     "short": "PC-FX",
     "company": "NEC",
     "bucket": "pcfx",
+    "media": "disc",
+    "generation": 5,
     "ratio": "4:3",
     "screenscraper": 72,
     "folders": {
@@ -597,6 +637,7 @@
     "short": "PC-98",
     "company": "NEC",
     "bucket": "pc98",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 208,
     "folders": {
@@ -641,6 +682,8 @@
     "short": "32X",
     "company": "Sega",
     "bucket": "sega32x",
+    "media": "cartridge",
+    "generation": 4,
     "ratio": "4:3",
     "screenscraper": 19,
     "folders": {
@@ -674,6 +717,8 @@
     "short": "Sega CD",
     "company": "Sega",
     "bucket": "segacd",
+    "media": "disc",
+    "generation": 4,
     "ratio": "4:3",
     "screenscraper": 20,
     "folders": {
@@ -717,6 +762,8 @@
     "short": "Dreamcast",
     "company": "Sega",
     "bucket": "dreamcast",
+    "media": "disc",
+    "generation": 6,
     "ratio": "4:3",
     "screenscraper": 23,
     "folders": {
@@ -758,6 +805,9 @@
     "short": "Game Gear",
     "company": "Sega",
     "bucket": "gamegear",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 4,
     "ratio": "10:9",
     "screenscraper": 21,
     "folders": {
@@ -798,6 +848,8 @@
     "short": "Genesis",
     "company": "Sega",
     "bucket": "genesis",
+    "media": "cartridge",
+    "generation": 4,
     "ratio": "4:3",
     "screenscraper": 1,
     "folders": {
@@ -838,6 +890,8 @@
     "short": "Master System",
     "company": "Sega",
     "bucket": "mastersystem",
+    "media": "cartridge",
+    "generation": 3,
     "ratio": "4:3",
     "screenscraper": 2,
     "folders": {
@@ -878,6 +932,8 @@
     "short": "Saturn",
     "company": "Sega",
     "bucket": "saturn",
+    "media": "disc",
+    "generation": 5,
     "ratio": "4:3",
     "screenscraper": 22,
     "folders": {
@@ -916,6 +972,8 @@
     "short": "SNES",
     "company": "Nintendo",
     "bucket": "snes",
+    "media": "cartridge",
+    "generation": 4,
     "ratio": "4:3",
     "screenscraper": 4,
     "folders": {
@@ -966,6 +1024,8 @@
     "short": "TurboGrafx-16",
     "company": "NEC",
     "bucket": "tg16",
+    "media": "cartridge",
+    "generation": 4,
     "ratio": "4:3",
     "screenscraper": 31,
     "folders": {
@@ -1000,6 +1060,8 @@
     "short": "TurboGrafx-CD",
     "company": "NEC",
     "bucket": "tg-cd",
+    "media": "disc",
+    "generation": 4,
     "ratio": "4:3",
     "screenscraper": 114,
     "folders": {
@@ -1037,6 +1099,8 @@
     "short": "Vectrex",
     "company": "GCE",
     "bucket": "vectrex",
+    "media": "cartridge",
+    "generation": 2,
     "ratio": "3:4",
     "screenscraper": 102,
     "folders": {
@@ -1064,6 +1128,8 @@
     "short": "Virtual Boy",
     "company": "Nintendo",
     "bucket": "virtualboy",
+    "media": "cartridge",
+    "generation": 5,
     "ratio": "12:7",
     "screenscraper": 11,
     "folders": {
@@ -1090,6 +1156,9 @@
     "short": "WonderSwan",
     "company": "Bandai",
     "bucket": "wonderswan",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 5,
     "ratio": "14:9",
     "screenscraper": 45,
     "folders": {
@@ -1116,6 +1185,9 @@
     "short": "WonderSwan Color",
     "company": "Bandai",
     "bucket": "wonderswancolor",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 6,
     "ratio": "14:9",
     "screenscraper": 46,
     "folders": {
@@ -1142,6 +1214,7 @@
     "short": "AdvanceMAME",
     "company": "Arcade",
     "bucket": "mame-advmame",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 75,
     "folders": {
@@ -1165,6 +1238,7 @@
     "short": "Arcade",
     "company": "Arcade",
     "bucket": "arcade",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 75,
     "folders": {
@@ -1189,6 +1263,8 @@
     "short": "Arduboy",
     "company": "Game Engine",
     "bucket": "arduboy",
+    "media": "other",
+    "portable": true,
     "ratio": "2:1",
     "screenscraper": 263,
     "folders": {
@@ -1213,6 +1289,7 @@
     "short": "Atomiswave",
     "company": "Sammy",
     "bucket": "atomiswave",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 53,
     "folders": {
@@ -1248,6 +1325,7 @@
     "short": "ChaiLove",
     "company": "Game Engine",
     "bucket": "chailove",
+    "media": "other",
     "folders": {
       "esde": "chailove",
       "knulli": null,
@@ -1270,6 +1348,8 @@
     "short": "Channel F",
     "company": "Fairchild",
     "bucket": "channelf",
+    "media": "cartridge",
+    "generation": 2,
     "ratio": "4:3",
     "screenscraper": 80,
     "folders": {
@@ -1300,6 +1380,7 @@
     "short": "CPS-1",
     "company": "Capcom",
     "bucket": "cps1",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "cps1",
@@ -1323,6 +1404,7 @@
     "short": "CPS-2",
     "company": "Capcom",
     "bucket": "cps2",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "cps2",
@@ -1346,6 +1428,7 @@
     "short": "CPS-3",
     "company": "Capcom",
     "bucket": "cps3",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "cps3",
@@ -1369,6 +1452,7 @@
     "short": "Daphne",
     "company": "Arcade",
     "bucket": "daphne",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 49,
     "folders": {
@@ -1392,6 +1476,7 @@
     "short": "Doom",
     "company": "Game Engine",
     "bucket": "doom",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "doom",
@@ -1415,6 +1500,7 @@
     "short": "EasyRPG",
     "company": "Game Engine",
     "bucket": "easyrpg",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "easyrpg",
@@ -1438,6 +1524,7 @@
     "short": "FinalBurn Neo",
     "company": "Arcade",
     "bucket": "fbneo",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 75,
     "folders": {
@@ -1495,6 +1582,7 @@
     "short": "LowRes NX",
     "company": "Game Engine",
     "bucket": "lowresnx",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "lowresnx",
@@ -1518,6 +1606,7 @@
     "short": "Lutro",
     "company": "Game Engine",
     "bucket": "lutro",
+    "media": "other",
     "folders": {
       "esde": "lutro",
       "knulli": "lutro",
@@ -1539,6 +1628,9 @@
     "short": "Mega Duck",
     "company": "Creatronic",
     "bucket": "megaduck",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 4,
     "ratio": "10:9",
     "screenscraper": 90,
     "folders": {
@@ -1563,6 +1655,8 @@
     "short": "64DD",
     "company": "Nintendo",
     "bucket": "n64dd",
+    "media": "cartridge",
+    "generation": 5,
     "ratio": "4:3",
     "folders": {
       "esde": "n64dd",
@@ -1592,6 +1686,7 @@
     "short": "NAOMI",
     "company": "Sega",
     "bucket": "naomi",
+    "media": "cartridge",
     "ratio": "4:3",
     "screenscraper": 56,
     "folders": {
@@ -1627,6 +1722,8 @@
     "short": "Neo Geo CD",
     "company": "SNK",
     "bucket": "neogeocd",
+    "media": "disc",
+    "generation": 4,
     "ratio": "4:3",
     "screenscraper": 70,
     "folders": {
@@ -1669,6 +1766,9 @@
     "short": "Neo Geo Pocket",
     "company": "SNK",
     "bucket": "ngp",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 5,
     "ratio": "20:19",
     "screenscraper": 25,
     "folders": {
@@ -1695,6 +1795,9 @@
     "short": "Neo Geo Pocket Color",
     "company": "SNK",
     "bucket": "ngpc",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 5,
     "ratio": "20:19",
     "screenscraper": 82,
     "folders": {
@@ -1721,6 +1824,7 @@
     "short": "OpenBOR",
     "company": "Game Engine",
     "bucket": "openbor",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "openbor",
@@ -1744,6 +1848,8 @@
     "short": "3DO",
     "company": "The 3DO Company",
     "bucket": "3do",
+    "media": "disc",
+    "generation": 5,
     "ratio": "4:3",
     "screenscraper": 29,
     "folders": {
@@ -1789,6 +1895,7 @@
     "short": "PICO-8",
     "company": "Game Engine",
     "bucket": "pico8",
+    "media": "other",
     "ratio": "1:1",
     "screenscraper": 234,
     "folders": {
@@ -1813,6 +1920,9 @@
     "short": "Pokémon Mini",
     "company": "Nintendo",
     "bucket": "pokemini",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 6,
     "ratio": "3:2",
     "screenscraper": 211,
     "folders": {
@@ -1837,6 +1947,7 @@
     "short": "Ports",
     "company": "Game Engine",
     "bucket": "ports",
+    "media": "other",
     "folders": {
       "esde": "ports",
       "knulli": "ports",
@@ -1858,6 +1969,8 @@
     "short": "PlayStation",
     "company": "Sony",
     "bucket": "psx",
+    "media": "disc",
+    "generation": 5,
     "ratio": "4:3",
     "screenscraper": 57,
     "folders": {
@@ -1912,6 +2025,9 @@
     "short": "PSP",
     "company": "Sony",
     "bucket": "psp",
+    "media": "disc",
+    "portable": true,
+    "generation": 7,
     "ratio": "16:9",
     "screenscraper": 61,
     "folders": {
@@ -1943,6 +2059,8 @@
     "short": "Satellaview",
     "company": "Nintendo",
     "bucket": "satellaview",
+    "media": "cartridge",
+    "generation": 4,
     "ratio": "4:3",
     "screenscraper": 107,
     "folders": {
@@ -1990,6 +2108,7 @@
     "short": "ScummVM",
     "company": "Game Engine",
     "bucket": "scummvm",
+    "media": "other",
     "screenscraper": 123,
     "folders": {
       "esde": "scummvm",
@@ -2020,6 +2139,8 @@
     "short": "SuperGrafx",
     "company": "NEC",
     "bucket": "supergrafx",
+    "media": "cartridge",
+    "generation": 4,
     "ratio": "4:3",
     "screenscraper": 105,
     "folders": {
@@ -2054,6 +2175,8 @@
     "short": "Super Game Boy",
     "company": "Nintendo",
     "bucket": "sgb",
+    "media": "cartridge",
+    "generation": 4,
     "ratio": "4:3",
     "folders": {
       "esde": "sgb",
@@ -2108,6 +2231,8 @@
     "short": "SuFami Turbo",
     "company": "Nintendo",
     "bucket": "sufami",
+    "media": "cartridge",
+    "generation": 4,
     "ratio": "4:3",
     "screenscraper": 108,
     "folders": {
@@ -2155,6 +2280,9 @@
     "short": "Supervision",
     "company": "Watara",
     "bucket": "supervision",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 4,
     "ratio": "1:1",
     "screenscraper": 207,
     "folders": {
@@ -2179,6 +2307,7 @@
     "short": "TIC-80",
     "company": "Game Engine",
     "bucket": "tic80",
+    "media": "other",
     "ratio": "16:9",
     "screenscraper": 222,
     "folders": {
@@ -2203,6 +2332,7 @@
     "short": "Quake",
     "company": "Game Engine",
     "bucket": "quake",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "quake",
@@ -2226,6 +2356,7 @@
     "short": "Uzebox",
     "company": "Game Engine",
     "bucket": "uzebox",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "uzebox",
@@ -2249,6 +2380,8 @@
     "short": "Atari Jaguar",
     "company": "Atari",
     "bucket": "atarijaguar",
+    "media": "cartridge",
+    "generation": 5,
     "ratio": "4:3",
     "screenscraper": 27,
     "folders": {
@@ -2273,6 +2406,8 @@
     "short": "Atari Jaguar CD",
     "company": "Atari",
     "bucket": "atarijaguarcd",
+    "media": "disc",
+    "generation": 5,
     "ratio": "4:3",
     "screenscraper": 171,
     "folders": {
@@ -2296,6 +2431,8 @@
     "short": "CD-i",
     "company": "Philips",
     "bucket": "cdimono1",
+    "media": "disc",
+    "generation": 4,
     "ratio": "4:3",
     "screenscraper": 133,
     "folders": {
@@ -2326,6 +2463,8 @@
     "short": "GameCube",
     "company": "Nintendo",
     "bucket": "gc",
+    "media": "disc",
+    "generation": 6,
     "ratio": "4:3",
     "screenscraper": 13,
     "folders": {
@@ -2363,6 +2502,8 @@
     "short": "Mark III",
     "company": "Sega",
     "bucket": "mark3",
+    "media": "cartridge",
+    "generation": 3,
     "ratio": "4:3",
     "folders": {
       "esde": "mark3",
@@ -2401,6 +2542,7 @@
     "short": "Model 2",
     "company": "Sega",
     "bucket": "model2",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "model2",
@@ -2423,6 +2565,7 @@
     "short": "Model 3",
     "company": "Sega",
     "bucket": "model3",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "model3",
@@ -2445,6 +2588,9 @@
     "short": "3DS",
     "company": "Nintendo",
     "bucket": "3ds",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 8,
     "ratio": "5:3",
     "screenscraper": 17,
     "folders": {
@@ -2473,6 +2619,9 @@
     "short": "New 3DS",
     "company": "Nintendo",
     "bucket": "n3ds",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 8,
     "ratio": "5:3",
     "screenscraper": 17,
     "folders": {
@@ -2501,6 +2650,7 @@
     "short": "NAOMI 2",
     "company": "Sega",
     "bucket": "naomi2",
+    "media": "cartridge",
     "ratio": "4:3",
     "folders": {
       "esde": "naomi2",
@@ -2534,6 +2684,7 @@
     "short": "NAOMI GD-ROM",
     "company": "Sega",
     "bucket": "naomigd",
+    "media": "disc",
     "ratio": "4:3",
     "folders": {
       "esde": "naomigd",
@@ -2567,6 +2718,8 @@
     "short": "PlayStation 2",
     "company": "Sony",
     "bucket": "ps2",
+    "media": "disc",
+    "generation": 6,
     "ratio": "4:3",
     "screenscraper": 58,
     "folders": {
@@ -2602,6 +2755,8 @@
     "short": "PlayStation 3",
     "company": "Sony",
     "bucket": "ps3",
+    "media": "disc",
+    "generation": 7,
     "ratio": "16:9",
     "screenscraper": 59,
     "folders": {
@@ -2635,6 +2790,8 @@
     "short": "PlayStation 4",
     "company": "Sony",
     "bucket": "ps4",
+    "media": "disc",
+    "generation": 8,
     "ratio": "16:9",
     "folders": {
       "esde": "ps4",
@@ -2657,6 +2814,9 @@
     "short": "PS Vita",
     "company": "Sony",
     "bucket": "psvita",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 8,
     "ratio": "16:9",
     "screenscraper": 62,
     "folders": {
@@ -2680,6 +2840,7 @@
     "short": "Titan Video",
     "company": "Sega",
     "bucket": "stv",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "stv",
@@ -2702,6 +2863,9 @@
     "short": "Switch",
     "company": "Nintendo",
     "bucket": "switch",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 8,
     "ratio": "16:9",
     "screenscraper": 225,
     "folders": {
@@ -2728,6 +2892,7 @@
     "short": "Triforce",
     "company": "Namco / Sega / Nintendo",
     "bucket": "triforce",
+    "media": "disc",
     "ratio": "4:3",
     "folders": {
       "esde": "triforce",
@@ -2750,6 +2915,7 @@
     "short": "Type X",
     "company": "Taito",
     "bucket": "type-x",
+    "media": "other",
     "ratio": "4:3",
     "folders": {
       "esde": "type-x",
@@ -2772,6 +2938,8 @@
     "short": "Wii",
     "company": "Nintendo",
     "bucket": "wii",
+    "media": "disc",
+    "generation": 7,
     "ratio": "16:9",
     "screenscraper": 16,
     "folders": {
@@ -2798,6 +2966,8 @@
     "short": "Wii U",
     "company": "Nintendo",
     "bucket": "wiiu",
+    "media": "disc",
+    "generation": 8,
     "ratio": "16:9",
     "screenscraper": 18,
     "folders": {
@@ -2821,6 +2991,8 @@
     "short": "Xbox",
     "company": "Microsoft",
     "bucket": "xbox",
+    "media": "disc",
+    "generation": 6,
     "ratio": "4:3",
     "screenscraper": 32,
     "folders": {
@@ -2864,6 +3036,8 @@
     "short": "Xbox 360",
     "company": "Microsoft",
     "bucket": "xbox360",
+    "media": "disc",
+    "generation": 7,
     "ratio": "16:9",
     "screenscraper": 33,
     "folders": {
@@ -2891,6 +3065,8 @@
     "short": "Xbox One",
     "company": "Microsoft",
     "bucket": "xboxone",
+    "media": "disc",
+    "generation": 8,
     "ratio": "16:9",
     "folders": {
       "esde": "xboxone",
@@ -2913,6 +3089,8 @@
     "short": "SG-1000",
     "company": "Sega",
     "bucket": "sg1000",
+    "media": "cartridge",
+    "generation": 3,
     "ratio": "4:3",
     "screenscraper": 109,
     "folders": {
@@ -2939,6 +3117,7 @@
     "short": "MSX",
     "company": "Microsoft",
     "bucket": "msx",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 113,
     "folders": {
@@ -3294,6 +3473,7 @@
     "short": "MSX2",
     "company": "Microsoft",
     "bucket": "msx2",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 116,
     "folders": {
@@ -3649,6 +3829,8 @@
     "short": "Arcadia 2001",
     "company": "Emerson",
     "bucket": "arcadia",
+    "media": "cartridge",
+    "generation": 2,
     "ratio": "4:3",
     "screenscraper": 94,
     "folders": {
@@ -3674,6 +3856,9 @@
     "short": "Gamate",
     "company": "Bit Corporation",
     "bucket": "gamate",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 4,
     "ratio": "16:15",
     "screenscraper": 266,
     "folders": {
@@ -3700,6 +3885,9 @@
     "short": "Game.com",
     "company": "Tiger",
     "bucket": "gamecom",
+    "media": "cartridge",
+    "portable": true,
+    "generation": 5,
     "ratio": "5:4",
     "screenscraper": 121,
     "folders": {
@@ -3726,6 +3914,7 @@
     "short": "Commodore 64",
     "company": "Commodore",
     "bucket": "c64",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 66,
     "folders": {
@@ -3753,6 +3942,7 @@
     "short": "MS-DOS",
     "company": "Microsoft",
     "bucket": "dos",
+    "media": "other",
     "ratio": "4:3",
     "screenscraper": 135,
     "folders": {
