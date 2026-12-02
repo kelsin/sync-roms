@@ -6,7 +6,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 from helpers import VITA_DLC as DLC, VITA_GAME as G, DataDir  # noqa: E402
-from sync_roms import budget, ignore, inventory, scrape_plan, store  # noqa: E402
+from sync_roms import budget, ignore, inventory, scrape_plan, scummvm_games, store  # noqa: E402
 
 GBA = {"bucket": "gba", "name": "GBA"}
 SIZES = {"gba/A.zip": 100, "gba/B.zip": 200, "gba/C.zip": 400}
@@ -33,6 +33,14 @@ class Budget(DataDir):
     def test_rom_plus_layout_scrapes(self):
         self.assertEqual(tuple(self.usage({"games": {"gba": [g("gba/A.zip")]}}, "onion")), (103, 1, False))
         self.assertEqual(self.usage({"games": {"gba": [g("gba/A.zip")]}}, "esde").bytes, 110)
+
+    def test_an_unpacked_scummvm_game_costs_its_versions_size(self):
+        self.cache["scummvm/"] = {"scummvm/G.zip": 100, "scummvm/N.zip": 70}
+        svm = {"bucket": "scummvm", "name": "ScummVM"}
+        card = {"games": {"scummvm": [g("scummvm/G.zip"), g("scummvm/N.zip")]}}
+        with mock.patch.object(scummvm_games, "load", lambda: {"G.zip": {"version": "v", "id": "e:g", "size": 500}}):
+            self.assertEqual(budget.system_usage({"layout": "spruce", **card}, svm).bytes, 570)
+            self.assertEqual(budget.system_usage({"layout": "other", **card}, svm).bytes, 170)
 
     def test_layout_without_scrapes(self):
         self.assertEqual(self.usage({"games": {"gba": [g("gba/A.zip")]}}, "other").bytes, 100)

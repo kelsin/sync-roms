@@ -3,10 +3,12 @@
 Only files the folder's `LIST` names are ever deleted: anything ScummVM or the firmware wrote there stays.
 """
 
+import contextlib
 import os
+import tempfile
 import zipfile
 
-from . import cardfs, downloads, scummvm_pick
+from . import cardfs, downloads, s3, scummvm_pick
 
 LAYOUTS = ("spruce", "esde", "emudeck", "knulli", "muos")
 LIST = ".sync-roms-files"
@@ -24,16 +26,36 @@ def paths(layout_name: str, dest: str, stem: str, game_id: str) -> tuple[str, st
     return folder, os.path.join(dest, stem + ".scummvm")
 
 
+@contextlib.contextmanager
+def source(key: str):
+    """A path to open the zip of storage key at: the local mirror's copy when the sync uses one, the storage folder's
+    file, or a temporary download from the bucket, deleted after."""
+    root = s3.read_root()
+    if root:
+        yield s3.safe_join(root, key)
+        return
+    with tempfile.TemporaryDirectory(prefix="sync-roms-scummvm-") as tmp:
+        path = os.path.join(tmp, "game.zip")
+        s3.download((key, path, None))
+        yield path
+
+
 def _rel(name: str, version: str) -> str:
     return name.partition("/")[2][len(version) + 1:]
 
 
-def safe(folder: str, rel: str) -> bool:
-    """Whether rel is a plain relative path that stays inside folder."""
+def _plain(rel: str) -> bool:
+    """Whether rel is a plain '/'-separated relative path: no root, drive, backslash, empty, `.` or `..` part."""
     if not rel or os.path.isabs(rel) or os.path.splitdrive(rel)[0] or "\\" in rel:
         return False
-    if any(part in ("", ".", "..") for part in rel.split("/")):
+    return not any(part in ("", ".", "..") for part in rel.split("/"))
+
+
+def safe(folder: str, rel: str) -> bool:
+    """Whether rel is a plain relative path that stays inside folder."""
+    if not _plain(rel):
         return False
+    folder = os.path.normpath(folder)
     return os.path.commonpath([folder, os.path.join(folder, rel)]) == folder
 
 
@@ -41,10 +63,10 @@ def _listed(folder: str) -> list[str]:
     return [line for line in cardfs.text(os.path.join(folder, LIST)).splitlines() if safe(folder, line)]
 
 
-def _members(zf: zipfile.ZipFile, version: str, folder: str) -> tuple[list[str], list[str]]:
-    """`(safe member names, unsafe ones)` under the version folder."""
+def _members(zf: zipfile.ZipFile, version: str, folder: str | None) -> tuple[list[str], list[str]]:
+    """`(safe member names, unsafe ones)` under the version folder (folder None: plain relative paths, no folder)."""
     names = scummvm_pick.version_entries([i.filename for i in zf.infolist()], version)
-    good = [n for n in names if safe(folder, _rel(n, version))]
+    good = [n for n in names if (safe(folder, _rel(n, version)) if folder is not None else _plain(_rel(n, version)))]
     return good, [n for n in names if n not in good]
 
 
@@ -125,7 +147,11 @@ def unpack(source, entry: dict, layout_name: str, dest: str, stem: str, dry_run:
 def remove(layout_name: str, dest: str, stem: str, game_id: str) -> list[str]:
     """The card paths deleting a game means: its LIST's files, the LIST, the `.scummvm` file and its folders once
     empty. Never a file the LIST doesn't name."""
-    folder, id_file = paths(layout_name, dest, stem, game_id)
+    return remove_paths(*paths(layout_name, dest, stem, game_id))
+
+
+def remove_paths(folder: str, id_file: str) -> list[str]:
+    """remove()'s paths for a game's data folder and `.scummvm` file."""
     gone = {os.path.join(folder, rel) for rel in _listed(folder)}
     gone.add(os.path.join(folder, LIST))
     gone.add(id_file)
@@ -152,4 +178,4 @@ def remove(layout_name: str, dest: str, stem: str, game_id: str) -> list[str]:
 
 def unpacked_size(zf: zipfile.ZipFile, version: str) -> int:
     infos = {i.filename: i for i in zf.infolist()}
-    return sum(infos[n].file_size for n in _members(zf, version, "/")[0])
+    return sum(infos[n].file_size for n in _members(zf, version, None)[0])

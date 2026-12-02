@@ -2,8 +2,10 @@ import os
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 import helpers  # noqa: F401  (imports isolate first)
+from sync_roms import s3
 from sync_roms import scummvm_unpack as U
 
 V1 = "V1"
@@ -126,6 +128,39 @@ class UnpackTests(unittest.TestCase):
         with zipfile.ZipFile(self.zip) as zf:
             self.assertEqual(U.unpacked_size(zf, "V1"), 6)
             self.assertEqual(U.unpacked_size(zf, "V2"), 8)
+
+    def test_safe_normalizes_the_folder(self):
+        self.assertTrue(U.safe(self.folder + "/", "a.dat"))
+        self.assertTrue(U.safe(self.folder.replace(os.sep + "G", os.sep + os.sep + "G"), "sub/b.dat"))
+        self.assertFalse(U.safe(self.folder + "/", "../x"))
+
+    def test_unpack_into_a_folder_spelled_with_a_trailing_slash(self):
+        self.assertEqual(U.unpack(self.zip, ENTRY1, "spruce", self.dest + os.sep, "G", False), 0)
+        self.assertEqual(self.read(self.folder, "a.dat"), "abc")
+
+    def test_unpacked_size_skips_unsafe_names_without_a_root(self):
+        with zipfile.ZipFile(self.zip, "a") as z:
+            z.writestr("G/V1/../evil", "123456789")
+        with zipfile.ZipFile(self.zip) as zf:
+            self.assertEqual(U.unpacked_size(zf, "V1"), 6)
+
+    def test_source_is_the_read_folders_file(self):
+        with mock.patch.object(s3, "read_root", lambda: self.tmp):
+            with U.source("scummvm/G.zip") as path:
+                self.assertEqual(path, os.path.join(self.tmp, "scummvm", "G.zip"))
+
+    def test_source_from_a_bucket_is_a_temporary_download(self):
+        got = []
+
+        def download(job):
+            got.append(job[0])
+            with open(job[1], "wb") as f:
+                f.write(b"zip")
+        with mock.patch.object(s3, "read_root", lambda: None), mock.patch.object(s3, "download", download):
+            with U.source("scummvm/G.zip") as path:
+                self.assertTrue(os.path.isfile(path))
+        self.assertEqual(got, ["scummvm/G.zip"])
+        self.assertFalse(os.path.exists(path))
 
     def test_remove_lists_only_its_files(self):
         self.run_unpack()

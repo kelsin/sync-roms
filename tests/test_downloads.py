@@ -35,5 +35,30 @@ class DosConfTest(unittest.TestCase):
             self.assertFalse(downloads.card_only(folder, "lone.conf"))
 
 
+class ScummvmTest(unittest.TestCase):
+    def test_card_only_unpacked_game_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ("G/.sync-roms-files", "G/a.dat", "G.scummvm", "E.scummvm/.sync-roms-files", "Mine/a.dat", "Mine.scummvm"):
+                helpers.touch(os.path.join(folder, name))
+            for rel in ("G/a.dat", "G/sub/b.dat", "G.scummvm", "E.scummvm/a.dat", "E.scummvm/E.scummvm"):
+                self.assertTrue(downloads.card_only(folder, rel), rel)
+            for rel in ("Mine/a.dat", "Mine.scummvm", "G.zip"):
+                self.assertFalse(downloads.card_only(folder, rel), rel)
+
+    def test_find_extras_keeps_unrecorded_games_and_removes_recorded_ones_no_longer_wanted(self):
+        with tempfile.TemporaryDirectory() as dest:
+            for name, text in (("G.zip", "z"), ("G/a.dat", "a"), ("G/.sync-roms-files", "a.dat\n"), ("G/save.sav", "s"),
+                               ("G.scummvm", "e:g\n"), ("Mine/x.dat", "x"), ("Mine.scummvm", "e:m\n"),
+                               ("H/a.dat", "a"), ("H/sub/b.dat", "b"), ("H/.sync-roms-files", "a.dat\nsub/b.dat\n"),
+                               ("H.scummvm", "e:h\n")):
+                helpers.touch(os.path.join(dest, name), text.encode())
+            recorded = {"G": ("G", "G.scummvm"), "H": ("H", "H.scummvm")}
+            got = downloads.find_extras(dest, ["scummvm/G.zip"], scummvm=recorded)
+            j = lambda *p: os.path.join(dest, *p)  # noqa: E731
+            self.assertEqual(sorted(got), sorted([j("G.zip"), j("H", ".sync-roms-files"), j("H", "a.dat"),
+                                                  j("H", "sub", "b.dat"), j("H.scummvm"), j("H", "sub"), j("H")]))
+            self.assertLess(got.index(j("H", "sub")), got.index(j("H")))
+
+
 if __name__ == "__main__":
     unittest.main()
