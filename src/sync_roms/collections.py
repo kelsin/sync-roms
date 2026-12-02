@@ -47,6 +47,8 @@ def load_collections():
                      "description": description if isinstance(description, str) else "", "games": games}
             if isinstance(data.get("art"), str) and data["art"]:
                 entry["art"] = data["art"]
+            if data.get("esde_main") is True:
+                entry["esde_main"] = True
             found.append(entry)
             if dropped:
                 problem = f"collections/{name}: some games aren't valid (each needs a system and a bucket), skipped"
@@ -60,18 +62,20 @@ def load_collections():
 
 
 def _file_data(collection):
-    """A collection as it is written to its file: name, description and art (when it has them), games."""
+    """A collection as it is written to its file: name, description, art and esde_main (when it has them), games."""
     data = {"name": collection["name"]}
     if collection.get("description"):
         data["description"] = collection["description"]
     if collection.get("art"):
         data["art"] = collection["art"]
+    if collection.get("esde_main"):
+        data["esde_main"] = True
     data["games"] = collection["games"]
     return data
 
 
 def save_collection(collection, backup=False):
-    """Write collection (a dict with id, name, optional description and art, games) to its file, its fields in that
+    """Write collection (a dict with id, name, optional description, art and esde_main, games) to its file, its fields in that
     order; backup keeps the earlier file as <id>.json.bak."""
     os.makedirs(collections_dir(), exist_ok=True)
     store.write_json(os.path.join(collections_dir(), collection["id"] + ".json"), _file_data(collection), backup=backup, **store.PRETTY)
