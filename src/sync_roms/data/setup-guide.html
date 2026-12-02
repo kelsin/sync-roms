@@ -980,7 +980,7 @@ const SECTIONS = [
   {
     id: "play-store",
     title: "Google Play Store",
-    lede: "The apps I bought on Google Play.",
+    lede: "The apps I install from Google Play.",
     when: { platform: ["android"], play_store: [true] },
     items: [
       {
@@ -996,6 +996,10 @@ const SECTIONS = [
             <li><b>Redream</b> (Premium)</li>
             <li><b>PPSSPP Gold</b></li>
           </ul>`,
+      },
+      {
+        title: "Install 1Password",
+        body: `<p>Install <b>1Password</b> and sign in by scanning the setup QR code from 1Password on another device (Settings &gt; Accounts &gt; Set up another device). It isn't in the Obtainium list: 1Password ships only through Google Play.</p>`,
       },
     ],
   },
