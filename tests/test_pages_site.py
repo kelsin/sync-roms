@@ -209,7 +209,7 @@ class Site(SiteCase):
                 contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as raised:
             pages_site.publish("kelsin")
         self.assertEqual(raised.exception.code, 1)
-        for word in ("cdn_bucket", "cdn_url", "cdn_endpoint", "docs/github-pages.md"):
+        for word in ("cdn_bucket", "cdn_url", "cdn_endpoint", "https://github.com/kelsin/sync-roms/wiki/Publishing-to-GitHub-Pages"):
             self.assertIn(word, err.getvalue())
         self.assertEqual(git_ls_tree(self.bare, "main"), [])
 
