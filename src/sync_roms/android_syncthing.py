@@ -153,8 +153,18 @@ def _up(port, key, scheme="https"):
         time.sleep(1)
 
 
-def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_time_window=None, wait=True):
-    """entries for the server and folders (their REST calls sent unless a dry run), or None with a warning when the API can't be used.
+def gui_plan(gui, login, where=WHERE):
+    """(entries, REST calls) to set the GUI login, `gui` being GET /rest/config/gui's answer. The password is never in an entry."""
+    user, stored = gui.get("user"), gui.get("password")
+    differs = spruce_syncthing.login_differs(login, user, stored)
+    entries = [applied.Entry(where, "gui user", user, login[0], False),
+               applied.Entry(where, "gui password", stored, "(new)" if differs else stored, True)]
+    return entries, [("PATCH", "/rest/config/gui", {"user": login[0], "password": login[1]})] if differs else []
+
+
+def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_time_window=None, wait=True, login=None):
+    """entries for the server and folders and the GUI `login` (their REST calls sent unless a dry run), or None with a warning
+    when the API can't be used. `srv` None plans no server or folders.
 
     `wait` False skips the wait for the health check (the caller already did it)."""
     if wait and not _up(port, key, scheme):
@@ -164,16 +174,21 @@ def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_t
             ui.warn(DOWN)
         return None
     try:
-        config = _api(port, key, "GET", "/rest/config", scheme=scheme)
-        device = _api(port, key, "GET", "/rest/config/defaults/device", scheme=scheme)
-        default = _api(port, key, "GET", "/rest/config/defaults/folder", scheme=scheme)
+        if srv:
+            config = _api(port, key, "GET", "/rest/config", scheme=scheme)
+            device = _api(port, key, "GET", "/rest/config/defaults/device", scheme=scheme)
+            default = _api(port, key, "GET", "/rest/config/defaults/folder", scheme=scheme)
+        gui = _api(port, key, "GET", "/rest/config/gui", scheme=scheme) if login else None
     except urllib.error.HTTPError as e:
         if e.code != 403:
             raise
         ui.warn(f"{where} refused the export's API key: export its settings again" if where == WHERE
                 else f"{where} refused the API key")
         return None
-    entries, calls, warnings = plan(config, srv, device, default, paths, where, mod_time_window)
+    entries, calls, warnings = plan(config, srv, device, default, paths, where, mod_time_window) if srv else ([], [], [])
+    if login:
+        gui_entries, gui_calls = gui_plan(gui or {}, login, where)
+        entries, calls = entries + gui_entries, calls + gui_calls
     for warning in warnings:
         ui.warn(warning)
     if not dry_run:
@@ -182,9 +197,9 @@ def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_t
     return entries
 
 
-def _folder_part(serial, srv, dry_run, ps2=None):
-    """entries for the server and folders (their REST calls sent unless a dry run), or [] with a warning when they can't be
-    reached. A missing export is waited for (android.wait_for) unless a dry run."""
+def _folder_part(serial, srv, dry_run, ps2=None, login=None):
+    """entries for the server and folders and the GUI `login` (their REST calls sent unless a dry run), or [] with a warning
+    when they can't be reached. A missing export is waited for (android.wait_for) unless a dry run."""
     def exported():
         return adb.is_file(serial, EXPORT)
     if not (exported() if dry_run else android.wait_for(
@@ -208,11 +223,11 @@ def _folder_part(serial, srv, dry_run, ps2=None):
                     ui.warn(DOWN)
                 return []
         paths = None
-        if ps2 and srv.get("ps2"):
+        if srv and ps2 and srv.get("ps2"):
             label = spruce_syncthing.data()["android"]["folders"]["ps2"]["label"]
             srv = {**srv, "folders": srv["folders"] + [("ps2", srv["ps2"], label, None)]}
             paths = {**PATHS, "ps2": ps2}
-        return configure(port, key, srv, paths, dry_run, wait=False) or []
+        return configure(port, key, srv, paths, dry_run, wait=False, login=login) or []
     finally:
         adb.forward_remove(serial, port)
 
@@ -232,8 +247,8 @@ def apply(serial, dry_run, failed, ps2=None):
         if not dry_run:
             android_access.apply(serial, access)
             applied.show([e for e, _ in access], False)
-        srv = spruce_syncthing.server()
-        entries = _folder_part(serial, srv, dry_run, ps2) if srv else []
+        srv, login = spruce_syncthing.server(), spruce_syncthing.gui_login()
+        entries = _folder_part(serial, srv, dry_run, ps2, login) if srv or login else []
         applied.show(([e for e, _ in access] if dry_run else []) + entries, dry_run)
     except (adb.AdbError, OSError, ValueError) as e:
         ui.warn(f"Syncthing-Fork: {e}")

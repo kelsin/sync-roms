@@ -196,6 +196,29 @@ class Plan(unittest.TestCase):
         self.assertIn("refused", err.getvalue())
         self.assertNotIn("secretkey", err.getvalue())
 
+    def test_gui_plan_differs_patches(self):
+        entries, calls = android_syncthing.gui_plan({"user": "spruce", "password": spruce_syncthing.GUI_PASSWORD}, ("k", "pw"))
+        self.assertEqual(calls, [("PATCH", "/rest/config/gui", {"user": "k", "password": "pw"})])
+        self.assertEqual([(e.key, e.new, e.secret) for e in entries], [("gui user", "k", False), ("gui password", "(new)", True)])
+
+    def test_gui_plan_same_is_empty(self):
+        stored = spruce_syncthing.hash_password("pw")
+        entries, calls = android_syncthing.gui_plan({"user": "k", "password": stored}, ("k", "pw"))
+        self.assertEqual(calls, [])
+        self.assertFalse(any(applied.changed(e) for e in entries))
+
+    def test_configure_sends_gui_patch(self):
+        calls = []
+
+        def api(port, key, method, path, body=None, scheme="https"):
+            calls.append((method, path, body))
+            return {"user": "spruce", "password": spruce_syncthing.GUI_PASSWORD} if path == "/rest/config/gui" else None
+        with mock.patch.object(android_syncthing, "_api", api):
+            entries = android_syncthing.configure(1, "k", None, None, False, wait=False, login=("k", "pw"))
+        self.assertEqual(calls, [("GET", "/rest/config/gui", None),
+                                 ("PATCH", "/rest/config/gui", {"user": "k", "password": "pw"})])
+        self.assertEqual([e.key for e in entries], ["gui user", "gui password"])
+
 
 class Apply(unittest.TestCase):
     """android_syncthing.apply with adb and the REST API mocked."""
@@ -211,8 +234,10 @@ class Apply(unittest.TestCase):
         self.whitelist, self.appops, self.dumpsys = "", "MANAGE_EXTERNAL_STORAGE: default", ""
         self.has_export, self.exported = True, export()
         self.srv, self.config, self.health, self.config_error = SRV, {"devices": [], "folders": []}, True, None
+        self.login, self.gui = None, {"user": "spruce", "password": spruce_syncthing.GUI_PASSWORD}
         for target, name, value in ((spruce_syncthing, "enabled", lambda: True),
                                     (spruce_syncthing, "server", lambda: self.srv),
+                                    (spruce_syncthing, "gui_login", lambda: self.login),
                                     (adb, "shell", self.shell), (adb, "is_file", lambda s, p: self.has_export),
                                     (adb, "exec_out", lambda s, *w: self.exported),
                                     (adb, "forward", lambda s, port: 5555),
@@ -245,7 +270,7 @@ class Apply(unittest.TestCase):
         if self.config_error:
             raise self.config_error
         return {"/rest/config": self.config, "/rest/config/defaults/device": DD,
-                "/rest/config/defaults/folder": DF}.get(path)
+                "/rest/config/defaults/folder": DF, "/rest/config/gui": self.gui}.get(path)
 
     def run_apply(self, dry_run=False):
         failed = []
@@ -411,6 +436,20 @@ class Apply(unittest.TestCase):
         self.config = {"devices": [], "folders": [folder("ra-saves", "/elsewhere")]}
         self.run_apply()
         self.assertIn("ra-saves is at /elsewhere", self.err.getvalue())
+
+    def test_android_login_without_server(self):
+        self.srv, self.login = None, ("k", "pw")
+        self.assertEqual(self.run_apply(), [])
+        self.assertEqual(self.written(), [("PATCH", "/rest/config/gui", {"user": "k", "password": "pw"})])
+        self.assertFalse(any(p.startswith("/rest/config/devices") for _, p, _ in self.api_calls))
+        self.assertIn("gui password", self.out.getvalue())
+
+    def test_gui_password_never_printed(self):
+        self.login = ("k", "s3cret-pw")
+        for dry_run in (True, False):
+            self.run_apply(dry_run)
+        self.assertIn("gui password", self.out.getvalue())
+        self.assertNotIn("s3cret-pw", self.out.getvalue() + self.err.getvalue())
 
 
 if __name__ == "__main__":

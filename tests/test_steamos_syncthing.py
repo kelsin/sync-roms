@@ -208,7 +208,7 @@ class ApplyTest(Base):
         self.assertEqual(failed, [])
         self.install.assert_not_called()
         self.configure.assert_called_once_with(8384, KEY, self.SRV, PATHS, False, "https", where="Syncthing",
-                                               mod_time_window=2, wait=False)
+                                               mod_time_window=2, wait=False, login=None)
         self.assertNotIn(KEY, out + err)
 
     def test_apply_existing_down_warns(self):
@@ -334,6 +334,25 @@ class ApplyTest(Base):
             failed, out, err = self.apply()
         self.configure.assert_not_called()
         self.assertEqual(failed, [])
+
+    def test_steamos_login_without_server(self):
+        write(os.path.join(self.home, ".config/syncthing/config.xml"), CONFIG.format(tls="false", address="127.0.0.1:8384"))
+        with mock.patch.object(spruce_syncthing, "server", return_value=None), \
+                mock.patch.object(spruce_syncthing, "gui_login", return_value=("k", "pw")):
+            failed, out, err = self.apply()
+        self.assertEqual(failed, [])
+        self.configure.assert_called_once_with(8384, KEY, None, PATHS, False, "http", where="Syncthing",
+                                               mod_time_window=2, wait=False, login=("k", "pw"))
+
+    def test_steamos_login_only_installs_nothing(self):
+        for dry_run in (False, True):
+            with self.subTest(dry_run=dry_run), mock.patch.object(spruce_syncthing, "server", return_value=None), \
+                    mock.patch.object(spruce_syncthing, "gui_login", return_value=("k", "pw")):
+                failed, out, err = self.apply(dry_run)
+            self.install.assert_not_called()
+            self.configure.assert_not_called()
+            self.assertEqual(failed, [])
+            self.assertIn("Syncthing isn't installed", out)
 
 
 if __name__ == "__main__":
