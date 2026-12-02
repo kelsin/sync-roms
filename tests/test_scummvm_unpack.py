@@ -177,11 +177,11 @@ class UnpackTests(unittest.TestCase):
         self.assertEqual(U.played("muos", "G.zip"), "G.scummvm")
         self.assertEqual(U.played("knulli", "G.zip"), "G/G.scummvm")
 
-    def test_remove_order_is_data_then_list_then_id_then_folders(self):
+    def test_remove_order_is_data_then_id_then_list_then_folders(self):
         self.run_unpack()
         got = U.remove("spruce", self.dest, "G", "e:g")
         j = lambda *p: os.path.join(self.folder, *p)  # noqa: E731
-        self.assertEqual(got, [j("a.dat"), j("sub", "b.dat"), j(U.LIST), os.path.join(self.dest, "G.scummvm"), j("sub"), self.folder])
+        self.assertEqual(got, [j("a.dat"), j("sub", "b.dat"), os.path.join(self.dest, "G.scummvm"), j(U.LIST), j("sub"), self.folder])
 
     def test_remove_lists_only_its_files(self):
         self.run_unpack()

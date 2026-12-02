@@ -155,15 +155,15 @@ def unpack(source, entry: dict, layout_name: str, dest: str, stem: str, dry_run:
 
 
 def remove(layout_name: str, dest: str, stem: str, game_id: str) -> list[str]:
-    """The card paths deleting a game means, in order: its LIST's files, the LIST, the `.scummvm` file, then its folders
-    once empty (deepest first). Never a file the LIST doesn't name."""
+    """The card paths deleting a game means, in order: its LIST's files, the `.scummvm` file, the LIST (last, so a failed
+    delete leaves the game tracked), then its folders once empty (deepest first). Never a file the LIST doesn't name."""
     return remove_paths(*paths(layout_name, dest, stem, game_id))
 
 
 def remove_paths(folder: str, id_file: str) -> list[str]:
     """remove()'s paths for a game's data folder and `.scummvm` file."""
     data = {os.path.join(folder, rel) for rel in _listed(folder)} - {os.path.join(folder, LIST), id_file}
-    out = [p for p in [*sorted(data), os.path.join(folder, LIST), id_file] if os.path.exists(p)]
+    out = [p for p in [*sorted(data), id_file, os.path.join(folder, LIST)] if os.path.exists(p)]
     gone = set(out)
     dirs = []
 
