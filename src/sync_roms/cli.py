@@ -35,7 +35,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
-    "exo": ("import PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each"),
+    "exo": ("import PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
     "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
@@ -315,9 +315,15 @@ TOPICS = {
 """,
     "exo": """
   sync-roms exo import PATH [--dry-run] [--yes]
-      put an eXoDOS pack's games in storage, each with a DOSBox Pure config
+      put an eXoDOS or eXoScummVM pack's games in storage
 
-  PATH is the pack's root, the folder holding eXo/eXoDOS/ (the game zips) and
+  An eXoScummVM pack (eXo/eXoScummVM/ and eXo/util/utilSVM.zip) puts each zip in scummvm/
+  unchanged and, in os/scummvm/games.json, the version folder a card gets, the ScummVM id (the
+  Mac's ScummVM, `brew install --cask scummvm-app`, detects it; eXo's own id when it can't) and
+  its unpacked size. A zip with no id or no game files stays out and is listed; a zip storage
+  already has is looked up again only when its size differs or games.json lacks it.
+
+  For eXoDOS, PATH is the pack's root, the folder holding eXo/eXoDOS/ (the game zips) and
   Content/!DOSmetadata.zip (each game's DOSBox config); the pack is only read. Each zip goes to
   dos/ unchanged, and its config, converted for DOSBox Pure, to os/dosbox/conf/<zip name>.conf. A
   zip with no config, or one that can't be converted, still goes up without one; the report lists
