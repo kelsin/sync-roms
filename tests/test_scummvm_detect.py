@@ -8,6 +8,7 @@ import os
 import stat
 import tempfile
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401  (imports isolate first)
 from sync_roms import scummvm_detect
@@ -51,6 +52,10 @@ class Choose(unittest.TestCase):
         self.assertEqual(scummvm_detect.choose(["a:x", "b:y"], "b:y"), ("b:y", "detected"))
         self.assertEqual(scummvm_detect.choose(["a:x", "b:y"], "y"), ("b:y", "detected"))
 
+    def test_duplicate_ids_from_one_game_are_one(self):
+        self.assertEqual(scummvm_detect.choose(scummvm_detect.parse(fixture("kq6")), "kq6-cd-win"),
+                         ("sci:kq6", "detected"))
+
     def test_several_no_match_is_ambiguous(self):
         self.assertEqual(scummvm_detect.choose(["a:x", "a:z"], "kq6-cd-win"), ("a:x", "ambiguous"))
 
@@ -88,7 +93,6 @@ class Detect(unittest.TestCase):
 
 class Binary(unittest.TestCase):
     def test_which_wins_then_app(self):
-        from unittest import mock
         with mock.patch("shutil.which", return_value="/x/scummvm"):
             self.assertEqual(scummvm_detect.binary(), "/x/scummvm")
         with mock.patch("shutil.which", return_value=None), mock.patch("os.path.exists", return_value=False):

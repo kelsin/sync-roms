@@ -7,7 +7,7 @@ import subprocess
 
 APP = "/Applications/ScummVM.app/Contents/MacOS/scummvm"
 TIMEOUT = 120
-_LINE = re.compile(r"^([A-Za-z0-9_-]+:\S+)\s{2,}")
+_LINE = re.compile(r"^([A-Za-z0-9_-]+:\S+)\s+")
 
 
 def binary() -> str | None:
@@ -33,6 +33,7 @@ def detect(path: str, exe: str) -> list[str]:
 
 def choose(detected: list[str], exo: str | None) -> tuple[str | None, str]:
     """`(id, how)`: the detected id (the one eXo names when several), else eXo's own id if it has an engine."""
+    detected = list(dict.fromkeys(detected))
     if len(detected) == 1:
         return detected[0], "detected"
     if detected:
