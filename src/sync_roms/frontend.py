@@ -10,6 +10,7 @@ FRONTEND_LAYOUTS = {"esde", "knulli", "emudeck", "nextui", "rocknix"}
 _LABELS = {"esde": "ES-DE", "knulli": "Knulli", "emudeck": "EmuDeck", "nextui": "NextUI",
            "rocknix": "ROCKNIX"}
 ESDE_LAYOUTS = ("esde", "emudeck")  # layouts whose frontend is ES-DE
+AUTO_COLLECTIONS = ("all", "favorites", "recent")  # ES-DE's All Games, Favorites and Last Played
 _DROPPED = '*",./:;<>\\|\n\t\r'  # characters ES-DE rejects in a collection name
 _UNESCAPE = {"&quot;": '"', "&apos;": "'"}
 _ESCAPE = {'"': "&quot;", "'": "&apos;"}
@@ -75,6 +76,13 @@ def set_enabled(text, layout_name, add, remove):
     names = [n for n in names if n not in remove]
     names += sorted(n for n in set(add) if n not in names)
     return set_string(text, layout_name, "CollectionSystemsCustom", ",".join(names))
+
+
+def enable_auto(text, layout_name):
+    """text (ES-DE's settings file) with AUTO_COLLECTIONS added to its automatic collections, the names it lists kept."""
+    names = [n for n in (get_string(text, "CollectionSystemsAuto") or "").split(",") if n]
+    missing = [n for n in AUTO_COLLECTIONS if n not in names]
+    return set_string(text, layout_name, "CollectionSystemsAuto", ",".join(names + missing)) if missing else text
 
 
 def set_string(text, layout_name, name, value):

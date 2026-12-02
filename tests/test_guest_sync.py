@@ -337,6 +337,13 @@ class GuestSyncTest(DataDir):
         self.sync(layout="esde", patches=((cli.android_releases, {"update": update}),))
         self.assertFalse(update.called)
 
+    def test_guest_esde_sync_does_not_enable_the_automatic_collections(self):
+        self.save(guest=True, layout="esde")
+        self.card_file("ROMs/gba/Game.zip")
+        for dry_run in (True, False):
+            self.sync(dry_run=dry_run, layout="esde")
+        self.assertFalse(os.path.exists(cli.frontend.settings_path("esde", self.base)))
+
     def test_guest_sync_skips_settings_steps(self):
         self.save(guest=True, layout="spruce")
         self.card_file("Roms/GBA/Game.zip")

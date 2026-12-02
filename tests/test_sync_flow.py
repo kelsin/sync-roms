@@ -701,6 +701,23 @@ class SyncFlowTest(unittest.TestCase):
         self.assertIn('<string name="CollectionSystemsCustom" value="Favs" />', settings)
         self.assertIn({"frontend_collections": ["Favs"]}, updates)
 
+    def test_esde_sync_enables_the_automatic_collections(self):
+        _, out, _, root, _ = self.run_sync(plan=[], after=lambda d: read_from(d, "ES-DE", "settings", "es_settings.xml"))
+        self.assertEqual(frontend.get_string(self.after, "CollectionSystemsAuto"), "all,favorites,recent")
+        self.assertIn("Enabled ES-DE's automatic collections: all, favorites, recent", out)
+        self.assertIsNotNone(root)
+
+    def test_dry_run_says_which_automatic_collections_it_would_enable(self):
+        def prepare(card_dir):
+            path = frontend.settings_path("esde", card_dir)
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w") as f:
+                f.write('<string name="CollectionSystemsAuto" value="favorites" />\n')
+        _, out, _, _, _ = self.run_sync(dry_run=True, prepare=prepare,
+                                        after=lambda d: read_from(d, "ES-DE", "settings", "es_settings.xml"))
+        self.assertIn("would enable ES-DE's automatic collections in es_settings.xml: all, recent", out)
+        self.assertEqual(self.after, '<string name="CollectionSystemsAuto" value="favorites" />\n')
+
     def test_esde_sync_keeps_the_favorites_in_the_cards_gamelist(self):
         gamelist = os.path.join("ES-DE", "gamelists", "gba", "gamelist.xml")
 
@@ -875,10 +892,15 @@ class SyncFlowTest(unittest.TestCase):
         self.assertEqual(self.after, [True, True])
 
     def put_pixel(self, card_dir):
-        """The card with the ES-DE themes already current, as an earlier sync left it."""
+        """The card with the ES-DE themes and automatic collections already current, as an earlier sync left them."""
         with contextlib.redirect_stdout(io.StringIO()):
             esde_pixel.install("esde", card_dir)
             esde_zelda.install("esde", card_dir)
+        path = frontend.settings_path("esde", card_dir)
+        text = read_from(card_dir, os.path.relpath(path, card_dir)) or ""
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(frontend.enable_auto(text, "esde"))
 
     def test_dry_run_describes_and_writes_nothing(self):
         _, out, updates, _, _ = self.run_sync(cards={"collections": ["favs"]}, colls=[FAVS], dry_run=True,
