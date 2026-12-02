@@ -1,5 +1,46 @@
 # Changelog
 
+## [6.0.0](https://github.com/kelsin/sync-roms/compare/v5.5.0...v6.0.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* remove the local mirror ([#777](https://github.com/kelsin/sync-roms/issues/777))
+
+### :video_game: Features
+
+* **3ds:** unzip 3ds games, sync azahar installs and add storage clean ([#784](https://github.com/kelsin/sync-roms/issues/784)) ([1eff961](https://github.com/kelsin/sync-roms/commit/1eff961a25e5838193f9b5c0c8a57eb7285b4c87))
+* **android:** add 3DS and NDS data folders to android cards ([#781](https://github.com/kelsin/sync-roms/issues/781)) ([955218d](https://github.com/kelsin/sync-roms/commit/955218d88155a71223cd6fe74ad322b4e69893e4))
+* **android:** copy the obtainium app list to the card root ([#775](https://github.com/kelsin/sync-roms/issues/775)) ([fa04e66](https://github.com/kelsin/sync-roms/commit/fa04e66af63fc293aa790a32c6d97ba59eca61a3))
+* **android:** set dolphin controller binds on retroid devices ([#782](https://github.com/kelsin/sync-roms/issues/782)) ([defa60b](https://github.com/kelsin/sync-roms/commit/defa60bb5ce0d2b4771ef5ae20f0bb358a188751))
+* **android:** set es-de's standalone emulators whether or not syncthing is on ([#780](https://github.com/kelsin/sync-roms/issues/780)) ([7b47562](https://github.com/kelsin/sync-roms/commit/7b475629d1836c5bad6e614015b667f355370432))
+* **android:** set retroachievements in standalone emulators ([#779](https://github.com/kelsin/sync-roms/issues/779)) ([2f064af](https://github.com/kelsin/sync-roms/commit/2f064afcd9a1a2690f28a6648af2adadfd15b4f4))
+* **saves:** stash standalone emulator saves in storage ([#785](https://github.com/kelsin/sync-roms/issues/785)) ([59cd0fb](https://github.com/kelsin/sync-roms/commit/59cd0fb9e17c8a1c0eddb423da05506199ec4f0d))
+* **scummvm:** import exoscummvm and unpack its games onto cards ([#786](https://github.com/kelsin/sync-roms/issues/786)) ([2ce5ed8](https://github.com/kelsin/sync-roms/commit/2ce5ed84ff124923a38141e810c212913962ccc8))
+* **syncthing:** set the syncthing gui login on every device ([#790](https://github.com/kelsin/sync-roms/issues/790)) ([6269830](https://github.com/kelsin/sync-roms/commit/626983017ebc6b0e0a3c6a84697e30635d953ad2))
+
+
+### :bug: Bug Fixes
+
+* **guide:** play ps1 and dreamcast in retroarch, drop duckstation, flycast and redream ([#789](https://github.com/kelsin/sync-roms/issues/789)) ([9e7c21d](https://github.com/kelsin/sync-roms/commit/9e7c21df6d2ecae2e771bf91520329d323386e62))
+* **saves:** address the remaining review findings for emulator saves ([#788](https://github.com/kelsin/sync-roms/issues/788)) ([46d3722](https://github.com/kelsin/sync-roms/commit/46d372269f2b019e4a120ac3e9899ceaaac150d4))
+
+
+### :zap: Performance Improvements
+
+* **upload:** write small files to a storage folder without a rename ([#787](https://github.com/kelsin/sync-roms/issues/787)) ([dac3a8a](https://github.com/kelsin/sync-roms/commit/dac3a8ab10eafcfd6c558e770b84377d106341b9))
+
+
+### :book: Documentation
+
+* **guide:** list only manual setup steps, in order ([#783](https://github.com/kelsin/sync-roms/issues/783)) ([f544cca](https://github.com/kelsin/sync-roms/commit/f544cca2fb26c870f773804bdfe43405f7651ea7))
+
+
+### :hammer_and_wrench: Code Refactoring
+
+* **bezels:** read bezels from os/bezels and use seedlessds on the zero 40 ([#778](https://github.com/kelsin/sync-roms/issues/778)) ([fa7c8a1](https://github.com/kelsin/sync-roms/commit/fa7c8a1b09bae167185fa570bc4fb3c809095cf0))
+* remove the local mirror ([#777](https://github.com/kelsin/sync-roms/issues/777)) ([6d305b0](https://github.com/kelsin/sync-roms/commit/6d305b05413a626fb25ce859a58782129d7e1b0c))
+
 ## [5.5.0](https://github.com/kelsin/sync-roms/compare/v5.4.0...v5.5.0) (2026-12-02)
 
 
