@@ -7,10 +7,13 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402,F401  (imports isolate first)
 from sync_roms import saves_emulators  # noqa: E402
-from sync_roms.saves_emulators import dolphin, watermelonds  # noqa: E402
+from sync_roms.saves_emulators import armsx2, azahar, dolphin, ppsspp, watermelonds  # noqa: E402
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "emulator-saves", "dolphin", "8P-GFZE-f_zero.dat.gci")
 GCI = "8P-GFZE-f_zero.dat.gci"
+FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "emulator-saves")
+SFO = os.path.join(FIXTURES, "ppsspp", "PARAM.SFO")
+ICON_SYS = os.path.join(FIXTURES, "armsx2", "icon.sys")
 
 
 class Base(unittest.TestCase):
@@ -65,7 +68,81 @@ class WatermelonDSTests(Base):
         self.assertEqual(watermelonds.place("Puyo.sav", (), self.root), "Puyo.sav")
 
 
+class PPSSPPTests(Base):
+    def test_parse_sfo_fixture(self):
+        with open(SFO, "rb") as f:
+            sfo = ppsspp.parse_sfo(f.read())
+        self.assertEqual(sfo["TITLE"], "WipEout\u00ae Pulse")
+        self.assertEqual(sfo["SAVEDATA_DIRECTORY"], "UCES00465P0000")
+
+    def test_ppsspp_scan(self):
+        shutil.copy(SFO, self.put("SAVEDATA/UCES00465P0000/PARAM.SFO"))
+        self.put("SAVEDATA/UCES00465P0000/PROFILE.BIN")
+        self.put("PPSSPP_STATE/UCUS98712_1.00_0.ppst")
+        self.put("PPSSPP_STATE/UCUS98712_1.00_0.jpg")
+        found = {f.ids: f for f in ppsspp.scan(self.root)}
+        self.assertEqual(len(found), 2)
+        save = found[("UCES00465",)]
+        self.assertEqual(save.title, "WipEout\u00ae Pulse")
+        self.assertEqual(save.systems, ("psp",))
+        self.assertEqual(sorted(save.files), [("SAVEDATA/UCES00465P0000/PARAM.SFO", "save"),
+                                              ("SAVEDATA/UCES00465P0000/PROFILE.BIN", "save")])
+        state = found[("UCUS98712",)]
+        self.assertEqual(sorted(state.files), [("PPSSPP_STATE/UCUS98712_1.00_0.jpg", "state"),
+                                               ("PPSSPP_STATE/UCUS98712_1.00_0.ppst", "state")])
+
+    def test_ppsspp_place_unchanged(self):
+        self.assertEqual(ppsspp.place("SAVEDATA/X/PARAM.SFO", ("UCES00465",), self.root), "SAVEDATA/X/PARAM.SFO")
+
+
+class ARMSX2Tests(Base):
+    def test_armsx2_scan(self):
+        self.put("memcards/mcd001.ps2/_pcsx2_superblock")
+        shutil.copy(ICON_SYS, self.put("memcards/mcd001.ps2/BASCUS-97258freqs/icon.sys"))
+        self.put("sstates/SCUS-97258 (2F7B4DB8).00.p2s")
+        found = armsx2.scan(self.root)
+        self.assertEqual(len(found), 2)
+        for f in found:
+            self.assertEqual(f.ids, ("SCUS97258",))
+            self.assertEqual(f.systems, ("ps2",))
+        save = next(f for f in found if f.files[0][1] == "save")
+        self.assertEqual(save.title, "Amplitude Data")
+        self.assertEqual(save.files, [("memcards/mcd001.ps2/BASCUS-97258freqs/icon.sys", "save")])
+        state = next(f for f in found if f.files[0][1] == "state")
+        self.assertEqual(state.files, [("sstates/SCUS-97258 (2F7B4DB8).00.p2s", "state")])
+
+    def test_armsx2_skips_file_cards(self):
+        self.put("memcards/mcd001.ps2")
+        self.put("memcards/mcd002.ps2")
+        self.assertEqual(armsx2.scan(self.root), [])
+
+
+class AzaharTests(Base):
+    def test_azahar_scan_and_place(self):
+        a, b = "0" * 32, "1" * 32
+        rel = f"sdmc/Nintendo 3DS/{a}/{b}/title/00040000/0f700100/data/00000001/monado01"
+        self.put(rel)
+        self.put(f"sdmc/Nintendo 3DS/{a}/{b}/title/00040000/0f700100/data/00000001.metadata")
+        self.put("states/000400000F700100.01.cst")
+        found = azahar.scan(self.root)
+        self.assertEqual(len(found), 2)
+        self.assertTrue(all(f.ids == ("000400000F700100",) for f in found))
+        self.assertEqual(sorted(k for f in found for _, k in f.files), ["save", "save", "state"])
+        target = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, target)
+        os.makedirs(os.path.join(target, "sdmc", "Nintendo 3DS", "A" * 32, "B" * 32))
+        self.assertEqual(azahar.place(rel, ("000400000F700100",), target),
+                         f"sdmc/Nintendo 3DS/{'A' * 32}/{'B' * 32}/title/00040000/0f700100/data/00000001/monado01")
+        self.assertEqual(azahar.place("states/000400000F700100.01.cst", (), target), "states/000400000F700100.01.cst")
+        empty = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, empty)
+        self.assertEqual(azahar.place(rel, (), empty), rel)
+
+
 class RegistryTests(unittest.TestCase):
+    def test_registry_order(self):
+        self.assertEqual(list(saves_emulators.EMULATORS), ["dolphin", "ppsspp", "armsx2", "azahar", "watermelonds"])
+
     def test_registry_ids_unique(self):
         self.assertEqual(list(saves_emulators.EMULATORS), [m.ID for m in saves_emulators.EMULATORS.values()])
         self.assertEqual(len({m.PACKAGE for m in saves_emulators.EMULATORS.values()}), len(saves_emulators.EMULATORS))
