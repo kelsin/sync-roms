@@ -177,13 +177,14 @@ class HashAndMatchTest(MatchBase):
     def test_s3_uses_etag_md5_only_when_single_part(self):
         client = FakeClient()
         scrape_state.manual_match("gba", "a.zip")  # the scrape state is the storage folder's, read before the switch
-        with mock.patch.object(runtime, "ROOT", None), mock.patch.object(s3, "read_root", return_value=None):
+        with mock.patch.object(runtime, "ROOT", None):
             self.assertEqual(scrape_online.match(client, SYSTEM, "a.zip", 3, '"900150983cd24fb0d6963f7d28e17f72"'), (77, "hash"))
         self.assertEqual(client.calls[0]["md5"], "900150983cd24fb0d6963f7d28e17f72")
 
     def test_hashes_sent_but_not_matched_is_name_size(self):
         client = FakeClient(hash_hit=False)
-        with mock.patch.object(s3, "read_root", return_value=None):
+        scrape_state.manual_match("gba", "a.zip")  # the scrape state is the storage folder's, read before the switch
+        with mock.patch.object(runtime, "ROOT", None):
             self.assertEqual(scrape_online.match(client, SYSTEM, "a.zip", 3, '"900150983cd24fb0d6963f7d28e17f72"'), (77, "name+size"))
         self.assertEqual(client.calls[0]["md5"], "900150983cd24fb0d6963f7d28e17f72")
         self.put("gba/a.zip", b"abc")
@@ -195,7 +196,8 @@ class HashAndMatchTest(MatchBase):
 
     def test_s3_multipart_etag_falls_back_to_name_size(self):
         client = FakeClient()
-        with mock.patch.object(s3, "read_root", return_value=None):
+        scrape_state.manual_match("gba", "a.zip")  # the scrape state is the storage folder's, read before the switch
+        with mock.patch.object(runtime, "ROOT", None):
             self.assertEqual(scrape_online.match(client, SYSTEM, "a.zip", 3, '"abc123-4"'), (77, "name+size"))
         self.assertIsNone(client.calls[0]["md5"])
 
@@ -206,21 +208,6 @@ class HashAndMatchTest(MatchBase):
         self.assertEqual(client.calls[0]["md5"], "900150983cd24fb0d6963f7d28e17f72")
         self.assertNotEqual(client.calls[0]["md5"], "5-3")
 
-    def test_mirror_hashes_with_real_etag_and_invalidates_on_mtime(self):
-        path = self.put("gba/a.zip", b"abc")
-        os.utime(path, (1000, 1000))
-        client = FakeClient()
-        scrape_state.manual_match("gba", "a.zip")  # the scrape state is the storage folder's, read before the switch
-        scrape_state.cached_hashes("gba", "a.zip", 3, 1000)
-        with mock.patch.object(runtime, "ROOT", None), mock.patch.object(runtime, "_mirror_root", self.root):
-            scrape_online.match(client, SYSTEM, "a.zip", 3, '"d41d8cd98f00b204e9800998ecf8427e"')
-            self.assertEqual(client.calls[0]["md5"], "900150983cd24fb0d6963f7d28e17f72")
-            with open(path, "wb") as f:
-                f.write(b"xyz")
-            os.utime(path, (2000, 2000))
-            scrape_online.match(client, SYSTEM, "a.zip", 3, '"d41d8cd98f00b204e9800998ecf8427e"')
-        self.assertNotEqual(client.calls[1]["md5"], client.calls[0]["md5"])
-
     def test_manual_match_wins(self):
         scrape_state.save_match("gba", "a.zip", 999)
         client = FakeClient()
@@ -229,18 +216,21 @@ class HashAndMatchTest(MatchBase):
 
     def test_name_size_match_is_labelled(self):
         client = FakeClient()
-        with mock.patch.object(s3, "read_root", return_value=None):
+        scrape_state.manual_match("gba", "a.zip")  # the scrape state is the storage folder's, read before the switch
+        with mock.patch.object(runtime, "ROOT", None):
             game_id, how = scrape_online.match(client, SYSTEM, "sub/a.zip", 3, "x-1")
         self.assertEqual((game_id, how), (77, "name+size"))
         self.assertEqual(client.calls[0]["rom_name"], "a.zip")
 
     def test_not_found_raises(self):
-        with mock.patch.object(s3, "read_root", return_value=None):
+        scrape_state.manual_match("gba", "a.zip")  # the scrape state is the storage folder's, read before the switch
+        with mock.patch.object(runtime, "ROOT", None):
             with self.assertRaises(screenscraper.NotFound):
                 scrape_online.match(FakeClient(found=False), SYSTEM, "a.zip", 3, "x-1")
 
     def test_s3_never_calls_read_range_for_hashing(self):
-        with mock.patch.object(s3, "read_root", return_value=None), \
+        scrape_state.manual_match("gba", "a.zip")  # the scrape state is the storage folder's, read before the switch
+        with mock.patch.object(runtime, "ROOT", None), \
                 mock.patch.object(s3, "read_range", side_effect=AssertionError("hashed on S3")):
             scrape_online.match(FakeClient(), SYSTEM, "a.zip", 3, '"abc-2"')
 

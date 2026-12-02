@@ -283,40 +283,6 @@ class SyncThemes(helpers.StorageDir):
         with open(system) as f:
             self.assertEqual(json.load(f)["theme"], "X")
 
-    def test_t_themes_read_from_storage_past_the_mirror(self):
-        mirror = os.path.join(self.tmp.name, "mirror")
-        for key in ("gba/Game.zip", f"{PREFIX}A/config.json", f"{PREFIX}A/icons/a.png"):
-            os.makedirs(os.path.dirname(os.path.join(mirror, key)), exist_ok=True)
-            with open(os.path.join(self.root, key), "rb") as src, open(os.path.join(mirror, key), "wb") as dst:
-                dst.write(src.read())
-        self.choose.side_effect = ["t", "y"]
-        self.pick.return_value = ["A", "C"]
-        with mock.patch.object(runtime, "_mirror_root", mirror):
-            self.assertEqual(self.sync(yes=False), 0, self.err.getvalue())
-        self.assertTrue(os.path.isfile(os.path.join(self.card, "Themes", "C", "icons", "a.png")), self.out.getvalue() + self.err.getvalue())
-
-    def test_editor_changed_theme_configs_read_from_storage_past_the_mirror(self):
-        mirror = os.path.join(self.tmp.name, "mirror")
-        for key in ("gba/Game.zip", f"{PREFIX}A/config.json", f"{PREFIX}A/icons/a.png"):  # the mirror lacks theme B
-            os.makedirs(os.path.dirname(os.path.join(mirror, key)), exist_ok=True)
-            with open(os.path.join(self.root, key), "rb") as src, open(os.path.join(mirror, key), "wb") as dst:
-                dst.write(src.read())
-        for name in "AB":  # the card already has both themes, current
-            for rel, data in (("config.json", b'{"name": "%s"}' % name.encode()), ("icons/a.png", b"png")):
-                path = os.path.join(self.card, "Themes", name, rel)
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path, "wb") as f:
-                    f.write(data)
-        store.update_card("card", spruce_theme="B")  # the editor's pick, after the mirror was refreshed
-        real, calls = spruce_themes.current, []
-
-        def current(card):  # the first read is the one made when the mirror was refreshed
-            calls.append(card)
-            return None if len(calls) == 1 else real(card)
-        with mock.patch.object(runtime, "_mirror_root", mirror), mock.patch.object(spruce_themes, "current", current):
-            self.assertEqual(self.sync(dry_run=True), 0, self.err.getvalue())
-        self.assertIn("Themes: 0 to download", self.out.getvalue())
-
     def test_dry_run_json_lists_theme_removals(self):
         store.update_card("card", spruce_themes_installed=["C"])
         self.card_theme("C")

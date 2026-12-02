@@ -6,7 +6,7 @@ import shlex
 import tempfile
 import urllib.parse
 
-from . import adb, android, mirroring, runtime, s3, store, ui
+from . import adb, android, runtime, s3, store, ui
 
 KEY = runtime.OBTAINIUM_LIST
 PACKAGE = "dev.imranr.obtainium"
@@ -18,10 +18,9 @@ LINK_LIMIT = 100000  # Linux caps one argument at 128 KB
 
 
 def load():
-    """The list's `apps` from storage itself, or None (missing: a dim note; unreadable or malformed: a warning)."""
+    """The list's `apps` from storage, or None (missing: a dim note; unreadable or malformed: a warning)."""
     try:
-        with mirroring.storage_reads():
-            text = s3.get_text(KEY)
+        text = s3.get_text(KEY)
     except UnicodeDecodeError:
         ui.warn(f"{KEY} isn't an Obtainium export (not UTF-8 text): skipping")
         return None

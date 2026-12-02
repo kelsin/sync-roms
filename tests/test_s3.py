@@ -39,7 +39,7 @@ class S3Test(unittest.TestCase):
         self.rs, self.ws = Stubber(self.read), Stubber(self.write)
         self.rs.activate()
         self.ws.activate()
-        patches = [mock.patch.object(runtime, "BUCKET", BUCKET), mock.patch.object(runtime, "_mirror_root", None),
+        patches = [mock.patch.object(runtime, "BUCKET", BUCKET),
                    mock.patch.dict(s3._s3, {runtime.PROFILE: self.read, runtime.WRITE_PROFILE: self.write}, clear=True)]
         for p in patches:
             self.enterContext(p)
@@ -129,13 +129,13 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(cm.exception.code, 3)
 
 
-class MirrorListTest(unittest.TestCase):
-    def test_list_sizes_reads_the_mirror(self):
+class ListSizesTest(unittest.TestCase):
+    def test_list_sizes_reads_the_storage_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
             os.makedirs(os.path.join(tmp, "gba"))
             with open(os.path.join(tmp, "gba", "a.zip"), "w") as f:
                 f.write("xyz")
-            with mock.patch.object(runtime, "_mirror_root", tmp):
+            with mock.patch.object(runtime, "ROOT", tmp):
                 self.assertEqual(s3.list_sizes("gba/"), {"gba/a.zip": 3})
 
 
@@ -171,7 +171,7 @@ class DownloadTest(unittest.TestCase):
                 Callback(3)
 
             client = mock.Mock(download_fileobj=fake_download)
-            with mock.patch.object(s3, "s3_client", return_value=client), mock.patch.object(s3, "read_root", return_value=None):
+            with mock.patch.object(s3, "s3_client", return_value=client), mock.patch.object(runtime, "ROOT", None):
                 s3.download(("gba/g.zip", path, 3), lambda n: None, wrote.append)
             self.assertEqual(wrote, [3])
             with open(path, "rb") as f:
@@ -187,25 +187,9 @@ class DownloadTest(unittest.TestCase):
                 raise OSError("boom")
 
             with mock.patch.object(s3, "s3_client", return_value=mock.Mock(download_fileobj=fail)), \
-                    mock.patch.object(s3, "read_root", return_value=None), self.assertRaises(OSError):
+                    mock.patch.object(runtime, "ROOT", None), self.assertRaises(OSError):
                 s3.download(("gba/g.zip", path, 3))
             self.assertEqual(os.listdir(d), [])
-
-    def test_storage_reads_past_the_mirror(self):
-        with tempfile.TemporaryDirectory() as d:
-            for folder, body in (("storage", b"storage"), ("mirror", b"mirror")):
-                os.makedirs(os.path.join(d, folder))
-                with open(os.path.join(d, folder, "g.zip"), "wb") as f:
-                    f.write(body)
-            path = os.path.join(d, "out", "g.zip")
-            with mock.patch.object(runtime, "ROOT", os.path.join(d, "storage")), \
-                    mock.patch.object(runtime, "_mirror_root", os.path.join(d, "mirror")):
-                s3.download(("g.zip", path, None), storage=True)
-                with open(path, "rb") as f:
-                    self.assertEqual(f.read(), b"storage")
-                s3.download(("g.zip", path, None))
-                with open(path, "rb") as f:
-                    self.assertEqual(f.read(), b"mirror")
 
 
 class FlushTest(unittest.TestCase):
@@ -215,7 +199,7 @@ class FlushTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         self.events = []  # ("wrote", n) and ("fsync", bytes on disk so far)
         for p in (mock.patch.object(s3, "FLUSH_BYTES", 10), mock.patch.object(os, "fsync", self.fsync),
-                  mock.patch.object(s3, "read_root", return_value=self.tmp)):
+                  mock.patch.object(runtime, "ROOT", self.tmp)):
             self.enterContext(p)
 
     def fsync(self, fd):
@@ -329,7 +313,6 @@ class CachedDownloadTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         self.addCleanup(self.client.meta.events.unregister, "before-call.s3", unique_id="fake-object")
         patches = [mock.patch.object(runtime, "BUCKET", BUCKET), mock.patch.object(runtime, "ROOT", None),
-                   mock.patch.object(runtime, "_mirror_root", None),
                    mock.patch.dict(s3._s3, {runtime.PROFILE: self.client}, clear=True)]
         for p in patches:
             self.enterContext(p)
@@ -603,9 +586,9 @@ class LoadMetadataTest(unittest.TestCase):
         with mock.patch.object(s3, "get_text", return_value="[]"), self.assertRaises(ValueError):
             scrape_plan.load_metadata("gba")
 
-    def test_fresh_reads_storage_not_the_mirror(self):
+    def test_fresh_reads_storage_itself(self):
         with mock.patch.object(shared, "read", return_value='{"a": {}}'), mock.patch.object(s3, "check_root"), \
-                mock.patch.object(s3, "get_text", side_effect=AssertionError("mirror")):
+                mock.patch.object(s3, "get_text", side_effect=AssertionError("not fresh")):
             self.assertEqual(scrape_plan.load_metadata("pico8", fresh=True), {"a": {}})
 
 

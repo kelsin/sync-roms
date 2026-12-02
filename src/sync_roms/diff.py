@@ -8,7 +8,7 @@ import zipfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
-from . import downloads, ignore, inventory, mirroring, picker, previews, runtime, s3, store, ui
+from . import downloads, ignore, inventory, picker, previews, runtime, s3, store, ui
 
 
 class RangeReader(io.RawIOBase):
@@ -90,14 +90,12 @@ def sampled(size):
 
 def same_bytes(path, key, size):
     """True when local path and storage key (both size bytes) hold the same bytes, read chunk by chunk and stopping at
-    the first that differs: the whole file, or only SAMPLES chunks of it when sampled(size). Storage itself is read,
-    never the local mirror."""
+    the first that differs: the whole file, or only SAMPLES chunks of it when sampled(size)."""
     if not sampled(size):
         spans = [(start, min(SAMPLE_CHUNK, size - start)) for start in range(0, size, SAMPLE_CHUNK)]
     else:
         spans = [(k * (size - SAMPLE_CHUNK) // (SAMPLES - 1), SAMPLE_CHUNK) for k in range(SAMPLES)]
-    # storage_reads turns the mirror off process-wide: same_bytes only runs on the main thread (match_content's find)
-    with open(path, "rb") as f, mirroring.storage_reads():
+    with open(path, "rb") as f:
         for start, n in spans:
             f.seek(start)
             if f.read(n) != s3.read_range(key, start, start + n):

@@ -1,7 +1,7 @@
 """Shared scrape state in storage: hash cache, manual matches, unknown and not-offered media ledgers, non-games.
 
 Per system: scrapes/<system>/{matches,unknown,nomedia,hashes}.json, keyed by ROM path; scrapes/notgames.json is keyed
-by "system/rom". Each file is read once per run (through its local mirror, see shared.py) and this module's own changes
+by "system/rom". Each file is read once per run (through its shared-file mirror, see shared.py) and this module's own changes
 are applied to that copy, so the run always sees them. Every write reads the storage file fresh and applies only this
 run's changes (shared.update), so two machines merge. Matches and non-games are written at once; unknown, not-offered
 and hash marks wait in memory for flush (flush_unknown writes the unknown marks alone)."""
@@ -74,7 +74,7 @@ def _load(key):
 
 
 def _listed(name):
-    """Systems whose scrapes/<system>/<name> is in storage (or, when storage can't be listed, in the local mirror)."""
+    """Systems whose scrapes/<system>/<name> is in storage (or, when storage can't be listed, in the shared-file mirror)."""
     global _systems
     if _systems is None:
         try:

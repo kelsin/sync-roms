@@ -343,7 +343,7 @@ class ReviewCommandTest(ReviewBase):
         self.assertEqual(e.exception.code, 2)
 
     def test_review_command_skips_gone_or_ignored(self):
-        self.patch(s3, "read_root", lambda: "/storage")
+        self.patch(runtime, "ROOT", "/storage")
         self.patch(inventory, "stat", lambda keys: {"gb/b.zip": 5})  # a.zip and c.zip are gone or ignored
         self.patch(scrape_review, "_systems", lambda name: {"gb": GB})
         seen = []
@@ -399,7 +399,6 @@ class ReviewCommandTest(ReviewBase):
         scrape_state.unknown()  # the scrape state is the storage folder's, read before the switch
         self.patch(scrape_state, "clear_reviewed", lambda keys: None)  # it would be written to the bucket
         self.patch(runtime, "ROOT", None)
-        self.patch(runtime, "_mirror_root", None)
         self.patch(inventory, "current", lambda: None)
         self.patch(s3, "list_sizes", lambda prefix, sizes=True: {"gb/a.zip": 7, "gb/other.zip": 1} if prefix == "gb/" else {})
         self.patch(scrape_review, "_systems", lambda name: {"gb": GB})
@@ -409,16 +408,15 @@ class ReviewCommandTest(ReviewBase):
         self.assertEqual(seen, [{"gb/a.zip": 7}])
 
     def test_review_command_keeps_marks_when_storage_cannot_be_read(self):
-        self.patch(s3, "read_root", lambda: os.path.join(self.tmp.name, "unmounted"))
+        self.patch(runtime, "ROOT", os.path.join(self.tmp.name, "unmounted"))
         self.patch(inventory, "current", lambda: None)
-        with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(io.StringIO()):
+        with self.assertRaisesRegex(FileNotFoundError, "unmounted is missing"):
             self.run_cmd()
-        self.assertEqual(e.exception.code, 3)
         self.assertEqual(self.pending(), KEYS)
 
     def test_review_command_one_system(self):
         scrape_state.mark_notgame("nds", "x.zip", INFO)
-        self.patch(s3, "read_root", lambda: "/storage")
+        self.patch(runtime, "ROOT", "/storage")
         self.patch(inventory, "stat", lambda keys: {k: 1 for k in keys})
         self.patch(scrape_review, "_systems", lambda name: {"gb": GB})
         seen = []
@@ -457,7 +455,7 @@ class UnknownReviewTest(ReviewBase):
         self.assertEqual(scrape_state.unknown(), set())
 
     def run_cmd(self, metadata):
-        self.patch(s3, "read_root", lambda: "/storage")
+        self.patch(runtime, "ROOT", "/storage")
         self.patch(inventory, "stat", lambda keys: {k: 1 for k in keys})
         self.patch(scrape_online, "load_metadata", lambda name: metadata)
         self.patch(scrape_review, "_systems", lambda name: {"gb": GB})
@@ -477,7 +475,7 @@ class UnknownReviewTest(ReviewBase):
 
 class Pico8UnknownTest(ReviewBase):
     def run_cmd(self, listing):
-        self.patch(s3, "read_root", lambda: "/storage")
+        self.patch(runtime, "ROOT", "/storage")
         self.patch(inventory, "stat", lambda keys: {k: 1 for k in keys})
         self.patch(inventory, "files", lambda prefix, sizes=True: listing)
         self.patch(scrape_online, "load_metadata", lambda name: {"a.p8.png": {}, "b.p8.png": {}})

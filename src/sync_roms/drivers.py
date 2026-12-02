@@ -67,11 +67,9 @@ def can_write():
 
 
 def stored_tag(driver_id):
-    """The release tag of the driver's zip in storage (never the mirror), or None when there is no .tag."""
-    from . import mirroring
+    """The release tag of the driver's zip in storage, or None when there is no .tag."""
     try:
-        with mirroring.storage_reads():
-            return s3.get_text(f"{PREFIX}{driver_id}.tag").strip()
+        return s3.get_text(f"{PREFIX}{driver_id}.tag").strip()
     except s3.ERRORS as e:
         if s3.missing(e):
             return None
@@ -106,15 +104,6 @@ def _update(driver, stored, dry_run):
             raise OSError(f"{asset['name']} isn't a zip file")
         s3.put_file(f"{key}.zip", path)  # the zip first, so a .tag never names a zip that isn't there
         s3.put_text(f"{key}.tag", tag + "\n")
-        if runtime._mirror_root:
-            for suffix, source in ((".zip", path), (".tag", None)):
-                target = s3.safe_join(runtime._mirror_root, key + suffix)
-                os.makedirs(os.path.dirname(target), exist_ok=True)
-                if source:
-                    shutil.copyfile(source, target)
-                else:
-                    with open(target, "w", encoding="utf-8") as f:
-                        f.write(tag + "\n")
     print(f"🎮 {driver['name']}: {old or 'none in storage'} → {tag}")
 
 

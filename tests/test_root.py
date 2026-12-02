@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import downloads, mirroring, runtime, s3, scrape_plan, store, usersettings, upload  # noqa: E402
+from sync_roms import downloads, runtime, s3, scrape_plan, store, usersettings, upload  # noqa: E402
 
 
 def write_pid(src, dst, box):
@@ -28,8 +28,7 @@ class IsolationTest(unittest.TestCase):
 class FolderStorageTest(unittest.TestCase):
     def setUp(self):
         self.root = self.enterContext(tempfile.TemporaryDirectory())
-        for p in (mock.patch.object(runtime, "ROOT", self.root), mock.patch.object(runtime, "_mirror_root", None)):
-            self.enterContext(p)
+        self.enterContext(mock.patch.object(runtime, "ROOT", self.root))
 
     def test_put_get_list_range(self):
         s3.put_text("scrapes/gba/metadata.json", "héllo")
@@ -61,30 +60,6 @@ class FolderStorageTest(unittest.TestCase):
     def test_stat_sizes_ignores_folders(self):
         s3.put_text("gba/a.zip", "abc")
         self.assertEqual(s3.stat_sizes(["gba/a.zip", "gba"]), {"gba/a.zip": 3})
-
-    def test_no_mirror_with_a_root(self):
-        mirror = os.path.join(self.root, "mirror")
-        os.makedirs(mirror)
-        open(os.path.join(mirror, runtime.MIRROR_MARKER), "w").close()
-        with mock.patch.object(mirroring, "refresh_mirror", side_effect=AssertionError("refreshed")):
-            mirroring.use_mirror(mirror, False)
-            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-                mirroring.mirror_command(mock.Mock(action="use", dir=mirror))
-        self.assertIsNone(runtime._mirror_root)
-
-    def test_mirror_dry_run_is_labelled_and_saves_nothing(self):
-        mirror = os.path.join(self.root, "mirror")
-        for use, saved in ((mirror, "wasn't saved"), (None, None)):
-            args = mock.Mock(action="use" if use else None, dir=use or mirror, dry_run=True)
-            out = io.StringIO()
-            with mock.patch.object(runtime, "ROOT", None), mock.patch.object(s3, "access", return_value="bucket"), \
-                    mock.patch.object(mirroring, "refresh_mirror", return_value=0), \
-                    mock.patch.object(usersettings, "save_setting", side_effect=AssertionError("saved")), \
-                    contextlib.redirect_stdout(out):
-                self.assertEqual(mirroring.mirror_command(args), 0)
-            self.assertIn("🧪 Dry run — nothing downloaded or deleted", out.getvalue())
-            self.assertNotIn("Done!", out.getvalue())
-            self.assertEqual("not saved" in out.getvalue(), saved is not None)
 
     def test_list_with_etags_marks_folder_tags_as_not_md5(self):
         s3.put_text("gba/a.zip", "abc")

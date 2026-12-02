@@ -176,7 +176,7 @@ def _refresh(asset, archive, prog, state, prefix, listing):
     """Unpack the downloaded archive and upload it, replacing the asset's folder. Returns its themes.json entry, or None
     when the archive isn't one theme folder. Raises ValueError when the folder is one sync-roms doesn't own for this
     asset, OSError when a file didn't upload."""
-    from . import upload  # upload imports mirroring, which imports this module
+    from . import upload  # imported here: only `themes update` needs it
     old = state.get(asset["name"])
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "out")
@@ -229,7 +229,7 @@ def preview(name):
         folder = os.path.join(store.cache_dir(), "previews", *os.path.dirname(key).split("/"))
         path = os.path.join(folder, f"preview.{etag.strip(chr(34))}.png")
         if not os.path.exists(path):
-            s3.download((key, path, None), storage=True)  # storage itself, leaving the mirror on for other threads
+            s3.download((key, path, None))
             for old in os.listdir(folder):  # older versions, and the untagged copy earlier releases kept
                 if old != os.path.basename(path) and old.startswith("preview.") and old.endswith(".png"):
                     os.remove(os.path.join(folder, old))

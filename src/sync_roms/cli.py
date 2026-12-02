@@ -1,6 +1,5 @@
 """Download ROMs and BIOS files from your ROM storage."""
 import ast
-import contextlib
 import os
 import re
 import sys
@@ -10,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
-from . import __version__, android, android_releases, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, mirroring, picker, runtime, s3, scrape_plan, store
+from . import __version__, android, android_releases, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, picker, runtime, s3, scrape_plan, store
 from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
@@ -51,7 +50,6 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "playlist": ("[DIR]", "create or fix the .m3u playlist of every multi-disc game"),
     "prepare": ("[DIR]", "unzip archives and convert disc images to verified .chd"),
     "install": ("", "brew install the 7z, unar and chdman that `prepare` needs"),
-    "mirror": ("[DIR] | use DIR | clear", "make or refresh a local copy of everything your lists reference"),
     "cache": ("[update [--full]]", "show the storage cache every command reads file lists and sizes from, or update it"),
     "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST", "show the effective settings and where each comes from, or change one"),
     "guide": ("", "open the device setup guide (steps to finish a device by hand) in a browser"),
@@ -609,17 +607,8 @@ TOPICS = {
   brew install the 7z (sevenzip), unar and chdman (rom-tools) that `prepare` needs, and say how to
   build extract-xiso and iso2zar. `doctor --fix` runs it when one of those three is missing.
 """,
-    "mirror": """
-  sync-roms mirror [DIR] [--dry-run]     make or refresh a local copy of everything the lists
-                                         reference (no DIR: the saved mirror)
-  sync-roms mirror use DIR               refresh DIR, then save it so every sync refreshes it first
-                                         and copies from it
-  sync-roms mirror clear                 forget the saved mirror (its files stay)
-
-  Files no longer referenced are deleted (after confirming when it is a lot).
-""",
     "config": """
-  sync-roms config show                 the effective bucket, endpoint, profiles and mirror, and
+  sync-roms config show                 the effective bucket, endpoint and profiles, and
                                         where each came from; other saved settings follow (accounts
                                         and passwords as `(set, not shown)`)
   sync-roms config path                 the data folder
@@ -632,10 +621,10 @@ TOPICS = {
   sync-roms config push USER@HOST [--dry-run]   copy settings.json and the collections to a
                                                 SteamOS device over SSH
 
-  NAME is bucket, root, endpoint, profile, write_profile, mirror, screenscraper_user or
+  NAME is bucket, root, endpoint, profile, write_profile, screenscraper_user or
   screenscraper_password (text), eject, storage_cache_declined or syncthing (true or false),
   surprise_ttl_days (a positive number of days) or surprise_excluded_systems (comma-separated system
-  ids, e.g. gba,snes). root and mirror must be absolute paths (~ is expanded). The password is saved
+  ids, e.g. gba,snes). root must be an absolute path (~ is expanded). The password is saved
   but never printed; `scrape --set-credentials` asks for it without echoing it. pages_repo (text) is
   the git URL `site publish` pushes to (default git@github.com:kelsin/sync-roms.games.git).
   rom_base (text) is the http(s) URL of a WebDAV share of storage (e.g.
@@ -652,7 +641,7 @@ TOPICS = {
   from the card.
 
   config push USER@HOST copies settings.json, without bucket, root, endpoint, profile,
-  write_profile, mirror, eject, storage_cache_declined and the cdn_* settings (the device keeps
+  write_profile, eject, storage_cache_declined and the cdn_* settings (the device keeps
   its own), and every
   collection to the device's data folder over ssh (BatchMode, so an SSH key must already work);
   the device's other settings and collections are made to match this machine's (its previous
@@ -1157,11 +1146,7 @@ def sync_card(args):
     age = f"  ·  cache updated {inventory._ago(max(0, inventory._clock() - tree.updated))}" if tree and tree.updated else ""
     print(ui.bold("🎮 sync-roms") + ui.dim(f"  {s3.access()}{age}"))
     card = os.path.basename(base) or base
-    mirror = usersettings.load_settings().get("mirror")
-    if mirror and not (args.guest or guests.is_guest(store.saved_card(card))):  # a guest sync reads storage itself
-        mirroring.use_mirror(mirror, args.dry_run)
     print("📄 Reading the card's games list...")
-    mirrored_theme = spruce_themes.current(card)  # the card's theme when the mirror was refreshed
     manifest = store.load_manifest([card])
     systems, layouts = manifest["systems"], manifest["layouts"]
     if not any(s["games"] or s.get("full_system") for s in systems):
@@ -1297,7 +1282,7 @@ def sync_card(args):
 
     relist()
     def reload_changes(stale=()):
-        """Pick up the card's games as saved now: refresh the mirror and the listings for the systems that changed.
+        """Pick up the card's games as saved now: refresh the listings for the systems that changed.
         stale: system ids whose storage folder changed this run, refreshed too."""
         nonlocal systems, saved
 
@@ -1306,15 +1291,6 @@ def sync_card(args):
         before = {s["bucket"]: picks(s) for s in systems}
         systems = synced(store.load_manifest([card])["systems"])  # with the card's games as they are saved now
         changed = [s["bucket"] for s in systems if picks(s) != before.get(s["bucket"]) or s["bucket"] in stale]
-        if changed and runtime._mirror_root:  # the new picks reach the mirror before they are copied from it
-            root = runtime._mirror_root
-            try:
-                with mirroring.storage_reads():
-                    failed = mirroring.refresh_mirror(root)
-                if failed:
-                    ui.warn(f"{failed} mirror download(s) failed; files missing from the mirror will fail to copy. Re-run to retry")
-            except (*s3.ERRORS, SystemExit) as e:  # S3 failed, or the folder isn't a mirror
-                ui.warn(f"Couldn't refresh the mirror ({e}); using what it has")
         for bucket in changed:
             listings.pop(bucket, None)
         relist()
@@ -1335,8 +1311,7 @@ def sync_card(args):
                 folders = m3u.game_folders(keys) if disc_folders else None
                 named = guests.named(dest, keys, disc_dir, folders)  # sizes only for these: a share is slow to stat
                 if named:
-                    with mirroring.storage_reads():  # storage's sizes, not the mirror's
-                        sizes = inventory.stat(sorted(named))
+                    sizes = inventory.stat(sorted(named))
                     found = guests.recognized(dest, keys, sizes, disc_dir, folders)
             seed[s["bucket"]] = found
         if args.dry_run:
@@ -1357,16 +1332,15 @@ def sync_card(args):
 
         def held():
             """Storage's pico8/ names (None when it can't be listed): a full system's picks don't change when carts are
-            added, so this tells whether its listing and the mirror need refreshing."""
+            added, so this tells whether its listing needs refreshing."""
             try:
                 return set(inventory.files("pico8/", sizes=False))
             except s3.ERRORS:
                 return None
-        with mirroring.storage_reads():  # storage's pico8/ itself: the mirror holds only the carts the cards pick
-            before = held() if full else None
-            splore_failed = splore.run(card, base, os.path.join(roms_dir, pico8_system["folders"][layout_name]),
-                                       pico8_system, args.dry_run, splore_keep)
-            stale = ["pico8"] if full and (before is None or held() != before) else []
+        before = held() if full else None
+        splore_failed = splore.run(card, base, os.path.join(roms_dir, pico8_system["folders"][layout_name]),
+                                   pico8_system, args.dry_run, splore_keep)
+        stale = ["pico8"] if full and (before is None or held() != before) else []
         if not args.dry_run:
             reload_changes(stale)
 
@@ -1380,7 +1354,6 @@ def sync_card(args):
             """F in the card editor turned the card into a guest card: this sync is a guest sync from here."""
             nonlocal guest
             guest = True
-            runtime._mirror_root = None  # a guest sync reads storage itself: the mirror holds only the user's own cards' games
             reseed(reload=False)  # run_surprise only returns after the editor, then the picks are reloaded
 
         # surprises come in two steps: which ones to replace first (then the card editor, which shows the ones kept), and
@@ -1527,7 +1500,7 @@ def sync_card(args):
     bios_dests |= {("BIOS/" + f, dest_of(s), os.path.basename(f))
                    for s in bios_systems if available(s) for f in s["bios"].get("rom_files", [])}
     bios_keys = sorted({k for k, _, _ in bios_dests})
-    bios_have = (inventory.stat(bios_keys) if s3.read_root() else inventory.files("BIOS/")) if bios_keys else {}
+    bios_have = (inventory.stat(bios_keys) if runtime.ROOT else inventory.files("BIOS/")) if bios_keys else {}
     bios_jobs = []
     for k, folder, rel in sorted(bios_dests):
         if k in bios_have:
@@ -1575,10 +1548,9 @@ def sync_card(args):
     theme_todo = None
     if layout_name == "spruce" and not guest:
         theme_names = spruce_themes.default_list()
-        with mirroring.storage_reads() if spruce_themes.current(card) != mirrored_theme else contextlib.nullcontext():
-            theme_plan = spruce_themes.plan(card, base, theme_names, args.no_delete)
-            theme_jobs = downloads.with_sizes(theme_plan["jobs"])
-            theme_todo = spruce_themes.todo(theme_jobs)  # compares config contents with storage's
+        theme_plan = spruce_themes.plan(card, base, theme_names, args.no_delete)
+        theme_jobs = downloads.with_sizes(theme_plan["jobs"])
+        theme_todo = spruce_themes.todo(theme_jobs)  # compares config contents with storage's
 
     rom_todo, bios_todo = downloads.plan_downloads(rom_jobs, disc_dir), downloads.plan_downloads(bios_jobs)
     apk_todo = downloads.plan_downloads(apk_jobs)
@@ -1974,9 +1946,6 @@ def sync_card(args):
 
     # on spruce cards t picks this sync's themes; the removals wait for the answer, so a kept theme isn't copied again
     pick_themes = theme_plan is not None and not ui.ASSUME_YES and ui.has_terminal()
-    # a list picked with t, or a card theme picked since the mirror was refreshed: the mirror keeps only the default
-    # list's themes and the cards' then-current ones, so storage is read
-    themes_picked = spruce_themes.current(card) != mirrored_theme
     while todo_all or pick_themes:
         if todo_all:
             short = space(free_space(base) + (spruce_themes.freed(base, theme_plan["remove"]) if theme_plan else 0))
@@ -1995,13 +1964,12 @@ def sync_card(args):
             return 0
         if answer == "y":
             break
-        with mirroring.storage_reads():
-            picked = spruce_themes.pick("🎨 Themes for this sync only", theme_names, locked=store.saved_card(card).get("spruce_theme"))
-            if picked is not None:
-                theme_names, themes_picked = picked, True
-                theme_plan = spruce_themes.plan(card, base, theme_names, args.no_delete)
-                theme_jobs = downloads.with_sizes(theme_plan["jobs"])
-                theme_todo = spruce_themes.todo(theme_jobs)
+        picked = spruce_themes.pick("🎨 Themes for this sync only", theme_names, locked=store.saved_card(card).get("spruce_theme"))
+        if picked is not None:
+            theme_names = picked
+            theme_plan = spruce_themes.plan(card, base, theme_names, args.no_delete)
+            theme_jobs = downloads.with_sizes(theme_plan["jobs"])
+            theme_todo = spruce_themes.todo(theme_jobs)
         if picked is not None:
             todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + theme_todo + scrape_todo
             print(f"🎨 Themes: {ui.bold(str(len(theme_todo)))} to download ({ui.human_size(total_bytes(theme_todo))}), "
@@ -2036,8 +2004,7 @@ def sync_card(args):
     if not guest:
         failed += install_apps(False, pico8_wrote)
     if theme_todo:
-        with mirroring.storage_reads() if themes_picked else contextlib.nullcontext():
-            failed += downloads.run_downloads(theme_todo, "Themes", "🎨", base if theme_plan else os.path.join(base, themes_dir), failures)
+        failed += downloads.run_downloads(theme_todo, "Themes", "🎨", base if theme_plan else os.path.join(base, themes_dir), failures)
     if theme_plan:
         if theme_plan["installed"] != (store.saved_card(card).get("spruce_themes_installed") or []):
             store.update_card(card, spruce_themes_installed=theme_plan["installed"])
