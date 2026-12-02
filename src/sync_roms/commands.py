@@ -811,12 +811,16 @@ def config_cmd(args):
     return 0
 
 
-REFRESH_STEPS = (["storage", "clean", "--yes"], ["cache", "update"], ["scrape", "--all", "--yes"], ["scrape", "clean", "--yes"], ["collections", "retitle"], ["scrape", "art", "--for", "both"], ["site", "update"])
+REFRESH_STEPS = (["cache", "update"], ["scrape", "--all"], ["collections", "retitle"], ["scrape", "art", "--for", "both"], ["site", "update"])
+REFRESH_FULL_STEPS = (["storage", "clean"], ["cache", "update", "--full"], ["scrape", "--all"], ["scrape", "clean"], ["collections", "retitle"], ["scrape", "art", "--for", "both"], ["site", "update"])
 
 
 def refresh_cmd(args):
-    """Run the storage upkeep steps in order, stopping at the first one that fails."""
-    for step in REFRESH_STEPS:
+    """Run the storage upkeep steps in order, stopping at the first one that fails. `--full` adds the slow ones, which ask before deleting. No step hard-codes `--yes`: refresh's own `--yes` is passed to every step."""
+    full = getattr(args, "full", False)
+    for step in REFRESH_FULL_STEPS if full else REFRESH_STEPS:
+        if getattr(args, "yes", False):
+            step = step + ["--yes"]
         print(ui.bold("▶ sync-roms " + " ".join(step)))
         code = run(step)
         if code:
@@ -1968,7 +1972,7 @@ def build_parser():
     storage = sub.add_parser("storage", add_help=False, allow_abbrev=False)
     stsub = storage.add_subparsers(dest="action", required=True)
     p = stsub.add_parser("clean", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=storage_clean_cmd)
-    p = sub.add_parser("refresh", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=refresh_cmd)
+    p = sub.add_parser("refresh", allow_abbrev=False); common(p, card=False); p.add_argument("--full", action="store_true"); p.set_defaults(fn=refresh_cmd)
     p = sub.add_parser("doctor", allow_abbrev=False); common(p, card=False); p.add_argument("--fix", action="store_true"); p.set_defaults(fn=doctor_cmd)
     p = sub.add_parser("guide", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=guide_cmd)
     p = sub.add_parser("check", allow_abbrev=False); common(p, card=False); p.add_argument("--bucket-keys", action="store_true"); p.set_defaults(fn=check_cmd)

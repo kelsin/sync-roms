@@ -179,7 +179,7 @@ Every mode is a command (plain `sync-roms [CARD]` syncs a card). A command's ali
 | `site prune-art` | delete the pictures on the CDN that no page on the Pages repo's `main` uses (other users' pages count), after listing them and one Yes/No question with no default (`--yes` skips it; without a terminal and `--yes` it deletes nothing; `--dry-run` only lists them) | |
 | `site publish` | [publish](#publishing-to-github-pages) a public copy of that page to `https://sync-roms.games/collections/<user>/` and wait until GitHub Pages has it live (`--no-wait` doesn't wait); `--dry-run` lists what would change | |
 | `site share\|unshare` | share that page on your tailnet through a local server and `tailscale serve`, or stop | |
-| `site update` | run `site share`, then `site publish` (`--user NAME` passed on), stopping at the first failure | |
+| `site update` | run `site share`, then `site publish` (`--user NAME` passed on), stopping at the first failure; with `--full`, the slow `storage clean --yes` (deletes macOS litter from all of storage) runs first | |
 | `themes update` | put the latest Art Book Next for ES-DE (for collections' [theme art](#theme-art)) and every [PyUI theme](#spruce) (needs `7z`) in storage | `theme` |
 | `themes build [STYLE...] [--out DIR]` | build the custom spruce themes (Pixel, Zelda), each once under its own name with its variants as data in `options/`, from its base theme in storage (`SPRUCE`, `ToTK`) into the cache, or into `DIR` with `--out`; writes nothing to storage | |
 | `themes publish [STYLE...]` | build the custom spruce themes and make their `os/spruceos/themes/<theme>/` folders in storage match: upload what changed and delete what the build no longer makes, after one question (default yes; `--yes` answers it, without a terminal and `--yes` it exits 2; `--dry-run` only shows the plan) | |
@@ -209,7 +209,7 @@ Every mode is a command (plain `sync-roms [CARD]` syncs a card). A command's ali
 | `cache [update [--full]]` | show the [storage cache](#storage-cache-cache), or read all of storage into it | |
 | `storage clean` | [delete macOS's `._` and `.DS_Store` files](#cleaning-macos-files-from-storage-storage-clean) from storage | |
 | `config show\|path` / `config set NAME VALUE` / `config unset NAME` / `config apply [CARD]` / `config push USER@HOST` | effective [settings](#settings-config) and where each came from, or the data folder's path; change or remove a setting; apply the saved settings to a spruce, Knulli or EmuDeck card or an Android device; copy the settings and collections to a SteamOS device over SSH | |
-| `refresh` | run `storage clean --yes`, `cache update`, `scrape --all --yes`, `scrape clean --yes`, `collections retitle` and `scrape art --for both` and `site update` in order, stopping at the first failure | |
+| `refresh [--full]` | run `cache update`, `scrape --all`, `collections retitle`, `scrape art --for both` and `site update` in order, stopping at the first failure; with `--full` it also runs the slow steps (`storage clean`, `cache update --full` and `scrape clean`). No step has `--yes` built in, so each asks what it asks on its own (`scrape --all` confirms the scrape, `storage clean` and `scrape clean` their deletes); `refresh --yes` passes `--yes` to every step, and without a terminal and without `--yes` those three exit 2 and stop the refresh | |
 | `guide` | open the device setup guide in a browser | |
 | `doctor [--fix]` | check AWS profile, storage, tools and data files; `--fix` runs `install` when tools are missing | |
 | `check` | validate your JSON data files (`cards.json`, `surprises.json`, the device overlay, storage's tags and your collections) | |
@@ -252,7 +252,7 @@ For one command:
 | `--skip-media TYPES` | `scrape`, `scrape match` | Comma-separated media folders not to download (e.g. `manuals,fanart`) |
 | `--translated` | `scrape match` | The ROM is a fan translation |
 | `--set-credentials` | `scrape` | Ask for your ScreenScraper username and password and save them in `settings.json` |
-| `--full` | `cache update` | List every folder and stat every file of a storage folder |
+| `--full` | `cache update`, `refresh` | `cache update`: list every folder and stat every file of a storage folder. `refresh`: also run the slow steps: `storage clean` (deletes macOS litter from all of storage), a full `cache update` and `scrape clean` |
 | `--retroarch DIR` | `saves stash`, `saves apply` | Read or write RetroArch's saves and states in `DIR` instead of a mounted card's RetroArch folder |
 | `--user NAME` | `site publish` | The site folder to publish to, `collections/NAME/` (lowercase letters, digits, `-` and `_`), instead of your login name |
 | `--no-wait` | `site publish` | Don't wait, after the push, for GitHub Pages to deploy the page |

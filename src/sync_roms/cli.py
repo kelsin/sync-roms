@@ -46,7 +46,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "upload": ("[DIR]", "upload ROMs to the storage folder of a system you pick"),
     "diff": ("[DIR]", "list the ROMs in only DIR or only storage, ignoring renames"),
     "scrape": ("[SYSTEM | match SYSTEM ROM GAME | review [SYSTEM] | missing [SYSTEM] | art [SYSTEM] | clean]", "scrape the ROMs that have no metadata from ScreenScraper into storage's scrapes/ folder"),
-    "refresh": ("", "after changing storage: clean macOS litter from storage, update the cache, scrape every missing ROM, clean the scrapes, retitle your collections, make the box art, share and publish your collections"),
+    "refresh": ("[--full]", "after changing storage: update the cache, scrape every missing ROM, retitle your collections, make the box art, share and publish your collections"),
     "playlist": ("[DIR]", "create or fix the .m3u playlist of every multi-disc game"),
     "prepare": ("[DIR]", "unzip archives and convert disc images to verified .chd"),
     "install": ("", "brew install the 7z, unar and chdman that `prepare` needs"),
@@ -715,16 +715,27 @@ TOPICS = {
   Exits 1 when any delete failed, 3 when storage can't be read.
 """,
     "refresh": """
-  sync-roms refresh
+  sync-roms refresh [--full]
 
   Runs, in order, stopping at the first that fails:
-    sync-roms storage clean --yes
     sync-roms cache update
-    sync-roms scrape --all --yes
-    sync-roms scrape clean --yes
+    sync-roms scrape --all
     sync-roms collections retitle
     sync-roms scrape art --for both
     sync-roms site update
+
+  --full also runs the slow steps: storage clean, a full cache update and scrape clean. The
+  steps become:
+    sync-roms storage clean
+    sync-roms cache update --full
+    sync-roms scrape --all
+    sync-roms scrape clean
+    sync-roms collections retitle
+    sync-roms scrape art --for both
+    sync-roms site update
+  No step has --yes built in: the steps ask what they ask when run on their own (scrape --all
+  confirms the scrape; storage clean and scrape clean confirm their deletes), and without a
+  terminal those three exit 2 and stop refresh. `refresh --yes` passes --yes to every step.
 """,
     "doctor": """
   sync-roms doctor
