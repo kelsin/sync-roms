@@ -33,6 +33,7 @@ _DATA = {
     "SNES":         ("#E4E0F4", "#B7B0D8", "#FFFFFF", "#A66BE2", "#6D668F", "#5B50D8"),
     "Genesis":      ("#F6F3FF", "#9A9BB5", "#FFFFFF", "#EE4B3F", "#4A4C66", "#1F3F9E"),
     "Dreamcast":    ("#FFFFFF", "#C7D0DA", "#FFFFFF", "#F7992A", "#6A7788", "#E06A10"),
+    "GameCube":     ("#ECE8FF", "#ADA6DE", "#FFFFFF", "#2FC46A", "#6660A6", "#524A9E"),
     "PlayStation":  ("#E8ECF2", "#AEB6C4", "#FFFFFF", "#43C8F0", "#68707F", "#35507A"),
     "Neo Geo":      ("#FFD43F", "#E8C23A", "#FFFFFF", "#EE4B3F", "#8C7A25", "#3A2A00"),
     "PICO-8":       ("#FFF1E8", "#C2C3C7", "#FFEC27", "#FF77A8", "#5F574F", "#1D2B53"),

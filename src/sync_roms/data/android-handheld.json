@@ -1,0 +1,62 @@
+{
+  "note": "Android system settings on every handheld (the screen stays on 30 minutes before turning off, so a game left idle isn't cut short; dark mode on), then the firmware's own on Retroid and AYN: performance High, fan Smart, Nintendo button layout, L2/R2 analog and digital. Performance goes before fan, since Standard performance turns the fan off. Retroid also charges the battery to 80% only (to spare it), runs off the charger when plugged in (direct power) and turns both stick lights off. `devices` holds a device's own settings: the refresh rate is locked at 120 Hz on devices whose main panel supports it (only those are listed).",
+  "system": {
+    "screen_off_timeout": "1800000"
+  },
+  "vendors": [
+    {
+      "prefix": "retroid-",
+      "settings": {
+        "performance_mode": "2",
+        "fan_mode": "4",
+        "temp_abxy_layout_mode": "1",
+        "no_create_gamepad_button_layout": "0",
+        "trigger_input_mode": "2",
+        "percent_80_charge_limit": "1",
+        "is_charging_separation": "1",
+        "joystick_light_enabled": "0,0"
+      }
+    },
+    {
+      "prefix": "ayn-",
+      "settings": {
+        "performance_mode": "2",
+        "fan_mode": "4",
+        "temp_abxy_layout_mode": "1",
+        "no_create_gamepad_button_layout": "0",
+        "trigger_input_mode": "2",
+        "flip_button_layout": "0"
+      }
+    }
+  ],
+  "devices": {
+    "retroid-pocket-6": {
+      "peak_refresh_rate": "120.00001",
+      "min_refresh_rate": "120.00001"
+    },
+    "retroid-pocket-nova": {
+      "peak_refresh_rate": "120.00001",
+      "min_refresh_rate": "120.00001"
+    },
+    "retroid-pocket-duo": {
+      "peak_refresh_rate": "120.00001",
+      "min_refresh_rate": "120.00001"
+    },
+    "ayn-odin-2-portal": {
+      "peak_refresh_rate": "120.00001",
+      "min_refresh_rate": "120.00001"
+    },
+    "ayn-odin-3": {
+      "peak_refresh_rate": "120.00001",
+      "min_refresh_rate": "120.00001"
+    },
+    "ayn-thor-lite": {
+      "peak_refresh_rate": "120.00001",
+      "min_refresh_rate": "120.00001"
+    },
+    "ayn-thor": {
+      "peak_refresh_rate": "120.00001",
+      "min_refresh_rate": "120.00001"
+    }
+  }
+}

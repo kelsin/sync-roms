@@ -7,7 +7,8 @@ import xml.etree.ElementTree as ET
 
 from .. import zelda
 from ..esde.build import (GAMELIST_LAYOUTS, METADATA, RATIOS, SYSTEM_LAYOUTS, VERTICAL, _num, _pair, _sub,
-                          _write_xml, gamelist_geometry, layout_file)
+                          _write_xml, add_font_sizes, add_list_sizes, gamelist_geometry, layout_file,
+                          list_size_variable)
 from ..esde.systems import theme_names
 from ..pixel import build as pixel_build
 from . import characters, systems
@@ -33,6 +34,7 @@ def capabilities():
     _sub(root, "themeName", "Zelda")
     for ratio in RATIOS:
         _sub(root, "aspectRatio", ratio)
+    add_font_sizes(root)
     return root
 
 
@@ -41,6 +43,7 @@ def theme(font_path):
     variables = _sub(root, "variables")
     for name, color in COLORS.items():
         _sub(variables, name, color.lstrip("#").upper())
+    add_list_sizes(root, "zelda")
     root.append(system_config(font_path))
     root.append(gamelist_config(font_path))
     for ratio in RATIOS:
@@ -158,15 +161,17 @@ def gamelist_view(ratio):
     geo = gamelist_geometry(ratio)
     view = ET.Element("view", name="gamelist")
 
-    def place(el, box, px):
+    def place(el, box, px=None):
         x, y, w, h = box
         _sub(el, "pos", _pair(x / width, y / height))
         _sub(el, "size", _pair(w / width, h / height))
         _sub(el, "origin", "0 0")
-        _sub(el, "fontSize", _num(px / font_ref))
+        if px is not None:
+            _sub(el, "fontSize", _num(px / font_ref))
 
     textlist = _sub(view, "textlist", name="zeldaList")
-    place(textlist, geo["list"], lay.list)
+    place(textlist, geo["list"])
+    _sub(textlist, "fontSize", "${" + list_size_variable(ratio, "zelda") + "}")
     _sub(textlist, "horizontalMargin", _num(lay.list / 2 / width))
     art = _sub(view, "image", name="zeldaArt")
     x, y, w, h = geo["art"]

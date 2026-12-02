@@ -242,7 +242,7 @@ TOPICS = {
       build custom spruce themes
 
   Builds each named custom theme style (Pixel, Zelda; both without names). Each is built once, under
-  its own name, with its variants (Pixel: Consoles or Controllers in every one of the 41 palettes,
+  its own name, with its variants (Pixel: Consoles or Controllers in every one of the 42 palettes,
   Gruvbox, Arcade, Candy, ..., Monochrome) as data in options/. The theme goes into the cache's
   themes/build/ folder, or into DIR/<theme> with --out (replaced); the folders are printed. The base
   theme is read from storage, so run `sync-roms themes update` first (Pixel from
