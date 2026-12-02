@@ -19,7 +19,7 @@
 - `.conf` layouts: `dosbox_conf.LAYOUTS = ("spruce", "esde", "emudeck", "knulli")`; all others get zips only.
 - Core options set together everywhere: `dosbox_conf.CORE_OPTIONS = {"dosbox_pure_conf": "outside", "dosbox_pure_menu_time": "0"}`; Knulli keys are `dos.retroarchcore.<option>`.
 - Converted conf text: CRLF line ends, deterministic (same input → same bytes).
-- Storage writes go through `upload.run_uploads` (it copies to a storage folder or uploads to a bucket) after one confirmation; `--dry-run` writes nothing anywhere.
+- Storage writes go through `upload.run_uploads` (it copies to a storage folder or uploads to a bucket, in parallel) after one confirmation, with its normal display (`quiet=False`): the progress bar, the files in flight beneath it, a line per finished file. `--dry-run` writes nothing anywhere.
 - Commits: Conventional Commits, lowercase imperative, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Docs that tests check: README Commands table (`tests/test_readme.py`), `cli.TOPICS`, `cli.SUBCOMMANDS`, `commands.COMMANDS`, `commands.second_words`.
 
@@ -248,7 +248,7 @@ Expected: FAIL, module missing.
 
 - [ ] **Step 3: Implement `exo_import.py` and register the command**
 
-Flow of `import_command`: `find_pack` → `pairs` → `convert_all` → `plan` → report (counts and sizes per class, lists of approximate / skipped / no-conf names via `ui.print_head`) → stop on `--dry-run` → `s3.check_root()` and the writable-storage check `upload` uses → one `ui.confirm` (skipped with `--yes`) → write confs to a `tempfile.TemporaryDirectory` as bytes (`newline=""`) → `upload.run_uploads(zip jobs + conf jobs, quiet=True)` (one byte-progress bar, failures only) → `ui.confirm("Scrape the new DOS games now? ...", default=True)` → `upload.scrape_uploaded("dos")`. Ignored ROMs: `plan_rom_upload` already leaves them out. Help text: TOPICS entry describing `exo import PATH [--dry-run] [--yes]`.
+Flow of `import_command`: `find_pack` → `pairs` → `convert_all` → `plan` → report (counts and sizes per class, lists of approximate / skipped / no-conf names via `ui.print_head`) → stop on `--dry-run` → `s3.check_root()` and the writable-storage check `upload` uses → one `ui.confirm` (skipped with `--yes`) → write confs to a `tempfile.TemporaryDirectory` as bytes (`newline=""`) → `upload.run_uploads(zip jobs + conf jobs)` with the default `quiet=False`, exactly as `upload` shows it: parallel copies, the byte-progress bar with each file in flight listed beneath it, and a line for each file as it finishes (and each failure) → `ui.confirm("Scrape the new DOS games now? ...", default=True)` → `upload.scrape_uploaded("dos")`. Ignored ROMs: `plan_rom_upload` already leaves them out. Help text: TOPICS entry describing `exo import PATH [--dry-run] [--yes]`.
 
 - [ ] **Step 4: Run the tests, the README test and the CLI tests**
 
