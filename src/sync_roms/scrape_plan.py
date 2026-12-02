@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
-from . import cardfs, downloads, frontend, inventory, m3u, portmaster, runtime, s3, shared, store, ui
+from . import cardfs, downloads, frontend, inventory, m3u, portmaster, runtime, s3, scummvm_games, scummvm_unpack, shared, store, ui
 
 
 # --- Scraped data (media, metadata) --------------------------------
@@ -166,14 +166,16 @@ def nextui_art(rom):
     return os.path.join(folder, ".media", stem)
 
 
-def plan_scrapes(layout_name, rom_rels, listing, meta, media_root, rom_dir, present, join=s3.safe_join, index=None):
+def plan_scrapes(layout_name, rom_rels, listing, meta, media_root, rom_dir, present, join=s3.safe_join, index=None, listed=None):
     """Media downloads, gamelist entries and text files for one system's ROMs.
 
     rom_rels: ROM paths in the system folder; media_root: the system's media folder (esde's downloaded_media
     folder or muOS's catalogue folder); rom_dir: the system's ROM folder on the card;
     present(rom): is that ROM (going to be) on the card;
     join(root, rel): a job's local path (scrape_cost, which only adds up sizes, skips the path checks);
-    index: scrape_index(listing) when already built (listing is then not read).
+    index: scrape_index(listing) when already built (listing is then not read);
+    listed(rom): the path the frontend lists for a ROM stored as rom (an unpacked ScummVM game's .scummvm), which
+    present() checks and the gamelist entry names; the ROM path itself when None.
     Returns (jobs [(key, local path, size)], entries {ROM path: {gamelist tag: text}}, texts [(local path, text)]).
     """
     index = scrape_index(listing) if index is None else index
@@ -191,7 +193,8 @@ def plan_scrapes(layout_name, rom_rels, listing, meta, media_root, rom_dir, pres
         except ValueError as e:
             print(ui.yellow(f"  ⚠️  skipping {e}"))
     for rom in sorted(rom_rels):
-        if not present(rom):
+        shown = listed(rom) if listed else rom
+        if not present(shown):
             continue
         stem = os.path.splitext(rom)[0]
         found = index.get(stem, {})
@@ -246,7 +249,7 @@ def plan_scrapes(layout_name, rom_rels, listing, meta, media_root, rom_dir, pres
                 key, size = found[ONION_TYPE]
                 add(key, rom_dir, nextui_art(rom) + ".png", size)
         if tags:
-            entries[rom] = tags
+            entries[shown] = tags
     return jobs, entries, texts
 
 
@@ -450,13 +453,17 @@ def build_scrape_plan(layout_name, systems, data, rom_rels, dest_of, es_dir, pre
             folders = m3u.game_folders([f"{s['bucket']}/{r}" for r in rels])
             rels = [r for r in rels if (key := f"{s['bucket']}/{r}") not in folders
                     or (key.lower().endswith((".m3u", ".cue")) and os.path.splitext(os.path.basename(key))[0] == folders[key])]
+        listed = None
+        if s["bucket"] == scummvm_games.BUCKET and layout_name in scummvm_unpack.LAYOUTS:  # unpacked: its .scummvm is listed
+            def listed(rom):
+                return scummvm_unpack.played(layout_name, rom)
         jobs, entries, texts = plan_scrapes(layout_name, rels, listing, meta,
-                                            media_root, rom_dir, lambda rom, d=rom_dir: present(os.path.join(d, rom)))
+                                            media_root, rom_dir, lambda rom, d=rom_dir: present(os.path.join(d, rom)), listed=listed)
         if layout_name == "spruce":  # old PNGs are removed, so say when storage has the sources but no QOI
             index = scrape_index(listing)
             plan["no_spruce_art"] = plan.get("no_spruce_art", 0) + sum(
                 1 for rom in rom_rels.get(s["bucket"], ())
-                if "/" not in rom and present(os.path.join(rom_dir, rom))
+                if "/" not in rom and present(os.path.join(rom_dir, listed(rom) if listed else rom))
                 and (found := index.get(os.path.splitext(rom)[0], {}))
                 and SPRUCE_TYPES[0] not in found and set(ONION_ART) & set(found))  # what `scrape art` makes it from
         if layout_name in frontend.ESDE_LAYOUTS:
@@ -535,7 +542,8 @@ def apply_scrape_plan(plan, base, failures=None):
 
 def card_stems(rom_dir, flat, skip_db=False):
     """ROM names without extension in a system's ROM folder (base names only if flat)."""
-    stems = set()
+    stems = {name[:-len(".scummvm")] for name, (is_dir, _) in cardfs.listing(rom_dir).items()
+             if is_dir and name.lower().endswith(".scummvm")}  # an unpacked ScummVM game on ES-DE: the folder is the game
     for root, files in downloads.walk_roms(rom_dir, skip_db=skip_db):
         for f in files:
             rel = os.path.relpath(os.path.join(root, f), rom_dir).replace(os.sep, "/")

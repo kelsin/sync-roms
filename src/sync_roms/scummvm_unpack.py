@@ -8,7 +8,7 @@ import os
 import tempfile
 import zipfile
 
-from . import cardfs, downloads, s3, scummvm_pick
+from . import cardfs, downloads, runtime, s3, scummvm_pick
 
 LAYOUTS = ("spruce", "esde", "emudeck", "knulli", "muos")
 LIST = ".sync-roms-files"
@@ -26,17 +26,27 @@ def paths(layout_name: str, dest: str, stem: str, game_id: str) -> tuple[str, st
     return folder, os.path.join(dest, stem + ".scummvm")
 
 
+def played(layout_name: str, rel: str) -> str:
+    """The path, in the ROM folder, of what the layout's frontend lists for the game whose zip is rel: the `.scummvm`
+    folder on ES-DE (which treats it as a file), else the `.scummvm` file."""
+    stem = os.path.splitext(rel)[0]
+    return f"{stem}/{stem}.scummvm" if layout_name == "knulli" else f"{stem}.scummvm"
+
+
 @contextlib.contextmanager
 def source(key: str):
-    """A path to open the zip of storage key at: the local mirror's copy when the sync uses one, the storage folder's
-    file, or a temporary download from the bucket, deleted after."""
+    """A path to open the zip of storage key at: the local mirror's copy when the sync uses one and has it, the storage
+    folder's file, or a temporary download from the bucket, deleted after."""
     root = s3.read_root()
-    if root:
+    if root and (root == runtime.ROOT or os.path.isfile(s3.safe_join(root, key))):
         yield s3.safe_join(root, key)
+        return
+    if runtime.ROOT:  # the mirror lacks it
+        yield s3.safe_join(runtime.ROOT, key)
         return
     with tempfile.TemporaryDirectory(prefix="sync-roms-scummvm-") as tmp:
         path = os.path.join(tmp, "game.zip")
-        s3.download((key, path, None))
+        s3.download((key, path, None), storage=True)
         yield path
 
 
@@ -145,18 +155,16 @@ def unpack(source, entry: dict, layout_name: str, dest: str, stem: str, dry_run:
 
 
 def remove(layout_name: str, dest: str, stem: str, game_id: str) -> list[str]:
-    """The card paths deleting a game means: its LIST's files, the LIST, the `.scummvm` file and its folders once
-    empty. Never a file the LIST doesn't name."""
+    """The card paths deleting a game means, in order: its LIST's files, the LIST, the `.scummvm` file, then its folders
+    once empty (deepest first). Never a file the LIST doesn't name."""
     return remove_paths(*paths(layout_name, dest, stem, game_id))
 
 
 def remove_paths(folder: str, id_file: str) -> list[str]:
     """remove()'s paths for a game's data folder and `.scummvm` file."""
-    gone = {os.path.join(folder, rel) for rel in _listed(folder)}
-    gone.add(os.path.join(folder, LIST))
-    gone.add(id_file)
-    gone = {p for p in gone if os.path.exists(p)}
-    out = sorted(gone)
+    data = {os.path.join(folder, rel) for rel in _listed(folder)} - {os.path.join(folder, LIST), id_file}
+    out = [p for p in [*sorted(data), os.path.join(folder, LIST), id_file] if os.path.exists(p)]
+    gone = set(out)
     dirs = []
 
     def empties(path: str) -> bool:

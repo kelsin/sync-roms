@@ -1064,13 +1064,14 @@ def total_bytes(jobs):
 
 def delete_extras(extras):
     """List the local ROMs that are no longer wanted and, after confirming, delete them."""
-    print(ui.bold(f"\n🗑️  {len(extras)} local ROM(s) are no longer in the selection"))
+    files = [p for p in extras if not os.path.isdir(p)]  # an unpacked ScummVM game's emptied folders go too, uncounted
+    print(ui.bold(f"\n🗑️  {len(files)} local ROM(s) are no longer in the selection"))
     ui.print_head(extras, 10, indent=5)
-    answer = ui.choose(f"Delete these {len(extras)} local file(s) ({ui.human_size(sum(os.path.getsize(p) for p in extras))})?", "ynl", "n", "y yes · n no · l list all")
+    answer = ui.choose(f"Delete these {len(files)} local file(s) ({ui.human_size(sum(os.path.getsize(p) for p in files))})?", "ynl", "n", "y yes · n no · l list all")
     while answer == "l":
         for path in extras:
             print(ui.dim(f"     {path}"))
-        answer = ui.choose(f"Delete these {len(extras)} local file(s)?", "yn", "n")
+        answer = ui.choose(f"Delete these {len(files)} local file(s)?", "yn", "n")
     if answer == "y":
         deleted = 0
         for path in dict.fromkeys(extras):
@@ -1079,7 +1080,7 @@ def delete_extras(extras):
                     os.rmdir(path)
                 else:
                     os.remove(path)
-                deleted += 1
+                    deleted += 1
             except FileNotFoundError:  # already gone (a duplicate entry, or removed meanwhile)
                 pass
             except OSError as e:
@@ -1264,6 +1265,49 @@ def sync_card(args):
             discs[s["bucket"]] = m3u.disc_keys(avail[s["bucket"]]) if disc_dir else ()
             game_dirs[s["bucket"]] = m3u.game_folders(avail[s["bucket"]]) if disc_folders else {}
 
+    scummvm_loaded = []  # games.json, read once when a ScummVM folder on an unpack layout needs it
+
+    def scummvm_entries():
+        """games.json ({zip name: {"version", "id", "size"}}) on the layouts that unpack ScummVM games, else {}."""
+        if not scummvm_loaded:
+            scummvm_loaded.append(scummvm_games.load() if layout_name in scummvm_unpack.LAYOUTS else {})
+        return scummvm_loaded[0]
+
+    def scummvm_record():
+        """{key: {"zip", "version", "id"}} of the ScummVM games earlier syncs unpacked: the card's scummvm field."""
+        field = store.saved_card(card).get("scummvm")
+        return ({k: v for k, v in field.items() if k.startswith(scummvm_games.BUCKET + "/") and isinstance(v, dict)}
+                if isinstance(field, dict) else {})
+
+    def scummvm_where(key, dest, record=None):
+        """(data folder, .scummvm file) of a ScummVM game in the ROM folder dest: by the id the card field recorded,
+        else games.json's."""
+        rec = (scummvm_record() if record is None else record).get(key) or {}
+        entry = scummvm_entries().get(key.split("/", 1)[1])
+        game_id = rec.get("id") if isinstance(rec.get("id"), str) else (
+            entry.get("id") if isinstance(entry, dict) and isinstance(entry.get("id"), str) else "")
+        return scummvm_unpack.paths(layout_name, dest, os.path.splitext(key.split("/", 1)[1])[0], game_id)
+
+    def unpacks(s):
+        """Whether the system's games are unpacked on this card rather than copied as zips (ScummVM)."""
+        return s["bucket"] == scummvm_games.BUCKET and layout_name in scummvm_unpack.LAYOUTS
+
+    def unpacked_where(s, keys):
+        """{key: (data folder, .scummvm file)} of the keys, for a system whose games are unpacked, else None."""
+        if not unpacks(s):
+            return None
+        dest, record = os.path.join(roms_dir, s["folders"][layout_name]), scummvm_record()
+        return {k: scummvm_where(k, dest, record) for k in keys}
+
+    def unpacked_on_card(s, keys):
+        """The keys of an unpacked system on the card: recorded in the card field, or a .scummvm file beside sync's file
+        list."""
+        where = unpacked_where(s, keys)
+        if where is None:
+            return set()
+        record = scummvm_record()
+        return {k for k in keys if k in record} | set(guests.unpacked_on_card(where))
+
     fetching = {}  # {system id: {key: whether it isn't on the card yet}}: the card's files don't change while editing
 
     def to_fetch(s, keys):
@@ -1274,6 +1318,9 @@ def sync_card(args):
         seen = fetching.setdefault(bucket, {})
         todo = [k for k in keys if k not in seen]
         if todo:
+            on_card = unpacked_on_card(s, todo)  # an unpacked ScummVM game: no zip on the card
+            seen.update((k, False) for k in on_card)
+            todo = [k for k in todo if k not in on_card]
             sizes = inventory.cached(f"{bucket}/") or {}
             disc_keys = m3u.disc_keys(keys) if disc_dir else ()
             folders = m3u.game_folders(keys) if disc_folders else None
@@ -1303,7 +1350,8 @@ def sync_card(args):
         names = {downloads.name_key(os.path.relpath(os.path.join(root, f), dest)) for root, files in walks for f in files}
         disc_keys = m3u.disc_keys(keys) if disc_dir else ()
         folders = m3u.game_folders(keys) if disc_folders else None
-        return {k for k in keys if downloads.name_key(downloads.rom_rel(k, disc_dir, disc_keys, folders)) in names}
+        return ({k for k in keys if downloads.name_key(downloads.rom_rel(k, disc_dir, disc_keys, folders)) in names}
+                | unpacked_on_card(s, keys))
 
     relist()
     def reload_changes(stale=()):
@@ -1343,11 +1391,12 @@ def sync_card(args):
             if cardfs.is_dir(dest):
                 keys = sorted(k for k in inventory.files(s["bucket"] + "/", sizes=False) if not k.endswith("/"))
                 folders = m3u.game_folders(keys) if disc_folders else None
-                named = guests.named(dest, keys, disc_dir, folders)  # sizes only for these: a share is slow to stat
+                unpacked = unpacked_where(s, keys)  # ScummVM games: on the card as their .scummvm file
+                named = guests.named(dest, keys, disc_dir, folders, unpacked)  # sizes only for these: a share is slow to stat
                 if named:
                     with mirroring.storage_reads():  # storage's sizes, not the mirror's
                         sizes = inventory.stat(sorted(named))
-                    found = guests.recognized(dest, keys, sizes, disc_dir, folders)
+                    found = guests.recognized(dest, keys, sizes, disc_dir, folders, unpacked)
             seed[s["bucket"]] = found
         if args.dry_run:
             guests.apply_seed(systems, seed)
@@ -1446,7 +1495,8 @@ def sync_card(args):
     if guest:
         picked = {s["bucket"]: set(available(s)) for s in systems}
         # x (systems_off) skips a system this sync, and a system no longer synced is never touched
-        deselected = guests.deletions(seed, picked, store.systems_off(store.saved_card(card)) | (set(seed) - set(picked)))
+        deselected = guests.deletions(seed, picked, store.systems_off(store.saved_card(card)) | (set(seed) - set(picked)),
+                                      {k: v for s in systems for k, v in (unpacked_where(s, seed.get(s["bucket"], {})) or {}).items()})
     if not chosen and not deselected:
         failed = splore_failed
         pico8_wrote = []
@@ -1489,9 +1539,7 @@ def sync_card(args):
              if layout_name in dosbox_conf.LAYOUTS and any(s["bucket"] == "dos" for s in chosen) else {})
     conf_jobs = []
     # ScummVM games are unpacked on these layouts, not copied as zips: [(key, games.json entry, ROM folder)]
-    unpacks, no_entry = [], []
-    scummvm_entries = (scummvm_games.load() if layout_name in scummvm_unpack.LAYOUTS
-                       and any(s["bucket"] == scummvm_games.BUCKET for s in systems + dropped) else {})
+    unpack_games_found, no_entry = [], []
     for s in chosen:
         wanted = available(s)
         if not wanted:
@@ -1504,10 +1552,10 @@ def sync_card(args):
         if disc_keys and not guest:  # discs a past sync left loose go where they belong rather than being downloaded again
             moved.update(downloads.hide_discs(dest, disc_dir, disc_keys, args.dry_run))
         for key in wanted:
-            if key in have and s["bucket"] == scummvm_games.BUCKET and layout_name in scummvm_unpack.LAYOUTS:
-                entry = scummvm_entries.get(key.split("/", 1)[1])
+            if key in have and unpacks(s):
+                entry = scummvm_entries().get(key.split("/", 1)[1])
                 if isinstance(entry, dict) and isinstance(entry.get("version"), str) and isinstance(entry.get("id"), str):
-                    unpacks.append((key, entry, dest))
+                    unpack_games_found.append((key, entry, dest))
                 else:
                     no_entry.append(key)
             elif key in have and key in seed.get(s["bucket"], {}):  # guest: where the card has it, as the card spells it
@@ -1521,24 +1569,17 @@ def sync_card(args):
     ui.report_missing(missing, "ROM(s)")
     for key in no_entry:
         print(ui.dim(f"  {names.title(key)}: skipped, no ScummVM id in {scummvm_games.KEY}"))
-    recorded = store.saved_card(card).get("scummvm")  # {key: {"zip", "version"}} of the games an earlier sync unpacked
-    recorded = ({k: v for k, v in recorded.items() if k.startswith(scummvm_games.BUCKET + "/") and isinstance(v, dict)}
-                if isinstance(recorded, dict) else {})
-
-    def scummvm_paths(key, dest):
-        """(data folder, .scummvm file) of a ScummVM game on the card."""
-        entry = scummvm_entries.get(key.split("/", 1)[1])
-        game_id = entry.get("id") if isinstance(entry, dict) and isinstance(entry.get("id"), str) else ""
-        return scummvm_unpack.paths(layout_name, dest, os.path.splitext(key.split("/", 1)[1])[0], game_id)
+    recorded = scummvm_record()
 
     def unpacked(key, entry, dest):
-        """Whether the game is on the card as games.json and the zip say: a guest card's, whenever its .scummvm is."""
-        folder, id_file = scummvm_paths(key, dest)
+        """Whether the game is on the card as games.json and the zip say; a guest card's whenever its folder or .scummvm
+        is there (a friend's card is never written into)."""
+        folder, id_file = scummvm_where(key, dest, recorded)
         if guest:
-            return os.path.exists(id_file)
-        return (recorded.get(key) == {"zip": inventory.tag(key), "version": entry["version"]}
+            return os.path.lexists(folder) or os.path.lexists(id_file)
+        return (recorded.get(key) == {"zip": inventory.tag(key), "version": entry["version"], "id": entry["id"]}
                 and os.path.isfile(os.path.join(folder, scummvm_unpack.LIST)) and os.path.exists(id_file))
-    unpack_todo = [u for u in unpacks if not unpacked(*u)]
+    unpack_todo = [u for u in unpack_games_found if not unpacked(*u)]
     unpack_bytes = sum(e["size"] for _, e, _ in unpack_todo if isinstance(e.get("size"), int))
     # systems can share a folder (Onion: WS, NGP), so a folder's expected files are the union over all of them
     # a system with nothing to sync is always scanned, selected or not: whatever it has on the card is unwanted
@@ -1562,7 +1603,7 @@ def sync_card(args):
     scummvm_dest = next((dest_of(t) for t in systems + dropped if t["bucket"] == scummvm_games.BUCKET
                          and t["folders"].get(layout_name)), None) if layout_name in scummvm_unpack.LAYOUTS else None
     # {stem: (data folder, .scummvm file)}, relative to the ROM folder, of the recorded games: find_extras' scummvm
-    scummvm_recorded = {os.path.splitext(k.split("/", 1)[1])[0]: tuple(os.path.relpath(p, scummvm_dest) for p in scummvm_paths(k, scummvm_dest))
+    scummvm_recorded = {os.path.splitext(k.split("/", 1)[1])[0]: tuple(os.path.relpath(p, scummvm_dest) for p in scummvm_where(k, scummvm_dest, recorded))
                         for k in recorded} if scummvm_dest else None
     cardfs.clear()  # the discs moved above, and the card editor's previews listed the card a while ago
     if guest:  # no sweep of a friend's card: only what the card editor deselected
@@ -1647,7 +1688,8 @@ def sync_card(args):
     # card files spelled differently from storage are renamed, and unwanted ones that match a missing file are moved
     # there, before the downloads: neither is downloaded or deleted
     rom_todo, bios_todo = downloads.after_renames(rom_todo, renames, disc_dir), downloads.after_renames(bios_todo, renames)
-    card_moves = [] if guest else downloads.plan_moves(rom_todo + bios_todo, {p: cardfs.size(p) for p in extras})
+    card_moves = [] if guest else downloads.plan_moves(rom_todo + bios_todo, {p: cardfs.size(p) for p in extras  # no ROM job goes in an unpacked ScummVM folder
+                                                                              if not (scummvm_dest and os.path.commonpath([p, scummvm_dest]) == scummvm_dest)})
     moved_jobs, moved_from = {j for _, j in card_moves}, {p for p, _ in card_moves}
     bios_moves = moved_jobs.intersection(bios_todo)
     extras = [p for p in extras if p not in moved_from]
@@ -1734,7 +1776,8 @@ def sync_card(args):
         for s in systems:
             gl = scrape_plan.gamelist_path(layout_name, s, es_dir, dest_of(s))
             if gl:
-                out[gl] += [(k.split("/", 1)[1], p) for k, p in seed.get(s["bucket"], {}).items() if p in paths]
+                out[gl] += [(scummvm_unpack.played(layout_name, k.split("/", 1)[1]) if unpacks(s) else k.split("/", 1)[1], p)
+                            for k, p in seed.get(s["bucket"], {}).items() if p in paths]
         return {gl: roms for gl, roms in out.items() if roms}
 
     # computed before the ROMs go; removed after, only those no ROM left on the card still names
@@ -1752,7 +1795,7 @@ def sync_card(args):
                if always or jobs]
     if unpack_todo:
         summary.append(f"🕹️  ScummVM: {ui.bold(str(len(unpack_todo)))} game(s) to unpack ({ui.human_size(unpack_bytes)}), "
-                       f"{len(unpacks) - len(unpack_todo)} already unpacked")
+                       f"{len(unpack_games_found) - len(unpack_todo)} already unpacked")
     print("\n" + "\n".join(summary))
     if planned:
         scrape_plan.describe_scrape_plan(planned)
@@ -1954,8 +1997,15 @@ def sync_card(args):
                 failures.append((key, reason))
                 ui.failure(f"  {prog} ❌ {ui.red(key)}: {reason}")
                 continue
+            try:
+                cardfs.flush()  # its file list and .scummvm file, before the card field says it is there
+            except OSError as e:
+                failed += 1
+                failures.append((key, str(e)))
+                ui.failure(f"  {prog} ❌ {ui.red(key)}: {e}")
+                continue
             print(f"  {prog} ✅ {key}")
-            recorded[key] = {"zip": tag, "version": entry["version"]}
+            recorded[key] = {"zip": tag, "version": entry["version"], "id": entry["id"]}
             store.update_card(card, scummvm=dict(recorded))
         return failed
 
@@ -1978,6 +2028,8 @@ def sync_card(args):
                           for key, path, size in todo],
             "delete": list(extras) + samples, "kept": kept_extras, "theme_remove": theme_plan["remove"] if theme_plan else [], "rename": [{"from": a, "to": b} for a, b in renames + [(p, j[1]) for p, j in card_moves]],
             "missing": {"roms": missing, "bios": [k for k in bios_keys if k not in bios_have]},
+            "unpack": [{"key": key, "path": scummvm_where(key, dest, recorded)[0], "size": entry.get("size") or 0}
+                       for key, entry, dest in unpack_todo],
             "free_space": free}
         for key, path, _ in todo_all:
             print(f"  {key} {ui.dim('→')} {path}")
@@ -2017,6 +2069,7 @@ def sync_card(args):
             onion_surprise.write_list(card, layout_name, base, roms_dir, systems, True)
         plan_json["stale_media"] = stale_count
         plan_json["totals"] = {"files": len(todo_all), "bytes": total_bytes(todo_all), "delete": len(extras),
+                               "unpack": len(unpack_todo), "unpack_bytes": unpack_bytes,
                                "stale_media": stale_count, "missing": len(missing)}
         if args.json:
             ui.emit_json(plan_json)
@@ -2046,9 +2099,12 @@ def sync_card(args):
     remove_samples(samples)
     if extras:  # cleared first so the free space shown below is what the downloads really get
         delete_extras(extras)
-    picked_unpacks = {u[0] for u in unpacks}
-    forget = [k for k in recorded if scummvm_dest and k not in picked_unpacks
-              and not os.path.exists(scummvm_paths(k, scummvm_dest)[1])]
+    picked_unpacks = {u[0] for u in unpack_games_found}
+
+    def gone(key):
+        folder, id_file = scummvm_where(key, scummvm_dest, recorded)
+        return not os.path.exists(id_file) and not os.path.exists(os.path.join(folder, scummvm_unpack.LIST))
+    forget = [k for k in recorded if scummvm_dest and k not in picked_unpacks and gone(k)]
     if forget:  # the games the delete prompt removed
         recorded = {k: v for k, v in recorded.items() if k not in forget}
         store.update_card(card, scummvm=recorded)

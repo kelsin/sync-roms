@@ -3,16 +3,24 @@ import os
 import re
 import xml.etree.ElementTree as ET
 
-from . import cardfs, downloads, m3u, store, ui
+from . import cardfs, downloads, m3u, scummvm_unpack, store, ui
 
 
 def is_guest(entry):
     return isinstance(entry, dict) and entry.get("guest") is True
 
 
-def named(dest, keys, disc_dir=None, folders=None):
+def unpacked_on_card(unpacked):
+    """{key: its .scummvm file} of the unpacked ScummVM games ({key: (data folder, .scummvm file)}) on the card: the
+    .scummvm file there and the folder holding sync's file list."""
+    return {k: id_file for k, (folder, id_file) in (unpacked or {}).items()
+            if os.path.isfile(id_file) and os.path.isfile(os.path.join(folder, scummvm_unpack.LIST))}
+
+
+def named(dest, keys, disc_dir=None, folders=None, unpacked=None):
     """{storage key: card path as spelled on the card} for keys with a file on the card under a matching name (case and
-    Unicode form left out), whatever its size."""
+    Unicode form left out), whatever its size. unpacked: {key: (data folder, .scummvm file)} of ScummVM games sync
+    unpacks rather than copies: such a key is on the card as its .scummvm file (see unpacked_on_card)."""
     walks = list(downloads.walk_roms(dest, rename_temps=True))
     if disc_dir:
         walks += downloads.walk_roms(os.path.join(dest, disc_dir), rename_temps=True)
@@ -22,18 +30,21 @@ def named(dest, keys, disc_dir=None, folders=None):
             path = os.path.join(root, f)
             on_card.setdefault(downloads.name_key(os.path.relpath(path, dest)), path)
     discs = m3u.disc_keys(keys) if disc_dir else ()
-    out = {}
+    out = unpacked_on_card(unpacked)
     for k in keys:
+        if k in (unpacked or {}):
+            continue
         path = on_card.get(downloads.name_key(downloads.rom_rel(k, disc_dir, discs, folders)))
         if path:
             out[k] = path
     return out
 
 
-def recognized(dest, keys, sizes, disc_dir=None, folders=None):
-    """{storage key: card path as spelled on the card} for keys whose current file is on the card under a matching name."""
-    return {k: path for k, path in named(dest, keys, disc_dir, folders).items()
-            if downloads.is_current(path, sizes.get(k), disc_dir)}
+def recognized(dest, keys, sizes, disc_dir=None, folders=None, unpacked=None):
+    """{storage key: card path as spelled on the card} for keys whose current file is on the card under a matching name;
+    an unpacked ScummVM game (unpacked, as in named) whenever it is on the card."""
+    return {k: path for k, path in named(dest, keys, disc_dir, folders, unpacked).items()
+            if k in (unpacked or {}) or downloads.is_current(path, sizes.get(k), disc_dir)}
 
 
 def seed_games(seed):
@@ -59,12 +70,15 @@ def apply_seed(systems, seed):
         s["full_system"] = False
 
 
-def deletions(seed, picked, skipped):
+def deletions(seed, picked, skipped, unpacked=None):
     """Card paths of seeded ROMs no longer picked, leaving out the skipped buckets and any path a kept key was found at
-    (systems that share a folder)."""
+    (systems that share a folder). unpacked: {key: (data folder, .scummvm file)}: such a game's paths are
+    scummvm_unpack.remove_paths (only the files sync wrote), not its seed path."""
     kept = {path for b, keys in seed.items() for k, path in keys.items() if b in skipped or k in picked.get(b, set())}
-    return sorted({path for b, keys in seed.items() if b not in skipped
-                   for k, path in keys.items() if k not in picked.get(b, set())} - kept)
+    gone = sorted({(k, path) for b, keys in seed.items() if b not in skipped
+                   for k, path in keys.items() if k not in picked.get(b, set()) and path not in kept})
+    unpacked = unpacked or {}
+    return [p for k, path in gone for p in (scummvm_unpack.remove_paths(*unpacked[k]) if k in unpacked else [path])]
 
 
 def new_files(jobs):

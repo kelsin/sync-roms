@@ -19,6 +19,7 @@ REAL_LOAD_CARDS = store.load_cards
 REAL_LOAD_MANIFEST = store.load_manifest
 REAL_SAVE_CARD = store.save_card
 REAL_LIST_SIZES = s3.list_sizes
+REAL_FETCH_TEXTS = s3.fetch_texts
 
 
 class SyncSmokeTest(DataDir):
@@ -1533,7 +1534,7 @@ class SyncSmokeTest(DataDir):
             with open(emu) as f:
                 self.assertEqual(json.load(f)["ignoreList"], ["x.bin"])
 
-    def unpack_sync(self, card, picks, dry_run=False, args=(), answer="y"):
+    def unpack_sync(self, card, picks, dry_run=False, args=(), answer="y", layout="spruce", patches=()):
         """Sync a spruce card from folder storage holding ScummVM games G and H (built on first use); picks are the zip
         names the card picks. The exit code; output in self.out."""
         if not hasattr(self, "svm_root"):
@@ -1546,17 +1547,18 @@ class SyncSmokeTest(DataDir):
                         z.writestr(member, text)
             inventory.reset()
         entries = {"G.zip": {"version": "V1", "id": "e:g", "size": 3}, "H.zip": {"version": "V", "id": "e:h", "size": 1}}
-        layouts = {"spruce": {"label": "Spruce", "roms_dir": "Roms", "bios_dir": "BIOS"}}
-        svm = {"name": "ScummVM", "bucket": "scummvm", "folders": {"spruce": "SCUMMVM"}, "bios": {"files": []},
+        layouts = {"spruce": {"label": "Spruce", "roms_dir": "Roms", "bios_dir": "BIOS"},
+                   "esde": {"label": "ES-DE", "roms_dir": "ROMs", "bios_dir": "BIOS"}}
+        svm = {"name": "ScummVM", "bucket": "scummvm", "folders": {"spruce": "SCUMMVM", "esde": "scummvm"}, "bios": {"files": []},
                "games": [{"bucket": f"scummvm/{z}"} for z in picks]}
         patches = ((store, {"load_manifest": lambda names=(): {**MANIFEST, "layouts": layouts, "systems": [svm]}, "load_cards": REAL_LOAD_CARDS}),
-                   (s3, {"list_sizes": REAL_LIST_SIZES}),
+                   (s3, {"list_sizes": REAL_LIST_SIZES, "fetch_texts": REAL_FETCH_TEXTS}),
                    (usersettings, {"apply_settings": lambda: None}),
-                   (cli.picker, {"saved_setup": lambda *a: (None, "spruce")}),
+                   (cli.picker, {"saved_setup": lambda *a: (None, layout)}),
                    (cli, {"free_space": lambda path: 10**9}),
                    (cli.ui, {"choose": lambda *a, **k: answer}),
                    (cli.scummvm_games, {"load": lambda: entries}),
-                   (cli.downloads, {"run_downloads": downloads.run_downloads}))
+                   (cli.downloads, {"run_downloads": downloads.run_downloads})) + tuple(patches)
         return self.run_sync(dry_run, patches=patches, card_dir=card, args=args)
 
     def test_sync_unpacks_a_picked_scummvm_game_and_removes_it_when_deselected(self):
@@ -1572,7 +1574,7 @@ class SyncSmokeTest(DataDir):
             self.assertFalse(os.path.exists(os.path.join(folder, "G.zip")))
             self.assertFalse(os.path.exists(os.path.join(folder, "G", "sound.txt")))
             record = store.load_cards()[os.path.basename(card)]["scummvm"]
-            self.assertEqual(record["scummvm/G.zip"], {"zip": inventory.tag("scummvm/G.zip"), "version": "V1"})
+            self.assertEqual(record["scummvm/G.zip"], {"zip": inventory.tag("scummvm/G.zip"), "version": "V1", "id": "e:g"})
 
             def stamps():
                 return {os.path.join(r, n): os.stat(os.path.join(r, n)).st_mtime_ns for r, _, files in os.walk(folder) for n in files}
@@ -1588,6 +1590,42 @@ class SyncSmokeTest(DataDir):
             self.assertEqual(left, sorted(["G/save.sav", "H/.sync-roms-files", "H/h.dat", "H.scummvm", "Mine/x.dat", "Mine.scummvm"]))
             self.assertNotIn("scummvm/G.zip", store.load_cards()[os.path.basename(card)]["scummvm"])
 
+    def test_the_delete_prompt_counts_an_unpacked_games_files_only(self):
+        asked = []
+        with tempfile.TemporaryDirectory() as card:
+            self.unpack_sync(card, ["G.zip", "H.zip"])
+            self.unpack_sync(card, ["H.zip"], patches=((cli.ui, {"choose": lambda q, *a, **k: asked.append(q) or "y"}),))
+        self.assertIn("Delete these 3 local file(s) (13 B)?", asked)  # a.dat, the file list and G.scummvm; not the folder
+
+    def test_the_card_editor_counts_unpacked_games_as_on_the_card(self):
+        seen = []
+
+        def run_surprise(card, setup, chosen, interactive, dry_run, to_fetch=None, card_match=None, on_guest=None):
+            svm = next(s for s in chosen if s["bucket"] == "scummvm")
+            keys = ["scummvm/G.zip", "scummvm/H.zip"]
+            seen.append((set(to_fetch(svm, keys)), card_match(svm, keys)))
+            return []
+        with tempfile.TemporaryDirectory() as card:
+            self.unpack_sync(card, ["G.zip"])
+            self.unpack_sync(card, ["G.zip"], patches=((cli.surprise, {"run_surprise": run_surprise}),))
+        self.assertEqual(seen, [({"scummvm/H.zip"}, {"scummvm/G.zip"})])
+
+    def test_an_esde_card_lists_the_unpacked_game_and_keeps_its_media(self):
+        with tempfile.TemporaryDirectory() as card:
+            self.unpack_sync(card, ["G.zip"], layout="esde")
+            touch(os.path.join(self.svm_root, "scrapes", "scummvm", "covers", "G.png"), b"png")
+            touch(os.path.join(self.svm_root, "scrapes", "scummvm", "metadata.json"), json.dumps({"G.zip": {"name": "Game G"}}))
+            inventory.reset()
+            self.assertEqual(self.unpack_sync(card, ["G.zip"], layout="esde"), 0, self.out.getvalue() + self.err.getvalue())
+            cover = os.path.join(card, "ES-DE", "downloaded_media", "scummvm", "covers", "G.png")
+            self.assertTrue(os.path.exists(cover), self.out.getvalue())
+            with open(os.path.join(card, "ES-DE", "gamelists", "scummvm", "gamelist.xml")) as f:
+                self.assertIn("<path>./G.scummvm</path>", f.read())
+            stamp = os.stat(cover).st_mtime_ns
+            self.assertEqual(self.unpack_sync(card, ["G.zip"], layout="esde"), 0, self.out.getvalue() + self.err.getvalue())
+            self.assertNotIn("media file(s) for ROMs", self.out.getvalue())
+            self.assertEqual(os.stat(cover).st_mtime_ns, stamp)
+
     def test_no_delete_keeps_a_deselected_scummvm_game(self):
         with tempfile.TemporaryDirectory() as card:
             folder = os.path.join(card, "Roms", "SCUMMVM")
@@ -1600,6 +1638,11 @@ class SyncSmokeTest(DataDir):
         with tempfile.TemporaryDirectory() as card:
             self.assertEqual(self.unpack_sync(card, ["G.zip", "H.zip"], dry_run=True), 0, self.out.getvalue() + self.err.getvalue())
             self.assertIn("🧪 Would unpack 2 ScummVM game(s) (4 B)", self.out.getvalue())
+            plans = []
+            self.assertEqual(self.unpack_sync(card, ["G.zip", "H.zip"], dry_run=True, args=["--json"],
+                                              patches=((cli.ui, {"emit_json": plans.append}),)), 0)
+            self.assertEqual([u["key"] for u in plans[0]["unpack"]], ["scummvm/G.zip", "scummvm/H.zip"])
+            self.assertEqual((plans[0]["totals"]["unpack"], plans[0]["totals"]["unpack_bytes"]), (2, 4))
             self.assertFalse(os.path.exists(os.path.join(card, "Roms", "SCUMMVM", "G")))
             self.assertNotIn("scummvm", store.load_cards().get(os.path.basename(card), {}))
 
@@ -1612,6 +1655,14 @@ class SyncSmokeTest(DataDir):
             self.assertFalse(os.path.exists(os.path.join(folder, "G")))
             with open(os.path.join(folder, "G.scummvm")) as f:
                 self.assertEqual(f.read(), "mine\n")
+
+    def test_a_guest_card_never_unpacks_into_an_existing_game_folder(self):
+        with tempfile.TemporaryDirectory() as card:
+            folder = os.path.join(card, "Roms", "SCUMMVM")
+            touch(os.path.join(folder, "G", "mine.dat"), b"m")
+            self.assertEqual(self.unpack_sync(card, ["G.zip"], args=["--guest"]), 0, self.out.getvalue() + self.err.getvalue())
+            self.assertEqual(os.listdir(os.path.join(folder, "G")), ["mine.dat"])
+            self.assertFalse(os.path.exists(os.path.join(folder, "G.scummvm")))
 
     def test_a_scummvm_game_without_an_entry_is_skipped_with_a_line(self):
         with tempfile.TemporaryDirectory() as card:

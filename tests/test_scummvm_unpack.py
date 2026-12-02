@@ -5,7 +5,7 @@ import zipfile
 from unittest import mock
 
 import helpers  # noqa: F401  (imports isolate first)
-from sync_roms import s3
+from sync_roms import runtime, s3
 from sync_roms import scummvm_unpack as U
 
 V1 = "V1"
@@ -145,22 +145,43 @@ class UnpackTests(unittest.TestCase):
             self.assertEqual(U.unpacked_size(zf, "V1"), 6)
 
     def test_source_is_the_read_folders_file(self):
-        with mock.patch.object(s3, "read_root", lambda: self.tmp):
+        with mock.patch.object(s3, "read_root", lambda: self.tmp), mock.patch.object(runtime, "ROOT", self.tmp):
             with U.source("scummvm/G.zip") as path:
                 self.assertEqual(path, os.path.join(self.tmp, "scummvm", "G.zip"))
 
     def test_source_from_a_bucket_is_a_temporary_download(self):
         got = []
 
-        def download(job):
-            got.append(job[0])
+        def download(job, storage=False):
+            got.append((job[0], storage))
             with open(job[1], "wb") as f:
                 f.write(b"zip")
-        with mock.patch.object(s3, "read_root", lambda: None), mock.patch.object(s3, "download", download):
+        with mock.patch.object(s3, "read_root", lambda: None), mock.patch.object(s3, "download", download), \
+                mock.patch.object(runtime, "ROOT", None):
             with U.source("scummvm/G.zip") as path:
                 self.assertTrue(os.path.isfile(path))
-        self.assertEqual(got, ["scummvm/G.zip"])
+        self.assertEqual(got, [("scummvm/G.zip", True)])
         self.assertFalse(os.path.exists(path))
+
+    def test_source_falls_back_to_the_storage_folder_when_the_mirror_lacks_the_zip(self):
+        mirror = os.path.join(self.tmp, "mirror")
+        os.makedirs(mirror)
+        with mock.patch.object(s3, "read_root", lambda: mirror), mock.patch.object(runtime, "ROOT", self.tmp):
+            with U.source("scummvm/G.zip") as path:
+                self.assertEqual(path, os.path.join(self.tmp, "scummvm", "G.zip"))
+
+    def test_played_is_what_the_frontend_lists(self):
+        self.assertEqual(U.played("esde", "G.zip"), "G.scummvm")
+        self.assertEqual(U.played("emudeck", "G.zip"), "G.scummvm")
+        self.assertEqual(U.played("spruce", "G.zip"), "G.scummvm")
+        self.assertEqual(U.played("muos", "G.zip"), "G.scummvm")
+        self.assertEqual(U.played("knulli", "G.zip"), "G/G.scummvm")
+
+    def test_remove_order_is_data_then_list_then_id_then_folders(self):
+        self.run_unpack()
+        got = U.remove("spruce", self.dest, "G", "e:g")
+        j = lambda *p: os.path.join(self.folder, *p)  # noqa: E731
+        self.assertEqual(got, [j("a.dat"), j("sub", "b.dat"), j(U.LIST), os.path.join(self.dest, "G.scummvm"), j("sub"), self.folder])
 
     def test_remove_lists_only_its_files(self):
         self.run_unpack()

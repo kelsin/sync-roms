@@ -216,6 +216,48 @@ class GuestSyncTest(DataDir):
             store.update_card(card, games={})
         return self.sync(yes=False, editor=editor, **kw)
 
+    def scummvm_patches(self):
+        svm = {"name": "ScummVM", "bucket": "scummvm", "folders": {"esde": "scummvm"}, "bios": {"files": []}, "games": []}
+
+        def manifest(names=()):
+            out = load_manifest(names)
+            games = (store.saved_card(names[0]) if names else {}).get("games") or {}
+            out["systems"].append({**svm, "games": [g for g in games.get("scummvm", []) if isinstance(g, dict)]})
+            return out
+        storage = {**STORAGE, "scummvm/G.zip": 100}
+        return ((store, {"load_manifest": manifest}),
+                (s3, {"list_sizes": lambda prefix, sizes=True: {k: v for k, v in storage.items() if k.startswith(prefix)},
+                      "stat_sizes": lambda keys: {k: storage[k] for k in keys if k in storage}}),
+                (cli.scummvm_games, {"load": lambda: {"G.zip": {"version": "V", "id": "e:g", "size": 3}}}))
+
+    def unpacked_game(self):
+        """A ScummVM game an earlier sync unpacked on the friend's card, with a save the friend made in its folder."""
+        game = {rel: self.card_file("ROMs/scummvm/G.scummvm/" + rel, data)
+                for rel, data in (("a.dat", b"a"), (".sync-roms-files", b"a.dat\n"), ("G.scummvm", b"e:g\n"), ("save.sav", b"s"))}
+        gamelist = self.card_file("ES-DE/gamelists/scummvm/gamelist.xml",
+                                  b"<?xml version=\"1.0\"?>\n<gameList>\n\t<game>\n\t\t<path>./G.scummvm</path>\n\t</game>\n</gameList>\n")
+        return game, gamelist
+
+    def test_guest_sync_seeds_an_unpacked_scummvm_game_and_keeps_it(self):
+        self.save(guest=True)
+        game, _ = self.unpacked_game()
+        for _ in range(2):  # seeded, and seeded again on the next sync
+            self.sync(patches=self.scummvm_patches())
+            self.assertEqual(self.picks().get("scummvm"), ["scummvm/G.zip"])
+            self.assertNotIn("scummvm/G.zip", self.job_keys())
+            self.assertTrue(all(os.path.exists(p) for p in game.values()))
+        with open(game["a.dat"], "rb") as f:
+            self.assertEqual(f.read(), b"a")
+
+    def test_guest_sync_removes_a_deselected_unpacked_scummvm_game(self):
+        self.save(guest=True)
+        game, gamelist = self.unpacked_game()
+        self.deselect(patches=self.scummvm_patches())
+        for rel in ("a.dat", ".sync-roms-files", "G.scummvm"):
+            self.assertFalse(os.path.exists(game[rel]), rel)
+        self.assertTrue(os.path.exists(game["save.sav"]))
+        self.assertNotIn("G.scummvm", self.read(gamelist))
+
     def test_guest_sync_removes_the_gamelist_entry_of_a_deleted_rom(self):
         self.save(guest=True)
         self.card_file("ROMs/gba/Game.zip")
