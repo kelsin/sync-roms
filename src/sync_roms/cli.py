@@ -1554,9 +1554,9 @@ def sync_card(args):
                 ui.warn(f"{names.title(key)}: this card's ScummVM ({scummvm_compat.release(layout_name)}) can't run it")
             if len(cant) > 5:
                 ui.warn(f"… and {len(cant) - 5} more this card's ScummVM ({scummvm_compat.release(layout_name)}) can't run")
-    # each DOS game's .conf (os/dosbox/conf/) goes beside its zip, where DOSBox Pure reads it
+    # each DOS or Windows 3.x game's .conf (os/dosbox/conf/, windows3x/ inside it) goes beside its zip, where DOSBox Pure reads it
     confs = (inventory.files(dosbox_conf.PREFIX)
-             if layout_name in dosbox_conf.LAYOUTS and any(s["bucket"] == "dos" for s in chosen) else {})
+             if layout_name in dosbox_conf.LAYOUTS and any(s["bucket"] in dosbox_conf.PREFIXES for s in chosen) else {})
     conf_jobs = []
     # ScummVM games are unpacked on these layouts, not copied as zips: [(key, games.json entry, ROM folder)]
     unpack_games_found, no_entry = [], []

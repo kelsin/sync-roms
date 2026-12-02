@@ -3,7 +3,8 @@ import os
 
 from . import applied, cardfs, downloads, spruce_hotkeys, ui
 
-PREFIX = "os/dosbox/conf/"
+PREFIXES = {"dos": "os/dosbox/conf/", "windows3x": "os/dosbox/conf/windows3x/"}  # by system folder
+PREFIX = PREFIXES["dos"]  # a flat listing of it holds the windows3x/ keys too
 LAYOUTS = ("spruce", "esde", "emudeck", "knulli")
 CORE_OPTIONS = {"dosbox_pure_conf": "outside", "dosbox_pure_menu_time": "0"}
 SPRUCE_OPT = "RetroArch/.retroarch/config/DOSBox-pure/DOSBox-pure.opt"
@@ -16,14 +17,15 @@ def conf_rel(rom_rel):
 
 def conf_key(rom_key):
     """The storage key of the .conf of ROM_KEY (`<system>/<file>`)."""
-    return PREFIX + conf_rel(rom_key.split("/", 1)[1])
+    system, rel = rom_key.split("/", 1)
+    return PREFIXES[system] + conf_rel(rel)
 
 
 def jobs(layout_name, system, keys, confs, dest):
-    """(conf key, card path, size) of the stored .conf of each of a dos system's ROM KEYS, beside its zip in DEST, on
+    """(conf key, card path, size) of the stored .conf of each of a dos or windows3x system's ROM KEYS, beside its zip in DEST, on
     the layouts whose DOSBox Pure reads it; CONFS: {conf key: size} of storage's .conf files."""
     out = []
-    if system["bucket"] != "dos" or layout_name not in LAYOUTS:
+    if system["bucket"] not in PREFIXES or layout_name not in LAYOUTS:
         return out
     for key in keys:
         conf = conf_key(key)
