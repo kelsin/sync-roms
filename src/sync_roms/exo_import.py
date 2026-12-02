@@ -40,11 +40,25 @@ PACKS = {
 }
 
 
+class ExoMeta(NamedTuple):
+    images: tuple[str, ...]  # the LaunchBox XML and pictures zip, under the pack's root
+    xmls: tuple[str, ...]  # its LaunchBox XML members
+    folders: tuple[str, ...]  # its picture folders, best first
+
+
+EXO_META = {  # what `scummvm_exo_meta.fill` reads, per pack kind (names as in the real zips)
+    "windows3x": ExoMeta(("Content", "XOWin3xMetadata.zip"), ("xml/Windows 3x.xml",),
+                         ("Images/Windows 3x/Box - Front/", "Images/Windows 3x/Screenshot - Game Title/")),
+    "apple2gs": ExoMeta(("Content", "XOAppleIIGSMetadata.zip"), ("xml/all/Apple IIGS.xml",),
+                        ("Images/Apple IIGS/Box - Front/", "Images/Apple IIGS/Screenshot - Game Title/")),
+}
+
+
 class Pack(NamedTuple):
     kind: str  # "dos", "scummvm", "windows3x" or "apple2gs"
     games: str  # the folder of the game zips
     metadata: str  # the zip holding each game's !dos folder (dos, windows3x), or utilSVM.zip with scummvm.txt (scummvm)
-    images: str | None = None  # scummvm: Content/XOScummVMMetadata.zip, when the pack has it
+    images: str | None = None  # Content/XO<...>Metadata.zip (scummvm, windows3x, apple2gs), when the pack has it
     bucket: str = BUCKET
     meta_dir: str = DOS
     conf_prefix: str | None = dosbox_conf.PREFIX
@@ -60,7 +74,9 @@ def find_pack(path):
             missing = [rel for rel, ok in ((k.games_dir, True), (k.metadata, os.path.isfile(metadata))) if not ok]
             if missing:
                 ui.fail(f"{root} isn't an {name} pack: no {' or '.join(missing)}", 2)
-            return Pack(k.kind, games, metadata, None, k.bucket, k.meta_dir, k.conf_prefix)
+            images = os.path.join(root, *EXO_META[k.kind].images) if k.kind in EXO_META else None
+            return Pack(k.kind, games, metadata, images if images and os.path.isfile(images) else None,
+                        k.bucket, k.meta_dir, k.conf_prefix)
     if os.path.isdir(svm_games) and os.path.isfile(svm_metadata):
         images = os.path.join(root, *SCUMMVM_IMAGES)
         return Pack("scummvm", svm_games, svm_metadata, images if os.path.isfile(images) else None)
@@ -220,10 +236,15 @@ def scummvm_zips(pack):
 def _exo_fill(pack, zips):
     """eXo's own metadata and covers for the games ScreenScraper missed (after a scrape)."""
     if not pack.images:
-        print(ui.dim(f"No {'/'.join(SCUMMVM_IMAGES)} in the pack: eXo's own metadata isn't filled in"))
+        names = EXO_META[pack.kind].images if pack.kind in EXO_META else SCUMMVM_IMAGES
+        print(ui.dim(f"No {'/'.join(names)} in the pack: eXo's own metadata isn't filled in"))
         return
     try:
-        count = scummvm_exo_meta.fill(pack, zips, False)
+        if pack.kind in EXO_META:
+            meta = EXO_META[pack.kind]
+            count = scummvm_exo_meta.fill(pack, zips, False, meta.xmls, meta.folders, system=pack.bucket)
+        else:
+            count = scummvm_exo_meta.fill(pack, zips, False)
     except (s3.ERRORS, OSError, ValueError, zipfile.BadZipFile) as e:
         print(ui.yellow(f"⚠️  eXo's metadata wasn't filled in: {e}"))
         return
@@ -371,4 +392,6 @@ def import_command(args):
     print(ui.green("\n🎉 Done!") if not failed else ui.red(f"\n⚠️  Done with {failed} failure(s)"))
     if new + changed and ui.confirm(f"Scrape the new {store.short_name(system)} games now? It looks each one up on ScreenScraper, which takes hours for a whole pack", default=True):
         upload.scrape_uploaded(bucket)
+        if pack.kind in EXO_META:
+            _exo_fill(pack, [e[0].rsplit("/", 1)[-1] for e in new + changed])
     return 1 if failed else 0

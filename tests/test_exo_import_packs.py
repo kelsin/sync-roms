@@ -1,6 +1,7 @@
 import argparse
 import contextlib
 import io
+import json
 import os
 import sys
 import unittest
@@ -97,6 +98,19 @@ class PacksTest(helpers.StorageDir):
         self.assertEqual(code, 0)
         self.assertTrue(os.path.exists(os.path.join(self.root, "apple2gs", "Game One.zip")))
         self.assertFalse(os.path.exists(os.path.join(self.root, "os")))
+
+    def test_import_fills_exo_metadata_after_scrape(self):
+        path, _ = self.pack(make_apple)
+        with zipfile.ZipFile(os.path.join(path, "Content", "XOAppleIIGSMetadata.zip"), "w") as z:
+            z.writestr("xml/all/Apple IIGS.xml", "<LaunchBox><Game><Title>Game One</Title>"
+                       "<ApplicationPath>eXo\\x\\Game One.bat</ApplicationPath></Game></LaunchBox>")
+        self.assertTrue(exo_import.find_pack(path).images)
+        with mock.patch.object(exo_import.ui, "confirm", return_value=True):
+            code, out = self.run_import(path)
+        self.assertEqual(code, 0)
+        self.assertIn("Filled 1 game(s)", out)
+        with open(os.path.join(self.root, "scrapes", "apple2gs", "metadata.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["Game One.zip"]["name"], "Game One")
 
     def test_dry_run_writes_nothing(self):
         for make, bucket in ((make_win3x, "windows3x"), (make_apple, "apple2gs")):

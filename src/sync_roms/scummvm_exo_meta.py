@@ -37,12 +37,12 @@ def _norm(text):
     return re.sub(r"""[:'"/\\?*<>|]""", "_", text).casefold()
 
 
-def cover(names, stem, title=None):
+def cover(names, stem, title=None, folders=FOLDERS):
     """The picture member for a game: its Box - Front, else its Screenshot - Game Title, in `Images/ScummVM/` before
     `Images/ScummVM SVN/`. Pictures are named after the game's title (`<title>-01.png`, perhaps in a region folder), so
     the zip stem and then title are tried."""
     wanted = [_norm(c) for c in (stem, title) if c]
-    for folder in FOLDERS:
+    for folder in folders:
         for want in wanted:
             hits = sorted((n for n in names if n.startswith(folder) and not n.endswith("/")
                            and _norm(SUFFIX.sub("", os.path.splitext(n.rsplit("/", 1)[-1])[0])) == want),
@@ -52,14 +52,14 @@ def cover(names, stem, title=None):
     return None
 
 
-def fill(pack, zips, dry_run):
+def fill(pack, zips, dry_run, xmls=XMLS, folders=FOLDERS, images=None, system=scummvm_games.BUCKET):
     """Give each zip with no metadata.json entry, or a non-game result, eXo's entry and cover (scrapes/scummvm/covers/).
-    One read and one write of metadata.json. Returns how many zips were filled."""
-    system = scummvm_games.BUCKET
-    with zipfile.ZipFile(pack.images) as z:
+    One read and one write of metadata.json. Returns how many zips were filled. `xmls`, `folders` (picture folders, best
+    first), `images` (the zip, default `pack.images`) and `system` (the scrape folder) default to ScummVM's."""
+    with zipfile.ZipFile(images or pack.images) as z:
         names = z.namelist()
         exo = {}
-        for xml in XMLS:
+        for xml in xmls:
             if xml in names:
                 exo.update(games(z.read(xml).decode("utf-8-sig")))
         s3.check_root()
@@ -76,7 +76,7 @@ def fill(pack, zips, dry_run):
         with tempfile.TemporaryDirectory() as tmp:
             for n, (rom, entry) in enumerate(sorted(todo.items())):
                 stem = os.path.splitext(rom)[0]
-                member = cover(names, stem, entry.get("name"))
+                member = cover(names, stem, entry.get("name"), folders)
                 if member:
                     path = os.path.join(tmp, f"{n}{os.path.splitext(member)[1]}")
                     with z.open(member) as src, open(path, "wb") as dst:
