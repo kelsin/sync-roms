@@ -240,7 +240,7 @@ def apply(paths, dry_run, failed):
         with open(found.config, encoding="utf-8") as f:
             config = read_config(f.read())
         if isinstance(config, str):
-            ui.warn(f"Syncthing's {found.config} {config}; the server and folders aren't set")
+            ui.warn(f"Syncthing's {found.config} {config}; {android_syncthing.not_set(srv, login)}")
             return
         key, port, scheme = config
         entries = _flatpak_access(found.flatpak, list(paths.values()), dry_run) if found.flatpak else []

@@ -207,6 +207,17 @@ class Plan(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertFalse(any(applied.changed(e) for e in entries))
 
+    def test_gui_plan_other_user_same_password(self):
+        stored = spruce_syncthing.hash_password("pw")
+        entries, calls = android_syncthing.gui_plan({"user": "old", "password": stored}, ("k", "pw"))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([e.key for e in entries if applied.changed(e)], ["gui user"])
+
+    def test_not_set_names_what_is_skipped(self):
+        self.assertEqual(android_syncthing.not_set(SRV, None), "the server and folders aren't set")
+        self.assertEqual(android_syncthing.not_set(None, ("k", "pw")), "the GUI login isn't set")
+        self.assertEqual(android_syncthing.not_set(SRV, ("k", "pw")), "the server, folders and GUI login aren't set")
+
     def test_configure_sends_gui_patch(self):
         calls = []
 
@@ -378,6 +389,12 @@ class Apply(unittest.TestCase):
         self.assertEqual(self.run_apply(), [])
         self.assertIn("Syncthing-Fork's export isn't a zip; the server and folders aren't set", self.err.getvalue())
 
+    def test_bad_export_login_only_names_the_login(self):
+        self.exported, self.srv, self.login = b"nope", None, ("k", "pw")
+        self.assertEqual(self.run_apply(), [])
+        self.assertIn("Syncthing-Fork's export isn't a zip; the GUI login isn't set", self.err.getvalue())
+        self.assertNotIn("server", self.err.getvalue())
+
     def test_dry_run_never_launches_or_writes(self):
         self.health = False
         self.assertEqual(self.run_apply(True), [])
@@ -450,6 +467,7 @@ class Apply(unittest.TestCase):
             self.run_apply(dry_run)
         self.assertIn("gui password", self.out.getvalue())
         self.assertNotIn("s3cret-pw", self.out.getvalue() + self.err.getvalue())
+        self.assertNotIn(spruce_syncthing.GUI_PASSWORD, self.out.getvalue() + self.err.getvalue())
 
 
 if __name__ == "__main__":

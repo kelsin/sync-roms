@@ -15,10 +15,20 @@ PACKAGE = "com.github.catfriend1.syncthingfork"
 EXPORT = "/storage/emulated/0/backups/syncthing/config.zip"
 WHERE = "Syncthing-Fork"
 NO_EXPORT = ("Syncthing-Fork has no export at /storage/emulated/0/backups/syncthing/config.zip: export its settings "
-             "(Settings > Import and Export > Export, no backup password) so config apply can add the server and folders")
-DOWN = "Syncthing-Fork isn't running (its run conditions may keep it stopped); the server and folders aren't set"
+             "(Settings > Import and Export > Export, no backup password) so config apply can set {what}")
+DOWN = "Syncthing-Fork isn't running (its run conditions may keep it stopped); {not_set}"
 ENCRYPTED = "is encrypted (export it without a backup password)"
 PATHS = {"saves": android.DEFAULT_SAVES, "states": android.DEFAULT_STATES}
+
+
+def skipped(srv, login):
+    """What a REST step sets: the server and folders, the GUI login, or both."""
+    return ("the server, folders and GUI login" if srv and login else "the server and folders" if srv else "the GUI login")
+
+
+def not_set(srv, login):
+    """`<what> isn't set` / `aren't set` for skipped(srv, login)."""
+    return f"{skipped(srv, login)} {'isn' if login and not srv else 'aren'}'t set"
 
 
 def read_export(data):
@@ -157,8 +167,9 @@ def gui_plan(gui, login, where=WHERE):
     """(entries, REST calls) to set the GUI login, `gui` being GET /rest/config/gui's answer. The password is never in an entry."""
     user, stored = gui.get("user"), gui.get("password")
     differs = spruce_syncthing.login_differs(login, user, stored)
+    new = stored if not spruce_syncthing.login_differs(login, login[0], stored) else "(new)"  # the password alone
     entries = [applied.Entry(where, "gui user", user, login[0], False),
-               applied.Entry(where, "gui password", stored, "(new)" if differs else stored, True)]
+               applied.Entry(where, "gui password", stored, new, True)]
     return entries, [("PATCH", "/rest/config/gui", {"user": login[0], "password": login[1]})] if differs else []
 
 
@@ -168,10 +179,11 @@ def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_t
 
     `wait` False skips the wait for the health check (the caller already did it)."""
     if wait and not _up(port, key, scheme):
+        down = DOWN.format(not_set=not_set(srv, login))
         if dry_run:
-            print(ui.dim(DOWN))
+            print(ui.dim(down))
         else:
-            ui.warn(DOWN)
+            ui.warn(down)
         return None
     try:
         if srv:
@@ -204,11 +216,11 @@ def _folder_part(serial, srv, dry_run, ps2=None, login=None):
         return adb.is_file(serial, EXPORT)
     if not (exported() if dry_run else android.wait_for(
             "export Syncthing-Fork's settings (Settings > Import and Export > Export, no backup password)", exported)):
-        ui.warn(NO_EXPORT)
+        ui.warn(NO_EXPORT.format(what=skipped(srv, login)))
         return []
     found = read_export(adb.exec_out(serial, "cat", EXPORT))
     if isinstance(found, str):
-        ui.warn(f"Syncthing-Fork's export {found}; the server and folders aren't set")
+        ui.warn(f"Syncthing-Fork's export {found}; {not_set(srv, login)}")
         return []
     key, remote = found
     port = adb.forward(serial, remote)
@@ -217,10 +229,11 @@ def _folder_part(serial, srv, dry_run, ps2=None, login=None):
             if not dry_run:
                 adb.shell(serial, "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
             if dry_run or not _up(port, key):
+                down = DOWN.format(not_set=not_set(srv, login))
                 if dry_run:
-                    print(ui.dim(DOWN))
+                    print(ui.dim(down))
                 else:
-                    ui.warn(DOWN)
+                    ui.warn(down)
                 return []
         paths = None
         if srv and ps2 and srv.get("ps2"):
