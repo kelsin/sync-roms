@@ -295,6 +295,22 @@ def define_tag(tag_id, fields):
     return _write(change)
 
 
+def define_missing(defs):
+    """One write: each {id: {"name", "emoji", ...}} of defs is created unless the id is already a tag or its emoji
+    belongs to a tag (judged on the fresh file). Returns the sorted ids it skipped."""
+    skipped = []
+
+    def change(data):
+        skipped.clear()
+        for tag_id, fields in defs.items():
+            if tag_id in data["tags"] or any(t.get("emoji") == fields["emoji"] for t in data["tags"].values()):
+                skipped.append(tag_id)
+            else:
+                data["tags"][tag_id] = dict(fields)
+    _write(change)
+    return sorted(skipped)
+
+
 def _retag(data, old, new):
     for rec in data["games"].values():
         rec["tags"] = _replace(rec["tags"], old, new)
