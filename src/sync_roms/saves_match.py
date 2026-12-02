@@ -100,11 +100,3 @@ def name(found):
                 return system, stem, stems(system)[stem]
     return found.systems[0], found.title or (found.ids[0] if found.ids else found.stem), None
 
-
-def group(founds):
-    """{(system, game): [Found]}: the Founds merged by the game they name."""
-    out = {}
-    for found in founds:
-        system, game, _key = name(found)
-        out.setdefault((system, game), []).append(found)
-    return out

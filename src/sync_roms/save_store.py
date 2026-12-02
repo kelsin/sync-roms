@@ -44,8 +44,9 @@ def _text(meta):
     return json.dumps(meta, indent=2, ensure_ascii=False) + "\n"
 
 
-def write(user, system, game, card, layout, entries, now, dry_run=False):
-    """Stash entries as the card's stash of the game, replacing the card's earlier one. Returns the card folder key."""
+def write(user, system, game, card, layout, entries, now, dry_run=False, rom=None):
+    """Stash entries as the card's stash of the game (rom: the storage ROM key it matched, kept for its name),
+    replacing the card's earlier one. Returns the card folder key."""
     folder = card_dir(user, system, game, card)
     if dry_run:
         return folder
@@ -62,6 +63,8 @@ def write(user, system, game, card, layout, entries, now, dry_run=False):
         uploads.append((f"{folder}{stamp}/{e['emulator']}/{e['rel']}", e["path"]))
     meta = {"system": system, "game": game, "card": card, "layout": layout, "stashed": now.isoformat(timespec="seconds"),
             "stamp": stamp, "files": files}
+    if rom:
+        meta["rom"] = rom
     done = []
     try:
         for key, path in uploads:
@@ -110,6 +113,8 @@ def _valid(data):
             or not safe_segment(data["system"]):
         return False
     files = data.get("files")
+    if "rom" in data and not isinstance(data["rom"], str):
+        return False
     return STAMP.fullmatch(data["stamp"]) is not None and isinstance(files, list) \
         and all(_valid_file(f, data["game"]) for f in files)
 

@@ -51,8 +51,8 @@ class Match(unittest.TestCase):
                 mock.patch.object(rom_ids, "index", return_value={}), \
                 mock.patch.object(serials, "lookup", return_value=WIPEOUT) as look, \
                 mock.patch.object(serials, "missing", return_value=False):
-            groups = saves_match.group([save, state])
-        self.assertEqual(groups, {("psp", WIPEOUT): [save, state]})
+            named = [saves_match.name(save), saves_match.name(state)]
+        self.assertEqual(named, [("psp", WIPEOUT, f"psp/{WIPEOUT}.iso")] * 2)
         self.assertEqual(look.call_args.args[2], {WIPEOUT})
 
     def test_title_fallback(self):

@@ -27,7 +27,11 @@ saves/<user>/<system>/<game>/<card>/
   names a game the same), by file name, header id, serial list, then the title read from the save compared with the
   ROMs' titles (the name before the first ` (`; both casefolded, NFKC, without ®, ™ and punctuation; of several, USA,
   then Europe, then sorted); else the title read from the save; else the id.
-- Stashes are cached in `cache/saves/` by storage tag. Ids read from ROM headers are cached in `cache/rom-ids.json`,
+- `stash.json` keeps the storage ROM key the game matched as `rom` (RetroArch: the card's ROM, at its path under the
+  system's ROM folder); the stash, apply and manage lists show a MAME or FBNeo set or a PICO-8 cart by its scraped
+  name, others by `<game>`.
+- Stashes are cached in `cache/saves/` by storage tag (a dry run of `apply` downloads the picked ones too, to compare
+  them with the card). Ids read from ROM headers are cached in `cache/rom-ids.json`,
   Redump serial lists in `cache/serials/`.
 
 ## Matching a save to a ROM

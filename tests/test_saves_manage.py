@@ -1,4 +1,5 @@
 import datetime
+import json
 import os
 import sys
 import unittest
@@ -9,7 +10,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import inventory, picker, runtime, s3, save_store, saves_manage, store, ui  # noqa: E402
+from sync_roms import inventory, names, picker, runtime, s3, save_store, saves_manage, store, ui  # noqa: E402
 
 
 class SessionFree:
@@ -333,6 +334,19 @@ class ManageCommandTest(helpers.Cmd):
         self.assertIn("saves/tester/gba/ (1 file(s), outside a card folder)", out)
         self.assertNotIn("saves/tester/gba/stray.bin", self.keys())
         self.assertEqual(len(save_store.stashes("tester")), 1)
+
+    def test_rows_show_the_scraped_name(self):
+        self.enterContext(mock.patch.object(names, "_scraped", {"mame": {"sf2.zip": "Street Fighter II"}}))
+        folder = self.put("mame", "sf2", "SHARE", [({"emulator": "retroarch", "rel": "sf2.srm", "kind": "save"}, "s")])
+        meta = os.path.join(self.storage, folder, "stash.json")
+        with open(meta) as f:
+            data = json.load(f)
+        with open(meta, "w") as f:
+            json.dump(dict(data, rom="mame/sf2.zip"), f)
+        self.lists(None)
+        code, out, err = self.run_cmd("saves", "manage")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls[0][1], ["Street Fighter II"])
 
     def test_needs_a_terminal(self):
         self.retroarch()

@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import (adb, android, commands, inventory, picker, runtime, s3, save_store, saves,  # noqa: E402
-                       saves_match, store, ui)
+from sync_roms import (adb, android, commands, inventory, names, picker, runtime, s3, save_store,  # noqa: E402
+                       saves, saves_match, store, ui)
 from sync_roms.saves_emulators import EMULATORS  # noqa: E402
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "emulator-saves")
@@ -681,6 +681,42 @@ class StashCommandTest(CommandTest):
         self.assertEqual(code, 1)
         self.assertIn("share gone", err)
 
+    def test_dry_run_with_storage_gone_fails_once(self):
+        base = self.onion_card()
+        self.lists(ALL_ON)
+        with mock.patch.object(s3, "check_root", side_effect=FileNotFoundError("/Volumes/roms is missing")):
+            code, out, err = self.run_cmd("saves", "stash", base, "--dry-run")
+        self.assertEqual(code, 1)
+        self.assertEqual(err.count("/Volumes/roms is missing"), 1, err)
+        self.assertNotIn("Couldn't stash", err)
+
+    def mame(self):
+        """A card with a MAME set's save, sf2.zip, whose scraped name is Street Fighter II."""
+        catalog = {"layouts": LAYOUTS, "devices": [],
+                   "systems": CATALOG_SYSTEMS + [{"name": "Arcade", "bucket": "mame",
+                                                  "folders": {"onion": "ARCADE", "knulli": "mame"}}]}
+        self.enterContext(mock.patch.object(store, "load_catalog", lambda: catalog))
+        self.enterContext(mock.patch.object(names, "_scraped", {"mame": {"sf2.zip": "Street Fighter II"}}))
+        base = self.card("SHARE", "onion")
+        helpers.touch(os.path.join(base, "Roms/ARCADE/sf2.zip"), "r")
+        helpers.touch(os.path.join(base, "Saves/CurrentProfile/saves/MAME 2003-Plus/sf2.srm"), "save")
+        return base
+
+    def test_rows_show_the_scraped_name(self):
+        base = self.mame()
+        self.lists(ALL_ON)
+        code, out, err = self.run_cmd("saves", "stash", base)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls[0][1], ["Street Fighter II"])
+        [stash] = self.stored().values()
+        self.assertEqual((stash["key"], stash["game"], stash["rom"]), ("saves/tester/mame/sf2/SHARE/", "sf2", "mame/sf2.zip"))
+        self.assertEqual(saves.stash_label(stash), "Street Fighter II")
+        self.assertEqual(saves.stash_label(dict(stash, rom="gba/Sub/Game.zip", game="Game")), "Game")
+        self.lists(None)
+        code, out, err = self.run_cmd("saves", "apply", self.card("NEW", "knulli"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls[1][1], ["Street Fighter II"])
+
     def test_muos_stash_to_storage(self):
         self.muos_catalog()
         base = self.card("MU", "muos")
@@ -1123,6 +1159,7 @@ class ApplyCommandTest(CommandTest):
         self.assertEqual(code, 0, err)
         self.assertFalse(os.path.exists(os.path.join(base, "saves")))
         self.assertIn("Would apply 2 file(s) of 1 game(s) to NEW", out)
+        self.assertIn("downloaded to the cache, nothing written to the card", out)
 
     def test_nothing_chosen(self):
         self.stash()
@@ -1266,6 +1303,8 @@ class AndroidCommandTest(CommandTest):
         self.assertEqual(kw["extras"][0][-1][0], "  Dolphin")
         stored = self.stored()
         gc = stored["saves/tester/gc/F-Zero GX (USA)/POCKETNOVA/"]
+        self.assertEqual(gc["rom"], "gc/F-Zero GX (USA).rvz")
+        self.assertNotIn("rom", stored["saves/tester/nds/Mario Kart DS (USA)/POCKETNOVA/"])
         self.assertEqual(gc["files"], [{"emulator": "dolphin", "rel": f"GC/USA/Card A/{GCI}", "kind": "save",
                                         "ids": ["GFZE"]}])
         nds = stored["saves/tester/nds/Mario Kart DS (USA)/POCKETNOVA/"]
@@ -1481,6 +1520,7 @@ class AndroidCommandTest(CommandTest):
         code, out, err = self.run_cmd("saves", "apply", "POCKETNOVA")
         self.assertEqual(code, 0, err)
         self.assertEqual(self.calls[0][2]["locked"], [False])
+        self.assertEqual(self.calls[0][2]["extras"][0][-2], ("  melonDS, WatermelonDS (not set up)", "cyan"))
         self.assertIn("Skipped the WatermelonDS files of Puyo: WatermelonDS not set up on POCKETNOVA", err)
         self.assertEqual(self.read_file(self.base, "RetroArch/saves/melonDS/Puyo.srm"), "ra")
         self.assertFalse(os.path.exists(os.path.join(self.base, "emulators")))
@@ -1506,6 +1546,7 @@ class AndroidCommandTest(CommandTest):
         kw = self.calls[0][2]
         self.assertEqual(kw["locked"], [True])
         self.assertEqual(kw["locked_note"], ["Dolphin not set up on POCKETNOVA"])
+        self.assertEqual(kw["extras"][0][-2], ("  Dolphin (not set up)", "cyan"))
 
     def test_apply_locked_on_a_mounted_card(self):
         self.dolphin_stash()
