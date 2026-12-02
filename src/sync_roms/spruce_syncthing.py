@@ -215,13 +215,15 @@ def merge_config(old, srv, login=None):
     if old is None:
         root = _fresh_root(login)
         lines.append("   config.xml: new config")
+        if login:
+            lines.append("   config.xml: GUI login")
     else:
         try:
             root = ET.fromstring(old)
         except ET.ParseError:
-            return None, [], ["Saves/syncthing/config/config.xml can't be parsed; the Syncthing server and folders left as they are"]
+            return None, [], ["Saves/syncthing/config/config.xml can't be parsed; Syncthing's config left as it is"]
         if root.tag != "configuration":
-            return None, [], ["Saves/syncthing/config/config.xml isn't a Syncthing config; the Syncthing server and folders left as they are"]
+            return None, [], ["Saves/syncthing/config/config.xml isn't a Syncthing config; Syncthing's config left as it is"]
     before = ET.tostring(root, encoding="unicode")
     gui = root.find("gui")
     if login and login_differs(login, None if gui is None else gui.findtext("user"), None if gui is None else gui.findtext("password")):
@@ -459,7 +461,8 @@ def run(card, layout_name, base, dry_run):
     if srv is not None and any(path == os.path.join(base, *CONFIG) for path, _ in writes):
         for _, _, _, path in srv["folders"]:
             os.makedirs(os.path.join(base, path[len(CARD_ROOT):], ".stfolder"), exist_ok=True)
-    print(ui.green(f"🔄 Syncthing: set {sum(1 for line in lines if not line.endswith(": new config"))} setting(s) so saves and states sync"))
+    reason = " so saves and states sync" if srv is not None else ""
+    print(ui.green(f"🔄 Syncthing: set {sum(1 for line in lines if not line.endswith(': new config'))} setting(s){reason}"))
     for line in lines:
         print(line)
     return 0

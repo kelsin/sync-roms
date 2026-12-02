@@ -257,8 +257,10 @@ class Config(helpers.DataDir):
     def test_merge_unparsable_warns(self):
         new, lines, warnings = spruce_syncthing.merge_config("<configuration", self.server())
         self.assertEqual((new, lines), (None, []))
-        self.assertEqual(len(warnings), 1)
-        self.assertIn("config.xml", warnings[0])
+        self.assertEqual(warnings, ["Saves/syncthing/config/config.xml can't be parsed; Syncthing's config left as it is"])
+        login = ("kelsin", "pw")
+        self.assertEqual(spruce_syncthing.merge_config("<nope/>", None, login),
+                         (None, [], ["Saves/syncthing/config/config.xml isn't a Syncthing config; Syncthing's config left as it is"]))
 
     LOGIN = ("kelsin", "pw")
 
@@ -488,6 +490,7 @@ class Card(helpers.CardDir):
         os.makedirs(self.cp("Saves"))
         out = self.run_sync()
         self.assertIn("config.xml: new config", out)
+        self.assertIn("🔄 Syncthing: set 3 setting(s) so saves and states sync", out)
         root = ET.fromstring(self.read(self.CONF))
         self.assertEqual([f.get("id") for f in root.findall("folder")], ["jkx7j-mnlfo", "w5nqg-xmpq6"])
         self.assertTrue(os.path.isdir(self.cp("Saves", "saves", ".stfolder")))
@@ -569,7 +572,8 @@ class Card(helpers.CardDir):
         self.set_login()
         self.put(self.CONF, '<configuration><gui enabled="true"><address>0.0.0.0:8384</address><user>spruce</user>'
                  '<password>%s</password></gui></configuration>' % HASH)
-        self.run_sync()
+        out = self.run_sync()
+        self.assertIn("🔄 Syncthing: set 1 setting(s)\n", out)
         root = ET.fromstring(self.read(self.CONF))
         self.assertEqual(root.findtext("gui/user"), "kelsin")
         self.assertFalse(spruce_syncthing.login_differs(("kelsin", "pw"), "kelsin", root.findtext("gui/password")))
@@ -579,7 +583,10 @@ class Card(helpers.CardDir):
     def test_login_without_server_fresh_config(self):
         self.set_login()
         os.makedirs(self.cp("Saves"))
-        self.assertIn("config.xml: new config", self.run_sync())
+        out = self.run_sync()
+        self.assertIn("config.xml: new config", out)
+        self.assertIn("🔄 Syncthing: set 1 setting(s)\n", out)
+        self.assertNotIn("so saves and states sync", out)
         root = ET.fromstring(self.read(self.CONF))
         self.assertEqual(root.findtext("gui/user"), "kelsin")
         self.assertFalse(spruce_syncthing.login_differs(("kelsin", "pw"), "kelsin", root.findtext("gui/password")))
