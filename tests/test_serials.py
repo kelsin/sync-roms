@@ -64,6 +64,19 @@ class Serials(StorageDir):
             serials.lookup("psp", "UCES00465", {USA})
         self.assertEqual(tag.call_count, 1)
 
+    def test_load_invalid_json_warns(self):
+        self.put("scrapes/psp/serials.json", b"{not json")
+        with mock.patch.object(serials.ui, "warn") as warn:
+            self.assertEqual(serials.load("psp"), {})
+        warn.assert_called_once()
+
+    def test_load_download_error_warns(self):
+        self.put("scrapes/psp/serials.json", b"{}")
+        with mock.patch.object(serials.s3, "download", side_effect=OSError("boom")), \
+                mock.patch.object(serials.ui, "warn") as warn:
+            self.assertEqual(serials.load("psp"), {})
+        warn.assert_called_once()
+
     def test_refresh_writes_storage(self):
         resp = mock.MagicMock()
         resp.__enter__.return_value.read.return_value = dat_zip()

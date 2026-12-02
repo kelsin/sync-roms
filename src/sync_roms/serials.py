@@ -94,7 +94,7 @@ def _read(system):
         os.remove(path + ".src")
         store.write_json(path, {"tag": tag, "serials": serials})
         return serials
-    except (s3.ERRORS, OSError, ValueError) as e:
+    except (*s3.ERRORS, ValueError) as e:
         ui.warn(f"Couldn't read the {system} serial list ({e})")
         return {}
 
