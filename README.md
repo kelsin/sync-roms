@@ -195,7 +195,7 @@ Every mode is a command (plain `sync-roms [CARD]` syncs a card). A command's ali
 | `unmount` | pick an SD card, remove macOS's junk from it as a sync does (`.metadata_never_index`, `.fseventsd`, `._` files) and unmount it, macOS only | `umount` |
 | `mount` | pick an SD card that was unmounted (by `unmount` or a sync) but not pulled out and mount it again with `diskutil mountDisk`, macOS only | |
 | `cards list\|new\|set\|rename\|layout\|install\|clean\|delete\|copy\|export\|import` | [manage cards](#cards-cards) | `card` |
-| `saves stash\|apply [CARD]`, `saves manage` | [copy RetroArch saves and states](#moving-saves-between-cards-saves) off a card, or stashed ones onto a card (Android: over adb); inspect, label, move, prune and delete stashes | `save` |
+| `saves stash\|apply [CARD]`, `saves manage`, `saves serials` | [copy RetroArch saves and states](#moving-saves-between-cards-saves) off a card, or stashed ones onto a card (Android: over adb); inspect, label, move, prune and delete stashes; `serials` fetches the Redump PSP and PS2 serial lists into storage | `save` |
 | `devices [ID]` | list the supported devices with their chip and the number of systems each one gets, or one device's layouts, note and systems | `device` |
 | `layouts [ID]` | list the layouts, or one layout's folders and the devices that run it | `layout` |
 | `upload [DIR]` | [upload ROMs](#uploading-roms-upload) to storage | |

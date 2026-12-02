@@ -40,7 +40,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
     "mount": ("", "mount again an SD card that was unmounted but not pulled out"),
     "cards": ("[list|new|set|rename|layout|install|clean|delete|copy|export|import]", "list and manage the cards you've synced"),
-    "saves": ("stash|apply [CARD] [--retroarch DIR], manage", "copy RetroArch saves and states off a card, or onto one (Android: over adb), or tidy the stashes"),
+    "saves": ("stash|apply [CARD] [--retroarch DIR], manage, serials", "copy RetroArch saves and states off a card, or onto one (Android: over adb), or tidy the stashes"),
     "devices": ("[ID]", "list the supported devices, or one device's systems"),
     "layouts": ("[ID]", "list the firmware card layouts, or one layout's folders and devices"),
     "upload": ("[DIR]", "upload ROMs to the storage folder of a system you pick"),
@@ -410,6 +410,9 @@ TOPICS = {
       copy picked stashed ones onto the card
   sync-roms saves manage [--dry-run] [--yes]
       inspect, label, move, prune and delete stashes
+  sync-roms saves serials [--dry-run]
+      fetch the Redump serial lists of the PSP and PS2 into storage (scrapes/<system>/serials.json),
+      which name a standalone emulator's saves after the storage ROM
 
   CARD is the card's mounted folder (default: the current directory); it needs a layout
   (`sync-roms cards set NAME --layout`). An Android card (esde, not windows-pc) is reached

@@ -1636,6 +1636,22 @@ def saves_apply(args):
     return saves.apply_command(args)
 
 
+def saves_serials(args):
+    import zipfile
+    from xml.etree import ElementTree as ET
+    from . import serials
+    code = 0
+    for system in serials.SYSTEMS:
+        try:
+            n = serials.refresh(system, args.dry_run)
+        except (ValueError, zipfile.BadZipFile, ET.ParseError, *s3.ERRORS) as e:
+            print(ui.red(f"{system}: {e}"))
+            code = 1
+            continue
+        print(f"{system}: {n} serials" + (" (dry run, nothing written)" if args.dry_run else ""))
+    return code
+
+
 def saves_manage(args):
     from . import saves_manage
     return saves_manage.manage_command(args)
@@ -1973,6 +1989,7 @@ def build_parser():
         p = svsub.add_parser(name, allow_abbrev=False); common(p, card=False); p.add_argument("card", nargs="?")
         p.add_argument("--retroarch", metavar="DIR"); p.set_defaults(fn=fn)
     p = svsub.add_parser("manage", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=saves_manage)
+    p = svsub.add_parser("serials", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=saves_serials)
 
     p = sub.add_parser("layouts", allow_abbrev=False); common(p, card=False); p.add_argument("layout_id", nargs="?"); p.add_argument("--json", action="store_true"); p.set_defaults(fn=layouts_cmd)
     p = sub.add_parser("config", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["show", "path", "set", "unset", "import", "apply", "push"], nargs="?", default="show")

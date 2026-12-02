@@ -1243,7 +1243,7 @@ class AndroidCommandTest(CommandTest):
 
 class SavesCliTest(unittest.TestCase):
     def test_completion_and_words(self):
-        self.assertEqual(commands.second_words()["saves"], ["stash", "apply", "manage"])
+        self.assertEqual(commands.second_words()["saves"], ["stash", "apply", "manage", "serials"])
         self.assertIn("saves", helpers.script_for("bash"))
         self.assertIn("--retroarch", commands.all_flags())
         from sync_roms import cli
@@ -1251,6 +1251,11 @@ class SavesCliTest(unittest.TestCase):
         self.assertIn("sync-roms saves stash", cli.TOPICS["saves"])
         self.assertIn("sync-roms saves manage", cli.TOPICS["saves"])
         self.assertIn("saves", commands.COMMANDS)
+
+    def test_saves_serials_parses(self):
+        args = commands.build_parser().parse_args(["saves", "serials", "--dry-run"])
+        self.assertEqual((args.action, args.dry_run), ("serials", True))
+        self.assertIs(args.fn, commands.saves_serials)
 
 
 if __name__ == "__main__":
