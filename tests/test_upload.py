@@ -644,7 +644,7 @@ class CopyInterruptTest(unittest.TestCase):
     def run_interrupted(self, draws_that_interrupt):
         release, started, draws, exits = threading.Event(), [], [], []
 
-        def write_file(key, write):
+        def write_file(key, write, atomic=True):
             started.append(key)
             release.wait(5)
 
@@ -689,7 +689,7 @@ class CopyInterruptTest(unittest.TestCase):
         started, release_a, release_b = threading.Semaphore(0), threading.Event(), threading.Event()
         after, interrupted = [], []
 
-        def write_file(key, write):
+        def write_file(key, write, atomic=True):
             started.release()
             (release_a if "a.gba" in key else release_b).wait(5)
 
@@ -732,7 +732,7 @@ class CopyOrderTest(unittest.TestCase):
                 small_printed.set()
             real_say(self_, line)
 
-        def write_file(key, write):
+        def write_file(key, write, atomic=True):
             if "big" in key:
                 assert small_printed.wait(5)
 
@@ -806,9 +806,9 @@ class AbortKeepsCacheTest(StorageFolder):
         self.build()
         real_write, first_done, release, draws = s3.write_file, threading.Event(), threading.Event(), []
 
-        def write_file(key, write):
+        def write_file(key, write, atomic=True):
             if key == "gba/big.gba":
-                real_write(key, write)
+                real_write(key, write, atomic=atomic)
                 first_done.set()
             else:
                 release.wait(5)
@@ -853,7 +853,8 @@ class AbortKeepsCacheTest(StorageFolder):
 
         with tempfile.TemporaryDirectory() as local:
             touch(local, "c.gba", 4)
-            with mock.patch.object(s3, "copy_file", copy_file), mock.patch.object(ui.ProgressBar, "draw", draw):
+            with mock.patch.object(s3, "copy_file", copy_file), mock.patch.object(ui.ProgressBar, "draw", draw), \
+                    mock.patch.object(upload, "DIRECT_WRITE_MAX", 0):  # through a .part file
                 self.abort(lambda: upload.run_copies([("gba/c.gba", os.path.join(local, "c.gba"), 4)]), release)
         self.assertTrue(writing.is_set())
         self.assertEqual(left, [])

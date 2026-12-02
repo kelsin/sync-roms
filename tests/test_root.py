@@ -10,6 +10,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
+import helpers  # noqa: E402
+from sync_roms import inventory  # noqa: E402
 from sync_roms import downloads, runtime, s3, scrape_plan, store, usersettings, upload  # noqa: E402
 
 
@@ -83,6 +85,48 @@ class FolderStorageTest(unittest.TestCase):
             self.assertEqual(upload.run_uploads([("gba/x.zip", src, 4)]), 0)
         self.assertEqual(s3.get_text("gba/x.zip"), "data")
 
+    def test_direct_write_skips_the_part_file(self):
+        written = []
+
+        def write(path):
+            written.append(path)
+            with open(path, "w") as f:
+                f.write("abc")
+        with mock.patch.object(os, "replace", side_effect=AssertionError("renamed")):
+            s3.write_file("gba/a.zip", write, atomic=False)
+        self.assertEqual(written, [os.path.join(self.root, "gba", "a.zip")])
+        self.assertEqual(os.listdir(os.path.join(self.root, "gba")), ["a.zip"])
+        self.assertEqual(s3.get_text("gba/a.zip"), "abc")
+
+    def test_failed_direct_write_leaves_no_file(self):
+        def fail(path):
+            with open(path, "w") as f:
+                f.write("ab")
+            raise OSError("boom")
+        with self.assertRaises(OSError):
+            s3.write_file("gba/a.zip", fail, atomic=False)
+        self.assertEqual(os.listdir(os.path.join(self.root, "gba")), [])
+
+    def test_run_copies_writes_small_files_directly(self):
+        small, large = os.path.join(self.root, "small.bin"), os.path.join(self.root, "large.bin")
+        with open(small, "w") as f:
+            f.write("data")
+        with open(large, "wb") as f:
+            f.write(b"x" * (upload.DIRECT_WRITE_MAX + 1))
+        calls = {}
+        real = s3.write_file
+
+        def spy(key, write, atomic=True):
+            calls[key] = atomic
+            return real(key, write, atomic=atomic)
+        with mock.patch.object(s3, "write_file", spy), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(upload.run_copies([("gba/s.zip", small, 4),
+                                                ("gba/l.zip", large, upload.DIRECT_WRITE_MAX + 1)]), 0)
+        self.assertEqual(calls, {"gba/s.zip": False, "gba/l.zip": True})
+        self.assertEqual(s3.get_text("gba/s.zip"), "data")
+        self.assertEqual(os.path.getsize(os.path.join(self.root, "gba", "l.zip")), upload.DIRECT_WRITE_MAX + 1)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.root, "gba"))), ["l.zip", "s.zip"])
+
     def test_qoi_conversion_into_a_folder_uses_worker_processes(self):
         src = os.path.join(self.root, "src.png")
         with open(src, "w") as f:
@@ -104,6 +148,21 @@ class FolderStorageTest(unittest.TestCase):
             downloads.add_job(jobs, "gba/../b.zip", self.root, "../b.zip", 5)
         self.assertEqual(jobs, [("gba/a.zip", os.path.join(self.root, "sub", "a.zip"), 4)])
         self.assertEqual(out.getvalue(), "  ⚠️  skipping unsafe path: '../b.zip'\n")
+
+
+class DirectWriteCacheTest(helpers.StorageFolder):
+    def test_failed_direct_overwrite_drops_the_file_from_the_cache(self):
+        self.build()
+        self.assertEqual(inventory.files("gba/").get("gba/a.zip"), 1)
+
+        def fail(path):
+            with open(path, "wb") as f:
+                f.write(b"ab")
+            raise OSError("boom")
+        with self.assertRaises(OSError):
+            s3.write_file("gba/a.zip", fail, atomic=False)
+        self.assertFalse(os.path.exists(os.path.join(self.root.name, "gba", "a.zip")))
+        self.assertNotIn("gba/a.zip", inventory.files("gba/"))
 
 
 class RootSettingTest(unittest.TestCase):

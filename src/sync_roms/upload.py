@@ -17,6 +17,7 @@ from . import diff, downloads, ignore, inventory, picker, previews, runtime, s3,
 
 UPLOAD_MULTIPART_AT = 64 * 1024 * 1024  # files this big go up as parallel parts
 UPLOAD_PART = 32 * 1024 * 1024
+DIRECT_WRITE_MAX = 64 * 1024  # run_copies writes files this small without a .part file and rename
 
 
 def upload_workers():
@@ -105,7 +106,8 @@ def run_copies(todo, quiet=False):
                     procs.submit(scrape_plan.make_art, job[1], tmp, job[3]).result()  # QOI encoding holds the GIL
                 else:
                     s3.copy_file(job[1], tmp, lambda b: moved.add(n, b))
-            s3.write_file(job[0], write)
+            # a rename per file is the main cost on a network share; a small file cut short differs in size, so it's replanned
+            s3.write_file(job[0], write, atomic=len(job) > 3 or job[2] > DIRECT_WRITE_MAX)
             return job, None
         except Exception as e:
             return job, e
