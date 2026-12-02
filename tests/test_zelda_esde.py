@@ -227,10 +227,30 @@ class Characters(unittest.TestCase):
                     inner = src.convert("RGB").crop(characters.INNER)
                 scale = (characters.PIC[2] - characters.PIC[0]) / inner.width
                 inner = inner.resize((round(inner.width * scale), round(inner.height * scale)), Image.LANCZOS)
-                want = inner.getpixel((168 - characters.PIC[0], 100 - characters.PIC[1]))
+                top = round(zelda_systems.TOP.get(art, 0) * scale)
+                want = inner.getpixel((168 - characters.PIC[0], 100 - characters.PIC[1] + top))
             self.assertEqual(card.getpixel((168, 100))[:3], tuple(want), name)
             with Image.open(os.path.join(zelda_systems.TEMPLATES, f"{name}.png")) as tpl:
                 self.assertEqual(card.getpixel((60, 370)), tpl.convert("RGBA").getpixel((60, 370)), name)
+
+    def test_card_top_offset_crops_lower(self):
+        src = os.path.join(self.tmp, "src.png")
+        img = Image.new("RGB", (156, 328), (0, 0, 0))
+        x0, y0, x1, y1 = characters.INNER
+        img.paste((200, 0, 0), (x0, y0, x1, y0 + 25))
+        img.paste((0, 0, 200), (x0, y0 + 25, x1, y1))
+        img.save(src)
+        tpl = os.path.join(zelda_systems.TEMPLATES, "androidgames.png")
+        self.assertEqual(characters.card(tpl, src).getpixel((168, 20))[:3], (200, 0, 0))
+        self.assertEqual(characters.card(tpl, src, top=25).getpixel((168, 20))[:3], (0, 0, 200))
+
+    def test_androidgames_uses_riju_offset(self):
+        dest = zelda_build.build(os.path.join(self.tmp, "out"), base_dir=self.base)
+        sources = zelda_systems.character_sources(self.base)
+        tpl = os.path.join(zelda_systems.TEMPLATES, "androidgames.png")
+        want = characters.card(tpl, sources["androidgames"], top=40)
+        with Image.open(os.path.join(dest, "systems", "androidgames.png")) as got:
+            self.assertEqual(got.convert("RGBA").tobytes(), want.tobytes())
 
     def test_corners_stay_outside_the_art(self):
         for name in esde_systems.SPECIAL:

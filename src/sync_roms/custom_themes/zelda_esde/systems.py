@@ -17,8 +17,9 @@ CHARACTERS = {
     "androidapps": ("totk", "app"),
     "emulators": ("totk", "retroarch"),
     "custom-collections": ("repo", "rauru"),
-    "androidgames": ("repo", "mineru"),
+    "androidgames": ("repo", "riju"),
 }
+TOP = {"mineru": 25, "riju": 40}  # art name -> source px its card's crop starts below the art's top, so the face clears the bottom fade; Mineru is kept so switching back to her is a one-line mapping change
 SOURCE_SIZE = (156, 328)
 
 

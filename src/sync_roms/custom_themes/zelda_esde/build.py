@@ -237,7 +237,8 @@ def build(out_dir, base_dir=None):
     for name in theme_names():
         path = os.path.join(dest, "systems", f"{name}.png")
         if name in sources:
-            characters.card(os.path.join(systems.TEMPLATES, f"{name}.png"), sources[name]).save(path)
+            top = systems.TOP.get(systems.CHARACTERS[name][1], 0)
+            characters.card(os.path.join(systems.TEMPLATES, f"{name}.png"), sources[name], top=top).save(path)
         else:
             shutil.copyfile(systems.card_path(name), path)
     with open(os.path.join(dest, "README.md"), "w", encoding="utf-8", newline="\n") as f:

@@ -18,14 +18,18 @@ def mask(size):
     return m
 
 
-def card(template_path, art_path):
-    """The template with the art of the menu card at art_path in PIC, RGBA 336x480."""
+def card(template_path, art_path, top=0):
+    """The template with the art of the menu card at art_path in PIC, RGBA 336x480.
+
+    top is how many source pixels inside INNER the crop starts below the art's top (scaled like the art), so a
+    character whose face sits low shows it above the bottom fade."""
     with Image.open(template_path) as tpl:
         img = tpl.convert("RGBA")
     with Image.open(art_path) as src:
         art = src.convert("RGB").crop(INNER)
     pw, ph = PIC[2] - PIC[0], PIC[3] - PIC[1]
-    art = art.resize((pw, round(art.height * pw / art.width)), Image.LANCZOS).crop((0, 0, pw, ph))
+    y = round(top * pw / art.width)
+    art = art.resize((pw, round(art.height * pw / art.width)), Image.LANCZOS).crop((0, y, pw, y + ph))
     layer = Image.new("RGB", img.size)
     layer.paste(art, PIC[:2])
     full = Image.new("L", img.size, 0)
