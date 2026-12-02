@@ -1175,13 +1175,14 @@
       "spruce": null,
       "muos": "arcade",
       "emudeck": "arcade",
-      "rocknix": "arcade",
+      "rocknix": null,
       "nextui": null
     },
     "muos_catalogue": "Arcade",
     "bios": {
       "files": [],
-      "note": "MAME-style romsets: BIOS/device zips go in the same folder as the game zips (ES-DE guide). zips."
+      "libretro_cores": ["mame2010"],
+      "note": "MAME 0.139 romsets (the libretro MAME 2010 core): BIOS/device zips go in the same folder as the game zips, not in BIOS/. Its zips share names with the MAME 2003-Plus ones in mame/ but are a different version, so they live here."
     }
   },
   {

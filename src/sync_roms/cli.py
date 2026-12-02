@@ -49,7 +49,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "refresh": ("[--full]", "after changing storage: update the cache, scrape every missing ROM, retitle your collections, make the box art, share and publish your collections"),
     "playlist": ("[DIR]", "create or fix the .m3u playlist of every multi-disc game"),
     "prepare": ("[DIR]", "unzip archives and convert disc images to verified .chd"),
-    "install": ("", "brew install the 7z, unar and chdman that `prepare` needs"),
+    "install": ("", "brew install the 7z, unar, chdman and aria2c that `prepare` and big downloads use"),
     "cache": ("[update [--full]]", "show the storage cache every command reads file lists and sizes from, or update it"),
     "storage": ("clean", "delete macOS's ._ and .DS_Store files from storage"),
     "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST|syncthing-login", "show the effective settings and where each comes from, or change one"),
@@ -639,8 +639,9 @@ TOPICS = {
     "install": """
   sync-roms install
 
-  brew install the 7z (sevenzip), unar and chdman (rom-tools) that `prepare` needs, and say how to
-  build extract-xiso and iso2zar. `doctor --fix` runs it when one of those three is missing.
+  brew install the 7z (sevenzip), unar, chdman (rom-tools) and aria2c (aria2) that `prepare` and big
+  downloads use, and say how to build extract-xiso and iso2zar. `doctor --fix` runs it when one of
+  those four is missing.
 """,
     "config": """
   sync-roms config show                 the effective bucket, endpoint and profiles, and
