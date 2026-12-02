@@ -1,7 +1,7 @@
 """DOSBox Pure's core options (read each game's .conf, quit to the list) and the names of the per-game .conf files in storage."""
 import os
 
-from . import applied, cardfs, spruce_hotkeys, ui
+from . import applied, cardfs, downloads, spruce_hotkeys, ui
 
 PREFIX = "os/dosbox/conf/"
 LAYOUTS = ("spruce", "esde", "emudeck", "knulli")
@@ -17,6 +17,19 @@ def conf_rel(rom_rel):
 def conf_key(rom_key):
     """The storage key of the .conf of ROM_KEY (`<system>/<file>`)."""
     return PREFIX + conf_rel(rom_key.split("/", 1)[1])
+
+
+def jobs(layout_name, system, keys, confs, dest):
+    """(conf key, card path, size) of the stored .conf of each of a dos system's ROM KEYS, beside its zip in DEST, on
+    the layouts whose DOSBox Pure reads it; CONFS: {conf key: size} of storage's .conf files."""
+    out = []
+    if system["bucket"] != "dos" or layout_name not in LAYOUTS:
+        return out
+    for key in keys:
+        conf = conf_key(key)
+        if conf in confs:
+            downloads.add_job(out, conf, dest, conf_rel(key.split("/", 1)[1]), confs[conf])
+    return out
 
 
 def edit_options(text):

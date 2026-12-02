@@ -9,6 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 from sync_roms import dosbox_conf  # noqa: E402
 
+DOS = {"bucket": "dos"}
+GBA = {"bucket": "gba"}
 OPTIONS = 'dosbox_pure_conf = "outside"\ndosbox_pure_menu_time = "0"\n'
 
 
@@ -27,6 +29,15 @@ class OptionsTest(unittest.TestCase):
     def test_names(self):
         self.assertEqual(dosbox_conf.conf_key("dos/11th Hour, The (1995).zip"), "os/dosbox/conf/11th Hour, The (1995).conf")
         self.assertEqual(dosbox_conf.conf_rel("Brix II (1988).zip"), "Brix II (1988).conf")
+
+
+class JobsTest(unittest.TestCase):
+    def test_jobs_only_for_dos_on_conf_layouts(self):
+        confs = {"os/dosbox/conf/A (1990).conf": 400}
+        self.assertEqual(dosbox_conf.jobs("spruce", DOS, ["dos/A (1990).zip", "dos/B (1991).zip"], confs, "/c/Roms/DOS"),
+                         [("os/dosbox/conf/A (1990).conf", "/c/Roms/DOS/A (1990).conf", 400)])
+        self.assertEqual(dosbox_conf.jobs("muos", DOS, ["dos/A (1990).zip"], confs, "/c/x"), [])
+        self.assertEqual(dosbox_conf.jobs("spruce", GBA, ["gba/A (1990).zip"], confs, "/c/x"), [])
 
 
 class SpruceInstallTest(unittest.TestCase):

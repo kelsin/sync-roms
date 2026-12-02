@@ -1467,6 +1467,10 @@ def sync_card(args):
         return {os.path.basename(f) for f in s["bios"].get("rom_files", [])}
 
     rom_jobs, missing, extras, moved, renames = [], [], [], set(), []
+    # each DOS game's .conf (os/dosbox/conf/) goes beside its zip, where DOSBox Pure reads it
+    confs = (inventory.files(dosbox_conf.PREFIX)
+             if layout_name in dosbox_conf.LAYOUTS and any(s["bucket"] == "dos" for s in chosen) else {})
+    conf_jobs = []
     for s in chosen:
         wanted = available(s)
         if not wanted:
@@ -1485,6 +1489,8 @@ def sync_card(args):
                 downloads.add_job(rom_jobs, key, dest, downloads.rom_rel(key, disc_dir, disc_keys, folders_of(s)), have[key])
             else:
                 missing.append(key)
+        conf_jobs += dosbox_conf.jobs(layout_name, s, [k for k in wanted if k in have], confs, dest)
+    rom_jobs += conf_jobs
     ui.report_missing(missing, "ROM(s)")
     # systems can share a folder (Onion: WS, NGP), so a folder's expected files are the union over all of them
     # a system with nothing to sync is always scanned, selected or not: whatever it has on the card is unwanted
