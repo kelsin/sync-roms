@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import MANIFEST, SYSTEM, CardDir, DataDir, touch  # noqa: E402  (imports isolate first)
 import test_cli_sync  # noqa: E402
 from unittest import mock  # noqa: E402
-from sync_roms import budget, cli, portmaster, portmaster_catalog, portmaster_needed, runtime, scrape_plan, store, surprise  # noqa: E402
+from sync_roms import budget, cli, portmaster, portmaster_catalog, portmaster_needed, scrape_plan, store, surprise  # noqa: E402
 
 PORTS = {"name": "Ports", "bucket": "ports", "folders": {"spruce": "PORTS", "knulli": "ports"}, "bios": {"files": []}, "games": []}
 PORTMASTER_DEVICES = {
@@ -319,18 +319,8 @@ class GameDataTest(CardDir):
         with open(self.cp(portmaster.CARD_PORTS, UT, "assets", "mus.ogg")) as f:
             self.assertEqual(f.read(), "mine")
         self.assertEqual(self.recorded(), [UT])
-        self.assertEqual(store.load_cards()["c"]["portmaster_ports"], [UT])
         self.assertNotIn("waiting for game data", out)
         self.assertIsNone(self.needed_file())
-
-    def test_copy_reads_storage_not_the_mirror(self):
-        self.put(GAMEDATA + "undertale/assets/data.win", b"data")
-        with tempfile.TemporaryDirectory() as mirror, mock.patch.object(runtime, "_mirror_root", mirror):
-            self.run_data()
-        self.assertEqual(self.result, (0, []))
-        with open(self.cp(portmaster.CARD_PORTS, UT, "assets", "data.win"), "rb") as f:
-            self.assertEqual(f.read(), b"data")
-        self.assertEqual(self.recorded(), [UT])
 
     def test_copied_port_is_not_copied_again_when_folder_empty(self):
         self.put(GAMEDATA + "undertale/assets/data.win", b"data")
@@ -357,7 +347,6 @@ class GameDataTest(CardDir):
             "celeste": {"title": "Celeste", "zip": ZIP, "inst": 'Copy the game\'s data into "celeste/gamedata".',
                         "folder": GAMEDATA + "celeste/gamedata/", "cards": ["c"]}})
         self.assertIsNone(self.recorded())
-        self.assertEqual(store.load_cards()["c"]["portmaster_ports"], [UT])
         self.assertIn("🧩 Ports waiting for game data\n"
                       "Celeste (after PortMaster installs it)\n"
                       "    Copy the game's data into \"celeste/gamedata\".\n"
@@ -407,7 +396,6 @@ class GameDataTest(CardDir):
         self.assertEqual(self.result, (0, []))
         self.assertEqual(out, "")
         self.assertIsNone(self.needed_file())
-        self.assertNotIn("portmaster_ports", store.load_cards()["c"])
 
     def test_absent_rtr_counts_as_needing_data(self):
         self.install(UT, {"name": "undertale.zip", "attr": {"title": "Undertale", "inst": UT_INST}})

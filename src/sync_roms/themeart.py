@@ -472,7 +472,7 @@ def update_storage(dry_run=False):
     if dry_run:
         print(ui.dim(f"🧪 Dry run: would upload {ESDE_ARCHIVE} and {ESDE_COMMIT}"))
         return 0
-    from . import upload  # upload imports mirroring, which imports this module
+    from . import upload  # upload imports this module back, through previews
     url = f"https://codeload.github.com/{ESDE_REPO}/tar.gz/{latest}"
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "theme.tar.gz")

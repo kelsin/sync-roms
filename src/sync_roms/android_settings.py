@@ -337,8 +337,8 @@ def _card_copy(serial, volume, name, size):
 
 def _fetch(key, size, tmp):
     """The storage APK as a local file: in place for folder storage, else downloaded once into tmp (see _forget)."""
-    if s3.read_root():
-        return s3.safe_join(s3.read_root(), key)
+    if runtime.ROOT:
+        return s3.safe_join(runtime.ROOT, key)
     local = os.path.join(tmp, "apks", posixpath.basename(key))
     s3.download((key, local, size))
     return local

@@ -8,7 +8,7 @@ from unittest import mock
 
 import helpers
 from test_apk import manifest_bytes
-from sync_roms import adb, android, android_access, android_handheld, android_settings, android_syncthing, applied, bezels, dosbox_conf, inventory, raofflineproxy, s3, store, ui, usersettings
+from sync_roms import adb, android, android_access, android_handheld, android_settings, android_syncthing, applied, bezels, dosbox_conf, inventory, raofflineproxy, runtime, s3, store, ui, usersettings
 
 E = applied.Entry
 
@@ -579,14 +579,14 @@ class Apply(helpers.DataDir):
         self.assertEqual(self.run_apply(), 0)
         self.assertEqual(held, [("a.apk", ["a.apk"]), ("b.apk", ["b.apk"]), ("c.apk", ["c.apk"]), ("d.apk", ["d.apk"])])
 
-    def test_apply_folder_storage_reads_and_installs_in_place(self):
+    def test_apply_reads_and_installs_from_a_storage_folder_in_place(self):
         self.apk_setup()
         root = os.path.join(self.tmp.name, "root")
         path = os.path.join(root, *(APKS + "app.apk").split("/"))
         os.makedirs(os.path.dirname(path))
         with open(path, "wb") as f:
             f.write(self.apks[APKS + "app.apk"])
-        self.enterContext(mock.patch.object(s3, "read_root", lambda: root))
+        self.enterContext(mock.patch.object(runtime, "ROOT", root))
         installed = []
         self.enterContext(mock.patch.object(adb, "install", lambda s, local, replace=False: installed.append(local)))
         self.assertEqual(self.run_apply(), 0)

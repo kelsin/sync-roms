@@ -168,7 +168,7 @@ class StorageFolder(DataDir):
         self.addCleanup(self.root.cleanup)
         for key, size in (("gba/a.zip", 1), ("gba/b.zip", 2), ("BIOS/x.bin", 3)):
             self.put(key, size)
-        for name, value in (("ROOT", self.root.name), ("BUCKET", None), ("ENDPOINT", None), ("_mirror_root", None)):
+        for name, value in (("ROOT", self.root.name), ("BUCKET", None), ("ENDPOINT", None)):
             self.enterContext(mock.patch.object(runtime, name, value))
         self.enterContext(mock.patch.object(s3, "_root_checked", self.root.name))
 
@@ -190,7 +190,7 @@ class StorageDir(RealDataDirGuard):
         self.root = os.path.join(self.tmp.name, "storage")
         self.data = os.path.join(self.tmp.name, "data")
         os.makedirs(self.root)
-        for p in (mock.patch.object(runtime, "ROOT", self.root), mock.patch.object(runtime, "_mirror_root", None),
+        for p in (mock.patch.object(runtime, "ROOT", self.root),
                   mock.patch.object(store, "data_dir", return_value=self.data),
                   mock.patch.object(s3, "_root_checked", self.root)):
             self.enterContext(p)
@@ -260,7 +260,7 @@ def storage_tags(test, data, root=None):
     from sync_roms import inventory, tags
     if root is None:
         root = test.enterContext(tempfile.TemporaryDirectory())
-        for name, value in (("ROOT", root), ("BUCKET", None), ("ENDPOINT", None), ("_mirror_root", None)):
+        for name, value in (("ROOT", root), ("BUCKET", None), ("ENDPOINT", None)):
             test.enterContext(mock.patch.object(runtime, name, value))
     path = os.path.join(root, tags.KEY)
     if data is None:

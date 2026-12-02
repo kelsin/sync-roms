@@ -93,7 +93,6 @@ class UnhonoredFlagsTest(Isolated):
 
     def test_refusals_name_the_command_typed(self):
         self.refused(["devices", "--dry-run"], "--dry-run has no effect on `devices`")
-        self.refused(["mirror", "clear", "-n"], "--dry-run has no effect on `mirror clear`")
         self.refused(["playlist", "--ask"], "unrecognized arguments: --ask\n   Try 'sync-roms playlist --help'.")
 
 
@@ -180,7 +179,7 @@ class UsageHelpTest(Isolated):
 
     def test_command_errors_point_at_the_command_help(self):
         for argv, name in ((["scrape", "match", "gba"], "scrape"), (["scrape", "art", "--for", "x"], "scrape"),
-                           (["mirror", "use"], "mirror"), (["-n", "upload", "--bogus"], "upload"), (["sync", "a", "b"], "sync")):
+                           (["-n", "upload", "--bogus"], "upload"), (["sync", "a", "b"], "sync")):
             with self.subTest(argv=argv):
                 code, _, err = self.sync(argv)
                 self.assertEqual(code, 2)

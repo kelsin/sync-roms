@@ -53,14 +53,14 @@ def find_candidates(systems, roms, metadata, retry=False, fill=None, listings=No
 
 
 def hash_file(system, rom, size, mtime, stop=None):
-    """{"md5","sha1","crc"} of a ROM read from the storage folder or mirror (one open file, one reused buffer), cached by
+    """{"md5","sha1","crc"} of a ROM read from the storage folder (one open file, one reused buffer), cached by
     size and mtime. Raises screenscraper.Stopped when the stop event is set between chunks."""
     cached = scrape_state.cached_hashes(system, rom, size, mtime)
     if cached:
         return cached
     md5, sha1, crc = hashlib.md5(), hashlib.sha1(), 0
     buf = bytearray(min(CHUNK, size))
-    with open(s3.safe_join(s3.read_root(), f"{system}/{rom}"), "rb") as f:
+    with open(s3.safe_join(runtime.ROOT, f"{system}/{rom}"), "rb") as f:
         for start in range(0, size, CHUNK):
             if stop is not None and stop.is_set():
                 raise screenscraper.Stopped()
@@ -84,17 +84,17 @@ _mtimes = {}  # (system, ROM) -> mtime of a candidate, taken when the candidates
 def _mtime(name, rom):
     if (name, rom) in _mtimes:
         return _mtimes[name, rom]
-    return int(os.path.getmtime(s3.safe_join(s3.read_root(), f"{name}/{rom}")))
+    return int(os.path.getmtime(s3.safe_join(runtime.ROOT, f"{name}/{rom}")))
 
 
 def _stat_roms(candidates):
-    """{system: {ROM: (size, mtime)}} of the candidate ROMs that are files in the read folder: one stat each, in
+    """{system: {ROM: (size, mtime)}} of the candidate ROMs that are files in the storage folder: one stat each, in
     parallel, instead of walking the system's folder. The mtimes are kept for _mtime."""
     jobs = [(name, rom) for name, roms in candidates.items() for rom in roms]
 
     def stat_one(job):
         try:
-            st = os.stat(s3.safe_join(s3.read_root(), f"{job[0]}/{job[1]}"))
+            st = os.stat(s3.safe_join(runtime.ROOT, f"{job[0]}/{job[1]}"))
         except (OSError, ValueError):
             return None
         return (st.st_size, int(st.st_mtime)) if stat.S_ISREG(st.st_mode) else None
@@ -110,15 +110,12 @@ def _stat_roms(candidates):
 
 def _candidate_etags(candidates):
     """{system: {ROM: (size, etag)}} for the candidate ROMs. A storage folder has no ETags, so it is never listed: the
-    candidates are stat'ed and get the fake "mtime-size" tag; a bucket is listed (and a mirror's files stat'ed for hashing)."""
+    candidates are stat'ed and get the fake "mtime-size" tag; a bucket is listed."""
     _mtimes.clear()
     if runtime.ROOT:
         return {name: {rom: (size, f"{mtime}-{size}") for rom, (size, mtime) in found.items()}
                 for name, found in _stat_roms(candidates).items()}
-    etags = _each(lambda name: inventory.etags(name + "/"), candidates)
-    if s3.read_root():
-        _stat_roms({name: [r for r in roms if r in etags[name]] for name, roms in candidates.items()})
-    return etags
+    return _each(lambda name: inventory.etags(name + "/"), candidates)
 
 
 def prefetch_hash(pool, name, rom, size, stop):
@@ -166,14 +163,14 @@ def match(client, system, rom, size, etag, game_id=None, stop=None):
     if saved is not None:
         return saved, "manual"
     hashes = {}
-    if s3.read_root():  # a folder's ETag is a fake "mtime-size" tag; hash the file instead
+    if runtime.ROOT:  # a folder's ETag is a fake "mtime-size" tag; hash the file instead
         hashes = _hashes(name, rom, size, stop) if size < HASH_MAX else scrape_state.cached_hashes(name, rom, size, _mtime(name, rom)) or {}
     elif "-" not in (tag := etag.strip('"')):  # a multipart upload's ETag is not the file's MD5
         hashes = {"md5": tag}
     try:
         game = client.lookup(system["screenscraper"], os.path.basename(rom), size, **hashes)
     except screenscraper.NotFound:
-        if hashes or not s3.read_root():
+        if hashes or not runtime.ROOT:
             raise
         hashes = _hashes(name, rom, size, stop)
         game = client.lookup(system["screenscraper"], os.path.basename(rom), size, **hashes)
@@ -363,7 +360,7 @@ def planned_match(system, rom, size, etag):
     """How match() will look a ROM up first, without asking ScreenScraper."""
     if scrape_state.manual_match(system, rom) is not None:
         return "manual"
-    if s3.read_root():
+    if runtime.ROOT:
         return "hash" if size < HASH_MAX or _cached(system, rom, size) else "name+size"
     return "hash" if "-" not in etag.strip('"') else "name+size"
 
@@ -564,7 +561,7 @@ def start_batch(ex, client, system, batch, skip, stop, index, replace=False, for
     has in index (scrape_plan.scrape_index of scrapes/<system>/) are not downloaded, unless replace. forced: {ROM: game id} matches
     given for this run only. hasher: a pool that hashes the batch's ROMs meanwhile (ROMs read from a folder)."""
     forced = forced or {}
-    if hasher is not None and s3.read_root():
+    if hasher is not None and runtime.ROOT:
         for rom, size, _ in batch:
             if size < HASH_MAX and rom not in forced and scrape_state.manual_match(system["bucket"], rom) is None:
                 prefetch_hash(hasher, system["bucket"], rom, size, stop)
@@ -1024,7 +1021,7 @@ def _scrape_command(args):
         return 0
     print(ui.bold("\n🔎 ROMs to scrape (and how each will be looked up first)"))
     print(report({name: [r for r, _, _ in items] for name, items in todo.items()}, planned))
-    if s3.read_root():
+    if runtime.ROOT:
         read = sum(size for name, items in todo.items() for r, size, _ in items
                    if planned[name][r] == "hash" and not _cached(name, r, size))
         if read:

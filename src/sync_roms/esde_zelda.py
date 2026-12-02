@@ -30,11 +30,9 @@ def _font(path=None):
     HYLIA.TTF). When storage can't be read, the cached build's font, so nothing is rebuilt for it."""
     if path:
         return build.font_used(path)
-    from . import mirroring  # mirroring imports this module back, through themeart
     try:
-        with mirroring.storage_reads():  # storage itself: the local mirror holds only what the cards reference
-            s3.check_root()  # an unmounted share isn't a storage without ToTK
-            listing = inventory.files(_PREFIX, sizes=False)
+        s3.check_root()  # an unmounted share isn't a storage without ToTK
+        listing = inventory.files(_PREFIX, sizes=False)
     except s3.ERRORS:
         try:
             return build.font_used(os.path.join(esde_theme.cache_root(), THEME))
@@ -46,10 +44,8 @@ def _font(path=None):
 def _build(out_dir):
     """Build from the ToTK base theme (fetched from storage, never written to it), which gives the build HYLIA and the
     special entries' character art when its folder has them; without it, the fallback font and the line-art cards."""
-    from . import mirroring  # mirroring imports this module back, through themeart
     try:
-        with mirroring.storage_reads():  # storage itself: the local mirror lacks ToTK
-            folder = custom_themes.fetch_base(zelda.BASE)
+        folder = custom_themes.fetch_base(zelda.BASE)
     except (custom_themes.BaseMissing,) + s3.ERRORS:
         folder = None
     path = build.build(out_dir, folder)
