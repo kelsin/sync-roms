@@ -22,7 +22,23 @@
     "muos_catalogue": "Arcade",
     "bios": {
       "files": [],
-      "note": "MAME-style romsets: BIOS/device zips go in the same folder as the game zips (ES-DE guide). zips."
+      "rom_files": [
+        "mame/acpsx.zip",
+        "mame/cpzn1.zip",
+        "mame/cpzn2.zip",
+        "mame/cvs.zip",
+        "mame/decocass.zip",
+        "mame/konamigx.zip",
+        "mame/megaplay.zip",
+        "mame/neogeo.zip",
+        "mame/pgm.zip",
+        "mame/skns.zip",
+        "mame/stvbios.zip",
+        "mame/taitofx1.zip",
+        "mame/tps.zip"
+      ],
+      "libretro_cores": ["mame2003_plus"],
+      "note": "MAME 2003-Plus romsets: BIOS zips are kept in BIOS/mame/ and copied into the ROM folder, where the core looks for them. They share names with the FBNeo and MAME 0.139 ones but are a different version, so they stay apart."
     }
   },
   {
@@ -1261,8 +1277,54 @@
     "muos_catalogue": "Arcade",
     "bios": {
       "files": [],
+      "rom_files": [
+        "arcade/acpsx.zip",
+        "arcade/airlbios.zip",
+        "arcade/aleck64.zip",
+        "arcade/alg_bios.zip",
+        "arcade/ar_bios.zip",
+        "arcade/atarisy1.zip",
+        "arcade/atluspsx.zip",
+        "arcade/atpsx.zip",
+        "arcade/awbios.zip",
+        "arcade/bctvidbs.zip",
+        "arcade/chihiro.zip",
+        "arcade/cpzn1.zip",
+        "arcade/cpzn2.zip",
+        "arcade/crysbios.zip",
+        "arcade/decocass.zip",
+        "arcade/f355bios.zip",
+        "arcade/galgbios.zip",
+        "arcade/gq863.zip",
+        "arcade/hikaru.zip",
+        "arcade/hng64.zip",
+        "arcade/hod2bios.zip",
+        "arcade/konamigv.zip",
+        "arcade/konamigx.zip",
+        "arcade/kviper.zip",
+        "arcade/macsbios.zip",
+        "arcade/maxaflex.zip",
+        "arcade/megatech.zip",
+        "arcade/naomi.zip",
+        "arcade/naomi2.zip",
+        "arcade/naomigd.zip",
+        "arcade/neogeo.zip",
+        "arcade/pgm.zip",
+        "arcade/psarc95.zip",
+        "arcade/sfcbox.zip",
+        "arcade/skns.zip",
+        "arcade/stvbios.zip",
+        "arcade/sys246.zip",
+        "arcade/sys256.zip",
+        "arcade/sys573.zip",
+        "arcade/taitofx1.zip",
+        "arcade/taitotz.zip",
+        "arcade/tps.zip",
+        "arcade/triforce.zip",
+        "arcade/vspsx.zip"
+      ],
       "libretro_cores": ["mame2010"],
-      "note": "MAME 0.139 romsets (the libretro MAME 2010 core): BIOS/device zips go in the same folder as the game zips, not in BIOS/. Its zips share names with the MAME 2003-Plus ones in mame/ but are a different version, so they live here."
+      "note": "MAME 0.139 romsets (the libretro MAME 2010 core): BIOS zips are kept in BIOS/arcade/ and copied into the ROM folder, where the core looks for them. They share names with the MAME 2003-Plus and FBNeo ones but are a different version, so they stay apart."
     }
   },
   {
