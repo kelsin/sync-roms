@@ -96,8 +96,10 @@ class PackTest(unittest.TestCase):
         with open(path, newline="", encoding="utf-8") as f:
             source = f.read()
         r = exo_conf.convert("101Dalma", source, pack="eXoWin3x")
+        self.assertIn("\r\n", source)
         self.assertEqual(r.kind, "clean")
         self.assertNotIn("eXoWin3x", r.text)
+        self.assertNotIn("\n", r.text.replace("\r\n", ""))
         self.assertIn("c:", r.text)
         self.assertIn("cd \\101Dalma", r.text)
         self.assertIn('imgmount d "C:\\101Dalma\\cd\\101_ESCAPE.img" -t iso', r.text)
