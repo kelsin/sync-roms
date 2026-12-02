@@ -400,6 +400,10 @@ class Card(helpers.CardDir):
     def test_entries_warn_without_a_cfg(self):
         self.assertIn("Saves/ra-configs has no retroarch-*.cfg yet", self.entries_err()[1])
 
+    def test_reason_kept_without_server(self):
+        self.put("Saves/ra-configs/retroarch-A.cfg", self.CFG)
+        self.assertIn("🔄 Syncthing: set 6 setting(s) so saves and states sync", self.run_sync())
+
     def test_missing_emu_config_is_skipped_quietly(self):
         self.put("Saves/ra-configs/retroarch-A.cfg", self.CFG)
         self.assertNotIn("Emu/", self.run_sync())

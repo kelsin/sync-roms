@@ -461,8 +461,9 @@ def run(card, layout_name, base, dry_run):
     if srv is not None and any(path == os.path.join(base, *CONFIG) for path, _ in writes):
         for _, _, _, path in srv["folders"]:
             os.makedirs(os.path.join(base, path[len(CARD_ROOT):], ".stfolder"), exist_ok=True)
-    reason = " so saves and states sync" if srv is not None else ""
-    print(ui.green(f"🔄 Syncthing: set {sum(1 for line in lines if not line.endswith(': new config'))} setting(s){reason}"))
+    counted = [line for line in lines if not line.endswith(": new config")]
+    reason = "" if all(line.endswith(": GUI login") for line in counted) else " so saves and states sync"
+    print(ui.green(f"🔄 Syncthing: set {len(counted)} setting(s){reason}"))
     for line in lines:
         print(line)
     return 0
