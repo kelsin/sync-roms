@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -155,9 +156,15 @@ def ra_token(user, password):
     try:
         with urllib.request.urlopen(request, timeout=30) as r:
             reply = json.load(r)
-        if reply.get("Success") and reply.get("Token"):
-            return reply["Token"]
+        token = reply.get("Token")
+        if reply.get("Success") and isinstance(token, str) and token:
+            return token
         error = reply.get("Error") or "no token returned"
+    except urllib.error.HTTPError as e:
+        try:
+            error = json.load(e).get("Error") or e
+        except (OSError, ValueError, AttributeError):
+            error = e
     except (OSError, ValueError, AttributeError) as e:
         error = e
     ui.warn(f"RetroAchievements login failed: {error}")
@@ -176,18 +183,30 @@ def _pull_text(serial, remote, local):
 
 
 def _may_write(serial, emu, package):
-    """Whether the emulator can be written now: a running one is stopped when the user agrees."""
+    """(whether the emulator can be written now, whether it was stopped for that): a running one is stopped when the user agrees."""
     name = emu["name"]
     if not android.running(serial, package):
-        return True
+        return True, False
     if ui.ASSUME_YES or not ui.has_terminal():
         ui.warn(f"{name} is open on the device: its RetroAchievements settings weren't written")
-        return False
+        return False, False
     if ui.confirm(f"{name} is open: save in-game first. Stop it now?", default=False):
         adb.shell(serial, "am", "force-stop", package)
-        return True
+        return True, True
     print(ui.dim(f"{name}: left open, its RetroAchievements settings weren't written"))
-    return False
+    return False, False
+
+
+def _read(serial, emu, ini, token_remote, tmp):
+    """(text, token_text) of the emulator's files, or None when PPSSPP's or Flycast's file isn't there yet."""
+    name = emu["name"]
+    local = os.path.join(tmp, name + ".ini")
+    if name in ("PPSSPP", "Flycast") and not adb.is_file(serial, ini):
+        return None
+    token_text = None
+    if name == "PPSSPP" and adb.is_file(serial, token_remote):
+        token_text = _pull_text(serial, token_remote, os.path.join(tmp, name + ".dat"))
+    return (_pull_text(serial, ini, local) if adb.is_file(serial, ini) else ""), token_text
 
 
 def _one(serial, target, dry_run, emu, package, tmp, settings, fetch):
@@ -195,45 +214,46 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch):
     name, volume = emu["name"], target.volume
     ini = path(emu, volume)
     token_remote = emu.get("token_file") and emu["token_file"].format(volume=volume)
-    token_text = None
     local = os.path.join(tmp, name + ".ini")
-    if name == "PPSSPP":
-        if not adb.is_file(serial, ini):
-            print(f"📱 In PPSSPP, set Settings > System > Memory Stick folder to the SD card's root (/storage/{volume}), "
-                  "then run config apply again for its RetroAchievements settings")
-            return True
-        if adb.is_file(serial, token_remote):
-            token_text = _pull_text(serial, token_remote, os.path.join(tmp, name + ".dat"))
-        text = _pull_text(serial, ini, local)
-    elif name == "Flycast":
-        if not adb.is_file(serial, ini):
-            print(ui.dim("Flycast: open it once, keeping its default folder, then run config apply again"))
-            return True
-        text = _pull_text(serial, ini, local)
-    elif name == "Dolphin":
-        if not adb.is_dir(serial, ini.rpartition("/")[0]):
-            print(ui.dim("Dolphin: open it once, then run config apply again"))
-            return True
-        text = _pull_text(serial, ini, local) if adb.is_file(serial, ini) else ""
-    else:
-        text = _pull_text(serial, ini, local) if adb.is_file(serial, ini) else ""
-    entries, values, login = plan(emu, text, token_text, settings)
-    applied.show(entries, dry_run)
     if name == "ARMSX2":
         root = android_ps2.ps2_root(volume)
         if not adb.is_file(serial, root + "/PCSX2-Android.ini"):
             print(f"📱 In ARMSX2's setup, set the data folder to Custom → {root} (copy an existing memcards/ there first; "
                   "copy other memory cards into it, but not a file card named mcd001.ps2: slot 1 stays the folder card "
                   "sync-roms made. Slot 2, mcd002.ps2, is a normal file card and syncs whole, the newest copy winning)")
-    if dry_run or not (values or login):
+    elif name == "Dolphin" and not adb.is_dir(serial, ini.rpartition("/")[0]):
+        print(ui.dim("Dolphin: open it once, then run config apply again"))
         return True
-    if not _may_write(serial, emu, package):
+    read = _read(serial, emu, ini, token_remote, tmp)
+    if read is None:
+        if name == "PPSSPP":
+            print(f"📱 In PPSSPP, set Settings > System > Memory Stick folder to the SD card's root (/storage/{volume}), "
+                  "then run config apply again for its RetroAchievements settings")
+        else:
+            print(ui.dim("Flycast: open it once, keeping its default folder, then run config apply again"))
         return True
+    text, token_text = read
+    entries, values, login = plan(emu, text, token_text, settings)
+    if dry_run:
+        applied.show(entries, dry_run)
+        return True
+    if not (values or login):
+        return True
+    ok, stopped = _may_write(serial, emu, package)
+    if not ok:
+        return True
+    if stopped:  # it may have saved while stopping: edit what it left
+        text, token_text = _read(serial, emu, ini, token_remote, tmp)
+        entries, values, login = plan(emu, text, token_text, settings)
+        if not (values or login):
+            return True
     token = fetch() if login else None
     if login and token is None:
         login = False
-    if not (values or login):
-        return True
+        entries = [e for e in entries if not e.secret]
+        if not values:
+            return True
+    applied.show(entries, dry_run)
     if login:
         values[emu["user"]] = settings["ra_username"]
         if emu["token_key"]:
@@ -274,7 +294,7 @@ def apply(serial, target, dry_run, failed):
                 continue
             try:
                 _one(serial, target, dry_run, emu, package, tmp, settings, fetch)
-            except (adb.AdbError, OSError) as e:
+            except (adb.AdbError, OSError, ValueError) as e:
                 ui.warn(f"{emu['name']}: {e}")
                 failed.append(emu["name"])
     finally:

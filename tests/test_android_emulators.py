@@ -123,6 +123,29 @@ class Token(unittest.TestCase):
         self.assertIn("RetroAchievements login failed", err)
 
 
+    def test_non_string_or_empty_token_is_a_failed_login(self):
+        for token in (123, "", None, ["T"]):
+            result, _, err = self.run_token(return_value=self.reply({"Success": True, "Token": token}))
+            self.assertIsNone(result, token)
+            self.assertIn("RetroAchievements login failed: no token returned", err)
+
+    def test_http_error_uses_the_error_in_its_body(self):
+        body = io.BytesIO(json.dumps({"Success": False, "Error": "Invalid password"}).encode())
+        error = urllib.error.HTTPError("https://x", 401, "Unauthorized", {}, body)
+        self.addCleanup(error.close)
+        token, _, err = self.run_token(side_effect=error)
+        self.assertIsNone(token)
+        self.assertIn("RetroAchievements login failed: Invalid password", err)
+        self.assertNotIn("p w", err)
+
+    def test_http_error_without_json_body_uses_the_exception(self):
+        error = urllib.error.HTTPError("https://x", 500, "Server Error", {}, io.BytesIO(b"<html>"))
+        self.addCleanup(error.close)
+        token, _, err = self.run_token(side_effect=error)
+        self.assertIsNone(token)
+        self.assertIn("RetroAchievements login failed: HTTP Error 500", err)
+
+
 class Apply(unittest.TestCase):
     def setUp(self):
         self.out, self.err = io.StringIO(), io.StringIO()
@@ -307,6 +330,78 @@ class Apply(unittest.TestCase):
             failed = self.run_apply()
         self.assertEqual(failed, ["Flycast"])
         self.assertEqual(len(self.pushed), 1)
+
+    def test_undecodable_config_counts_for_that_emulator_only(self):
+        self.packages = ["com.flycast.emulator", "org.dolphinemu.dolphinemu"]
+        self.settings = {"ra_mode": "Casual"}
+        self.dirs.add("/storage/emulated/0/Android/data/org.dolphinemu.dolphinemu/files/Config")
+        self.remote["/storage/emulated/0/Android/data/com.flycast.emulator/files/emu.cfg"] = ""
+        real = self.pull
+
+        def pull(serial, remote, local):
+            if remote.endswith("emu.cfg"):
+                with open(local, "wb") as f:
+                    f.write(b"[achievements]\n\xff\xfe\n")
+            else:
+                real(serial, remote, local)
+        with mock.patch.object(adb, "pull", pull):
+            failed = self.run_apply()
+        self.assertEqual(failed, ["Flycast"])
+        self.assertEqual(len(self.pushed), 1)
+
+    def test_skipped_emulator_lists_nothing_as_set(self):
+        self.packages = ["com.flycast.emulator"]
+        self.remote["/storage/emulated/0/Android/data/com.flycast.emulator/files/emu.cfg"] = "[achievements]\nEnabled = no\n"
+        self.settings = {"ra_mode": "Casual"}
+        self.running, self.assume_yes = True, True
+        self.run_apply()
+        self.assertNotIn("Enabled", self.out.getvalue())
+        self.assertNotIn("enabled", self.out.getvalue())
+
+    def test_failed_login_lists_no_login_entry(self):
+        self.packages = ["com.flycast.emulator"]
+        self.remote["/storage/emulated/0/Android/data/com.flycast.emulator/files/emu.cfg"] = "[achievements]\nEnabled = no\n"
+        self.settings = {"ra_mode": "Casual", "ra_username": "kelsin", "ra_password": "pw"}
+        with mock.patch.object(em, "ra_token", lambda u, p: None):
+            self.run_apply()
+        self.assertIn("enabled = yes", self.out.getvalue())
+        self.assertNotIn("login", self.out.getvalue())
+
+    def test_dry_run_lists_every_entry_even_for_an_open_emulator(self):
+        self.packages = ["com.flycast.emulator"]
+        self.remote["/storage/emulated/0/Android/data/com.flycast.emulator/files/emu.cfg"] = "[achievements]\nEnabled = no\n"
+        self.settings = {"ra_mode": "Casual", "ra_username": "kelsin", "ra_password": "pw"}
+        self.running = True
+        self.run_apply(dry_run=True)
+        self.assertIn("login", self.out.getvalue())
+        self.assertIn("hardcore", self.out.getvalue())
+
+    def test_file_is_read_again_after_stopping_the_emulator(self):
+        self.packages = ["com.flycast.emulator"]
+        path = "/storage/emulated/0/Android/data/com.flycast.emulator/files/emu.cfg"
+        self.remote[path] = "[achievements]\nEnabled = no\n"
+        self.settings = {"ra_mode": "Casual"}
+        self.running, self.answer = True, True
+        real = self.shell
+
+        def shell(serial, *words, check=True):
+            if words[:2] == ("am", "force-stop"):
+                self.remote[path] = "[achievements]\nEnabled = no\n[saved]\nin_game = 1\n"
+            return real(serial, *words, check=check)
+        with mock.patch.object(adb, "shell", shell):
+            self.run_apply()
+        self.assertEqual(self.pushed[path], "[achievements]\nEnabled = yes\nHardcoreMode = no\n[saved]\nin_game = 1\n")
+
+    def test_armsx2_reminder_shows_even_when_its_file_cannot_be_read(self):
+        self.packages = ["com.armsx2"]
+        self.remote["/storage/V/PS2/achievements.ini"] = ""
+
+        def pull(serial, remote, local):
+            raise adb.AdbError("gone")
+        with mock.patch.object(adb, "pull", pull):
+            failed = self.run_apply(dry_run=True)
+        self.assertEqual(failed, ["ARMSX2"])
+        self.assertIn("set the data folder to Custom → /storage/V/PS2", self.out.getvalue())
 
 
 if __name__ == "__main__":
