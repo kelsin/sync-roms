@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.5.0](https://github.com/kelsin/sync-roms/compare/v5.4.0...v5.5.0) (2026-12-02)
+
+
+### :video_game: Features
+
+* **android:** turn dark mode off instead of on in config apply ([#771](https://github.com/kelsin/sync-roms/issues/771)) ([974bfb0](https://github.com/kelsin/sync-roms/commit/974bfb09110639a44c6b12d56f22623e5275b89a))
+* **android:** turn off the adb authorization timeout and check the wireless debugging tile ([#772](https://github.com/kelsin/sync-roms/issues/772)) ([09a584c](https://github.com/kelsin/sync-roms/commit/09a584c54d14309d10e2342c9747c8541e58c64b))
+* **dos:** import exodos and play its games with dosbox pure configs ([#774](https://github.com/kelsin/sync-roms/issues/774)) ([9806a7f](https://github.com/kelsin/sync-roms/commit/9806a7f0a66c45e3fcdd9f508b0ad99b3217eb94))
+* **esde:** choose which collections sit on es-de's main menu ([#773](https://github.com/kelsin/sync-roms/issues/773)) ([8b41d34](https://github.com/kelsin/sync-roms/commit/8b41d345783e77a539193ea695fe81eb17d13db8))
+* **esde:** turn on es-de's all games, favorites and last played collections ([#770](https://github.com/kelsin/sync-roms/issues/770)) ([8396979](https://github.com/kelsin/sync-roms/commit/83969793c9b1ac491bb60e31b4becfc2daff230b))
+* **systems:** add ms-dos and recommend c64 and scummvm on every device ([#768](https://github.com/kelsin/sync-roms/issues/768)) ([0dfc8b8](https://github.com/kelsin/sync-roms/commit/0dfc8b8a5348856af072e4d84ca4749ac415abba))
+
 ## [5.4.0](https://github.com/kelsin/sync-roms/compare/v5.3.0...v5.4.0) (2026-12-02)
 
 

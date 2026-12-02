@@ -474,6 +474,17 @@ class SyncSmokeTest(DataDir):
         self.assertEqual([k for k, _ in got], ["os/android/APKs/Obtainium.apk"])
         self.assertEqual(os.path.basename(os.path.dirname(got[0][1])), "APKs")
 
+    def test_obtainium_list_is_copied_to_the_card_root_on_esde_cards(self):
+        for args, expected in (((), ["obtainium-apps.json"]), (("--guest",), [])):
+            got = []
+            patches = ((cli, {"free_space": lambda path: 10**9}),
+                       (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: (got.extend(os.path.relpath(j[1], base + "/..") for j in todo) if label == "Android" else None) or 0}),
+                       (cli.s3, {"list_sizes": lambda prefix, sizes=True: {prefix: 7} if prefix == "os/android/obtainium-apps.json" else list_sizes(prefix)}),
+                       (cli.ui, {"choose": lambda q, *a, **k: "n"}))
+            with self.subTest(args=args):
+                self.run_sync(False, patches=patches, args=args)
+                self.assertEqual(got, expected)
+
     def test_bezels_are_copied_to_bezels_for_the_cards_device_on_esde_cards(self):
         listing = {"os/android/bezels/magicx-zero40/": 0, "os/android/bezels/magicx-zero40/retroarch/gb.cfg": 86,
                    "os/android/bezels/other/x.cfg": 5}
