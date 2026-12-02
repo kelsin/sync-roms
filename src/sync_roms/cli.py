@@ -320,8 +320,8 @@ TOPICS = {
   An eXoScummVM pack (eXo/eXoScummVM/ and eXo/util/utilSVM.zip) puts each zip in scummvm/
   unchanged and, in os/scummvm/games.json, the version folder a card gets, the ScummVM id (the
   Mac's ScummVM, `brew install --cask scummvm-app`, detects it; eXo's own id when it can't) and
-  its unpacked size. A zip with no id or no game files stays out and is listed; a zip storage
-  already has is looked up again only when its size differs or games.json lacks it.
+  its unpacked size. A zip with no id or no game files is uploaded and listed, with no entry (sync skips it); a zip
+  storage already has is looked up again when its size differs or games.json lacks it.
 
   For eXoDOS, PATH is the pack's root, the folder holding eXo/eXoDOS/ (the game zips) and
   Content/!DOSmetadata.zip (each game's DOSBox config); the pack is only read. Each zip goes to

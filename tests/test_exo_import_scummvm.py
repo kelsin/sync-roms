@@ -87,6 +87,7 @@ class ScummvmImportTest(helpers.StorageDir):
         self.assertEqual(entries["A (DOS).zip"], {"version": "A (DOS)", "id": "scumm:a", "size": 100})
         self.assertNotIn("C (IF).zip", entries)
         self.assertEqual(report["none"], ["C (IF).zip"])
+        self.assertEqual(report["picked"], ["B (Multi-Platform).zip: B (DOS CD)"])
         self.assertIn(["a.dat"], self.calls)  # the side file wasn't unpacked
 
     def test_dry_run_writes_nothing(self):
@@ -99,33 +100,27 @@ class ScummvmImportTest(helpers.StorageDir):
     def test_import_writes_zips_and_games_json(self):
         code, _ = self.run_import()
         self.assertEqual(code, 0)
-        for name in ("A (DOS).zip", "B (Multi-Platform).zip"):
+        for name in ("A (DOS).zip", "B (Multi-Platform).zip", "C (IF).zip"):
             with open(os.path.join(self.pack_dir, "eXo", "eXoScummVM", name), "rb") as f:
                 with open(os.path.join(self.root, "scummvm", name), "rb") as g:
                     self.assertEqual(g.read(), f.read())
-        self.assertFalse(os.path.exists(os.path.join(self.root, "scummvm", "C (IF).zip")))  # no id: not uploaded
         inventory.reset()
         self.assertEqual(scummvm_games.load(), {
             "A (DOS).zip": {"version": "A (DOS)", "id": "scumm:a", "size": 100},
             "B (Multi-Platform).zip": {"version": "B (DOS CD)", "id": "engb:b", "size": len(B_DAT)}})
         self.assertFalse([d for d, _, fs in os.walk(os.path.join(self.root, "scummvm")) if d != os.path.join(self.root, "scummvm")])
 
-    def drop_unknown(self):
-        os.remove(os.path.join(self.pack_dir, "eXo", "eXoScummVM", "C (IF).zip"))
-        self.pack = exo_import.find_pack(self.pack_dir)
-
     def test_rerun_detects_nothing(self):
-        self.drop_unknown()
         self.run_import()
         self.detect.reset_mock()
         with mock.patch.object(upload, "run_uploads") as ran:
             code, _ = self.run_import()
         self.assertEqual(code, 0)
-        self.detect.assert_not_called()
+        self.assertEqual(self.detect.call_count, 1)  # C (IF) has no entry
+        self.assertEqual(self.calls[-1], ["c.z5"])
         ran.assert_not_called()
 
     def test_changed_zip_is_detected_again(self):
-        self.drop_unknown()
         self.run_import()
         self.detect.reset_mock()
         write_zip(os.path.join(self.pack_dir, "eXo", "eXoScummVM", "A (DOS).zip"),
@@ -133,7 +128,7 @@ class ScummvmImportTest(helpers.StorageDir):
         inventory.reset()
         with mock.patch.object(upload, "run_uploads", wraps=upload.run_uploads) as ran:
             self.run_import()
-        self.assertEqual(self.detect.call_count, 1)
+        self.assertEqual(self.detect.call_count, 2)  # A, and C again
         self.assertEqual([j[0] for j in ran.call_args[0][0]], ["scummvm/A (DOS).zip"])
         inventory.reset()
         self.assertEqual(scummvm_games.load()["A (DOS).zip"]["size"], 5000)
