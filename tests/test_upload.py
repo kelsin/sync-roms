@@ -116,6 +116,14 @@ class OwnFilesTest(unittest.TestCase):
             self.assertFalse(downloads.never_uploaded("gba", "pico8_64"))
 
 
+class ScummvmTest(unittest.TestCase):
+    def test_unpacked_files_without_a_list_are_never_uploaded(self):
+        with tempfile.TemporaryDirectory() as root:
+            for name in ("G.zip", "G/a.dat", "G/sub/b.dat", "G.scummvm", "E.scummvm/a.dat", "E.scummvm/E.scummvm"):
+                touch(root, name)
+            self.assertEqual([k for k, _, _ in upload.plan_rom_upload(root, "scummvm", {})[0]], ["scummvm/G.zip"])
+
+
 class SavesTest(unittest.TestCase):
     def test_retroarch_saves_beside_the_roms_are_never_uploaded_or_compared(self):
         """A ROCKNIX ROM folder holds the RetroArch saves and states too: only its ROMs go to storage."""

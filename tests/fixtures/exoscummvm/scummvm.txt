@@ -1,0 +1,45 @@
+.i.f (Macintosh);wage;2026.1.0\scummvm.exe
+007 (Macintosh);wage;2026.1.0\scummvm.exe
+1.5 Ritter (Windows);wintermute:ritter;2026.1.0\scummvm.exe
+11 Mysterious Adventures (C64);glk:mysadv1;scummvm.exe
+11 Mysterious Adventures Disk 1;glk:mysadv1;scummvm.exe
+11 Mysterious Adventures Disk 2;glk:mysadv2;scummvm.exe
+11th Hour, The (Windows);groovie:11h;2.9.0\scummvm.exe
+11th Hour, The - Making Of;groovie:making11h;2.9.0\scummvm.exe
+11th Hour, The - Souped Up (CD Windows);groovie:11hsu;2.9.0\scummvm.exe
+13th Disciple, The (DOS);agi:agi-fanmade;2.9.0\scummvm.exe
+3 Geeks (Windows);ags:3geeks;scummvm.exe
+3 Skulls of the Toltecs (CD DOS);toltecs:toltecs;scummvm.exe
+3rd Floor (Macintosh);wage;2026.1.0\scummvm.exe
+404 - Life Not Found (IF);glk:404life;scummvm.exe
+5 Days A Stranger (Windows);ags:5daysastranger;scummvm.exe
+5 Days A Stranger;ags:5daysastranger;scummvm.exe
+6 Days A Sacrifice (Windows);ags:6daysasacrifice;scummvm.exe
+69,105 Keys (IF);glk:69105keys;scummvm.exe
+7 Days A Skeptic (Windows);ags:7daysaskeptic;scummvm.exe
+7th Guest, The (Macintosh);groovie:t7g;2.5\scummvm.exe
+7th Guest, The (Multi-Platform);groovie:t7g;2.9.0\scummvm.exe
+905 (IF);glk:905;scummvm.exe
+AAS Masters, in Which All is Revealed (IF);glk:aasmasters;scummvm.exe
+Aboard the Adventure (Demo, Windows);ags:aboardtheadventure;scummvm.exe
+Above the Waves (Windows);atw;2026.1.0\scummvm.exe
+Absence of the Law, The (IF);glk:if17_absenceoflaw;2.9.0\scummvm.exe
+Abyss, The (IF);glk:nihilism;scummvm.exe
+Accuse (IF);glk:accuse;scummvm.exe
+Acheton (IF);glk:acheton;scummvm.exe
+Acidopolis (DOS);agi:agi-fanmade;2.9.0\scummvm.exe
+Acorn Court, The (IF);glk:acorncourt;scummvm.exe
+Across the Stars (IF);glk:acrossstars;scummvm.exe
+Across the Stars Hints File;glk:acrossstarsclues;scummvm.exe
+Across the Stars;glk:acrossstars;scummvm.exe
+Act of Misdirection (IF);glk:misdirection;scummvm.exe
+Actual Destination (Windows);wintermute:actualdest;2.9.0\scummvm.exe
+Ad Verbum (IF);glk:adverbum;scummvm.exe
+Adiboo Magical Playland (CD Windows, UK);gob:adibou2;2.9.0\scummvm.exe
+Adibou 2 (Windows);adibou2;2026.1.0\scummvm.exe
+Adventure in Humongous Cave (IF);glk:humongouscave;scummvm.exe
+Beneath a Steel Sky (Multi-Platform);sky:sky;scummvm.exe
+Indiana Jones and the Fate of Atlantis (Mac CD Power PC);scumm:atlantis;scummvm.exe
+Indiana Jones and the Fate of Atlantis (Mac CD);scumm:atlantis;scummvm.exe
+Indiana Jones and the Fate of Atlantis (Mac Floppy);scumm:atlantis;scummvm.exe
+Indiana Jones and the Fate of Atlantis (Multi-Platform);scumm:atlantis;2.9.0\scummvm.exe

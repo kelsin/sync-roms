@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
 import isolate  # noqa: E402,F401
 from helpers import VITA_DLC as DLC, VITA_GAME as G, VITA_UPDATE as NEW  # noqa: E402
-from sync_roms import cardedit, picker, store, surprise, tags, usersettings  # noqa: E402
+from sync_roms import cardedit, picker, scummvm_compat, scummvm_games, store, surprise, tags, usersettings  # noqa: E402
 
 GBA = {"bucket": "gba", "bios": {"files": ["gba_bios.bin"]}}
 IN = ["Super Mario Advance (USA, Europe).zip", "Castlevania - Aria of Sorrow (USA).zip",
@@ -517,6 +517,31 @@ class Step(StorageCase):
         self.assertEqual({b: len(u) for b, u in full.items()}, {"gba": 15, "gb": 15})
         only = surprise._pools(self.chosen(), taken, tags.games_with({"pk"}, set()))
         self.assertEqual({b: len(u) for b, u in only.items()}, {"gba": 0, "gb": 15})
+
+    def scummvm(self):
+        for name in ("Good (USA)", "Bad (USA)", "Unknown (USA)"):
+            self.put(f"scummvm/{name}.zip")
+        games = {"Good (USA).zip": {"version": "v", "id": "a:good", "size": 1},
+                 "Bad (USA).zip": {"version": "v", "id": "a:bad", "size": 1}}
+        self.enterContext(mock.patch.object(scummvm_games, "load", lambda: games))
+        self.enterContext(mock.patch.object(scummvm_compat, "data", lambda: {"2.9.0": {"a:good": "Good", "a:bad": "Broken"}}))
+        self.enterContext(mock.patch.object(scummvm_compat, "release", lambda layout: "2.9.0" if layout == "knulli" else None))
+        return [s for s in store.load_manifest(["SD"])["systems"] if s["bucket"] == "scummvm"]
+
+    def test_pools_leave_out_scummvm_games_the_cards_release_cant_run(self):
+        chosen = self.scummvm()
+        self.assertEqual(surprise._pools(chosen, set(), layout_name="knulli"), {"scummvm": [["scummvm/Good (USA).zip"]]})
+        self.assertEqual(len(surprise._pools(chosen, set())["scummvm"]), 3)  # a Full card hides none
+
+    def test_fill_on_a_device_card_picks_only_scummvm_games_it_runs(self):
+        chosen = self.scummvm()
+        self.card(layout="knulli")
+        got = surprise.fill_surprises("SD", ({"id": "d", "systems": ["scummvm"]}, "knulli"), chosen, False,
+                                      rng=random.Random(1))
+        self.assertEqual([g["bucket"] for g in got], ["scummvm/Good (USA).zip"])
+        self.card(layout="knulli")
+        got = surprise.fill_surprises("SD", (None, "knulli"), chosen, False, rng=random.Random(1))
+        self.assertEqual(len(got), 3)
 
     def test_fill_picks_only_from_the_chosen_tags(self):
         self.tag_gb()

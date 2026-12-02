@@ -510,7 +510,7 @@ class PortsLeftOutTest(DataDir):
     def test_surprise_never_picks_ports_on_spruce(self):
         store.update_card("SD", layout="spruce", surprises=[{"system": "ports", "bucket": PORT_KEY, "title": "Celeste"}])
         pools = []
-        with mock.patch.object(surprise, "_pools", lambda systems, taken, tag_keys=None: pools.append(systems) or {}), \
+        with mock.patch.object(surprise, "_pools", lambda systems, taken, tag_keys=None, layout_name=None: pools.append(systems) or {}), \
                 contextlib.redirect_stdout(io.StringIO()):
             got = surprise.fill_surprises("SD", (device_of("anbernic-rg-35xxh"), "spruce"), [GBA_SPRUCE, PORTS], True)
         self.assertEqual(got, [])

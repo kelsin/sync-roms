@@ -266,18 +266,26 @@ def spruce_sample(roms_dir, path):
 
 
 def never_uploaded(bucket, rel):
-    """Whether rel, a path in a local copy of the bucket's folder, is one of sync-roms's own files or a RetroArch save,
-    state or thumbnail (ROCKNIX keeps them beside the ROMs): never a ROM."""
+    """Whether rel, a path in a local copy of the bucket's folder, is one of sync-roms's own files, a RetroArch save,
+    state or thumbnail (ROCKNIX keeps them beside the ROMs), or, in `scummvm`, anything in a subfolder or a `.scummvm`
+    file (an unpacked game's, list or not: storage holds only the zips): never a ROM."""
+    if bucket == "scummvm" and ("/" in rel or rel.lower().endswith(".scummvm")):
+        return True
     return rel in OWN_ROOT_FILES.get(bucket, ()) or bool(saves.classify(rel.rsplit("/", 1)[-1]))
 
 
 def card_only(folder, rel):
     """Whether rel, a path in folder (a card's ROM folder), is a layout's own copy of what storage has, never uploaded:
-    a file in a disc folder or in NextUI's .media (at any depth), a playlist a sync pointed into a disc folder, or a DOS
-    game's .conf beside its zip (storage keeps it in os/dosbox/conf/)."""
+    a file in a disc folder or in NextUI's .media (at any depth), a playlist a sync pointed into a disc folder, a DOS
+    game's .conf beside its zip (storage keeps it in os/dosbox/conf/), or an unpacked ScummVM game's file or .scummvm
+    file (its data folder has sync's file list; storage keeps the zip)."""
+    from . import scummvm_unpack  # imported here: it imports this module
     discs = {layout["disc_dir"] for layout in store.repo_json("layouts").values() if layout.get("disc_dir")}
     *dirs, name = rel.split("/")
     if (discs | {".media"}).intersection(dirs):
+        return True
+    unpacked = dirs[0] if dirs else os.path.splitext(name)[0] if name.lower().endswith(".scummvm") else None
+    if unpacked and os.path.isfile(os.path.join(folder, unpacked, scummvm_unpack.LIST)):
         return True
     if name.lower().endswith(".conf"):
         return os.path.isfile(os.path.join(folder, *dirs, os.path.splitext(name)[0] + ".zip"))
@@ -338,7 +346,8 @@ def name_key(path):
     return unicodedata.normalize("NFC", os.path.normpath(path)).casefold()
 
 
-def find_extras(dest, wanted_keys, skip_db=False, disc_dir=None, discs=(), keep=(), renames=None, folders=None, skip_saves=False):
+def find_extras(dest, wanted_keys, skip_db=False, disc_dir=None, discs=(), keep=(), renames=None, folders=None, skip_saves=False,
+                scummvm=None):
     """Local files under dest that aren't in the system's ROM list (frontend files and dotfiles are ignored;
     a .psvita or .conf file is kept while its .zip is listed).
 
@@ -348,8 +357,19 @@ def find_extras(dest, wanted_keys, skip_db=False, disc_dir=None, discs=(), keep=
     renames: if given, gets (path, storage's spelling) for each file that is an expected one spelled differently (case,
     Unicode form). Such a file is never an extra, unless the expected spelling is on the card too (a case-sensitive card).
     skip_saves: RetroArch saves, states and their thumbnails are never extras (saves.beside_roms: they sit beside the ROMs).
+    scummvm: for a ScummVM folder whose games are unpacked, {stem: (data folder rel, .scummvm rel)} of the games the card
+    field records. The wanted zips aren't expected on the card; no file in a subfolder and no .scummvm file is an extra,
+    and a recorded game no longer wanted yields scummvm_unpack.remove_paths instead (only the files sync wrote).
     """
     rels = [rom_rel(k, disc_dir, discs, folders) for k in wanted_keys]
+    gone = []
+    if scummvm is not None:
+        from . import scummvm_unpack  # imported here: it imports this module
+        stems = {name_key(os.path.splitext(r)[0]) for r in rels}
+        rels = []
+        for stem, (folder, id_file) in sorted(scummvm.items()):
+            if name_key(stem) not in stems:
+                gone += scummvm_unpack.remove_paths(os.path.join(dest, folder), os.path.join(dest, id_file))
     expected = {os.path.normpath(r) for r in rels} | {os.path.normpath(r) for r in keep}
     spellings = defaultdict(list)  # {name_key: the expected paths with it}
     for rel in expected:
@@ -380,8 +400,10 @@ def find_extras(dest, wanted_keys, skip_db=False, disc_dir=None, discs=(), keep=
             continue  # a Vita game's title id file lives and dies with its zip
         if rel.lower().endswith(".conf") and name_key(os.path.splitext(rel)[0] + ".zip") in spellings:
             continue  # a DOS game's .conf lives and dies with its zip
+        if scummvm is not None and (os.sep in rel or rel.lower().endswith(".scummvm")):
+            continue  # an unpacked ScummVM game's files: only a recorded game's own files ever go
         extras.append(path)
-    return extras
+    return extras + gone
 
 
 def rename_on_card(path, new):

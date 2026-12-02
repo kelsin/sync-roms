@@ -1,32 +1,47 @@
 """`exo import`: put an eXoDOS pack's game zips in storage's `dos/` and their converted DOSBox Pure `.conf` files in
-`os/dosbox/conf/`. The pack is only read."""
+`os/dosbox/conf/`, or an eXoScummVM pack's zips in `scummvm/` and each game's version and id in
+`os/scummvm/games.json`. The pack is only read."""
 import os
 import tempfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
-from . import dosbox_conf, drivers, exo_conf, ignore, inventory, runtime, s3, ui, upload
+from . import dosbox_conf, drivers, exo_conf, ignore, inventory, runtime, s3, scummvm_detect, scummvm_exo_meta, scummvm_games, scummvm_pick, ui, upload
 
 BUCKET = "dos"
 GAMES = ("eXo", "eXoDOS")
 METADATA = ("Content", "!DOSmetadata.zip")
 DOS = "eXo/eXoDOS/!dos/"  # each game's folder in the metadata zip
+SCUMMVM_GAMES = ("eXo", "eXoScummVM")
+SCUMMVM_METADATA = ("eXo", "util", "utilSVM.zip")
+SCUMMVM_IMAGES = ("Content", "XOScummVMMetadata.zip")  # LaunchBox XML and pictures: eXo's metadata for what ScreenScraper misses
+SCUMMVM_INDEX = "scummvm.txt"  # in the metadata zip: `name;id;exe` per game
+NO_SCUMMVM = "ScummVM isn't installed: brew install --cask scummvm-app"
 
 
 class Pack(NamedTuple):
+    kind: str  # "dos" or "scummvm"
     games: str  # the folder of the game zips
-    metadata: str  # the zip holding each game's !dos folder
+    metadata: str  # the zip holding each game's !dos folder (dos), or utilSVM.zip with scummvm.txt (scummvm)
+    images: str | None = None  # scummvm: Content/XOScummVMMetadata.zip, when the pack has it
 
 
 def find_pack(path):
-    """The Pack at an eXoDOS root, or a failure naming what isn't there."""
+    """The Pack at an eXoDOS or eXoScummVM root, or a failure naming what isn't there."""
     root = os.path.abspath(os.path.expanduser(path))
     games, metadata = os.path.join(root, *GAMES), os.path.join(root, *METADATA)
+    svm_games, svm_metadata = os.path.join(root, *SCUMMVM_GAMES), os.path.join(root, *SCUMMVM_METADATA)
+    if not os.path.isdir(games) and os.path.isdir(svm_games) and os.path.isfile(svm_metadata):
+        images = os.path.join(root, *SCUMMVM_IMAGES)
+        return Pack("scummvm", svm_games, svm_metadata, images if os.path.isfile(images) else None)
+    if not os.path.isdir(games) and not os.path.isdir(svm_games):
+        ui.fail(f"{root} isn't an eXo pack: no {'/'.join(GAMES)} with {'/'.join(METADATA)} (eXoDOS), nor "
+                f"{'/'.join(SCUMMVM_GAMES)} with {'/'.join(SCUMMVM_METADATA)} (eXoScummVM)", 2)
     missing = [name for name, ok in (("/".join(GAMES), os.path.isdir(games)), ("/".join(METADATA), os.path.isfile(metadata))) if not ok]
     if missing:
         ui.fail(f"{root} isn't an eXoDOS pack: no {' or '.join(missing)}", 2)
-    return Pack(games, metadata)
+    return Pack("dos", games, metadata)
 
 
 def _dos_files(pack):
@@ -98,8 +113,176 @@ def plan(pack, pairs, confs):
             "confs": sorted(k for k, text in confs.items() if data.get(k) != conf_bytes(text))}
 
 
+def _unpack(z, members, version, dest):
+    """Write the members (under `<top>/<version>/`) of the open zip into dest, as paths relative to the version."""
+    for name in members:
+        rel = name.partition("/")[2][len(version) + 1:].split("/")
+        if ".." in rel or not all(rel):
+            continue
+        path = os.path.join(dest, *rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with z.open(name) as src, open(path, "wb") as out:
+            while chunk := src.read(1 << 20):
+                out.write(chunk)
+
+
+def _folders(names):
+    """{folder path under the top folder: file names directly in it}, with every parent folder present."""
+    folders = {}
+    for name in names:
+        parts = name.split("/")
+        if name.endswith("/") or len(parts) < 3:
+            continue
+        for i in range(2, len(parts)):
+            folders.setdefault("/".join(parts[1:i]), set())
+        folders["/".join(parts[1:-1])].add(parts[-1])
+    return folders
+
+
+def scummvm_entries(pack, zips, exe):
+    """({zip name: {"version", "id", "size"}}, {kind: [zip names]}) for the zips: the version to unpack, and the id
+    ScummVM (`exe`) detects in it, else eXo's own. Kinds: "ambiguous" and "exo" (an entry is made), "none" and
+    "no version" (none is), "bad zip" (a zip that can't be read: none is, and it isn't uploaded), and "picked"
+    ("<zip>: <version>" of the zips with several versions). Each version is unpacked in a folder of its own, removed after."""
+    with zipfile.ZipFile(pack.metadata) as z:
+        index = scummvm_pick.parse_index(z.read(SCUMMVM_INDEX).decode("utf-8", "replace"))
+    entries, report = {}, {"ambiguous": [], "exo": [], "none": [], "no version": [], "bad zip": [], "picked": []}
+    done = 0
+    bar = ui.ProgressBar(len(zips), lambda: done / max(len(zips), 1), glyph="🔍", unit="games")
+    try:
+        for done, name in enumerate(zips, 1):
+            try:
+                with zipfile.ZipFile(os.path.join(pack.games, name)) as z:
+                    names = z.namelist()
+                    folders = _folders(names)
+                    version = scummvm_pick.pick_version(folders)
+                    if version is None:
+                        report["no version"].append(name)
+                        bar.draw(done)
+                        continue
+                    if sum(1 for f in folders if "/" not in f and f != scummvm_pick.OTHER_LANGUAGES) > 1:
+                        report["picked"].append(f"{name}: {version}")
+                    members = scummvm_pick.version_entries(names, version)
+                    with tempfile.TemporaryDirectory() as tmp:
+                        _unpack(z, members, version, tmp)
+                        detected = scummvm_detect.detect(tmp, exe)
+                    exo = scummvm_pick.exo_id(index, version.rsplit("/", 1)[-1], os.path.splitext(name)[0])
+                    game_id, how = scummvm_detect.choose(detected, exo)
+                    if game_id is None:
+                        report["none"].append(name)
+                    else:
+                        if how != "detected":
+                            report[how].append(name)
+                        size = sum(z.getinfo(m).file_size for m in members)
+                        entries[name] = {"version": version, "id": game_id, "size": size}
+            except (OSError, zipfile.BadZipFile) as e:
+                report["bad zip"].append(name)
+                bar.say(ui.yellow(f"⚠️  Can't read {name}: {e}"))
+            bar.draw(done)
+    finally:
+        bar.clear()
+    return entries, report
+
+
+def scummvm_zips(pack):
+    with os.scandir(pack.games) as found:
+        return sorted(e.name for e in found if e.is_file() and e.name.lower().endswith(".zip")
+                      and not ignore.is_ignored(f"{scummvm_games.BUCKET}/{e.name}"))
+
+
+def _exo_fill(pack, zips):
+    """eXo's own metadata and covers for the games ScreenScraper missed (after a scrape)."""
+    if not pack.images:
+        print(ui.dim(f"No {'/'.join(SCUMMVM_IMAGES)} in the pack: eXo's own metadata isn't filled in"))
+        return
+    try:
+        count = scummvm_exo_meta.fill(pack, zips, False)
+    except (s3.ERRORS, OSError, ValueError, zipfile.BadZipFile) as e:
+        print(ui.yellow(f"⚠️  eXo's metadata wasn't filled in: {e}"))
+        return
+    print(f"📝 Filled {count} game(s) from eXo's metadata" if count else ui.dim("No game needed eXo's metadata"))
+
+
+def scummvm_import(args, pack):
+    bucket = scummvm_games.BUCKET
+    print(ui.bold("💾 eXoScummVM import") + ui.dim(f"  {os.path.dirname(os.path.dirname(pack.games))} → {s3.location()}/{bucket}/"))
+    zips = scummvm_zips(pack)
+    try:
+        s3.check_root()
+        print("☁️  Listing what's already there...")
+        planned = upload.plan_rom_upload(pack.games, bucket, inventory.files(bucket + "/"))
+        known = scummvm_games.load()
+    except s3.ERRORS as e:
+        ui.fail(f"{e}", 3)
+    local = {os.path.join(pack.games, name) for name in zips}
+    new, changed, same = ([job for job in jobs if job[1] in local] for jobs in planned)
+    by_name = {os.path.basename(job[1]): job for job in new + changed}
+    detect = [n for n in zips if n in by_name or n not in known]
+    print(f"\n💿 New zips: {ui.bold(str(len(new)))} ({ui.human_size(sum(f[2] for f in new))})")
+    print(f"♻️  Different size, would overwrite: {ui.bold(str(len(changed)))} ({ui.human_size(sum(f[2] for f in changed))})")
+    print(f"⚡ Already there: {len(same)}")
+    print(f"🔍 Games to look up: {ui.bold(str(len(detect)))}")
+    ui.print_head(changed, 10, lambda f: f"overwrite {f[0]} {ui.dim(ui.human_size(f[2]))}", indent=5, paint=ui.yellow)
+    if not detect:
+        print(ui.green("Nothing to upload ✨"))
+        return 0
+    if args.dry_run:
+        print(ui.yellow("\n🧪 Dry run — nothing uploaded"))
+        return 0
+    exe = scummvm_detect.binary()
+    if exe is None:
+        ui.fail(NO_SCUMMVM, 2)
+    entries, report = scummvm_entries(pack, detect, exe)
+    print(f"\n🎯 Games with a version and id: {ui.bold(str(len(entries)))} of {len(detect)}")
+    for kind, head in (("ambiguous", "several ids detected, took the first"), ("exo", "nothing detected, eXo's id"),
+                       ("none", "uploaded, no id: sync skips it"), ("no version", "uploaded, no game files: sync skips it"),
+                       ("bad zip", "can't be read: not uploaded")):
+        if report[kind]:
+            print(f"   {kind}: {len(report[kind])} ({head})")
+            ui.print_head(report[kind], 20, lambda n, k=kind: f"{k}: {n}", indent=5, paint=ui.yellow)
+    if report["picked"]:
+        print(f"   versions picked: {len(report['picked'])}")
+        ui.print_head(report["picked"], 20, str, indent=5)
+    jobs = [by_name[n] for n in detect if n in by_name and n not in report["bad zip"]]
+    try:
+        s3.check_root()
+    except FileNotFoundError as e:
+        ui.fail(f"{e}", 3)
+    if not drivers.can_write():
+        ui.fail(f"Storage ({s3.location()}) can't be written", 3)
+    question = (f"☁️  Upload {len(jobs)} zip(s) to {s3.location()}/{bucket}/ and write {len(entries)} game(s) to "
+                f"{scummvm_games.KEY}" + (f", overwriting {len([j for j in jobs if j in changed])} zip(s)" if any(j in changed for j in jobs) else "") + "?")
+    if ui.ASSUME_YES:
+        print(f"{question} (--yes)")
+    else:
+        if not ui.has_terminal():
+            ui.fail("Pass --yes to upload without a terminal to confirm on", 2)
+        if not ui.confirm(question):
+            print(ui.yellow("👋 Cancelled."))
+            return 0
+    failed = upload.run_uploads(jobs, quiet=False) if jobs else 0
+    ok = dict(entries)
+    if failed:  # only the zips storage really holds are written
+        listed = inventory.files(bucket + "/")
+        ok = {n: e for n, e in entries.items() if n not in by_name or listed.get(by_name[n][0]) == by_name[n][2]}
+    if ok:
+        try:
+            scummvm_games.update(ok)
+        except s3.ERRORS as e:
+            ui.fail(f"Couldn't write {scummvm_games.KEY}: {e}", 3)
+    print(ui.green("\n🎉 Done!") if not failed else ui.red(f"\n⚠️  Done with {failed} failure(s)"))
+    if jobs and ui.confirm("Scrape the new ScummVM games now? It looks each one up on ScreenScraper", default=True):
+        upload.scrape_uploaded(bucket)
+        _exo_fill(pack, zips)
+    elif jobs:
+        print(ui.dim("No scrape, so eXo's own metadata isn't filled in either"))
+    return 1 if failed else 0
+
+
 def import_command(args):
     pack = find_pack(args.path)
+    if pack.kind == "scummvm":
+        return scummvm_import(args, pack)
     print(ui.bold("💾 eXoDOS import") + ui.dim(f"  {os.path.dirname(os.path.dirname(pack.games))} → {s3.location()}/{BUCKET}/"))
     paired = pairs(pack)
     confs, report = convert_all(pack, paired)

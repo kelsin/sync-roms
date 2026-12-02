@@ -2,20 +2,20 @@
 import re
 from collections import namedtuple
 
-from . import collections as colls, inventory, portmaster, scrape_plan, store, vita
+from . import collections as colls, inventory, portmaster, scrape_plan, scummvm_games, scummvm_unpack, store, vita
 
 Usage = namedtuple("Usage", "bytes count partial")
 
 
 # each system's scrapes listing indexed by ROM, and each ROM's scrape bytes per (layout, system), for one cache version
-_scrapes = {"version": None, "by_stem": {}, "costs": {}, "sizes": {}}
+_scrapes = {"version": None, "by_stem": {}, "costs": {}, "sizes": {}, "scummvm": None}
 
 
 def _fresh():
     """inventory.version(), after emptying every _scrapes memo when it changed (or there is no cache)."""
     version = inventory.version()
     if version is None or version != _scrapes["version"]:
-        _scrapes.update(version=version, by_stem={}, costs={}, sizes={})
+        _scrapes.update(version=version, by_stem={}, costs={}, sizes={}, scummvm=None)
     return version
 
 
@@ -30,6 +30,17 @@ def _sizes(bucket):
     if sizes is not None and version is not None:
         kept[bucket] = sizes
     return sizes
+
+
+def _scummvm_games():
+    """scummvm_games.load(), kept for the cache version (each load checks storage's tag)."""
+    version = _fresh()
+    entries = _scrapes["scummvm"]
+    if entries is None:
+        entries = scummvm_games.load()
+        if version is not None:
+            _scrapes["scummvm"] = entries
+    return entries
 
 
 def _extras(system, keys, sizes):
@@ -63,7 +74,8 @@ def game_costs(card, system, keys):
     """({key: ROM bytes + scrape bytes} for the keys in the system's size cache, partial). A Vita game's ROM bytes
     include its DLC and newest update, unless those are keys themselves. partial: the system's sizes, or the scrape
     sizes the layout needs, aren't cached yet. Once they are, a key left out isn't in storage: it costs nothing.
-    Spruce's port zips cost nothing: PortMaster installs them, never as files in Roms/PORTS."""
+    Spruce's port zips cost nothing: PortMaster installs them, never as files in Roms/PORTS. A ScummVM game unpacked
+    on the card costs its version's unpacked size (games.json), not its zip's."""
     layout = card.get("layout")
     if portmaster.skip(system, layout):
         return dict.fromkeys(keys, 0), False
@@ -75,6 +87,12 @@ def game_costs(card, system, keys):
     extras = _extras(system, sized, sizes)
     listed = set(sized)
     roms = {k: sizes[k] + sum(sizes[e] for e in extras.get(k, ()) if e not in listed) for k in sized}
+    if bucket == scummvm_games.BUCKET and layout in scummvm_unpack.LAYOUTS:  # unpacked: its version's size, not the zip's
+        entries = _scummvm_games()
+        for k in sized:
+            entry = entries.get(k[len(bucket) + 1:])
+            if isinstance(entry, dict) and isinstance(entry.get("size"), int):
+                roms[k] = entry["size"]
     if layout not in scrape_plan.SCRAPE_LAYOUTS or not keys:
         return roms, partial
     scrapes = _scrapes_by_stem(bucket)
