@@ -34,7 +34,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
-    "exo": ("import PATH|archive PATH|gaps PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/, an eXoWin3x's in windows3x/, an eXoAppleIIGS's in apple2gs/; archive a pack's other files; list what storage lacks"),
+    "exo": ("import|tags PATH|archive PATH|gaps PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/, an eXoWin3x's in windows3x/, an eXoAppleIIGS's in apple2gs/; archive a pack's other files; list what storage lacks; suggest tags and collection picks from the packs' metadata"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
     "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
@@ -49,13 +49,14 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "refresh": ("[--full]", "after changing storage: update the cache, scrape every missing ROM, retitle your collections, make the box art, share and publish your collections"),
     "playlist": ("[DIR]", "create or fix the .m3u playlist of every multi-disc game"),
     "prepare": ("[DIR]", "unzip archives and convert disc images to verified .chd"),
-    "install": ("", "brew install the 7z, unar and chdman that `prepare` needs"),
+    "install": ("", "brew install the 7z, unar, chdman and aria2c that `prepare` and big downloads use"),
     "cache": ("[update [--full]]", "show the storage cache every command reads file lists and sizes from, or update it"),
     "storage": ("clean", "delete macOS's ._ and .DS_Store files from storage"),
     "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST|syncthing-login", "show the effective settings and where each comes from, or change one"),
     "guide": ("", "open the device setup guide (steps to finish a device by hand) in a browser"),
     "doctor": ("", "check the AWS profile, storage access, tools and your data files"),
     "check": ("", "validate cards.json, surprises.json, the device overlay, tags.json and your collections"),
+    "estimate": ("[-l LAYOUT]", "pick systems and see how much space their ROMs, scrapes and BIOS take: everything in storage, or what a layout syncs (read-only)"),
     "completion": ("bash|zsh|fish", "print a shell completion script"),
 }
 
@@ -353,6 +354,20 @@ TOPICS = {
   list. Then it lists the files `archive` would upload (storage lacks them, or holds another size)
   and, for eXoDOS, eXoScummVM, eXoAppleIIGS and eXoWin3x, the game zips missing from the system's
   folder in storage. Writes nothing; exits 0 when nothing is listed, 1 otherwise.
+
+  sync-roms exo tags PATH [PATH ...] [--dry-run] [--yes]
+      suggest tags and collection picks from eXo's metadata
+
+  Reads each pack's LaunchBox XML (eXoDOS's Content/XODOSMetadata.zip, eXoScummVM's
+  Content/XOScummVMMetadata.zip) and matches its games to the zips in storage's dos/ and
+  scummvm/. Each game's series and genres suggest tags through the repo's exo-tags.json (genres
+  only for a game ScreenScraper gave no genre), creating a new tag the first time one is kept; a
+  series also suggests the game for a collection of that name. Tags a game has or turned down
+  aren't suggested, and the eXo values exo-tags.json doesn't list are reported. After the counts,
+  one list of every suggestion, all checked: the checked ones are added and the others turned
+  down (tags.json's declined, and ~/.sync-roms/exo-declined.json for collection picks), so a
+  rerun only suggests what is new. --yes takes every suggestion without the list (without a
+  terminal and --yes it exits 2); --dry-run stops after the counts.
 """,
     "flash": """
   sync-roms flash [--dry-run]                 write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image
@@ -645,8 +660,9 @@ TOPICS = {
     "install": """
   sync-roms install
 
-  brew install the 7z (sevenzip), unar and chdman (rom-tools) that `prepare` needs, and say how to
-  build extract-xiso and iso2zar. `doctor --fix` runs it when one of those three is missing.
+  brew install the 7z (sevenzip), unar, chdman (rom-tools) and aria2c (aria2) that `prepare` and big
+  downloads use, and say how to build extract-xiso and iso2zar. `doctor --fix` runs it when one of
+  those four is missing.
 """,
     "config": """
   sync-roms config show                 the effective bucket, endpoint and profiles, and
@@ -790,6 +806,18 @@ TOPICS = {
   Opens the device setup guide in your browser: the apps to install and the frontend, RetroArch and
   emulator settings to change after a card is synced. Pick a device and layout at the top of the
   page.
+""",
+    "estimate": """
+  sync-roms estimate [-l, --layout ID] [-j, --json]
+
+  Plan a NAS or card size: an interactive list of every system, all on to start, with a live
+  total of the enabled systems. Without --layout that is everything storage holds for them
+  (every ROM file, all scraped data and the BIOS files, ports included); with --layout, the
+  systems the layout syncs as full systems (ROMs, the layout's scrapes and BIOS). Space toggles
+  a system; D dual screen, C disc, R cartridge, H handheld, M arcade, P computers, E engines
+  and 2-8 a generation; B this row's generation and below; A all, N none. Enter prints the
+  summary, Esc quits. Without a terminal or with --json it summarizes every system (--json has
+  "layout": null without --layout). Writes nothing (--dry-run is accepted and changes nothing).
 """,
     "check": """
   sync-roms check [-b, --bucket-keys]

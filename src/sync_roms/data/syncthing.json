@@ -1,6 +1,6 @@
 {
   "note": "Settings that let Syncthing sync RetroArch saves and states between devices: one libretro core per system on every device (so RetroArch's core-named save folders match), RetroArch's save settings, and per-firmware settings. Spruce cards get them from sync; Android gets them from `config apply`. N64, Saturn, Dreamcast and Jaguar keep each device's own core and don't sync between Spruce and Android.",
-  "cores": {"arduboy": "ardens", "atari2600": "stella2014", "atari5200": "a5200", "atari7800": "prosystem", "atarilynx": "handy",
+  "cores": {"arcade": "mame2010", "arduboy": "ardens", "atari2600": "stella2014", "atari5200": "a5200", "atari7800": "prosystem", "atarilynx": "handy",
             "c64": "vice_x64", "channelf": "freechaf", "colecovision": "bluemsx", "fbneo": "fbneo", "fds": "fceumm",
             "gamegear": "genesis_plus_gx", "gb": "gambatte", "gba": "mgba", "gbc": "gambatte", "genesis": "genesis_plus_gx",
             "intellivision": "freeintv", "mame": "mame2003_plus", "mastersystem": "genesis_plus_gx", "msx": "bluemsx", "msx2": "bluemsx",
@@ -11,7 +11,7 @@
             "wonderswan": "mednafen_wswan", "wonderswancolor": "mednafen_wswan"},
   "esde_labels": {"ardens": "Ardens", "handy": "Handy", "bluemsx": "blueMSX", "fbneo": "FinalBurn Neo",
                   "fceumm": "FCEUmm", "genesis_plus_gx": "Genesis Plus GX", "gambatte": "Gambatte", "mgba": "mGBA",
-                  "mednafen_ngp": "Beetle NeoPop", "swanstation": "SwanStation", "snes9x": "Snes9x - Current", "mame2003_plus": "MAME 2003-Plus",
+                  "mednafen_ngp": "Beetle NeoPop", "swanstation": "SwanStation", "snes9x": "Snes9x - Current", "mame2003_plus": "MAME 2003-Plus", "mame2010": "MAME 2010",
                   "stella2014": "Stella 2014", "a5200": "a5200", "prosystem": "ProSystem", "freeintv": "FreeIntv",
                   "o2em": "O2EM", "vecx": "vecx", "freechaf": "FreeChaF", "vice_x64": "VICE x64 Fast",
                   "np2kai": "Neko Project II Kai", "mednafen_vb": "Beetle VB", "mednafen_wswan": "Beetle Cygne", "mednafen_pce_fast": "Beetle PCE FAST",

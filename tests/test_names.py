@@ -37,6 +37,10 @@ class TitleTest(Names):
         self.metadata({"1942.zip": {"name": "1942"}}, system="fbneo")
         self.assertEqual(names.title("fbneo/1942.zip"), "1942")
 
+    def test_arcade_folder_gets_scraped_name(self):
+        self.metadata({"1942.zip": {"name": "1942"}}, system="arcade")
+        self.assertEqual(names.title("arcade/1942.zip"), "1942")
+
     def test_arcade_set_without_metadata_gets_file_name(self):
         self.assertEqual(names.title("fbneo/1941j.zip"), "1941j")
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## [6.2.0](https://github.com/kelsin/sync-roms/compare/v6.1.0...v6.2.0) (2026-12-02)
+
+
+### :video_game: Features
+
+* **arcade:** copy mame and arcade BIOS zips from BIOS/ into the ROM folder ([#801](https://github.com/kelsin/sync-roms/issues/801)) ([cc1f91b](https://github.com/kelsin/sync-roms/commit/cc1f91b22eb82cfb4839395f016e87cbc93c9e96))
+* **arcade:** support MAME 0.139 sets via the mame2010 core and add aria2c to install ([#800](https://github.com/kelsin/sync-roms/issues/800)) ([cfc311f](https://github.com/kelsin/sync-roms/commit/cfc311f27d44d500cd90c5c5b86c47c0926acc39))
+* **estimate:** add a read-only estimate command for sizing storage ([#798](https://github.com/kelsin/sync-roms/issues/798)) ([1835101](https://github.com/kelsin/sync-roms/commit/18351013db8337c91e24972e465f2319a3df1a29))
+* **exo:** suggest tags and collection picks from exo metadata ([#797](https://github.com/kelsin/sync-roms/issues/797)) ([ca07867](https://github.com/kelsin/sync-roms/commit/ca078674d17d3b2bac91b458ab1424064c49a311))
+
 ## [6.1.0](https://github.com/kelsin/sync-roms/compare/v6.0.1...v6.1.0) (2026-12-02)
 
 

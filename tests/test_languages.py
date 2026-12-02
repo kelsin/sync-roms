@@ -54,6 +54,10 @@ class LanguagesTest(unittest.TestCase):
         with mock.patch.object(languages.names, "title", return_value="10-Yard Fight (World, set 1)"):
             self.assertEqual(languages.flag("mame/10yard.zip"), "")
 
+    def test_flag_arcade_folder_uses_scraped_title(self):
+        with mock.patch.object(languages.names, "title", return_value="Armed F (Japan)"):
+            self.assertEqual(languages.flag("arcade/armedf.zip"), "\U0001F1EF\U0001F1F5")
+
     def test_column(self):
         self.assertEqual(languages.column("gba/Mother 3 (Japan).zip"), ("  \U0001F1EF\U0001F1F5", "dim"))
         self.assertEqual(languages.column("gba/VitaShell.vpk"), ("", "dim"))
