@@ -33,6 +33,8 @@ class OptionsTest(unittest.TestCase):
 
     def test_names(self):
         self.assertEqual(dosbox_conf.conf_key("dos/11th Hour, The (1995).zip"), "os/dosbox/conf/11th Hour, The (1995).conf")
+        self.assertEqual(dosbox_conf.conf_key("windows3x/Clue (1996).zip"), "os/dosbox/conf/windows3x/Clue (1996).conf")
+        self.assertEqual(dosbox_conf.conf_key("dos/Clue (1996).zip"), "os/dosbox/conf/Clue (1996).conf")
         self.assertEqual(dosbox_conf.conf_rel("Brix II (1988).zip"), "Brix II (1988).conf")
 
     def test_conf_names_are_the_sorted_card_file_names(self):
@@ -47,6 +49,28 @@ class JobsTest(unittest.TestCase):
                          [("os/dosbox/conf/A (1990).conf", "/c/Roms/DOS/A (1990).conf", 400)])
         self.assertEqual(dosbox_conf.jobs("muos", DOS, ["dos/A (1990).zip"], confs, "/c/x"), [])
         self.assertEqual(dosbox_conf.jobs("spruce", GBA, ["gba/A (1990).zip"], confs, "/c/x"), [])
+
+    def test_windows3x_jobs_use_their_own_folder(self):
+        key = "os/dosbox/conf/windows3x/Clue (1996).conf"
+        confs = {key: 10, "os/dosbox/conf/Clue (1996).conf": 99}
+        self.assertEqual(dosbox_conf.jobs("esde", {"bucket": "windows3x"}, ["windows3x/Clue (1996).zip"], confs, "/c/W"),
+                         [(key, "/c/W/Clue (1996).conf", 10)])
+        self.assertEqual(dosbox_conf.jobs("onion", {"bucket": "windows3x"}, ["windows3x/Clue (1996).zip"], confs, "/c/W"), [])
+
+    def test_conf_beside_its_zip_is_card_only(self):
+        from sync_roms import downloads
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "Clue (1996).zip"), "w").close()
+            self.assertTrue(downloads.card_only(d, "Clue (1996).conf"))
+
+    def test_hidden_confs_stay_in_their_own_system(self):
+        jobs = [("os/dosbox/conf/A.conf", "/c/Roms/DOS/A.conf", 1),
+                ("os/dosbox/conf/sub/B.conf", "/c/Roms/DOS/sub/B.conf", 1),
+                ("os/dosbox/conf/windows3x/X.conf", "/c/Roms/WIN3X/X.conf", 1)]
+        dests = {"dos": "/c/Roms/DOS", "windows3x": "/c/Roms/WIN3X"}
+        self.assertEqual(dosbox_conf.hidden_confs(jobs, dests), {"dos": ["A.conf", "sub/B.conf"], "windows3x": ["X.conf"]})
+        self.assertEqual(dosbox_conf.hidden_confs(jobs, {"dos": "/c/Roms/DOS"}), {"dos": ["A.conf", "sub/B.conf"]})
+        self.assertEqual(dosbox_conf.hidden_confs(jobs, {"windows3x": "/c/Roms/WIN3X"}), {"windows3x": ["X.conf"]})
 
 
 class SpruceInstallTest(unittest.TestCase):

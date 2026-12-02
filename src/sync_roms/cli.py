@@ -34,7 +34,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
-    "exo": ("import|tags PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/; suggest tags and collection picks from the packs' metadata"),
+    "exo": ("import|tags PATH|archive PATH|gaps PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/, an eXoWin3x's in windows3x/, an eXoAppleIIGS's in apple2gs/; archive a pack's other files; list what storage lacks; suggest tags and collection picks from the packs' metadata"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
     "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
@@ -334,6 +334,26 @@ TOPICS = {
   the same text are skipped, so a rerun picks up where an interrupted one stopped. It asks once
   before uploading (--yes answers it; without a terminal and --yes it exits 2), then offers to
   scrape the new games (`scrape dos --all` and `scrape art`). --dry-run stops after the report.
+
+  sync-roms exo archive PATH [--dry-run] [--yes]
+      copy a pack's non-game files into storage's os/exo/<pack>/
+
+  PATH is the folder holding eXo/ and Content/ of one eXoDOS, eXoScummVM, eXoAppleIIGS, eXoWin3x,
+  eXoDREAMM or eXoIF pack. Every file goes to os/exo/<pack>/<its path in the pack> except .bat
+  files, Content/LaunchBox.zip, Content/Dependencies/ and, for the four packs `exo import` takes,
+  the game zips in eXo/<pack>/ (DREAMM's and IF's games are archived). Files storage already has at
+  the same size are skipped, so a rerun resumes. Last it writes os/exo/<pack>/manifest.json (sizes
+  of the files storage holds and of the skipped game zips). It asks once (--yes answers it;
+  without a terminal and --yes it exits 2); --dry-run stops after the report.
+
+  sync-roms exo gaps PATH [-P FILE]
+      list what storage lacks of a pack, and what the pack's torrent lists that the drive lacks
+
+  PATH is as for `archive`. With --torrent FILE (-P, the pack's .torrent), it lists the files the
+  torrent has that the drive lacks or holds at another size, and the drive's files it doesn't
+  list. Then it lists the files `archive` would upload (storage lacks them, or holds another size)
+  and, for eXoDOS, eXoScummVM, eXoAppleIIGS and eXoWin3x, the game zips missing from the system's
+  folder in storage. Writes nothing; exits 0 when nothing is listed, 1 otherwise.
 
   sync-roms exo tags PATH [PATH ...] [--dry-run] [--yes]
       suggest tags and collection picks from eXo's metadata
@@ -1582,9 +1602,9 @@ def sync_card(args):
                 ui.warn(f"{names.title(key)}: this card's ScummVM ({scummvm_compat.release(layout_name)}) can't run it")
             if len(cant) > 5:
                 ui.warn(f"… and {len(cant) - 5} more this card's ScummVM ({scummvm_compat.release(layout_name)}) can't run")
-    # each DOS game's .conf (os/dosbox/conf/) goes beside its zip, where DOSBox Pure reads it
+    # each DOS or Windows 3.x game's .conf (os/dosbox/conf/, windows3x/ inside it) goes beside its zip, where DOSBox Pure reads it
     confs = (inventory.files(dosbox_conf.PREFIX)
-             if layout_name in dosbox_conf.LAYOUTS and any(s["bucket"] == "dos" for s in chosen) else {})
+             if layout_name in dosbox_conf.LAYOUTS and any(s["bucket"] in dosbox_conf.PREFIXES for s in chosen) else {})
     conf_jobs = []
     # ScummVM games are unpacked on these layouts, not copied as zips: [(key, games.json entry, ROM folder)]
     unpack_games_found, no_entry = [], []
@@ -1799,10 +1819,10 @@ def sync_card(args):
                 disc_set = {k for g in m3u.file_groups(available(s)).values() if g[0].lower().endswith(".m3u") for k in g[1:]}
                 if discs := [r for r in scraped["rels"][s["bucket"]] if f"{s['bucket']}/{r}" in disc_set]:
                     hidden[s["bucket"]] = discs
-            if conf_jobs:  # DOS: each game's .conf sits beside its zip, out of the game list
-                dos_dest = next((dest_of(s) for s in chosen if s["bucket"] == "dos"), None)
-                if dos_dest:
-                    hidden.setdefault("dos", []).extend(os.path.relpath(p, dos_dest) for _, p, _ in conf_jobs)
+            if conf_jobs:  # each game's .conf sits beside its zip, out of the game list
+                for bucket, rels in dosbox_conf.hidden_confs(
+                        conf_jobs, {s["bucket"]: dest_of(s) for s in chosen if s["bucket"] in dosbox_conf.PREFIXES}).items():
+                    hidden.setdefault(bucket, []).extend(rels)
         plan = scrape_plan.build_scrape_plan(layout_name, chosen, scraped["data"], scraped["rels"], dest_of, es_dir, present, base,
                                              recheck=recheck, **({"hidden": hidden} if hidden else {}))
         if esde_problem and plan["gamelists"]:

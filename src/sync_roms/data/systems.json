@@ -4063,5 +4063,63 @@
         "dosbox_pure"
       ]
     }
+  },
+  {
+    "name": "Apple IIGS",
+    "short": "Apple IIGS",
+    "company": "Apple",
+    "bucket": "apple2gs",
+    "media": "other",
+    "kind": "computer",
+    "ratio": "4:3",
+    "screenscraper": 217,
+    "folders": {
+      "esde": "apple2gs",
+      "knulli": null,
+      "onion": null,
+      "allium": null,
+      "spruce": null,
+      "muos": null,
+      "emudeck": "apple2gs",
+      "rocknix": null,
+      "nextui": null
+    },
+    "bios": {
+      "files": [],
+      "rom_files": [
+        "apple2gs.zip"
+      ],
+      "note": "MAME is the only Apple IIGS emulator and needs its machine zip in the same folder as the game zips, so it is copied there from BIOS/",
+      "libretro_cores": [
+        "mame"
+      ]
+    }
+  },
+  {
+    "name": "Microsoft Windows 3.x",
+    "short": "Windows 3.x",
+    "company": "Microsoft",
+    "bucket": "windows3x",
+    "media": "other",
+    "kind": "computer",
+    "ratio": "4:3",
+    "screenscraper": 136,
+    "folders": {
+      "esde": "windows3x",
+      "knulli": null,
+      "onion": null,
+      "allium": null,
+      "spruce": null,
+      "muos": null,
+      "emudeck": "windows3x",
+      "rocknix": null,
+      "nextui": null
+    },
+    "bios": {
+      "files": [],
+      "libretro_cores": [
+        "dosbox_pure"
+      ]
+    }
   }
 ]

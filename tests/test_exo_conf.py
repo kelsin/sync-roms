@@ -88,3 +88,23 @@ class EdgeCaseTest(unittest.TestCase):
         for line in ("call ..\\other\\x.bat", "call .\\util\\x.bat"):
             r = self.conv("brixII", f"c:\r\n{line}\r\n")
             self.assertEqual((r.kind, r.text, r.reason), ("skipped", None, line))
+
+
+class PackTest(unittest.TestCase):
+    def test_win3x_mount_and_imgmount(self):
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "exowin3x", "101Dalma.conf")
+        with open(path, newline="", encoding="utf-8") as f:
+            source = f.read()
+        r = exo_conf.convert("101Dalma", source, pack="eXoWin3x")
+        self.assertIn("\r\n", source)
+        self.assertEqual(r.kind, "clean")
+        self.assertNotIn("eXoWin3x", r.text)
+        self.assertNotIn("\n", r.text.replace("\r\n", ""))
+        self.assertIn("c:", r.text)
+        self.assertIn("cd \\101Dalma", r.text)
+        self.assertIn('imgmount d "C:\\101Dalma\\cd\\101_ESCAPE.img" -t iso', r.text)
+
+    def test_default_pack_is_exodos(self):
+        r = exo_conf.convert("brixII", fixture("brixII"))
+        self.assertEqual(r.kind, "clean")
+        self.assertIn("cd \\brixII\r\n", r.text)

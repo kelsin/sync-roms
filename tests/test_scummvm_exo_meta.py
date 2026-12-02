@@ -106,6 +106,34 @@ class FillTest(helpers.StorageDir):
         self.assertEqual(scummvm_exo_meta.fill(self.pack, ["Other (DOS).zip"], False), 0)
         self.assertEqual(list(self.read_json("scrapes/scummvm/metadata.json")), [BRAIN])
 
+APPLE_XML = """<LaunchBox><Game><Title>Bouncin' Ferno II</Title><Notes>A bouncy game.</Notes><Developer>Dev</Developer>
+<Publisher>Pub</Publisher><ReleaseDate>1992-03-04T00:00:00-05:00</ReleaseDate>
+<ApplicationPath>eXo\\eXoAppleIIGS\\!appleiigs\\Bouncin' Ferno II (1992)\\Bouncin' Ferno II (1992).bat</ApplicationPath></Game>
+<Game><Title>Known</Title><ApplicationPath>eXo\\x\\Known (1990).bat</ApplicationPath></Game></LaunchBox>"""
+
+
+class FillAppleTest(helpers.StorageDir):
+    def test_fill_apple2gs(self):
+        inventory.reset()
+        self.addCleanup(inventory.reset)
+        scrape_state.reset()
+        path = os.path.join(self.tmp.name, "apple.zip")
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("xml/all/Apple IIGS.xml", APPLE_XML)
+            z.writestr("Images/Apple IIGS/Box - Front/North America/Bouncin_ Ferno II-01.png", b"box")
+        pack = exo_import.Pack("apple2gs", "", "", path, "apple2gs")
+        ferno, known = "Bouncin' Ferno II (1992).zip", "Known (1990).zip"
+        self.put("scrapes/apple2gs/metadata.json", json.dumps({known: {"name": "From ScreenScraper"}}).encode())
+        kind = exo_import.EXO_META["apple2gs"]
+        n = scummvm_exo_meta.fill(pack, [ferno, known], False, kind.xmls, kind.folders, system="apple2gs")
+        self.assertEqual(n, 1)
+        meta = self.read_json("scrapes/apple2gs/metadata.json")
+        self.assertEqual(meta[known], {"name": "From ScreenScraper"})
+        self.assertEqual(meta[ferno]["name"], "Bouncin' Ferno II")
+        self.assertEqual(meta[ferno]["desc"], "A bouncy game.")
+        with open(os.path.join(self.root, "scrapes/apple2gs/covers/Bouncin' Ferno II (1992).png"), "rb") as f:
+            self.assertEqual(f.read(), b"box")
+
 
 if __name__ == "__main__":
     unittest.main()

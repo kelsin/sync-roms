@@ -1,5 +1,6 @@
 """`exo import`: put an eXoDOS pack's game zips in storage's `dos/` and their converted DOSBox Pure `.conf` files in
-`os/dosbox/conf/`, or an eXoScummVM pack's zips in `scummvm/` and each game's version and id in
+`os/dosbox/conf/`, an eXoWin3x pack's in `windows3x/` and `os/dosbox/conf/windows3x/`, an eXoAppleIIGS pack's zips
+(no configs) in `apple2gs/`, or an eXoScummVM pack's zips in `scummvm/` and each game's version and id in
 `os/scummvm/games.json`. The pack is only read."""
 import os
 import tempfile
@@ -7,11 +8,9 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
-from . import dosbox_conf, drivers, exo_conf, ignore, inventory, runtime, s3, scummvm_detect, scummvm_exo_meta, scummvm_games, scummvm_pick, ui, upload
+from . import dosbox_conf, drivers, exo_conf, ignore, inventory, runtime, s3, scummvm_detect, scummvm_exo_meta, scummvm_games, scummvm_pick, store, ui, upload
 
 BUCKET = "dos"
-GAMES = ("eXo", "eXoDOS")
-METADATA = ("Content", "!DOSmetadata.zip")
 DOS = "eXo/eXoDOS/!dos/"  # each game's folder in the metadata zip
 SCUMMVM_GAMES = ("eXo", "eXoScummVM")
 SCUMMVM_METADATA = ("eXo", "util", "utilSVM.zip")
@@ -20,36 +19,72 @@ SCUMMVM_INDEX = "scummvm.txt"  # in the metadata zip: `name;id;exe` per game
 NO_SCUMMVM = "ScummVM isn't installed: brew install --cask scummvm-app"
 
 
+class PackKind(NamedTuple):
+    kind: str
+    bucket: str  # the storage folder of the zips
+    games_dir: str  # the zips' folder in the pack, under its root
+    metadata: str  # the metadata zip, under the root
+    meta_dir: str  # each game's folder in the metadata zip ("" when it has none)
+    conf_prefix: str | None  # where the converted configs go in storage; None: the pack has no configs
+
+
+PACKS = {
+    "eXoDOS": PackKind("dos", "dos", "eXo/eXoDOS", "Content/!DOSmetadata.zip", DOS, dosbox_conf.PREFIXES["dos"]),
+    "eXoWin3x": PackKind("windows3x", "windows3x", "eXo/eXoWin3x", "Content/!Win3Xmetadata.zip", "eXo/eXoWin3x/!win3x/",
+                         dosbox_conf.PREFIXES["windows3x"]),
+    "eXoAppleIIGS": PackKind("apple2gs", "apple2gs", "eXo/eXoAppleIIGS", "Content/!AppleIIGSmetadata.zip", "", None),
+}
+
+
+class ExoMeta(NamedTuple):
+    images: tuple[str, ...]  # the LaunchBox XML and pictures zip, under the pack's root
+    xmls: tuple[str, ...]  # its LaunchBox XML members
+    folders: tuple[str, ...]  # its picture folders, best first
+
+
+EXO_META = {  # what `scummvm_exo_meta.fill` reads, per pack kind (names as in the real zips)
+    "windows3x": ExoMeta(("Content", "XOWin3xMetadata.zip"), ("xml/Windows 3x.xml",),
+                         ("Images/Windows 3x/Box - Front/", "Images/Windows 3x/Screenshot - Game Title/")),
+    "apple2gs": ExoMeta(("Content", "XOAppleIIGSMetadata.zip"), ("xml/all/Apple IIGS.xml",),
+                        ("Images/Apple IIGS/Box - Front/", "Images/Apple IIGS/Screenshot - Game Title/")),
+}
+
+
 class Pack(NamedTuple):
-    kind: str  # "dos" or "scummvm"
+    kind: str  # "dos", "scummvm", "windows3x" or "apple2gs"
     games: str  # the folder of the game zips
-    metadata: str  # the zip holding each game's !dos folder (dos), or utilSVM.zip with scummvm.txt (scummvm)
-    images: str | None = None  # scummvm: Content/XOScummVMMetadata.zip, when the pack has it
+    metadata: str  # the zip holding each game's !dos folder (dos, windows3x), or utilSVM.zip with scummvm.txt (scummvm)
+    images: str | None = None  # Content/XO<...>Metadata.zip (scummvm, windows3x, apple2gs), when the pack has it
+    bucket: str = BUCKET
+    meta_dir: str = DOS
+    conf_prefix: str | None = dosbox_conf.PREFIX
 
 
 def find_pack(path):
-    """The Pack at an eXoDOS or eXoScummVM root, or a failure naming what isn't there."""
+    """The Pack at an eXoDOS, eXoWin3x, eXoAppleIIGS or eXoScummVM root, or a failure naming what isn't there."""
     root = os.path.abspath(os.path.expanduser(path))
-    games, metadata = os.path.join(root, *GAMES), os.path.join(root, *METADATA)
     svm_games, svm_metadata = os.path.join(root, *SCUMMVM_GAMES), os.path.join(root, *SCUMMVM_METADATA)
-    if not os.path.isdir(games) and os.path.isdir(svm_games) and os.path.isfile(svm_metadata):
+    for name, k in PACKS.items():
+        games, metadata = os.path.join(root, *k.games_dir.split("/")), os.path.join(root, *k.metadata.split("/"))
+        if os.path.isdir(games):
+            if not os.path.isfile(metadata):
+                ui.fail(f"{root} isn't an {name} pack: no {k.metadata}", 2)
+            images = os.path.join(root, *EXO_META[k.kind].images) if k.kind in EXO_META else None
+            return Pack(k.kind, games, metadata, images if images and os.path.isfile(images) else None,
+                        k.bucket, k.meta_dir, k.conf_prefix)
+    if os.path.isdir(svm_games) and os.path.isfile(svm_metadata):
         images = os.path.join(root, *SCUMMVM_IMAGES)
         return Pack("scummvm", svm_games, svm_metadata, images if os.path.isfile(images) else None)
-    if not os.path.isdir(games) and not os.path.isdir(svm_games):
-        ui.fail(f"{root} isn't an eXo pack: no {'/'.join(GAMES)} with {'/'.join(METADATA)} (eXoDOS), nor "
-                f"{'/'.join(SCUMMVM_GAMES)} with {'/'.join(SCUMMVM_METADATA)} (eXoScummVM)", 2)
-    missing = [name for name, ok in (("/".join(GAMES), os.path.isdir(games)), ("/".join(METADATA), os.path.isfile(metadata))) if not ok]
-    if missing:
-        ui.fail(f"{root} isn't an eXoDOS pack: no {' or '.join(missing)}", 2)
-    return Pack("dos", games, metadata)
+    ui.fail(f"{root} isn't an eXo pack: no " + ", nor ".join(f"{k.games_dir} with {k.metadata} ({name})" for name, k in PACKS.items())
+            + f", nor {'/'.join(SCUMMVM_GAMES)} with {'/'.join(SCUMMVM_METADATA)} (eXoScummVM)", 2)
 
 
 def _dos_files(pack):
-    """{short: [file names directly in its !dos folder]}."""
+    """{short: [file names directly in its game folder of the metadata zip]}."""
     folders = {}
     with zipfile.ZipFile(pack.metadata) as z:
         for name in z.namelist():
-            parts = name[len(DOS):].split("/") if name.startswith(DOS) else []
+            parts = name[len(pack.meta_dir):].split("/") if name.startswith(pack.meta_dir) else []
             if len(parts) == 2 and parts[1]:
                 folders.setdefault(parts[0], []).append(parts[1])
     return folders
@@ -57,15 +92,16 @@ def _dos_files(pack):
 
 def pairs(pack):
     """{zip file name: its !dos folder, or None}: a folder holding `<zip stem>.bat` is the zip's. Only the zips at the
-    top of eXo/eXoDOS/ (not eXoDOS's own installed games or folders), and not those in ignored.json."""
+    top of eXo/eXoDOS/ (not eXoDOS's own installed games or folders), and not those in ignored.json. A pack with no
+    configs pairs nothing."""
     by_bat = {}
-    for short, names in sorted(_dos_files(pack).items()):
+    for short, names in sorted(_dos_files(pack).items() if pack.conf_prefix else ()):
         for name in names:
             if name.lower().endswith(".bat"):
                 by_bat.setdefault(name[:-4], short)
     with os.scandir(pack.games) as entries:
         zips = sorted(e.name for e in entries if e.is_file() and e.name.lower().endswith(".zip")
-                      and not ignore.is_ignored(f"{BUCKET}/{e.name}"))
+                      and not ignore.is_ignored(f"{pack.bucket}/{e.name}"))
     return {name: by_bat.get(os.path.splitext(name)[0]) for name in zips}
 
 
@@ -73,21 +109,23 @@ def convert_all(pack, pairs):
     """({conf key: text}, {kind: [(zip name, reason or "")]}) for the "subst", "approximate", "skipped" and "no conf"
     games: each paired zip's dosbox.conf converted."""
     confs, report = {}, {"subst": [], "approximate": [], "skipped": [], "no conf": []}
+    if pack.conf_prefix is None:
+        return confs, {}
     done = 0
     bar = ui.ProgressBar(len(pairs), lambda: done / max(len(pairs), 1), glyph="⚙", unit="configs")
     try:
         with zipfile.ZipFile(pack.metadata) as z:
             names = set(z.namelist())
             for done, (name, short) in enumerate(pairs.items(), 1):
-                member = f"{DOS}{short}/dosbox.conf"
+                member = f"{pack.meta_dir}{short}/dosbox.conf"
                 if short is None or member not in names:
                     report["no conf"].append((name, ""))
                 else:
-                    result = exo_conf.convert(short, z.read(member).decode("latin-1"))
+                    result = exo_conf.convert(short, z.read(member).decode("latin-1"), pack=os.path.basename(pack.games))
                     if result.kind != "clean":
                         report.setdefault(result.kind, []).append((name, result.reason or ""))
                     if result.text is not None:
-                        confs[dosbox_conf.conf_key(f"{BUCKET}/{name}")] = result.text
+                        confs[dosbox_conf.conf_key(f"{pack.bucket}/{name}")] = result.text
                 bar.draw(done)
     finally:
         bar.clear()
@@ -102,10 +140,10 @@ def conf_bytes(text):
 def plan(pack, pairs, confs):
     """The paired zips as upload plans them (new, changed by size, same) and the conf keys whose storage bytes are
     missing or differ. Only the zips of pairs are planned, never the other files under eXo/eXoDOS/."""
-    planned = upload.plan_rom_upload(pack.games, BUCKET, inventory.files(BUCKET + "/"))
+    planned = upload.plan_rom_upload(pack.games, pack.bucket, inventory.files(pack.bucket + "/"))
     zips = {os.path.join(pack.games, name) for name in pairs}  # by local path: the key may be storage's own spelling
     new, changed, same = ([job for job in jobs if job[1] in zips] for jobs in planned)
-    listed = inventory.files(dosbox_conf.PREFIX)
+    listed = inventory.files(pack.conf_prefix) if confs else {}
     stored = sorted(k for k in confs if k in listed)
     with ThreadPoolExecutor(runtime.WORKERS) as ex:  # bytes, not text: a storage folder's text reads turn CRLF into LF
         data = dict(zip(stored, ex.map(s3.get_bytes, stored)))
@@ -193,10 +231,15 @@ def scummvm_zips(pack):
 def _exo_fill(pack, zips):
     """eXo's own metadata and covers for the games ScreenScraper missed (after a scrape)."""
     if not pack.images:
-        print(ui.dim(f"No {'/'.join(SCUMMVM_IMAGES)} in the pack: eXo's own metadata isn't filled in"))
+        names = EXO_META[pack.kind].images if pack.kind in EXO_META else SCUMMVM_IMAGES
+        print(ui.dim(f"No {'/'.join(names)} in the pack: eXo's own metadata isn't filled in"))
         return
     try:
-        count = scummvm_exo_meta.fill(pack, zips, False)
+        if pack.kind in EXO_META:
+            meta = EXO_META[pack.kind]
+            count = scummvm_exo_meta.fill(pack, zips, False, meta.xmls, meta.folders, system=pack.bucket)
+        else:
+            count = scummvm_exo_meta.fill(pack, zips, False)
     except (s3.ERRORS, OSError, ValueError, zipfile.BadZipFile) as e:
         print(ui.yellow(f"⚠️  eXo's metadata wasn't filled in: {e}"))
         return
@@ -283,7 +326,9 @@ def import_command(args):
     pack = find_pack(args.path)
     if pack.kind == "scummvm":
         return scummvm_import(args, pack)
-    print(ui.bold("💾 eXoDOS import") + ui.dim(f"  {os.path.dirname(os.path.dirname(pack.games))} → {s3.location()}/{BUCKET}/"))
+    bucket = pack.bucket
+    system = next(x for x in store.repo_json("systems") if x["bucket"] == bucket)
+    print(ui.bold(f"💾 {os.path.basename(pack.games)} import") + ui.dim(f"  {os.path.dirname(os.path.dirname(pack.games))} → {s3.location()}/{bucket}/"))
     paired = pairs(pack)
     confs, report = convert_all(pack, paired)
     try:
@@ -293,16 +338,20 @@ def import_command(args):
     except s3.ERRORS as e:
         ui.fail(f"{e}", 3)
     new, changed = p["zips_new"], p["zips_changed"]
-    print(f"\n⚙️  Configs converted: {ui.bold(str(len(confs)))} of {len(paired)}"
-          f"  ({len(report['subst'])} with subst, {len(report['approximate'])} approximate,"
-          f" {len(report['skipped'])} skipped, {len(report['no conf'])} with no conf)")
+    if pack.conf_prefix:
+        print(f"\n⚙️  Configs converted: {ui.bold(str(len(confs)))} of {len(paired)}"
+              f"  ({len(report['subst'])} with subst, {len(report['approximate'])} approximate,"
+              f" {len(report['skipped'])} skipped, {len(report['no conf'])} with no conf)")
+    else:
+        print()
     for kind in [k for k in report if k != "subst"]:  # an unknown kind is listed too
         ui.print_head(report[kind], 20, lambda r, k=kind: f"{k}: {r[0]}" + (f"  {ui.dim(r[1])}" if r[1] else ""), indent=5,
                       paint=ui.yellow if kind == "skipped" else str)
     print(f"💿 New zips: {ui.bold(str(len(new)))} ({ui.human_size(sum(f[2] for f in new))})")
     print(f"♻️  Different size, would overwrite: {ui.bold(str(len(changed)))} ({ui.human_size(sum(f[2] for f in changed))})")
     print(f"⚡ Already there: {len(p['zips_same'])}")
-    print(f"📝 Configs to write: {ui.bold(str(len(p['confs'])))}")
+    if pack.conf_prefix:
+        print(f"📝 Configs to write: {ui.bold(str(len(p['confs'])))}")
     ui.print_head(changed, 10, lambda f: f"overwrite {f[0]} {ui.dim(ui.human_size(f[2]))}", indent=5, paint=ui.yellow)
     if not new + changed + p["confs"]:
         print(ui.green("Nothing to upload ✨"))
@@ -316,8 +365,8 @@ def import_command(args):
         ui.fail(f"{e}", 3)
     if not drivers.can_write():
         ui.fail(f"Storage ({s3.location()}) can't be written", 3)
-    question = (f"☁️  Upload {len(new + changed)} zip(s) to {s3.location()}/{BUCKET}/ and {len(p['confs'])} config(s) to "
-                f"{dosbox_conf.PREFIX}" + (f", overwriting {len(changed)} zip(s)" if changed else "") + "?")
+    question = (f"☁️  Upload {len(new + changed)} zip(s) to {s3.location()}/{bucket}/"
+                + (f" and {len(p['confs'])} config(s) to {pack.conf_prefix}" if pack.conf_prefix else "") + (f", overwriting {len(changed)} zip(s)" if changed else "") + "?")
     if ui.ASSUME_YES:
         print(f"{question} (--yes)")
     else:
@@ -336,6 +385,8 @@ def import_command(args):
             jobs.append((key, path, len(data)))
         failed = upload.run_uploads(jobs)
     print(ui.green("\n🎉 Done!") if not failed else ui.red(f"\n⚠️  Done with {failed} failure(s)"))
-    if new + changed and ui.confirm("Scrape the new DOS games now? It looks each one up on ScreenScraper, which takes hours for a whole pack", default=True):
-        upload.scrape_uploaded(BUCKET)
+    if new + changed and ui.confirm(f"Scrape the new {store.short_name(system)} games now? It looks each one up on ScreenScraper, which takes hours for a whole pack", default=True):
+        upload.scrape_uploaded(bucket)
+        if pack.kind in EXO_META:
+            _exo_fill(pack, [e[0].rsplit("/", 1)[-1] for e in new + changed])
     return 1 if failed else 0
