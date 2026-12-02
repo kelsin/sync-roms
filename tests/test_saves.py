@@ -394,14 +394,14 @@ class PlanApplyTest(unittest.TestCase):
             files = {"G.srm": "a", "G.state": "b", "G.state.png": "c"}
             for n, c in files.items():
                 helpers.touch(os.path.join(src, n), c)
-            stash = {"dir": src, "system": "gba", "game": "G", "core": "mGBA",
-                     "files": [{"name": n, "kind": saves.classify(n)[1]} for n in files]}
+            stash = {"dir": src, "system": "gba", "game": "G",
+                     "files": [{"rel": n, "kind": saves.classify(n)[1], "core": "mGBA"} for n in files]}
             card = os.path.join(b, "card")
             sd = os.path.join(card, "Saves/CurrentProfile/saves/mGBA")
             td = os.path.join(card, "Saves/CurrentProfile/states/mGBA")
             helpers.touch(os.path.join(sd, "G.srm"), "a")
             helpers.touch(os.path.join(td, "G.state"), "zzz")
-            plan = saves.plan_apply(stash, card, "onion", LAYOUTS["onion"], SYSTEMS[0], "mGBA")
+            plan = saves.plan_apply(stash, card, "onion", LAYOUTS["onion"], SYSTEMS[0], None)
             self.assertEqual(plan, [
                 (os.path.join(src, "G.srm"), os.path.join(sd, "G.srm"), "same"),
                 (os.path.join(src, "G.state"), os.path.join(td, "G.state"), "differs"),
@@ -529,13 +529,24 @@ class CommandTest(helpers.Cmd):
         helpers.touch(os.path.join(base, "Saves/CurrentProfile/saves/mGBA/Other.srm"), "other")
         return base
 
-    def stash(self, core="gpSP", game="Game", system="gba", card="SHARE", layout="onion", files=None):
-        tmp = os.path.join(self.cards_dir.name, "src", system, game)
+    def put_stash(self, system, game, card, layout, files, now=None):
+        """Seed storage with the card's stash of the game: files are (stash.json file entry, data)."""
+        tmp = os.path.join(self.cards_dir.name, "src", card, system, game)
         entries = []
-        for name, data in (files or {f"{game}.srm": "save", f"{game}.state.auto": "state"}).items():
-            helpers.touch(os.path.join(tmp, name), data)
-            entries.append({"path": os.path.join(tmp, name), "name": name, "kind": saves.classify(name)[1]})
-        return saves.write_stash(card, layout, system, game, core, entries)
+        for i, (entry, data) in enumerate(files):
+            path = os.path.join(tmp, str(i))
+            helpers.touch(path, data)
+            entries.append({**entry, "path": path})
+        return save_store.write("tester", system, game, card, layout, entries,
+                                now or datetime.datetime(2026, 12, 1, 10, 0, 0))
+
+    def stash(self, core="gpSP", game="Game", system="gba", card="SHARE", layout="onion", files=None, now=None):
+        """Seed storage with a RetroArch stash of the files ({name: data}), each with the core (None: none)."""
+        files = files or {f"{game}.srm": "save", f"{game}.state.auto": "state"}
+        return self.put_stash(system, game, card, layout,
+                              [({"emulator": "retroarch", "rel": n, "kind": saves.classify(os.path.basename(n))[1],
+                                 **({"core": core} if core is not None else {})}, data) for n, data in files.items()],
+                              now)
 
 
 class NamingTest(unittest.TestCase):
@@ -854,17 +865,73 @@ class StashCommandTest(CommandTest):
 
 
 class ApplyCommandTest(CommandTest):
-    def pickles_stash(self, rel, data, card="MU"):
-        tmp = os.path.join(self.cards_dir.name, "src", rel)
-        entries = []
-        for name, kind in (("Game.srm", "save"), ("slot_1.state", "state"), ("states.ini", "state")):
-            helpers.touch(os.path.join(tmp, name), f"{data}-{name}")
-            entries.append({"path": os.path.join(tmp, name), "name": name, "kind": kind, "core": "mGBA", "rel": rel})
-        return saves.write_stash(card, "muos", "gba", "Game", "mGBA", entries)
+    def pickles_stash(self, rels, card="MU"):
+        """Seed storage with a Pickles stash of Game from each ROM dir in rels ({ROM dir: data}); names that repeat
+        get their core and ROM dir in front, as `saves stash` gives them."""
+        files = []
+        for rel, data in rels.items():
+            for name, kind in (("Game.srm", "save"), ("slot_1.state", "state"), ("states.ini", "state")):
+                stored = f"mGBA/{rel}/{name}" if len(rels) > 1 else name
+                files.append(({"emulator": "pickles", "rel": stored, "kind": kind, "core": "mGBA", "pickles_rel": rel},
+                              f"{data}-{name}"))
+        return self.put_stash("gba", "Game", card, "muos", files)
+
+    def test_apply_rows_from_storage_per_card(self):
+        self.stash(game="MM2", card="POCKETNOVA", files={"MM2.srm": "nova"})
+        self.stash(game="MM2", card="RGCUBE", files={"MM2.srm": "cube"}, now=datetime.datetime(2026, 12, 1, 11))
+        base = self.card("NEW", "knulli")
+        self.lists([True, True], [True, False])
+        code, out, err = self.run_cmd("saves", "apply", base)
+        self.assertEqual(code, 0, err)
+        _, labels, kw = self.calls[0]
+        self.assertEqual(labels, ["MM2", "MM2"])
+        self.assertEqual([kw["extras"][i][2][0] for i in (0, 1)], ["  from RGCUBE", "  from POCKETNOVA"])
+        self.assertEqual(len(self.calls), 2)
+        self.assertIn("one stash per game", out)
+        self.assertEqual(self.read_file(base, "saves/gba/MM2.srm"), "cube")
+
+    def test_apply_columns_no_note(self):
+        self.stash()
+        base = self.card("NEW", "knulli")
+        self.lists(None)
+        code, _, err = self.run_cmd("saves", "apply", base)
+        self.assertEqual(code, 0, err)
+        kw = self.calls[0][2]
+        self.assertEqual([c.id for c in kw["columns"]],
+                         ["name", "system", "year", "from", "stashed", "kinds", "emulator", "found"])
+        self.assertEqual([c.header for c in kw["columns"]][3:], ["From", "Stashed", "Saves", "Emulator", "On card"])
+        self.assertEqual(kw["extras"][0][-2], ("  gpSP", "cyan"))
+
+    def test_apply_sorted_by_name(self):
+        for name in ("Zelda", "alpha", "Mario"):
+            self.stash(game=name, files={f"{name}.srm": "s"})
+        base = self.card("NEW", "knulli")
+        self.lists(None)
+        self.run_cmd("saves", "apply", base)
+        _, labels, kw = self.calls[0]
+        self.assertEqual(labels, ["alpha", "Mario", "Zelda"])
+        self.assertIs(kw["sort"], saves.NAME_SORT)
+
+    def test_apply_reads_the_user_flag(self):
+        self.stash()
+        base = self.card("NEW", "knulli")
+        code, out, _ = self.run_cmd("saves", "apply", base, "--user", "bob")
+        self.assertEqual(code, 0)
+        self.assertIn("No stashed saves for the systems NEW syncs (in saves/bob/)", out)
+
+    def test_unreadable_stash_skipped(self):
+        self.stash()
+        base = self.card("NEW", "knulli")
+        self.lists([True])
+        with mock.patch.object(save_store, "fetch", side_effect=OSError("share gone")):
+            code, out, err = self.run_cmd("saves", "apply", base)
+        self.assertEqual(code, 1)
+        self.assertIn("Couldn't read the stash of Game from SHARE: share gone", err)
+        self.assertFalse(os.path.exists(os.path.join(base, "saves")))
 
     def test_apply_on_a_muos_card(self):
         self.muos_catalog()
-        self.pickles_stash("GBA/Hacks", "x")
+        self.pickles_stash({"GBA/Hacks": "x"})
         self.stash()  # a RetroArch stash never goes onto a muOS card
         new = self.card("MU2", "muos")
         helpers.touch(os.path.join(new, "MUOS/pickles/state/mGBA/GBA/Hacks/Game/states.ini"), "other")
@@ -883,19 +950,18 @@ class ApplyCommandTest(CommandTest):
 
     def test_same_stem_in_sibling_rom_dirs_stays_apart(self):
         self.muos_catalog()
-        for rel, data in (("GBA", "orig"), ("GBA/Hacks", "hack")):
-            self.pickles_stash(rel, data)
+        self.pickles_stash({"GBA": "orig", "GBA/Hacks": "hack"})
         new = self.card("MU2", "muos")
         self.lists(lambda labels: [True] * len(labels))
         code, out, err = self.run_cmd("saves", "apply", new)
         self.assertEqual(code, 0, err)
-        self.assertNotIn("one stash per game", out)
+        self.assertEqual(self.calls[0][1], ["Game · GBA, GBA/Hacks"])
         pk = os.path.join(new, "MUOS", "pickles")
         for rel, data in (("GBA", "orig"), ("GBA/Hacks", "hack")):
             self.assertEqual(self.read_file(pk, "sram/mGBA", rel, "Game.srm"), f"{data}-Game.srm")
             self.assertEqual(self.read_file(pk, "state/mGBA", rel, "Game/slot_1.state"), f"{data}-slot_1.state")
             self.assertEqual(self.read_file(pk, "state/mGBA", rel, "Game/states.ini"), f"{data}-states.ini")
-        self.assertIn("Applied 6 file(s) of 2 game(s) to MU2", out)
+        self.assertIn("Applied 6 file(s) of 1 game(s) to MU2", out)
 
     def test_retroarch_flag_warned_on_muos(self):
         self.muos_catalog()
@@ -905,28 +971,12 @@ class ApplyCommandTest(CommandTest):
         self.assertIn("--retroarch is ignored on muOS cards", err)
 
     def test_muos_stash_never_goes_onto_a_retroarch_card(self):
-        tmp = os.path.join(self.cards_dir.name, "src", "slot_1.state")
-        helpers.touch(tmp, "slot")
-        saves.write_stash("MU", "muos", "gba", "Game", "mGBA",
-                          [{"path": tmp, "name": "slot_1.state", "kind": "state", "core": "mGBA", "rel": "gba"}])
+        self.pickles_stash({"gba": "slot"})
         base = self.card("NEW", "knulli")
         self.lists(lambda labels: self.fail(f"offered {labels}"))
         code, out, _ = self.run_cmd("saves", "apply", base)
         self.assertEqual(code, 0)
         self.assertIn("No stashed saves", out)
-
-    def test_apply_shows_the_label(self):
-        folder = self.stash()
-        path = os.path.join(folder, "stash.json")
-        with open(path) as f:
-            data = json.load(f)
-        with open(path, "w") as f:
-            json.dump(dict(data, note="boss"), f)
-        base = self.onion_card()
-        self.lists(None)
-        code, _, err = self.run_cmd("saves", "apply", base)
-        self.assertEqual(code, 0, err)
-        self.assertEqual(self.calls[0][2]["extras"][0][-1], ("  boss", "dim"))
 
     def nextui_card(self, rom="Game.gba", folder="Game Boy Advance (GBA)"):
         base = self.card("NX", "nextui")
@@ -1007,17 +1057,20 @@ class ApplyCommandTest(CommandTest):
         self.assertIn("--retroarch", err)
         self.assertFalse(os.path.lexists(os.path.join(base, "Emulation/saves/retroarch/states")))
 
-    def test_missing_stash_file_skipped(self):
-        d = self.stash()
-        os.remove(os.path.join(d, "Game.state.auto"))
-        base = self.card("NEW", "knulli")
-        helpers.touch(os.path.join(base, "roms/gba/Game.zip"), "r")
+    def test_two_cores_of_one_name_go_to_their_cores(self):
+        self.put_stash("gba", "Game", "SHARE", "onion",
+                       [({"emulator": "retroarch", "rel": "gpSP/Game.srm", "kind": "save", "core": "gpSP"}, "gp"),
+                        ({"emulator": "retroarch", "rel": "mGBA/Game.srm", "kind": "save", "core": "mGBA"}, "mg"),
+                        ({"emulator": "retroarch", "rel": "Game.state.auto.png", "kind": "thumbnail", "core": "gpSP"},
+                         "png")])
+        base = self.card("TWO", "onion")
         self.lists([True])
         code, out, err = self.run_cmd("saves", "apply", base)
         self.assertEqual(code, 0, err)
-        self.assertIn("Game.state.auto", err)
-        self.assertEqual(self.read_file(base, "saves/gba/Game.srm"), "save")
-        self.assertFalse(os.path.exists(os.path.join(base, "saves/gba/Game.state.auto")))
+        self.assertEqual(self.calls[0][2]["extras"][0][-2], ("  gpSP, mGBA", "cyan"))
+        self.assertEqual(self.read_file(base, "Saves/CurrentProfile/saves/gpSP/Game.srm"), "gp")
+        self.assertEqual(self.read_file(base, "Saves/CurrentProfile/saves/mGBA/Game.srm"), "mg")
+        self.assertEqual(self.read_file(base, "Saves/CurrentProfile/states/gpSP/Game.state.auto.png"), "png")
 
     def test_onto_knulli(self):
         self.stash()
@@ -1030,9 +1083,9 @@ class ApplyCommandTest(CommandTest):
         self.assertEqual(labels, ["Game"])
         shown = [t for t, _ in kw["extras"][0]]
         self.assertEqual(shown[:3], ["  Game Boy Advance", "  —", "  from SHARE"])
-        self.assertEqual(shown[4:], ["  1 save · 1 state", "  gpSP", "  ", "  "])
+        self.assertEqual(shown[4:], ["  1 save · 1 state", "  gpSP", "  "])
         self.assertEqual([c.id for c in kw["columns"]],
-                         ["name", "system", "year", "from", "stashed", "kinds", "core", "found", "note"])
+                         ["name", "system", "year", "from", "stashed", "kinds", "emulator", "found"])
         self.assertEqual(kw["sort_value"](0, "stashed"), shown[3].strip())
         self.assertRegex(kw["sort_value"](0, "stashed"), r"^\d{4}-\d\d-\d\d \d\d:\d\d$")
         self.assertEqual(self.read_file(base, "saves/gba/Game.srm"), "save")
@@ -1053,7 +1106,6 @@ class ApplyCommandTest(CommandTest):
         self.assertIn("skipped 1 file", out)
         [stash] = self.stored().values()
         self.assertEqual(sorted(f["rel"] for f in stash["files"]), ["Game.srm", "Game.state"])
-        self.stash(core=None, card="RX", layout="rocknix", files={"Game.srm": "save", "Game.state": "state"})
         new = self.card("RX2", "rocknix")
         self.lists([True])
         code, out, err = self.run_cmd("saves", "apply", new)
@@ -1072,7 +1124,6 @@ class ApplyCommandTest(CommandTest):
         self.assertEqual(code, 0, err)
         self.assertIn("Stashed 2 file(s) of 1 game(s)", out)
         self.assertEqual(len(self.stored()), 1)
-        self.stash(card="SP", layout="spruce")
         new = self.card("SP2", "spruce")
         self.lists([True])
         code, out, err = self.run_cmd("saves", "apply", new)
@@ -1086,7 +1137,7 @@ class ApplyCommandTest(CommandTest):
         self.lists([True])
         code, out, err = self.run_cmd("saves", "apply", base)
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.calls[0][2]["extras"][0][-2], ("  not on card", "red"))
+        self.assertEqual(self.calls[0][2]["extras"][0][-1], ("  not on card", "red"))
         self.assertEqual(self.read_file(base, "RetroArch/states/gpSP/Game.state.auto"), "state")
         self.assertEqual(self.read_file(base, "RetroArch/saves/gpSP/Game.srm"), "save")
 
@@ -1174,12 +1225,8 @@ class ApplyCommandTest(CommandTest):
         self.assertEqual(self.read_file(base, "saves/ngpc/Pocket.srm"), "save")
 
     def test_two_stashes_of_one_game_reopens(self):
-        import datetime
         self.stash()
-        tmp = os.path.join(self.cards_dir.name, "src2", "Game.srm")
-        helpers.touch(tmp, "newer")
-        saves.write_stash("OTHER", "onion", "gba", "Game", "gpSP", [{"path": tmp, "name": "Game.srm", "kind": "save"}],
-                          now=datetime.datetime.now() + datetime.timedelta(minutes=5))
+        self.stash(card="OTHER", files={"Game.srm": "newer"}, now=datetime.datetime(2026, 12, 1, 10, 5))
         base = self.card("NEW", "knulli")
         self.lists([True, True], [True, False])
         code, out, err = self.run_cmd("saves", "apply", base)
@@ -1433,6 +1480,101 @@ class AndroidCommandTest(CommandTest):
         self.assertIn(f"Couldn't copy {self.REMOTE} to the device: no space left", err)
         self.assertIn("1 file(s) not copied to POCKETNOVA", err)
         self.session.close.assert_called_once()
+
+    def gci(self):
+        with open(os.path.join(FIXTURES, "dolphin", GCI), "rb") as f:
+            return f.read()
+
+    def dolphin_stash(self):
+        self.put_stash("gc", "F-Zero GX (USA)", "OTHER", "esde",
+                       [({"emulator": "dolphin", "rel": f"GC/EUR/Card A/{GCI}", "kind": "save", "ids": ["GFZE"]},
+                         self.gci())])
+        return os.path.join(self.base, "emulators", "dolphin")
+
+    def test_apply_emulator_to_own_folder(self):
+        dolphin = self.dolphin_stash()
+        self.session.emulators = {"dolphin": dolphin}
+        self.lists([True])
+        code, out, err = self.run_cmd("saves", "apply", "POCKETNOVA")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls[0][2]["extras"][0][-2], ("  Dolphin", "cyan"))
+        self.assertEqual(self.calls[0][2]["locked"], [False])
+        dst = os.path.join(dolphin, "GC", "USA", "Card A", GCI)
+        with open(dst, "rb") as f:
+            self.assertEqual(f.read(), self.gci())
+        self.assertFalse(os.path.exists(os.path.join(dolphin, "GC", "EUR")))
+        self.session.push.assert_called_once_with([dst])
+        self.assertIn("Applied 1 file(s) of 1 game(s) to POCKETNOVA", out)
+
+    def test_apply_never_crosses_emulators(self):
+        self.put_stash("nds", "Puyo", "OTHER", "esde",
+                       [({"emulator": "retroarch", "rel": "Puyo.srm", "kind": "save", "core": "melonDS"}, "ra"),
+                        ({"emulator": "watermelonds", "rel": "Puyo.sav", "kind": "save"}, "wm")])
+        melon = os.path.join(self.base, "emulators", "watermelonds")
+        os.makedirs(melon)
+        self.session.emulators = {"watermelonds": melon}
+        self.lists([True])
+        code, out, err = self.run_cmd("saves", "apply", "POCKETNOVA")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls[0][2]["extras"][0][-2], ("  melonDS, WatermelonDS", "cyan"))
+        self.assertEqual(self.read_file(melon, "Puyo.sav"), "wm")
+        self.assertEqual(self.read_file(self.base, "RetroArch/saves/melonDS/Puyo.srm"), "ra")
+        on_card = [n for _, _, ns in os.walk(os.path.join(self.base, "RetroArch")) for n in ns]
+        self.assertEqual(on_card, ["Puyo.srm"])
+
+    def test_apply_skips_an_emulator_not_set_up(self):
+        self.put_stash("nds", "Puyo", "OTHER", "esde",
+                       [({"emulator": "retroarch", "rel": "Puyo.srm", "kind": "save", "core": "melonDS"}, "ra"),
+                        ({"emulator": "watermelonds", "rel": "Puyo.sav", "kind": "save"}, "wm")])
+        self.lists([True])
+        code, out, err = self.run_cmd("saves", "apply", "POCKETNOVA")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls[0][2]["locked"], [False])
+        self.assertIn("Skipped the WatermelonDS files of Puyo: WatermelonDS not set up on POCKETNOVA", err)
+        self.assertEqual(self.read_file(self.base, "RetroArch/saves/melonDS/Puyo.srm"), "ra")
+        self.assertFalse(os.path.exists(os.path.join(self.base, "emulators")))
+
+    def test_apply_locked_when_emulator_missing(self):
+        self.dolphin_stash()
+        self.lists(None)
+        code, out, err = self.run_cmd("saves", "apply", "POCKETNOVA")
+        self.assertEqual(code, 0, err)
+        kw = self.calls[0][2]
+        self.assertEqual(kw["locked"], [True])
+        self.assertEqual(kw["locked_note"], ["Dolphin not set up on POCKETNOVA"])
+
+    def test_apply_locked_on_a_mounted_card(self):
+        self.dolphin_stash()
+        base = self.card("PHONE", "esde")
+        self.lists(None)
+        code, _, err = self.run_cmd("saves", "apply", base)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls[0][2]["locked_note"], ["Dolphin not set up on PHONE"])
+
+    def test_apply_waits_for_each_emulator(self):
+        self.session.emulators = {"dolphin": self.dolphin_stash()}
+        self.gambatte_stash()
+        self.lists(ALL_ON)
+        code, out, err = self.run_cmd("saves", "apply", "POCKETNOVA")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(sorted(c.args for c in self.wait.call_args_list),
+                         [("SER", "com.retroarch"), ("SER", "org.dolphinemu.dolphinemu")])
+        self.assertEqual(self.order, ["wait", "wait", "push"])
+
+    def test_apply_differs_asks(self):
+        self.put_stash("nds", "Puyo", "OTHER", "esde", [({"emulator": "watermelonds", "rel": "Puyo.sav",
+                                                           "kind": "save"}, "wm")])
+        melon = os.path.join(self.base, "emulators", "watermelonds")
+        helpers.touch(os.path.join(melon, "Puyo.sav"), "old")
+        self.session.emulators = {"watermelonds": melon}
+        self.lists([True])
+        with mock.patch.object(ui, "confirm", return_value=False) as confirm:
+            code, out, err = self.run_cmd("saves", "apply", "POCKETNOVA")
+        self.assertEqual(code, 0, err)
+        confirm.assert_called_once()
+        self.assertIn("/storage/1234-ABCD/NDS/Puyo.sav", out)
+        self.assertEqual(self.read_file(melon, "Puyo.sav"), "old")
+        self.session.push.assert_not_called()
 
     def test_session_closed_on_error(self):
         self.gambatte_stash()

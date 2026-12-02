@@ -1,3 +1,4 @@
+import datetime
 import os
 import sys
 import tempfile
@@ -9,7 +10,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import muos_saves, store, ui  # noqa: E402
+from sync_roms import muos_saves, save_store, store, ui  # noqa: E402
 
 LAYOUT = store.repo_json("layouts")["muos"]
 SYSTEMS = [{"bucket": "gba", "folders": {"muos": "gba"}},
@@ -96,15 +97,15 @@ class PlanApplyTest(unittest.TestCase):
         files = {"Game.srm": "a", "slot_1.state": "b", "states.ini": "c"}
         for n, c in files.items():
             helpers.touch(os.path.join(self.src, n), c)
-        self.stash = {"dir": self.src, "system": "snes", "game": "Game", "core": "snes9x",
-                      "files": [{"name": n, "kind": "save" if n.endswith(".srm") else "state", "rel": "snes/Hacks",
-                                 "core": "snes9x"} for n in files]}
+        self.stash = {"dir": self.src, "system": "snes", "game": "Game",
+                      "files": [{"rel": n, "kind": "save" if n.endswith(".srm") else "state",
+                                 "pickles_rel": "snes/Hacks", "core": "snes9x"} for n in files]}
 
     def pk(self, *a):
         return os.path.join(self.card, "MUOS", "pickles", *a)
 
     def test_plan_apply_writes_the_same_relative_paths(self):
-        plan = muos_saves.plan_apply(self.stash, self.card, LAYOUT, SYSTEMS[1], "snes9x")
+        plan = muos_saves.plan_apply(self.stash, self.card, LAYOUT)
         self.assertEqual(plan, [
             (os.path.join(self.src, "Game.srm"), self.pk("sram/snes9x/snes/Hacks/Game.srm"), "new"),
             (os.path.join(self.src, "slot_1.state"), self.pk("state/snes9x/snes/Hacks/Game/slot_1.state"), "new"),
@@ -113,14 +114,40 @@ class PlanApplyTest(unittest.TestCase):
     def test_plan_apply_marks_a_differing_file_as_differs(self):
         helpers.touch(self.pk("sram/snes9x/snes/Hacks/Game.srm"), "a")
         helpers.touch(self.pk("state/snes9x/snes/Hacks/Game/slot_1.state"), "zzz")
-        plan = muos_saves.plan_apply(self.stash, self.card, LAYOUT, SYSTEMS[1], "snes9x")
+        plan = muos_saves.plan_apply(self.stash, self.card, LAYOUT)
         self.assertEqual([s for _, _, s in plan], ["same", "differs", "new"])
 
     def test_plan_apply_without_a_rom_dir(self):
-        stash = dict(self.stash, files=[dict(f, rel="") for f in self.stash["files"]])
-        plan = muos_saves.plan_apply(stash, self.card, LAYOUT, SYSTEMS[1], "snes9x")
+        stash = dict(self.stash, files=[dict(f, pickles_rel="") for f in self.stash["files"]])
+        plan = muos_saves.plan_apply(stash, self.card, LAYOUT)
         self.assertEqual([d for _, d, _ in plan][:2], [self.pk("sram/snes9x/Game.srm"),
                                                        self.pk("state/snes9x/Game/slot_1.state")])
+
+
+class StoragePlanApplyTest(helpers.StorageDir):
+    def test_pickles_stash_from_storage_goes_to_its_paths(self):
+        src = os.path.join(self.tmp.name, "src")
+        entries = []
+        for rel, name, kind in (("GBA", "Game.srm", "save"), ("GBA/Hacks", "Game.srm", "save"),
+                                ("GBA/Hacks", "slot_1.state", "state")):
+            path = os.path.join(src, rel, name)
+            helpers.touch(path, f"{rel}-{name}")
+            entries.append({"path": path, "emulator": "pickles", "rel": f"mGBA/{rel}/{name}", "kind": kind,
+                            "core": "mGBA", "pickles_rel": rel})
+        save_store.write("tester", "gba", "Game", "MU", "muos", entries, datetime.datetime(2026, 12, 1, 10))
+        [stash] = save_store.stashes("tester")
+        local = save_store.fetch(stash)
+        card = os.path.join(self.tmp.name, "card")
+        plan = muos_saves.plan_apply(dict(stash, dir=os.path.join(local, "pickles")), card, LAYOUT)
+        pk = os.path.join(card, "MUOS", "pickles")
+        self.assertEqual([(os.path.relpath(d, pk), s) for _, d, s in plan],
+                         [("sram/mGBA/GBA/Game.srm", "new"), ("sram/mGBA/GBA/Hacks/Game.srm", "new"),
+                          ("state/mGBA/GBA/Hacks/Game/slot_1.state", "new")])
+        got = []
+        for src_path, _, _ in plan:
+            with open(src_path) as f:
+                got.append(f.read())
+        self.assertEqual(got, ["GBA-Game.srm", "GBA/Hacks-Game.srm", "GBA/Hacks-slot_1.state"])
 
 
 if __name__ == "__main__":

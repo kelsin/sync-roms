@@ -104,12 +104,14 @@ def running(serial, pkg):
 
 
 def wait_closed(serial, pkg):
+    """Wait while the app (RetroArch, or an emulator of EMULATORS by its package) is open on the device."""
+    name = next((m.NAME for m in EMULATORS.values() if m.PACKAGE == pkg), "RetroArch")
     while running(serial, pkg):
         if ui.ASSUME_YES or not ui.has_terminal():
-            ui.fail(f"RetroArch is open on {model(serial)}: save in-game, close it, then run again", 1)
-        print("RetroArch is open on the device: save in-game, then close RetroArch on the device.")
+            ui.fail(f"{name} is open on {model(serial)}: save in-game, close it, then run again", 1)
+        print(f"{name} is open on the device: save in-game, then close {name} on the device.")
         if not ui.confirm("Closed it? (Enter checks again)", default=True):
-            print(ui.yellow("↩️  Stopped: RetroArch is still open"))
+            print(ui.yellow(f"↩️  Stopped: {name} is still open"))
             raise SystemExit(0)
 
 
@@ -343,6 +345,7 @@ def _pull_emulators(serial, volume, installed, base):
         root = mod.root(volume)
         if mod.PACKAGE not in installed or not adb.is_dir(serial, root):
             continue
+        wait_closed(serial, mod.PACKAGE)  # never read a folder the emulator is writing
         local = os.path.join(base, "emulators", eid)
         for sub in mod.PULL:
             remote = f"{root}/{sub}" if sub else root
