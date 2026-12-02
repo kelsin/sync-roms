@@ -34,7 +34,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
-    "exo": ("import PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/"),
+    "exo": ("import PATH|archive PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
     "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
@@ -333,6 +333,17 @@ TOPICS = {
   the same text are skipped, so a rerun picks up where an interrupted one stopped. It asks once
   before uploading (--yes answers it; without a terminal and --yes it exits 2), then offers to
   scrape the new games (`scrape dos --all` and `scrape art`). --dry-run stops after the report.
+
+  sync-roms exo archive PATH [--dry-run] [--yes]
+      copy a pack's non-game files into storage's os/exo/<pack>/
+
+  PATH is the folder holding eXo/ and Content/ of one eXoDOS, eXoScummVM, eXoAppleIIGS, eXoWin3x,
+  eXoDREAMM or eXoIF pack. Every file goes to os/exo/<pack>/<its path in the pack> except .bat
+  files, Content/LaunchBox.zip, Content/Dependencies/ and, for the four packs `exo import` takes,
+  the game zips in eXo/<pack>/ (DREAMM's and IF's games are archived). Files storage already has at
+  the same size are skipped, so a rerun resumes. Last it writes os/exo/<pack>/manifest.json (sizes
+  of the files storage holds and of the skipped game zips). It asks once (--yes answers it;
+  without a terminal and --yes it exits 2); --dry-run stops after the report.
 """,
     "flash": """
   sync-roms flash [--dry-run]                 write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image

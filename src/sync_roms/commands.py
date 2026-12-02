@@ -1637,6 +1637,11 @@ def exo_import_cmd(args):
     return exo_import.import_command(args)
 
 
+def exo_archive_cmd(args):
+    from . import exo_archive
+    return exo_archive.archive_command(args)
+
+
 def saves_stash(args):
     from . import saves
     return saves.stash_command(args)
@@ -1980,6 +1985,7 @@ def build_parser():
     exo = sub.add_parser("exo", add_help=False, allow_abbrev=False)
     esub = exo.add_subparsers(dest="action", required=True)
     p = esub.add_parser("import", allow_abbrev=False); common(p, card=False); p.add_argument("path", metavar="PATH"); p.set_defaults(fn=exo_import_cmd)
+    p = esub.add_parser("archive", allow_abbrev=False); common(p, card=False); p.add_argument("path", metavar="PATH"); p.set_defaults(fn=exo_archive_cmd)
 
     p = sub.add_parser("flash", add_help=False, allow_abbrev=False); common(p, card=False); p.set_defaults(fn=flash_cmd)
     p = sub.add_parser("format", add_help=False, allow_abbrev=False); common(p, card=False); p.set_defaults(fn=format_cmd)
