@@ -121,6 +121,19 @@ class Art(DataDir):
             json.dump({**FAVS, "art": 5}, f)
         self.assertNotIn("art", collections.load_collections()[0])
 
+    def test_esde_main_round_trips_and_is_only_stored_when_true(self):
+        collections.save_collection({"id": "favs", "esde_main": True, **FAVS})
+        self.assertIs(collections.load_collections()[0]["esde_main"], True)
+        self.assertEqual(list(self.read("collections/favs.json")), ["name", "esde_main", "games"])
+        self.assertIs(self.read("collections/favs.json")["esde_main"], True)
+        collections.save_collection({"id": "favs", "esde_main": False, **FAVS})
+        self.assertNotIn("esde_main", self.read("collections/favs.json"))
+        self.assertNotIn("esde_main", collections.load_collections()[0])
+        for bad in ("yes", 1):
+            with open(os.path.join(collections.collections_dir(), "favs.json"), "w") as f:
+                json.dump({**FAVS, "esde_main": bad}, f)
+            self.assertNotIn("esde_main", collections.load_collections()[0])
+
 
 class Check(DataDir):
     def test_collection_files_are_checked(self):

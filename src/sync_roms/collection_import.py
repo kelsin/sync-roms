@@ -6,7 +6,7 @@ from . import collections, store, ui
 
 
 def read(path):
-    """The collection in an exported file as {"name", "description"?, "art"?, "games"}, its games cleaned as
+    """The collection in an exported file as {"name", "description"?, "art"?, "esde_main"? (only when true), "games"}, its games cleaned as
     `load_collections` cleans them. Raises ValueError for a file that can't be read or isn't a collection."""
     try:
         with open(path, encoding="utf-8") as f:
@@ -24,6 +24,8 @@ def read(path):
     for key in ("description", "art"):
         if isinstance(data.get(key), str) and data[key]:
             out[key] = data[key]
+    if data.get("esde_main") is True:
+        out["esde_main"] = True
     out["games"] = games
     return out
 
