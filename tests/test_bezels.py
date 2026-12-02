@@ -4,8 +4,8 @@ from unittest import mock
 
 from sync_roms import bezels, inventory
 
-LISTING = {"os/android/bezels/magicx-zero40/": 0, "os/android/bezels/magicx-zero40/retroarch/gb.cfg": 86,
-           "os/android/bezels/magicx-zero40/.DS_Store": 6, "os/android/bezels/magicx-zero40-pro/x.png": 1}
+LISTING = {"os/bezels/magicx-zero40/": 0, "os/bezels/magicx-zero40/retroarch/gb.cfg": 86,
+           "os/bezels/magicx-zero40/.DS_Store": 6, "os/bezels/magicx-zero40-pro/x.png": 1}
 
 
 class Bezels(unittest.TestCase):
@@ -15,14 +15,14 @@ class Bezels(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def test_files_only_the_device(self):
-        self.assertEqual(set(bezels.files("magicx-zero40")), {"os/android/bezels/magicx-zero40/retroarch/gb.cfg"})
+        self.assertEqual(set(bezels.files("magicx-zero40")), {"os/bezels/magicx-zero40/retroarch/gb.cfg"})
 
     def test_devices(self):
         self.assertEqual(bezels.devices(), ["magicx-zero40", "magicx-zero40-pro"])
 
     def test_jobs_target_bezels_folder(self):
         jobs = bezels.jobs("magicx-zero40", "/card")
-        self.assertEqual(jobs, [("os/android/bezels/magicx-zero40/retroarch/gb.cfg", "/card/Bezels/retroarch/gb.cfg", 86)])
+        self.assertEqual(jobs, [("os/bezels/magicx-zero40/retroarch/gb.cfg", "/card/Bezels/retroarch/gb.cfg", 86)])
 
     def test_no_device(self):
         self.assertEqual(bezels.files(None), {})

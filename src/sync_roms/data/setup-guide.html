@@ -536,12 +536,10 @@ const PLATFORMS = { android: "Android", windows: "Windows", steamos: "SteamOS", 
   `play_store` is true unless devices.json has `"play_store": false` (no Google Play);
   `bezels` is true for devices that have bezels in storage (the `bezels-data` block `sync-roms guide` fills in).
   Items:  { title, when?, body?: HTML or (ctx) => HTML, settings?: [[menu path, value, note?], ...] }
-  Emulators (in the "emulators" section): { system, emulator, when?, install: HTML, settings?: [...], proxy?: true }
-  (`proxy` marks the ones RAOfflineProxy supports.)
+  Emulators (in the "emulators" section): { system, emulator, when?, settings?: [...], proxy?: true }
+  (`proxy` marks the ones RAOfflineProxy supports; only those with settings are shown there, the rest feed the hotkey and RAOfflineProxy sections.)
   Write menu paths with " > " between levels.
 */
-const OBTAINIUM = name => `<b>Obtainium</b>: install <b>${name}</b>.`;
-const PLAY_STORE = name => `<b>Google Play Store</b>: install <b>${name}</b> (paid; sign in with the account that bought it).`;
 // Systems that run in RetroArch cores.
 const RETROARCH_SYSTEMS = ["nes", "snes", "gb", "gbc", "gba", "genesis", "mastersystem", "gamegear", "segacd", "sega32x",
   "tg16", "atari2600", "atarilynx", "mame", "neogeo", "fbneo", "3do"];
@@ -590,10 +588,6 @@ const RA_CORES = [
   { core: "sameduck", name: "Mega Duck / Cougar Boy (SameDuck)", systems: ["megaduck"] },
   { core: "dosbox_pure", name: "DOS (DOSBox-Pure)", systems: ["dos"] },
 ];
-// Notes for the RetroArch rows sync-roms writes: Android (esde, not windows-pc) through `config apply`, spruce through sync.
-const APPLY_NOTE = "Set by sync-roms config apply.";
-const SYNCTHING_NOTE = "Set by sync-roms config apply while the syncthing setting is on.";
-const SYNC_NOTE = "Set by sync.";
 const RA_ROWS = {
   hardcore: "off",
   hardcoreNote: "RAOfflineProxy only does casual achievements.",
@@ -771,7 +765,7 @@ function hotkeyLayout(ctx) {
 }
 const HOTKEY_LAYOUT = {
   esde: {
-    auto: `Run <code class="copy">sync-roms config apply &lt;card&gt;</code> with the device connected over adb: it sets RetroArch's hotkeys.`,
+    auto: `Nothing: <code>sync-roms config apply</code> sets RetroArch's hotkeys.`,
     steps: [], differs: {}, extras: ["Select is Android's Back key."],
     windows: { steps: RETROARCH_STEPS, differs: {}, extras: [] },
   },
@@ -864,6 +858,7 @@ const SECTIONS = [
             <li>Put the card in the Mac and run <code class="copy">sync-roms flash</code>. When storage has images of more than one firmware, pick <b>Knulli or BaseOS</b>.</li>
             <li>Pick this device, then the image: storage's <code>os/knulli/knulli-*.img.gz</code> and <code>os/baseos/baseos-*.img.zip</code>, the ones whose name matches the device first (marked <b>✓ matches</b>), newest first.</li>
             <li>Pick the SD card and type its disk id (like <code>disk4</code>) to confirm. Flash writes the image and ejects the card.</li>
+            <li>Boot the device once with the card, so Knulli makes <code>system/knulli.conf</code>. Then sync the card: sync only fills that file in once it exists.</li>
           </ol>`,
       },
       {
@@ -909,14 +904,7 @@ const SECTIONS = [
         body: `
           <ol>
             <li>Keep the card in the computer. Run <code class="copy">sync-roms sync</code> for this card and pick the <code>onion</code> layout.</li>
-            <li>Sync writes <code>Roms/</code> (with <code>Imgs/</code> and <code>miyoogamelist.xml</code>), <code>BIOS/</code>, and the card's Onion extras:
-              <ul>
-                <li><b>Surprise app</b>: the newest <code>os/onion/Surprise-v*.zip</code> as <code>App/Surprise/</code> (and its icon), plus <code>Roms/surprise.json</code> listing the card's picks. Only when Surprise is on for the card (the default for <code>onion</code>) and the card has picks.</li>
-                <li><b>Themes</b>: everything under <code>os/onion/Themes/</code> into the card's <code>Themes/</code>.</li>
-                <li><b>PICO-8</b> (when the card has it): the binaries under <code>RApp/PICO-8/bin/</code>.</li>
-              </ul>
-            </li>
-            <li>Re-run sync whenever the picks change; it only adds what is missing and updates the Surprise app once per new zip.</li>
+            <li>Re-run sync whenever the picks change.</li>
           </ol>`,
       },
       {
@@ -940,34 +928,24 @@ const SECTIONS = [
   {
     id: "install",
     title: "Install the apps",
-    lede: "The card's <code>APKs/</code> folder has everything needed to get going.",
+    lede: "<code>sync-roms config apply</code> installs the first apps over Wireless debugging; Obtainium installs the rest.",
     when: { platform: ["android"] },
     items: [
       {
-        title: "Over Wireless debugging",
-        body: `<p><code class="copy">sync-roms config apply</code> installs the card's APKs over Wireless debugging (all but those that don't fit the device); the steps below are the way by hand.</p>`,
-      },
-      {
-        title: "Install ES-DE and Obtainium",
+        title: "Install from the card",
         body: ctx => `
           <ol>
-            <li>Open the device's built-in <b>Files</b> app and go to the SD card's <code>APKs/</code> folder.</li>
-            <li>Tap each APK below. The first time, Android asks to allow installs from Files: tap <b>Settings</b>, turn on <b>Allow from this source</b>, then go back.
-              <ul>
-                <li><b>ES-DE</b>: <code>es-de-*.apk</code></li>
-                <li><b>Obtainium</b>: <code>obtainium-*.apk</code></li>
-                ${ctx.play_store ? "" : "<li><b>MiXplorer</b>: <code>mixplorer-*.apk</code> (this device has no Google Play)</li>"}
-              </ul>
-            </li>
+            <li>With the device on the same WiFi as the computer, run <code class="copy">sync-roms config apply</code>. It walks through turning on Wireless debugging and pairing.</li>
+            <li>It installs <b>ES-DE</b> and <b>Obtainium</b>${ctx.play_store ? "" : " and <b>MiXplorer</b> (this device has no Google Play)"}, then sends the Obtainium app list: confirm the import in Obtainium.</li>
+            <li>It then waits for <b>RAOfflineProxy</b>, <b>ARMSX2</b> and <b>Syncthing-Fork</b>: install them in Obtainium while it waits (next step), or press <b>s</b> to skip one. A skipped app is set up on the next run.</li>
           </ol>`,
       },
       {
         title: "Install emulators with Obtainium",
         body: `
           <ol>
-            <li>Open <b>Obtainium</b> and go to <span class="path">${path("Import/Export > Obtainium Import")}</span>.</li>
-            <li>Pick <code>obtainium-apps.json</code> from the card's <code>APKs/</code> folder, or skip this and let <code>sync-roms config apply</code> send the list while the device is connected.</li>
-            <li>In <b>Apps</b>, tap each wanted emulator, then <b>Install</b>. The first install asks to allow installs from Obtainium: turn on <b>Allow from this source</b>.</li>
+            <li>In Obtainium's <b>Apps</b>, tap each wanted app (RetroArch, Syncthing-Fork, RAOfflineProxy and the emulators), then <b>Install</b>.</li>
+            <li>The first install asks to allow installs from Obtainium: turn on <b>Allow from this source</b>.</li>
           </ol>`,
       },
       {
@@ -1005,6 +983,77 @@ const SECTIONS = [
     ],
   },
   {
+    id: "emulators",
+    title: "Standalone emulators",
+    lede: "The settings I set by hand in the emulators this device uses. Set them before the next step, so <code>sync-roms config apply</code> can write the rest.",
+    when: { platform: ["android"] },
+    items: [
+      { system: "Most older systems", emulator: "RetroArch", when: { systems: RETROARCH_SYSTEMS }, proxy: true },
+      { system: "PlayStation", emulator: "DuckStation", when: { systems: ["psx"] } },
+      {
+        system: "PSP", emulator: "PPSSPP Gold", when: { systems: ["psp"] }, proxy: true,
+        settings: [
+          ["Settings > System > Memory Stick folder", "the SD card's root", "PPSSPP keeps its saves, states and settings in PSP/ there, so they stay on the card. config apply reminds you while it isn't set and writes the RetroAchievements settings once it is."],
+        ],
+      },
+      { system: "Nintendo 64", emulator: "M64Plus FZ Pro", when: { systems: ["n64"] } },
+      {
+        system: "Dreamcast, Naomi, Atomiswave", emulator: "Flycast", when: { systems: ["dreamcast", "naomi", "atomiswave"] }, proxy: true,
+      },
+      { system: "Dreamcast", emulator: "Redream", when: { tier: ["psp-n64-dc"] } },
+      { system: "Saturn", emulator: "Yaba Sanshiro 2 Pro", when: { systems: ["saturn"] } },
+      {
+        system: "GameCube, Wii", emulator: "Dolphin", when: { systems: ["gc", "wii"] }, proxy: true,
+      },
+      {
+        system: "PlayStation 2", emulator: "ARMSX2", when: { systems: ["ps2"] }, proxy: true,
+        settings: [
+          ["Setup > Data folder", "Custom → the SD card's PS2 folder", "Copy an existing memcards folder there first, but not a file card named mcd001.ps2 (slot 1 stays the folder card sync-roms made); slot 2 (mcd002.ps2) is a normal file card and syncs whole, the newest copy winning. config apply shares PS2/memcards over Syncthing, reminds you while the folder isn't set and writes the RetroAchievements settings once it is."],
+        ],
+      },
+      { system: "Switch", emulator: "Eden", when: { systems: ["switch"] } },
+      { system: "PS Vita", emulator: "Vita3K", when: { systems: ["psvita"] } },
+      {
+        system: "Nintendo 3DS", emulator: "Azahar", when: { systems: ["3ds", "n3ds"], dualscreen: [true] },
+        settings: [
+          ["User folder", "the SD card's 3DS folder", "Azahar keeps its saves, states and settings there, so they stay on the card."],
+        ],
+      },
+      {
+        system: "Nintendo DS", emulator: "WatermelonDS", when: { systems: ["nds"], dualscreen: [true] }, proxy: true,
+        settings: [
+          ["Data folder", "the SD card's NDS folder", "WatermelonDS keeps its saves, states and settings there, so they stay on the card."],
+          ["Settings > RetroAchievements > Login with RetroAchievements", "log in with your RetroAchievements account"],
+          ["Settings > RetroAchievements > Enable RetroAchievements", "on"],
+          ["Settings > RetroAchievements > Hardcore mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
+          ["Settings > RetroAchievements > Offline achievements provider", "RAOfflineProxy", "Instead of the built-in one."],
+        ],
+      },
+      { system: "Nintendo DS", emulator: "SeedlessDS", when: { systems: ["nds"], device: ["magicx-zero40"] } },
+    ],
+  },
+  {
+    id: "apply",
+    title: "Apply the settings",
+    lede: "Once the apps are installed and set up, <code>sync-roms config apply</code> writes the rest.",
+    when: { platform: ["android"] },
+    items: [
+      {
+        title: "Run config apply again",
+        body: ctx => {
+          const open = ["RetroArch", ...["Flycast", "Dolphin"].filter(n => ctx.emus.some(e => e.emulator === n))];
+          const names = open.length > 1 ? `${open.slice(0, -1).join(", ")} and ${open[open.length - 1]}` : open[0];
+          return `
+          <ol>
+            <li>Open ${esc(names)} once each, then close ${open.length > 1 ? "them" : "it"}: ${open.length > 1 ? "they make their" : "it makes its"} settings files on the first start.</li>
+            <li>With them closed, run <code class="copy">sync-roms config apply</code> again. It sets RetroArch, ES-DE's emulators, the standalone emulators' RetroAchievements and, with Syncthing on, Syncthing-Fork. When it asks, export Syncthing-Fork's settings: <span class="path">${path("Settings > Import and Export > Export")}</span>, without a backup password.</li>
+            <li>Run it again after installing or updating an emulator.</li>
+          </ol>`;
+        },
+      },
+    ],
+  },
+  {
     id: "bezels",
     title: "Bezels",
     lede: "Bezels sync puts on the card for this device.",
@@ -1021,29 +1070,10 @@ const SECTIONS = [
           </ol>`,
       },
       {
-        title: "DraStic",
-        body: `
-          <ol>
-            <li>Copy <code>Bezels/drastic/*.png</code> into DraStic's <code>backgrounds/</code> folder, inside the folder DraStic keeps its data in.</li>
-            <li>In a game, open <span class="path">${path("Menu > Edit Screens and Virtual Pad")}</span>, pick the portrait layout and choose <b>Set background image</b>.</li>
-            <li>Place the two screens above and below the image's divider, then save.</li>
-          </ol>`,
+        title: "SeedlessDS",
+        body: `<p>SeedlessDS (1.0.3) has no setting for a background image yet, so the picture in <code>Bezels/seedlessds/</code> waits until it does.</p>`,
       },
     ],
-  },
-  {
-    id: "esde",
-    title: "ES-DE settings",
-    lede: "What I change in ES-DE's main menu.",
-    when: { layout: ["esde", "emudeck"] },
-    items: [],
-  },
-  {
-    id: "knulli",
-    title: "Knulli settings",
-    lede: "What I change in Knulli's main menu.",
-    when: { layout: ["knulli"] },
-    items: [],
   },
   {
     id: "hotkeys",
@@ -1095,27 +1125,23 @@ const SECTIONS = [
     id: "retroarch",
     title: "RetroArch settings",
     lede: "Shared settings for the cores I use; some apply only on one platform or layout.",
-    when: { layout: ["esde", "onion", "allium"], systems: RETROARCH_SYSTEMS },
+    when: { layout: ["esde", "onion", "allium"], platform: ["windows", "linux"], systems: RETROARCH_SYSTEMS },
     items: [
       {
         title: "Saving",
         body: `<p class="path">${path("RetroArch menu > Settings > Saving")}</p>`,
-        settingsFn: ctx => {
-          const android = ctx.platform === "android";
-          return [
-            ["Settings > Saving > Sort Saves into Folders by Core Name", "on"],
-            ["Settings > Saving > Sort Save States into Folders by Core Name", "on"],
-            ["Settings > Saving > Sort Saves into Folders by Content Directory", "off"],
-            ["Settings > Saving > Sort Save States into Folders by Content Directory", "off"],
-            ["Settings > Saving > Write Saves to Content Directory", "off"],
-            ["Settings > Saving > Write Save States to Content Directory", "off"],
-            ["Settings > Saving > Auto Save State", "on"],
-            ["Settings > Saving > Auto Load State", "on"],
-          ].map(([p, v]) => android ? [p, v, SYNCTHING_NOTE] : [p, v]).concat([
-            ["Settings > Saving > Increment Save State Index Automatically", "on"],
-            ["Settings > Saving > Maximum Auto-Increment Save States to Keep", "10"],
-          ].map(([p, v]) => android ? [p, v, APPLY_NOTE] : [p, v]));
-        },
+        settings: [
+          ["Settings > Saving > Sort Saves into Folders by Core Name", "on"],
+          ["Settings > Saving > Sort Save States into Folders by Core Name", "on"],
+          ["Settings > Saving > Sort Saves into Folders by Content Directory", "off"],
+          ["Settings > Saving > Sort Save States into Folders by Content Directory", "off"],
+          ["Settings > Saving > Write Saves to Content Directory", "off"],
+          ["Settings > Saving > Write Save States to Content Directory", "off"],
+          ["Settings > Saving > Auto Save State", "on"],
+          ["Settings > Saving > Auto Load State", "on"],
+          ["Settings > Saving > Increment Save State Index Automatically", "on"],
+          ["Settings > Saving > Maximum Auto-Increment Save States to Keep", "10"],
+        ],
       },
     ],
   },
@@ -1123,37 +1149,18 @@ const SECTIONS = [
     id: "retroachievements",
     title: "RetroAchievements",
     lede: "Where I log in to RetroAchievements. Use my own account; never write the password here.",
+    when: { platform: ["windows"] },
     items: [
       {
-        title: "Knulli",
-        when: { layout: ["knulli"] },
-        body: `
-          <p class="path">${path("Start > Game Settings > RetroAchievement Settings")}</p>
-          <p>Sync writes the login, mode and Web API key into the card's <code>system/knulli.conf</code> from your settings (<code>sync-roms config set ra_username …</code>, <code>ra_password</code>, <code>ra_mode</code>, <code>ra_api_key</code>); nothing to enter here once they are set and Knulli has made the file (it does on first boot). For the API key, use the <b>full</b> Web API key from retroachievements.org Settings > Keys (the shortened one doesn't work). The key is optional but needed for the achievements summary menu.</p>`,
-        settings: [
-          ["Game Settings > RetroAchievement Settings > Unlock Sound", "on"],
-          ["Game Settings > RetroAchievement Settings > Automatic Screenshot", "on"],
-          ["Game Settings > RetroAchievement Settings > Hardcore Mode", RA_ROWS.hardcore],
-        ],
-      },
-      {
         title: "RetroArch",
-        when: { layout: ["esde", "emudeck"] },
-        body: `<p>Log in once in RetroArch; the cores share it. Other emulators have their own login (see each one under Standalone emulators).</p>`,
-        settingsFn: ctx => {
-          const android = ctx.platform === "android";
-          return [
-            ["Settings > Achievements > Achievements", "on", android ? "Set by sync-roms config apply from ra_mode." : undefined],
-            ["Settings > Achievements > Username", "my RetroAchievements username", android ? "Set by sync-roms config apply from ra_username." : undefined],
-            ["Settings > Achievements > Password", "my RetroAchievements password", android ? "Set by sync-roms config apply from ra_password; RetroArch stores a token once it logs in." : "Only used to log in once; RetroArch stores a token."],
-            ["Settings > Achievements > Hardcore Mode", RA_ROWS.hardcore, android ? "Set by sync-roms config apply from ra_mode. " + RA_ROWS.hardcoreNote : RA_ROWS.hardcoreNote],
-          ];
-        },
-      },
-      {
-        title: "Onion and Allium",
-        when: { layout: ["onion", "allium"] },
-        body: `<p>Nothing set up yet.</p>`,
+        when: { platform: ["windows"] },
+        body: `<p>Log in once in RetroArch; the cores share it. Other emulators have their own login.</p>`,
+        settings: [
+          ["Settings > Achievements > Achievements", "on"],
+          ["Settings > Achievements > Username", "my RetroAchievements username"],
+          ["Settings > Achievements > Password", "my RetroAchievements password", "Only used to log in once; RetroArch stores a token."],
+          ["Settings > Achievements > Hardcore Mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
+        ],
       },
     ],
   },
@@ -1168,7 +1175,7 @@ const SECTIONS = [
         when: { layout: ["spruce"] },
         body: `
           <ol>
-            <li>Sync the card. Sync sets each system's RetroArch core to the one Android and EmuDeck use, RetroArch's save settings and auto save/load, turns Syncthing on (WiFi devices), and adds the WiFi networks in settings.json's <code>wifi_networks</code> and, with <code>syncthing_server</code> in settings.json, the server and the saves and states folders to the device's Syncthing config. Without <code>syncthing_server</code>, add the server and the two folders (at <code>/mnt/SDCARD/Saves/saves</code> and <code>/mnt/SDCARD/Saves/states</code>, modTimeWindowS 2) in the device UI by hand.</li>
+            <li>Sync the card. Without <code>syncthing_server</code> in settings.json, add the server and the two folders (at <code>/mnt/SDCARD/Saves/saves</code> and <code>/mnt/SDCARD/Saves/states</code>, modTimeWindowS 2) in the device UI by hand.</li>
             <li>On the device: turn WiFi on, and check that <span class="path">${path("Settings > Additional Settings > Date/Time > Sync Time via Network")}</span> is On (the default).</li>
             <li>Server UI: accept the new device, and on its <b>Sharing</b> tab tick <code class="copy">ra-saves</code> and <code class="copy">ra-states</code>. Save.</li>
           </ol>
@@ -1179,10 +1186,7 @@ const SECTIONS = [
         when: { platform: ["android"] },
         body: ctx => `
           <ol>
-            <li>Install <b>Syncthing-Fork</b> from F-Droid (the original Android app is discontinued) and open it once.</li>
-            <li>Syncthing-Fork: <b>Settings &gt; Import and Export &gt; Export</b>, without a backup password. <code>config apply</code> reads its API key from the export, which also holds the device's keys.</li>
-            ${ctx.systems.includes("ps2") ? `<li>Server UI, once: create a folder for the PS2 memory cards (for example <code class="copy">ps2-memcards</code>) with simple file versioning keeping 5, and put its id in <code>syncthing_server.folders.ps2</code> in settings.json.</li>` : ""}
-            <li>With RetroArch closed and the device on Wireless debugging, run <code class="copy">sync-roms config apply</code>. It sets RetroArch's save and state folders and save settings, turns Cloud Sync off, and sets each system's ES-DE emulator to its core in "RetroArch cores" (it asks before restarting ES-DE; declining skips the ES-DE part). It also gives Syncthing-Fork All files access and exempts it from battery optimization, and with <code>syncthing_server</code> in settings.json adds the server and its two folders (at RetroArch's save and state folders)${ctx.systems.includes("ps2") ? ", plus the PS2 memory card folder (<code>PS2/memcards</code>) when <code>syncthing_server.folders.ps2</code> is set" : ""}.</li>
+            ${ctx.systems.includes("ps2") ? `<li>Server UI, once: create a folder for the PS2 memory cards (for example <code class="copy">ps2-memcards</code>) with simple file versioning keeping 5, put its id in <code>syncthing_server.folders.ps2</code> in settings.json, and run <code class="copy">sync-roms config apply</code> again.</li>` : ""}
             <li>Server UI: accept the new device, and on its <b>Sharing</b> tab tick <code class="copy">ra-saves</code> and <code class="copy">ra-states</code>${ctx.systems.includes("ps2") ? " (and the PS2 memory card folder)" : ""}. Save.</li>
             <li>Syncthing-Fork: set its run conditions (Settings &gt; Run conditions) so it runs when switching devices.</li>
           </ol>`,
@@ -1195,7 +1199,7 @@ const SECTIONS = [
             <li>On the device, install uv and sync-roms: <code class="copy">curl -LsSf https://astral.sh/uv/install.sh | sh</code>, then <code class="copy">uv tool install git+https://github.com/kelsin/sync-roms</code>.</li>
             <li>On the Mac, run <code class="copy">sync-roms config push USER@HOST</code>. It needs SSH access to the device, copies settings.json (without the storage settings: the device keeps its own) and the collections, and lists what it changes. Settings and collections are made on the Mac only, so run it again after changing them.</li>
             <li>On the device, run <code class="copy">sync-roms</code>. The first run asks for storage, sets up the card (layout <code>emudeck</code>) and syncs.</li>
-            <li>With RetroArch closed, run <code class="copy">sync-roms config apply FOLDER</code> on the device, always giving FOLDER, the folder that holds <code>Emulation/</code> (<code class="copy">sync-roms config apply ~</code> when <code>Emulation/</code> is in the home folder). It sets RetroArch's save settings, auto save/load and RetroAchievements, numbered save-state slots (10 kept) and netplay off the public lobby and relay on the default port, the XMB menu at a 1.0 scale with Menu Swap OK and Cancel Buttons off, turns Cloud Sync off, and sets each system's ES-DE emulator to its core in "RetroArch cores" (it asks before changing ES-DE while it is open). With <code>syncthing_server</code> in settings.json it uses the Syncthing already installed (or, when there is none, installs the official one as a systemd user service) and adds the server and the <code class="copy">ra-saves</code> and <code class="copy">ra-states</code> folders (at RetroArch's save and state folders). It warns when EmuDeck's Cloud Saves are on or a RetroArch core override sets its own save or state folder.</li>
+            <li>With RetroArch closed, run <code class="copy">sync-roms config apply FOLDER</code> on the device, always giving FOLDER, the folder that holds <code>Emulation/</code> (<code class="copy">sync-roms config apply ~</code> when <code>Emulation/</code> is in the home folder). It asks before changing ES-DE while it is open, and warns when EmuDeck's Cloud Saves are on or a RetroArch core override sets its own save or state folder.</li>
             <li>Server UI: accept the new device, and on its <b>Sharing</b> tab tick <code class="copy">ra-saves</code> and <code class="copy">ra-states</code>. Save.</li>
             <li>After an EmuDeck update or reset, run <code class="copy">sync-roms config apply FOLDER</code> again, with the same FOLDER.</li>
           </ol>`,
@@ -1324,14 +1328,14 @@ const SECTIONS = [
           ${ctx.platform === "windows" ? `<p class="note">The host must accept incoming TCP and UDP 55435 (UDP is what the LAN list finds): allow RetroArch through Windows Firewall on private networks.</p>` : ""}
           ${ctx.platform === "android" ? `<p class="note">ES-DE has no netplay option: launch the game from ES-DE, then use RetroArch's menu. The Play Store RetroArch gets its cores from Google Play, so their versions can lag the other devices'; the APK from retroarch.com downloads the same cores as the others.</p>` : ""}`,
         settingsFn: ctx => {
-          const set = ctx.platform === "android" ? APPLY_NOTE : ctx.layout === "spruce" ? SYNC_NOTE : "";
-          const note = (...parts) => parts.filter(Boolean).join(" ");
-          return [
-            ["Settings > User > Username", "a name per device", "Shown in the host list."],
-            ["Settings > Network > Publicly Announce Netplay", "off", note("On by default: it lists the game in the internet lobby.", set)],
-            ["Settings > Network > Use Relay Server", "off", note(set)],
-            ["Settings > Network > Netplay TCP Port", "55435", note("The default; the same on both.", set)],
-          ];
+          const rows = [["Settings > User > Username", "a name per device", "Shown in the host list."]];
+          // config apply (Android, SteamOS) and sync (spruce) set the network rows.
+          if (ctx.platform === "android" || ctx.platform === "steamos" || ctx.layout === "spruce") return rows;
+          return rows.concat([
+            ["Settings > Network > Publicly Announce Netplay", "off", "On by default: it lists the game in the internet lobby."],
+            ["Settings > Network > Use Relay Server", "off"],
+            ["Settings > Network > Netplay TCP Port", "55435", "The default; the same on both."],
+          ]);
         },
       },
       {
@@ -1463,84 +1467,6 @@ const SECTIONS = [
     ],
   },
   {
-    id: "emulators",
-    title: "Standalone emulators",
-    lede: "Every emulator this device needs for the systems it supports: where each comes from and how I set it up.",
-    when: { platform: ["android"] },
-    items: [
-      {
-        system: "Most older systems", emulator: "RetroArch", when: { systems: RETROARCH_SYSTEMS }, proxy: true,
-        install: OBTAINIUM("RetroArch (AArch64)"),
-        settings: [
-          ["Settings > User > Accounts > RetroAchievements > Username", "your RetroAchievements username"],
-          ["Settings > User > Accounts > RetroAchievements > Password", "your RetroAchievements password"],
-          ["Settings > Achievements > Achievements", "on"],
-          ["Settings > Achievements > Hardcore Mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
-        ],
-      },
-      { system: "PlayStation", emulator: "DuckStation", when: { systems: ["psx"] }, install: OBTAINIUM("DuckStation") },
-      {
-        system: "PSP", emulator: "PPSSPP Gold", when: { systems: ["psp"] }, proxy: true,
-        install: PLAY_STORE("PPSSPP Gold"),
-        settings: [
-          ["Settings > System > Memory Stick folder", "the SD card's root", "PPSSPP keeps its saves, states and settings in PSP/ there, so they stay on the card."],
-          ["Settings > Tools > RetroAchievements", "log in with your RetroAchievements username and password"],
-          ["Settings > Tools > RetroAchievements > Hardcore Mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
-        ],
-      },
-      { system: "Nintendo 64", emulator: "M64Plus FZ Pro", when: { systems: ["n64"] }, install: PLAY_STORE("M64Plus FZ Pro") },
-      {
-        system: "Dreamcast, Naomi, Atomiswave", emulator: "Flycast", when: { systems: ["dreamcast", "naomi", "atomiswave"] }, proxy: true,
-        install: OBTAINIUM("Flycast"),
-        settings: [
-          ["Settings > General > Enable RetroAchievements", "on"],
-          ["Settings > General > Username", "your RetroAchievements username"],
-          ["Settings > General > Password", "your RetroAchievements password", "Then tap Login."],
-          ["Settings > General > Hardcore Mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
-        ],
-      },
-      {
-        system: "Dreamcast", emulator: "Redream", when: { tier: ["psp-n64-dc"] },
-        install: PLAY_STORE("Redream") + "<p>Faster than Flycast on this device's weaker chip; use it for demanding games.</p>",
-      },
-      { system: "Saturn", emulator: "Yaba Sanshiro 2 Pro", when: { systems: ["saturn"] }, install: PLAY_STORE("Yaba Sanshiro 2 Pro") },
-      {
-        system: "GameCube, Wii", emulator: "Dolphin", when: { systems: ["gc", "wii"] }, proxy: true,
-        install: OBTAINIUM("Dolphin Emulator"),
-        settings: [
-          ["Settings > Config > RetroAchievements > Username", "your RetroAchievements username"],
-          ["Settings > Config > RetroAchievements > Password", "your RetroAchievements password", "Then tap Log In."],
-          ["Settings > Config > RetroAchievements > Enable Achievements", "on"],
-          ["Settings > Config > RetroAchievements > Enable Hardcore Mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
-        ],
-      },
-      {
-        system: "PlayStation 2", emulator: "ARMSX2", when: { systems: ["ps2"] }, proxy: true,
-        install: OBTAINIUM("ARMSX2"),
-        settings: [
-          ["Menu > RetroAchievements", "sign in with your RetroAchievements username and password"],
-          ["Menu > RetroAchievements > Enable RetroAchievements", "on"],
-          ["Menu > RetroAchievements > Hardcore", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
-          ["Setup > Data folder", "Custom → the SD card's PS2 folder", "Copy an existing memcards folder there first, but not a file card named mcd001.ps2 (slot 1 stays the folder card sync-roms made); slot 2 (mcd002.ps2) is a normal file card and syncs whole, the newest copy winning. config apply shares PS2/memcards over Syncthing."],
-        ],
-      },
-      { system: "Switch", emulator: "Eden", when: { systems: ["switch"] }, install: OBTAINIUM("Eden") },
-      { system: "PS Vita", emulator: "Vita3K", when: { systems: ["psvita"] }, install: OBTAINIUM("Vita3K") },
-      { system: "Nintendo 3DS", emulator: "Azahar", when: { systems: ["3ds", "n3ds"], dualscreen: [true] }, install: OBTAINIUM("Azahar") },
-      {
-        system: "Nintendo DS", emulator: "WatermelonDS", when: { systems: ["nds"], dualscreen: [true] }, proxy: true,
-        install: OBTAINIUM("WatermelonDS"),
-        settings: [
-          ["Settings > RetroAchievements > Login with RetroAchievements", "log in with your RetroAchievements account"],
-          ["Settings > RetroAchievements > Enable RetroAchievements", "on"],
-          ["Settings > RetroAchievements > Hardcore mode", RA_ROWS.hardcore, RA_ROWS.hardcoreNote],
-          ["Settings > RetroAchievements > Offline achievements provider", "RAOfflineProxy", "Instead of the built-in one."],
-        ],
-      },
-      { system: "Nintendo DS", emulator: "DraStic", when: { systems: ["nds"], device: ["magicx-zero40"] }, install: PLAY_STORE("DraStic") },
-    ],
-  },
-  {
     id: "raofflineproxy",
     title: "RAOfflineProxy",
     lede: "Earn RetroAchievements without a connection: the proxy caches games while online and queues unlocks until you reconnect.",
@@ -1551,11 +1477,12 @@ const SECTIONS = [
         body: ctx => {
           const named = ctx.emus.filter(e => e.proxy).map(e => e.emulator.replace(" Gold", ""));
           const list = named.join(", ");
+          const auto = ["RetroArch", "PPSSPP Gold", "Flycast", "Dolphin", "ARMSX2"];
+          const manual = ctx.emus.filter(e => e.proxy && !auto.includes(e.emulator)).map(e => e.emulator);
           return `
           <ol>
-            <li>Install <b>RAOfflineProxy</b> from the card's <code>APKs/</code> folder: <code>RAOfflineProxy-*.apk</code>. It is only there when RAOfflineProxy is on for the card (the default; card editor's <b>S</b> menu).</li>
-            <li>In every emulator you use, first log in to RetroAchievements with hardcore off (see its settings above).</li>
-            <li>Fully quit all emulators (${esc(list)}), open <b>RAOfflineProxy</b> and press <b>Start proxy</b>. <code>sync-roms config apply</code> gives it All files access and exempts it from battery optimization. Wait for patching to finish, then start the emulators. The app patches <code>retroarch.cfg</code> (backup: <code>retroarch.raofflineproxy.cfg</code>), turns hardcore off and imports your saved RetroAchievements login (it offers a username and password login if there is none).</li>
+            ${manual.length ? `<li>Log in to RetroAchievements with hardcore off in ${esc(manual.join(", "))} (see ${manual.length > 1 ? "their" : "its"} settings above).</li>` : ""}
+            <li>Fully quit all emulators (${esc(list)}), open <b>RAOfflineProxy</b> and press <b>Start proxy</b>. Wait for patching to finish, then start the emulators. The app patches <code>retroarch.cfg</code> (backup: <code>retroarch.raofflineproxy.cfg</code>), turns hardcore off and imports your saved RetroAchievements login (it offers a username and password login if there is none).</li>
             <li>Cache games while online: <b>Cached Games &gt; Scan ROM folder</b> (up to 100 new games per 30 minutes, the rest queue), or keep the proxy running and open each game once.</li>
             <li>Play offline: fully quit the emulators, start the proxy, then load a cached game. Achievements queue and sync when you reconnect. Playtime is not tracked offline.</li>
             <li>Press <b>Stop proxy</b> when done: stopping restores the configs. Always stop sync before force-closing the app; if it crashed or was swiped away, reopen it once to restore.</li>
@@ -1597,7 +1524,6 @@ const SECTIONS = [
         title: "Install it",
         body: `
           <ol>
-            <li>In Knulli, enter your RetroAchievements account under <span class="path">${path("Game Settings > RetroAchievement Settings")}</span>.</li>
             <li>Sync the card: with RAOfflineProxy on for the card (the default; card editor's S menu) it puts <b>RAOfflineProxy Install</b> in <code>roms/tools</code>.</li>
             <li>Update gamelists so <b>RAOfflineProxy Install</b> shows in the <b>Tools</b> menu, then launch it.</li>
           </ol>
@@ -1641,20 +1567,6 @@ const SECTIONS = [
     ],
   },
   {
-    id: "raofflineproxy-app",
-    title: "RAOfflineProxy",
-    lede: "Earn RetroAchievements without a connection: the proxy caches games while online and queues unlocks until you reconnect.",
-    when: { layout: ["onion", "allium", "muos"] },
-    items: [
-      {
-        title: "Install it",
-        body: ctx => `
-          <p>Sync installs the newest release as <code>${{ onion: "App/RAOfflineProxy/", allium: "Apps/RAOfflineProxy.pak/", muos: "MUOS/application/RAOfflineProxy/" }[ctx.layout]}</code>, once per release (again if its <code>launch.sh</code> is missing). It overwrites the files in place, so the app keeps its login and settings.</p>
-          <p class="note">To turn it off for a card, use the card editor's <b>S</b> menu: sync then installs nothing.</p>`,
-      },
-    ],
-  },
-  {
     id: "muos-collections",
     title: "Collections and Surprise",
     lede: "Sync writes the card's collections, Surprise included, as muOS collection entries that hold each game's path on the device.",
@@ -1670,16 +1582,10 @@ const SECTIONS = [
   {
     id: "pico8",
     title: "PICO-8",
-    lede: "Sync puts the official PICO-8 (the newest <code>pico-8_*_raspi.zip</code> in storage's <code>os/pico8/</code>) where this layout looks for it, once per zip.",
-    when: { layout: ["esde", "knulli", "onion", "allium", "spruce", "rocknix", "nextui"] },
+    lede: "Sync puts the official PICO-8 zip (the newest <code>pico-8_*_raspi.zip</code> in storage's <code>os/pico8/</code>) in <code>roms/pico8/</code>. Install it on the device.",
+    when: { layout: ["knulli"] },
     items: [
-      { title: "ES-DE", when: { layout: ["esde"] }, body: `<p>The zip goes in <code>PICO-8/</code>; a newer zip replaces it.</p>` },
-      { title: "Knulli", when: { layout: ["knulli"] }, body: `<p>The zip goes in <code>roms/pico8/</code>; a newer zip replaces it. Sync reminds you to run <span class="path">${path("Device Settings > Install Pico-8")}</span> on the device.</p>` },
-      { title: "Onion", when: { layout: ["onion"] }, body: `<p>Sync extracts <code>pico8_dyn</code> and <code>pico8.dat</code> into <code>RApp/PICO-8/bin/</code> (again if one is missing).</p>` },
-      { title: "Allium", when: { layout: ["allium"] }, body: `<p>Sync extracts <code>pico8_dyn</code> and <code>pico8.dat</code> into <code>Apps/pico.pak/bin/</code> (again if one is missing).</p>` },
-      { title: "spruceOS", when: { layout: ["spruce"] }, body: `<p>Sync extracts <code>pico8_dyn</code>, <code>pico8.dat</code> and <code>pico8_64</code> into <code>BIOS/</code> (again if one is missing).</p>` },
-      { title: "ROCKNIX", when: { layout: ["rocknix"] }, body: `<p>Sync extracts <code>pico8_dyn</code>, <code>pico8.dat</code> and <code>pico8_64</code> into <code>roms/pico-8/</code> (again if one is missing).</p>` },
-      { title: "NextUI", when: { layout: ["nextui"] }, body: `<p>Carts are plain ROMs: sync puts no PICO-8 files on the card.</p>` },
+      { title: "Knulli", when: { layout: ["knulli"] }, body: `<p>After a sync that put a new zip there, run <span class="path">${path("Device Settings > Install Pico-8")}</span> on the device.</p>` },
     ],
   },
   {
@@ -1830,8 +1736,8 @@ function render() {
   let n = 0;
   document.getElementById("toc").innerHTML = shown.map(s => `<a href="#${s.id}">${esc(s.title)}</a>`).join("");
   document.getElementById("steps").innerHTML = shown.map(s => {
-    const items = s.items.filter(i => matches(i.when, ctx));
-    const ref = !["flash", "install", "home", "raofflineproxy", "raofflineproxy-knulli", "raofflineproxy-rocknix", "raofflineproxy-app"].includes(s.id);
+    const items = s.items.filter(i => matches(i.when, ctx) && (s.id !== "emulators" || (i.settings && i.settings.length)));
+    const ref = !["flash", "install", "apply", "home", "raofflineproxy", "raofflineproxy-knulli", "raofflineproxy-rocknix"].includes(s.id);
     let body;
     if (!items.length) {
       body = `<div class="empty">Nothing here yet for this ${s.id === "emulators" ? "platform" : "setup"}.</div>`;
@@ -1840,8 +1746,7 @@ function render() {
         <details class="emu">
           <summary><span class="sys">${esc(e.system)}</span>${tagsFor(e.when)}<span class="emu-name">${esc(e.emulator)}</span></summary>
           <div class="body">
-            <div class="label">Install from</div><div>${e.install}</div>
-            ${e.settings && e.settings.length ? `<div class="label">Settings</div>${settingsTable(e.settings)}` : ""}
+            ${settingsTable(e.settings)}
           </div>
         </details>`).join("");
     } else {

@@ -1,4 +1,4 @@
-"""The user's Obtainium app list (`os/android/APKs/obtainium-apps.json`), sent to Obtainium on the device through an `obtainium://apps/` link when entries changed."""
+"""The user's Obtainium app list (`os/android/obtainium-apps.json`), sent to Obtainium on the device through an `obtainium://apps/` link when entries changed."""
 import hashlib
 import json
 import os
@@ -6,9 +6,9 @@ import shlex
 import tempfile
 import urllib.parse
 
-from . import adb, android, mirroring, s3, store, ui
+from . import adb, android, runtime, s3, store, ui
 
-KEY = "os/android/APKs/obtainium-apps.json"
+KEY = runtime.OBTAINIUM_LIST
 PACKAGE = "dev.imranr.obtainium"
 KEPT = ("id", "url", "author", "name", "preferredApkIndex", "additionalSettings", "categories", "allowIdChange", "overrideSource")
 REMOTE = "/data/local/tmp/sync-roms-obtainium.sh"
@@ -18,10 +18,9 @@ LINK_LIMIT = 100000  # Linux caps one argument at 128 KB
 
 
 def load():
-    """The list's `apps` from storage itself, or None (missing: a dim note; unreadable or malformed: a warning)."""
+    """The list's `apps` from storage, or None (missing: a dim note; unreadable or malformed: a warning)."""
     try:
-        with mirroring.storage_reads():
-            text = s3.get_text(KEY)
+        text = s3.get_text(KEY)
     except UnicodeDecodeError:
         ui.warn(f"{KEY} isn't an Obtainium export (not UTF-8 text): skipping")
         return None

@@ -4,8 +4,7 @@ Every command asks this module what storage holds; only file contents are read f
 update` builds the cache by reading storage (a bucket listing, or a walk of a storage folder that lists only folders
 whose mtime changed and stats only new files, unless --full), and sync-roms's own writes to storage patch it as they go
 (saved by flush()). Nothing refreshes it in the background and it never expires. A cache built from other storage
-(another bucket or folder) is not used. Without a usable cache the reads go to storage, as they always did (from the
-local mirror, when a sync reads from one)."""
+(another bucket or folder) is not used. Without a usable cache the reads go to storage."""
 import bisect
 import datetime
 import json
@@ -177,6 +176,12 @@ def stat(keys):
     return _unignored({k: tree.files[k] for k in keys if k in tree.files and not k.endswith("/")})
 
 
+def stat_one(key):
+    """{key: size} when key is a file in storage, else {}: a bucket lists just that key, not its whole top folder."""
+    have = stat([key]) if current() is not None or runtime.ROOT else files(key)
+    return {k: n for k, n in have.items() if k == key}
+
+
 def etags(prefix):
     """{path under prefix: (size, ETag)}, as s3.list_with_etags. A file whose ETag isn't known has "-", like a folder's."""
     tree = current()
@@ -219,7 +224,7 @@ def path_tag(path):
 
 
 def tag(key):
-    """A tag that changes whenever one storage file's contents do, read live (never from the cache or the mirror): its
+    """A tag that changes whenever one storage file's contents do, read live (never from the cache): its
     ETag in a bucket, "<mtime_ns>-<size>" in a storage folder. None when the file doesn't exist."""
     s3.check_root()  # an unmounted share, not a missing file
     try:

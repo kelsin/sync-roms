@@ -129,7 +129,7 @@ def _scan(user):
         data = None
         if folder + "stash.json" in listing and all(safe_segment(p) for p in folder.split("/")[2:5]):
             try:
-                data = json.loads(s3.get_bytes(folder + "stash.json", storage=True).decode("utf-8"))
+                data = json.loads(s3.get_bytes(folder + "stash.json").decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
                 pass
         if _valid(data) and all(f"{folder}{data['stamp']}/{f['emulator']}/{f['rel']}" in listing
@@ -179,7 +179,7 @@ def fetch(stash):
             raise ValueError(f"{key} would be saved outside {folder}")
         tag = inventory.tag(key)
         if not os.path.isfile(path) or tags.get(key) != tag:
-            s3.download((key, path, 0), storage=True)
+            s3.download((key, path, 0))
             tags[key] = tag
             changed = True
     if changed:
@@ -218,7 +218,7 @@ def move(stash, system, dry_run=False):
         for key in old:
             if not key.endswith("/stash.json"):
                 path = os.path.join(tmp, *key.split("/"))
-                s3.download((key, path, 0), storage=True)
+                s3.download((key, path, 0))
                 copied.append(new + key[len(stash["key"]):])  # before the upload: a failed one may have landed
                 s3.put_file(copied[-1], path)
     except BaseException:

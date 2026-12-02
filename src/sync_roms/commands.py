@@ -1,4 +1,4 @@
-"""Scriptable subcommands: sync, edit, devices, upload, diff, playlist, prepare, install, mirror, games, collections, themes,
+"""Scriptable subcommands: sync, edit, devices, upload, diff, playlist, prepare, install, games, collections, themes,
 download, flash, format, unmount, mount, cards, saves, layouts, cache, config, doctor, guide, check, scrape and completion; plus helpers the
 sync flow uses."""
 import argparse
@@ -17,7 +17,7 @@ from . import bezels, budget, cardedit, cardshare, collection_import, collection
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
-COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "mirror", "games", "tags", "collections", "site", "themes", "download", "ports", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "config", "doctor", "guide", "check", "scrape", "refresh", "completion"}
+COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "games", "tags", "collections", "site", "themes", "download", "ports", "exo", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "config", "doctor", "guide", "check", "scrape", "refresh", "completion"}
 SCRAPE_ACTIONS = ("match", "review", "missing", "art", "clean")
 LITERAL = frozenset()  # the values after `scrape match` that start with a dash: values, never options
 
@@ -687,14 +687,12 @@ def cards_import(args):
 def effective_settings():
     """[(name, value, source)] for the settings sync-roms reads."""
     out = [(name, value, source) for name, (value, source) in usersettings.resolve_settings().items()]
-    mirror = usersettings.load_settings().get("mirror")
-    out.append(("mirror", mirror, "settings.json" if mirror else "unset"))
     eject = usersettings.load_settings().get("eject")
     out.append(("eject", eject is not False, "default" if eject is None else "settings.json"))
     return out
 
 
-CONFIG_KINDS = {"bucket": str, "root": str, "endpoint": str, "profile": str, "write_profile": str, "mirror": str,
+CONFIG_KINDS = {"bucket": str, "root": str, "endpoint": str, "profile": str, "write_profile": str,
                 "eject": bool, "storage_cache_declined": bool, "surprise_ttl_days": int, "surprise_excluded_systems": list,
                 "screenscraper_user": str, "screenscraper_password": str, "ra_mode": str, "ra_username": str,
                 "ra_password": str, "ra_api_key": str, "ra_offline_proxy": bool,
@@ -727,7 +725,7 @@ def config_value(name, text):
         ui.fail(f"{name} is one of {', '.join(spruce_settings.MODES)}, not {text!r}", 2)
     if not text:
         ui.fail(f"{name} can't be empty: `sync-roms config unset {name}` removes it", 2)
-    if name in ("root", "mirror"):  # saved absolute, as the first-run prompt and `mirror use` do, so it doesn't move with the cwd
+    if name == "root":  # saved absolute, as the first-run prompt does, so it doesn't move with the cwd
         text = os.path.expanduser(text)
         if not os.path.isabs(text):
             ui.fail(f"{text} is not an absolute path: give the whole folder path, e.g. /Volumes/roms", 2)
@@ -1109,7 +1107,7 @@ def check_data(list_keys=None, repo_systems=None):
         else:
             problems.extend(f"cards.json: {name}: unknown collection {i!r}" for i in picked if i not in collection_ids)
         for field in ("frontend_collections", "drivers", "boot_logos", "spruce_os_kept",
-                      "portmaster_data", "portmaster_staged", "portmaster_ports"):
+                      "portmaster_data", "portmaster_staged"):
             names = entry.get(field, [])
             if not isinstance(names, list) or not all(isinstance(i, str) for i in names):
                 problems.append(f"cards.json: {name}: '{field}' must be a list of names")
@@ -1306,17 +1304,6 @@ def prepare_storage(args, need_root=True):
         inventory.prepare()
 
 
-def refresh_mirror(code, args):
-    """After a command that changed what the lists reference succeeded (not a dry run), refresh the saved mirror so it
-    has the games just added. Returns code."""
-    mirror = usersettings.load_settings().get("mirror")
-    if mirror and not code and not args.dry_run:
-        from . import mirroring
-        print()
-        mirroring.use_mirror(mirror, False)
-    return code
-
-
 def check_card(path):
     """Exit 2 when path, the card a sync was given, isn't a folder: a mistyped command or a card that isn't mounted."""
     if not os.path.isdir(os.path.abspath(os.path.expanduser(path))):
@@ -1341,7 +1328,7 @@ def sync_cmd(args):
 def edit_cmd(args):
     from . import edit
     prepare_storage(args, need_root=False)
-    return refresh_mirror(edit.edit_manifest(), args)
+    return edit.edit_manifest()
 
 
 def devices_cmd(args):
@@ -1374,21 +1361,6 @@ def prepare_cmd(args):
 
 def install_cmd(args):
     return external.install_tools_command()
-
-
-def mirror_cmd(args):
-    """`mirror [DIR]`, `mirror use DIR` or `mirror clear`: a first word other than use and clear is the DIR."""
-    if args.action not in (None, "use", "clear"):
-        if args.dir is not None:
-            ui.fail(f"`mirror` takes one folder, not {args.action!r} and {args.dir!r}\n   Try 'sync-roms mirror --help'.", 2)
-        args.action, args.dir = None, args.action
-    if args.action == "use" and args.dir is None:
-        ui.fail("`mirror use` needs the folder to save: `mirror use DIR`\n   Try 'sync-roms mirror --help'.", 2)
-    if args.action == "clear" and args.dir is not None:
-        ui.fail(f"`mirror clear` doesn't take a folder ({args.dir!r})\n   Try 'sync-roms mirror --help'.", 2)
-    from . import mirroring
-    prepare_storage(args)
-    return mirroring.mirror_command(args)
 
 
 # --- Shell completion ----------------------------------------------------------------------------------
@@ -1626,6 +1598,11 @@ def ports_needed(args):
     return portmaster_needed.needed_command()
 
 
+def exo_import_cmd(args):
+    from . import exo_import
+    return exo_import.import_command(args)
+
+
 def saves_stash(args):
     from . import saves
     return saves.stash_command(args)
@@ -1745,7 +1722,7 @@ def scrape_art_cmd(args):
 def scrape_clean_cmd(args):
     from . import scrape_files
     prepare_storage(args)
-    return refresh_mirror(scrape_files.clean_scrapes(args), args)
+    return scrape_files.clean_scrapes(args)
 
 
 def scrape_argv(argv):
@@ -1765,7 +1742,7 @@ def scrape_argv(argv):
 
 def second_words():
     """{command: the words that can follow it} for the commands that have subcommands, from the parser."""
-    words = {"mirror": ["use", "clear"]}  # its action is a free word, or a folder
+    words = {}
     for command, parser in _subparsers(build_parser()).items():
         sub = _subparsers(parser)
         if sub:
@@ -1895,8 +1872,6 @@ def build_parser():
     for name, fn in (("playlist", playlist_cmd), ("prepare", prepare_cmd)):
         p = sub.add_parser(name, allow_abbrev=False); common(p, card=False); p.add_argument("dir", nargs="?"); p.set_defaults(fn=fn)
     p = sub.add_parser("install", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=install_cmd)
-    p = sub.add_parser("mirror", allow_abbrev=False); common(p, card=False); p.add_argument("action", nargs="?", metavar="use|clear|DIR"); p.add_argument("dir", nargs="?")
-    p.set_defaults(fn=mirror_cmd)
 
     games = sub.add_parser("games", add_help=False, allow_abbrev=False)
     gsub = games.add_subparsers(dest="action", required=True)
@@ -1961,6 +1936,10 @@ def build_parser():
     p = psub.add_parser("done", allow_abbrev=False); common(p, card=False); p.add_argument("card_name", metavar="CARD")
     p.add_argument("ports", nargs="+", metavar="PORT"); p.add_argument("--undo", action="store_true"); p.set_defaults(fn=ports_done)
     p = psub.add_parser("needed", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=ports_needed)
+
+    exo = sub.add_parser("exo", add_help=False, allow_abbrev=False)
+    esub = exo.add_subparsers(dest="action", required=True)
+    p = esub.add_parser("import", allow_abbrev=False); common(p, card=False); p.add_argument("path", metavar="PATH"); p.set_defaults(fn=exo_import_cmd)
 
     p = sub.add_parser("flash", add_help=False, allow_abbrev=False); common(p, card=False); p.set_defaults(fn=flash_cmd)
     p = sub.add_parser("format", add_help=False, allow_abbrev=False); common(p, card=False); p.set_defaults(fn=format_cmd)
@@ -2037,8 +2016,7 @@ def run(argv):
     ap.prog = f"sync-roms {argv[0]}"  # its errors (unrecognized arguments) point at the command's help
     args = ap.parse_args(argv)
     if getattr(args, "dry_run", False) and not (args.fn is config_cmd and args.action in ("apply", "push")) and (args.fn in (games_list, games_export, layouts_cmd, config_cmd, cache_cmd, doctor_cmd, guide_cmd, site_page_cmd, site_share_cmd, site_unshare_cmd, site_update_cmd, check_cmd, completion_cmd, themes_pick, themes_build, themes_palettes,
-                                                          edit_cmd, install_cmd, devices_cmd, diff_cmd, scrape_review_cmd, scrape_missing_cmd, refresh_cmd, ports_done, ports_needed)
-                                            or (args.fn is mirror_cmd and args.action == "clear")):
+                                                          edit_cmd, install_cmd, devices_cmd, diff_cmd, scrape_review_cmd, scrape_missing_cmd, refresh_cmd, ports_done, ports_needed)):
         name = " ".join(w for w in (args.command, getattr(args, "action", None), getattr(args, "verb", None)) if w)
         if args.fn is config_cmd and args.action in ("set", "unset"):
             ui.fail(f"--dry-run can't preview `{name}`: run it without --dry-run to change settings.json", 2)

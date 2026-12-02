@@ -71,12 +71,11 @@ class Refresh(unittest.TestCase):
     def setUp(self):
         tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.storage = os.path.join(tmp, "storage")
-        self.mirror = os.path.join(tmp, "mirror")
         os.makedirs(self.storage)  # a storage folder that isn't there is an unmounted share
         self.warned, self.calls, self.downloads, self.order = [], [], [], []
         self.real_put_file, self.real_put_text = s3.put_file, s3.put_text
         self.releases = {}  # repo -> release list or an exception
-        for p in (mock.patch.object(runtime, "ROOT", self.storage), mock.patch.object(runtime, "_mirror_root", None),
+        for p in (mock.patch.object(runtime, "ROOT", self.storage),
                   mock.patch.object(ui, "warn", self.warned.append), mock.patch.object(github, "json", self.fake_json),
                   mock.patch.object(github, "get", self.fake_get), mock.patch.object(s3, "put_file", self.put_file),
                   mock.patch.object(s3, "put_text", self.put_text)):
@@ -211,13 +210,6 @@ class Refresh(unittest.TestCase):
         self.run_refresh([entry("a")], dry_run=True)
         self.assertEqual(self.downloads, [])
         self.assertFalse(os.path.exists(os.path.join(self.storage, "os")))
-
-    def test_mirror_gets_the_new_zip(self):
-        self.releases["o/a"] = [release("v2", "a.zip")]
-        with mock.patch.object(runtime, "_mirror_root", self.mirror):
-            self.run_refresh([entry("a")])
-        self.assertEqual(self.read("os/drivers/a.zip", self.mirror), self.body)
-        self.assertEqual(self.read("os/drivers/a.tag", self.mirror, "r"), "v2\n")
 
     def test_stored_tag(self):
         self.assertIsNone(drivers.stored_tag("a"))

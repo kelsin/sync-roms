@@ -3748,7 +3748,7 @@
       "spruce": "DOS",
       "muos": "dos",
       "emudeck": "dos",
-      "rocknix": "pc",
+      "rocknix": null,
       "nextui": null
     },
     "muos_catalogue": "PC DOS",

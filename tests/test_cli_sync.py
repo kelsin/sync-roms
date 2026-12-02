@@ -474,9 +474,20 @@ class SyncSmokeTest(DataDir):
         self.assertEqual([k for k, _ in got], ["os/android/APKs/Obtainium.apk"])
         self.assertEqual(os.path.basename(os.path.dirname(got[0][1])), "APKs")
 
+    def test_obtainium_list_is_copied_to_the_card_root_on_esde_cards(self):
+        for args, expected in (((), ["obtainium-apps.json"]), (("--guest",), [])):
+            got = []
+            patches = ((cli, {"free_space": lambda path: 10**9}),
+                       (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: (got.extend(os.path.relpath(j[1], base + "/..") for j in todo) if label == "Android" else None) or 0}),
+                       (cli.s3, {"list_sizes": lambda prefix, sizes=True: {prefix: 7} if prefix == "os/android/obtainium-apps.json" else list_sizes(prefix)}),
+                       (cli.ui, {"choose": lambda q, *a, **k: "n"}))
+            with self.subTest(args=args):
+                self.run_sync(False, patches=patches, args=args)
+                self.assertEqual(got, expected)
+
     def test_bezels_are_copied_to_bezels_for_the_cards_device_on_esde_cards(self):
-        listing = {"os/android/bezels/magicx-zero40/": 0, "os/android/bezels/magicx-zero40/retroarch/gb.cfg": 86,
-                   "os/android/bezels/other/x.cfg": 5}
+        listing = {"os/bezels/magicx-zero40/": 0, "os/bezels/magicx-zero40/retroarch/gb.cfg": 86,
+                   "os/bezels/other/x.cfg": 5}
         for layout, device_id, args, expected in (("esde", "magicx-zero40", (), ["Bezels/retroarch/gb.cfg"]),
                                                   ("esde", "magicx-zero40", ("--guest",), []),
                                                   ("esde", "magicx-zero40-pro", (), []),
@@ -487,7 +498,7 @@ class SyncSmokeTest(DataDir):
                        (store, {"load_manifest": lambda names=(): {**MANIFEST, "systems": [{**SYSTEM, "folders": {"esde": "gba", "onion": "GBA"}}], "layouts": layouts}}),
                        (cli.picker, {"saved_setup": lambda *a: ({"id": device_id, "name": device_id, "systems": ["gba"], "note": ""}, layout)}),
                        (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: (got.extend(os.path.relpath(j[1], base + "/..") for j in todo) if label == "Bezels" else None) or 0}),
-                       (cli.s3, {"list_sizes": lambda prefix, sizes=True: {k: v for k, v in listing.items() if k.startswith(prefix)} if prefix.startswith("os/android/bezels/") else list_sizes(prefix)}),
+                       (cli.s3, {"list_sizes": lambda prefix, sizes=True: {k: v for k, v in listing.items() if k.startswith(prefix)} if prefix.startswith("os/bezels/") else list_sizes(prefix)}),
                        (cli.ui, {"choose": lambda q, *a, **k: "n"}))
             with self.subTest(layout=layout, device=device_id, args=args):
                 self.run_sync(False, patches=patches, args=args)
@@ -1381,15 +1392,15 @@ class SyncSmokeTest(DataDir):
     PICO8 = {"name": "PICO-8", "bucket": "pico8", "folders": {"spruce": "PICO8", "onion": "PICO"}, "bios": {"files": []},
              "games": [{"bucket": "pico8/a-0.p8.png"}]}
 
-    def splore_sync(self, layout, args=(), result=0, mirror=None, dry_run=False):
-        """Sync a card of layout with splore.run mocked: (exit code, [(its args, what had run before it, the mirror
-        it read)], the card, how often the card's games were loaded after it). mirror: the sync's local mirror folder."""
+    def splore_sync(self, layout, args=(), result=0, dry_run=False):
+        """Sync a card of layout with splore.run mocked: (exit code, [(its args, what had run before it)], the card,
+        how often the card's games were loaded after it)."""
         manifest = {**MANIFEST, "layouts": {layout: {"label": layout, "roms_dir": "Roms", "bios_dir": "BIOS"}},
                     "systems": [self.PICO8]}
         order, calls, cards, loads = [], [], [], []
 
         def run(*a):
-            calls.append((a, list(order), cli.runtime._mirror_root))
+            calls.append((a, list(order)))
             return result
 
         def load_manifest(names=()):
@@ -1400,7 +1411,6 @@ class SyncSmokeTest(DataDir):
                    (cli.picker, {"saved_setup": lambda *a: (None, layout)}),
                    (cli, {"free_space": lambda path: 10**9}),
                    (cli.splore, {"run": run}),
-                   (cli.runtime, {"_mirror_root": mirror}),
                    (cli.surprise, {"run_surprise": lambda *a, **k: order.append("editor") or []}))
         code = self.run_sync(dry_run, patches=patches, args=args, after=cards.append)
         return code, calls, cards[0], len(loads)
@@ -1408,18 +1418,17 @@ class SyncSmokeTest(DataDir):
     def test_spruce_sync_runs_splore(self):
         for result in (0, 1):
             with self.subTest(result=result):
-                code, calls, card, loads = self.splore_sync("spruce", result=result, mirror=self.path("mirror"))
+                code, calls, card, loads = self.splore_sync("spruce", result=result)
                 self.assertEqual(code, result)  # its failure is the sync's
-                [(args, before, mirror)] = calls
+                [(args, before)] = calls
                 self.assertEqual(args[:3], (os.path.basename(card), card, os.path.join(card, "Roms", "PICO8")))
                 self.assertEqual((args[3]["bucket"], args[4]), ("pico8", False))
                 self.assertEqual(before, [])  # before the card editor
-                self.assertIsNone(mirror)  # storage itself, never the mirror
                 self.assertGreater(loads, 0)  # the card's picks reloaded
         with self.subTest(dry_run=True):
             code, calls, card, loads = self.splore_sync("spruce", dry_run=True)
             self.assertEqual(code, 0)
-            [(args, _, _)] = calls
+            [(args, _)] = calls
             self.assertIs(args[4], True)
             self.assertEqual(loads, 0)  # nothing to reload: a dry run writes nothing
 
@@ -1432,18 +1441,10 @@ class SyncSmokeTest(DataDir):
         root = storage_tags(self, None)
         touch(os.path.join(root, "pico8", "a-0.p8.png"), bbs._PNG + b"a")
         listed = [{"title": "A", "bucket": "pico8/a-0.p8.png"}]
-        # a mirror (only the carts the cards pick, read in place of storage) is modelled over the storage folder
-        cases = [(cache, mirror, picks) for cache, mirror in ((False, False), (True, False), (False, True))
-                 for picks in (listed, {"full_system": True})]
-        for cache, mirror, picks in cases:
-            with self.subTest(cache=cache, full_system=isinstance(picks, dict), mirror=mirror):
+        for cache, picks in [(cache, picks) for cache in (False, True) for picks in (listed, {"full_system": True})]:
+            with self.subTest(cache=cache, full_system=isinstance(picks, dict)):
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(os.path.join(root, "pico8", "n-0.p8.png"))
-                mirror_root = None
-                if mirror:
-                    mirror_root = self.enterContext(tempfile.TemporaryDirectory())
-                    touch(os.path.join(mirror_root, cli.runtime.MIRROR_MARKER))
-                    touch(os.path.join(mirror_root, "pico8", "a-0.p8.png"), bbs._PNG + b"a")
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(inventory.path())
                 inventory.reset()
@@ -1460,8 +1461,7 @@ class SyncSmokeTest(DataDir):
                            (usersettings, {"apply_settings": lambda: None}),  # storage stays the folder above
                            (cli.picker, {"saved_setup": lambda *a: (None, "spruce")}),
                            (cli, {"free_space": lambda path: 10**9}),
-                           (cli.downloads, {"run_downloads": downloads.run_downloads}),
-                           (cli.runtime, {"_mirror_root": mirror_root}))
+                           (cli.downloads, {"run_downloads": downloads.run_downloads}))
                 code = self.run_sync(False, prepare=prepare, patches=patches, after=lambda card: found.append(
                     os.path.isfile(os.path.join(card, "Roms", "PICO8", "n-0.p8.png"))))
                 out = self.out.getvalue() + self.err.getvalue()
@@ -1499,6 +1499,39 @@ class SyncSmokeTest(DataDir):
         self.assertIn("Renamed Held.p8.png → h-0.p8.png", out)
         self.assertEqual([g["bucket"] for g in games[0]], ["pico8/a-0.p8.png", "pico8/h-0.p8.png"])
         self.assertNotIn(os.path.join("Roms", "PICO8", "h-0.p8.png"), out)  # not listed as an extra
+
+    def test_spruce_sync_copies_each_dos_conf_beside_its_zip(self):
+        root = storage_tags(self, None)
+        touch(os.path.join(root, "dos", "A (1990).zip"), b"zip a")
+        touch(os.path.join(root, "dos", "B (1991).zip"), b"zip b")
+        touch(os.path.join(root, "os", "dosbox", "conf", "A (1990).conf"), b"[autoexec]\r\nA.EXE\r\n")
+        inventory.reset()
+        layouts = {"spruce": {"label": "Spruce", "roms_dir": "Roms", "bios_dir": "BIOS"}}
+        dos = {"name": "MS-DOS", "bucket": "dos", "folders": {"spruce": "DOS"}, "bios": {"files": []}}
+        picks = [["dos/A (1990).zip"]]
+        patches = ((store, {"load_manifest": lambda names=(): {**MANIFEST, "layouts": layouts, "systems": [
+                       {**dos, "games": [{"bucket": k} for k in picks[0]]}]}, "load_cards": REAL_LOAD_CARDS}),
+                   (s3, {"list_sizes": REAL_LIST_SIZES}),
+                   (usersettings, {"apply_settings": lambda: None}),
+                   (cli.picker, {"saved_setup": lambda *a: (None, "spruce")}),
+                   (cli, {"free_space": lambda path: 10**9}),
+                   (cli.ui, {"choose": lambda *a, **k: "y"}),
+                   (cli.downloads, {"run_downloads": downloads.run_downloads}))
+        with tempfile.TemporaryDirectory() as card:
+            folder = os.path.join(card, "Roms", "DOS")
+            emu = os.path.join(card, "Emu", "DOS", "config.json")
+            touch(emu, json.dumps({"ignoreList": ["x.bin"]}) + "\n")
+            self.assertEqual(self.run_sync(False, patches=patches, card_dir=card), 0, self.out.getvalue() + self.err.getvalue())
+            self.assertEqual(sorted(os.listdir(folder)), ["A (1990).conf", "A (1990).zip"])
+            with open(emu) as f:
+                self.assertEqual(json.load(f)["ignoreList"], ["x.bin", "A (1990).conf"])
+            with open(os.path.join(folder, "A (1990).conf"), "rb") as f:
+                self.assertEqual(f.read(), b"[autoexec]\r\nA.EXE\r\n")
+            picks[0] = ["dos/B (1991).zip"]
+            self.assertEqual(self.run_sync(False, patches=patches, card_dir=card), 0, self.out.getvalue() + self.err.getvalue())
+            self.assertEqual(sorted(os.listdir(folder)), ["B (1991).zip"])
+            with open(emu) as f:
+                self.assertEqual(json.load(f)["ignoreList"], ["x.bin"])
 
     def test_onion_card_with_nothing_to_sync_removes_a_stale_surprise_list(self):
         layouts = {"onion": {"label": "Onion", "roms_dir": "Roms", "bios_dir": "BIOS"}}

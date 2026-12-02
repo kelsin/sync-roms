@@ -44,8 +44,8 @@ def parse_metadata(text, key):
 
 
 def load_metadata(system, fresh=False):
-    """A system's metadata.json from storage ({} when there is none), read through the local mirror when a sync has one,
-    or with fresh from storage itself. Raises ValueError if it isn't a JSON object."""
+    """A system's metadata.json from storage ({} when there is none); with fresh, an unmounted share raises instead of
+    reading as none. Raises ValueError if it isn't a JSON object."""
     key = metadata_key(system)
     if fresh:
         s3.check_root()  # an unmounted share, not a missing file

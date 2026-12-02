@@ -273,11 +273,14 @@ def never_uploaded(bucket, rel):
 
 def card_only(folder, rel):
     """Whether rel, a path in folder (a card's ROM folder), is a layout's own copy of what storage has, never uploaded:
-    a file in a disc folder or in NextUI's .media (at any depth), or a playlist a sync pointed into a disc folder."""
+    a file in a disc folder or in NextUI's .media (at any depth), a playlist a sync pointed into a disc folder, or a DOS
+    game's .conf beside its zip (storage keeps it in os/dosbox/conf/)."""
     discs = {layout["disc_dir"] for layout in store.repo_json("layouts").values() if layout.get("disc_dir")}
     *dirs, name = rel.split("/")
     if (discs | {".media"}).intersection(dirs):
         return True
+    if name.lower().endswith(".conf"):
+        return os.path.isfile(os.path.join(folder, *dirs, os.path.splitext(name)[0] + ".zip"))
     try:
         return name.lower().endswith(".m3u") and any(e.split("/")[0] in discs for e in m3u.m3u_entries(os.path.join(folder, *dirs, name)))
     except OSError:  # a playlist that can't be read is planned like any file
@@ -337,7 +340,7 @@ def name_key(path):
 
 def find_extras(dest, wanted_keys, skip_db=False, disc_dir=None, discs=(), keep=(), renames=None, folders=None, skip_saves=False):
     """Local files under dest that aren't in the system's ROM list (frontend files and dotfiles are ignored;
-    a .psvita file is kept while its .zip is listed).
+    a .psvita or .conf file is kept while its .zip is listed).
 
     disc_dir: the layout's folder for multi-disc games' discs (discs: their keys); its files are checked too.
     folders: {key: its game's folder} (m3u.game_folders), for layouts that keep each disc game in a folder of its own.
@@ -375,6 +378,8 @@ def find_extras(dest, wanted_keys, skip_db=False, disc_dir=None, discs=(), keep=
             continue  # more than one way to match it: kept as it is, never deleted
         if rel.lower().endswith(".psvita") and name_key(os.path.splitext(rel)[0] + ".zip") in spellings:
             continue  # a Vita game's title id file lives and dies with its zip
+        if rel.lower().endswith(".conf") and name_key(os.path.splitext(rel)[0] + ".zip") in spellings:
+            continue  # a DOS game's .conf lives and dies with its zip
         extras.append(path)
     return extras
 

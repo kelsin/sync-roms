@@ -38,7 +38,7 @@ class ManageCommandTest(helpers.Cmd):
                   mock.patch.object(picker, "_Session", SessionFree),
                   mock.patch.object(picker, "queue_note", lambda text, keep=False: self.notes.append(text) or True),
                   mock.patch.object(runtime, "ROOT", self.storage), mock.patch.object(runtime, "BUCKET", None),
-                  mock.patch.object(runtime, "_mirror_root", None), mock.patch.object(s3, "_root_checked", self.storage),
+                  mock.patch.object(s3, "_root_checked", self.storage),
                   mock.patch.object(save_store.getpass, "getuser", return_value="tester")):
             self.enterContext(p)
         self.calls = []

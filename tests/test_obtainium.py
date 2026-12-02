@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 import helpers
-from sync_roms import adb, mirroring, obtainium, s3, store, ui
+from sync_roms import adb, obtainium, s3, store, ui
 
 NOISE = {"installedVersion": "1", "latestVersion": "2", "apkUrls": "[]", "lastUpdateCheck": 5}
 
@@ -64,7 +64,6 @@ class Device(helpers.DataDir):
                               (ui, "has_terminal", lambda: self.terminal),
                               (ui, "confirm", self.ask)):
             self.enterContext(mock.patch.object(obj, name, fn))
-        self.enterContext(mock.patch.object(mirroring, "storage_reads", contextlib.nullcontext))
         self.enterContext(mock.patch.object(ui, "ASSUME_YES", False))
         self.asked = 0
 

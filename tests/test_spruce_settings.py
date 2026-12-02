@@ -429,14 +429,14 @@ class Import(helpers.Cmd):
                                         "Emulator Settings": {"raAutoSave": "Custom"}})
 
     def test_lists_identical_and_different(self):
-        usersettings.save_settings({"mirror": "/m", "syncthing": False, "spruce_settings": {
+        usersettings.save_settings({"eject": False, "syncthing": False, "spruce_settings": {
             "Button Settings": {"menuButton": "L3"}, "Emulator Settings": {"raAutoSave": "Old"}}})
         code, out, _ = self.imp(["y"])
         self.assertIn("Identical (1)", out)
         self.assertIn("Emulator Settings / raAutoSave = Old -> Custom", out)
         self.assertIn("Different or new (2)", out)
         saved = self.read("settings.json")
-        self.assertEqual(saved["mirror"], "/m")
+        self.assertEqual(saved["eject"], False)
         self.assertEqual(saved["spruce_settings"], self.ALL)
 
     def test_nothing_different_does_not_prompt(self):

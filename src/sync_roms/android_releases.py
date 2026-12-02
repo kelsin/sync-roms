@@ -40,18 +40,6 @@ def _validate(path, name):
         raise ValueError(f"don't know how to check {name}")
 
 
-def _mirror(name, path, old):
-    root = runtime._mirror_root
-    target = s3.safe_join(root, runtime.APKS_PREFIX + name)
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    shutil.copyfile(path, target)
-    for n in old:
-        try:
-            os.remove(s3.safe_join(root, runtime.APKS_PREFIX + n))
-        except FileNotFoundError:
-            pass
-
-
 def _update(source, listed, dry_run):
     tag, asset = _latest(source)
     name = stored_name(source, tag, asset["name"])
@@ -72,8 +60,6 @@ def _update(source, listed, dry_run):
         errors = s3.delete_keys([runtime.APKS_PREFIX + n for n in old]) if old else []
         for e in errors:
             ui.warn(f"Couldn't delete {e.get('Key')} from storage: {e.get('Message')}")
-        if runtime._mirror_root:
-            _mirror(name, path, old)
     print(f"📦 {source['name']}: {', '.join(old) or 'none in storage'} → {name}")
 
 

@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
 import isolate  # noqa: E402,F401
 from helpers import VITA_DLC as DLC, VITA_GAME as G, VITA_UPDATE as NEW  # noqa: E402
-from sync_roms import cardedit, mirroring, picker, runtime, store, surprise, tags, usersettings  # noqa: E402
+from sync_roms import cardedit, picker, store, surprise, tags, usersettings  # noqa: E402
 
 GBA = {"bucket": "gba", "bios": {"files": ["gba_bios.bin"]}}
 IN = ["Super Mario Advance (USA, Europe).zip", "Castlevania - Aria of Sorrow (USA).zip",
@@ -289,14 +289,6 @@ class Locked(unittest.TestCase):
         coll = {"c": {"name": "Mine", "games": [dict(s)]}}
         got = store.card_locked_games({"collections": ["c"], "surprises": [s]}, coll)
         self.assertEqual([(g["bucket"], g["from"]) for g in got["gba"]], [("gba/A.zip", "\U0001F496 Mine")])
-
-
-class Mirror(StorageCase):
-    def test_mirror_wanted_includes_current_surprises(self):
-        self.put("gba/A (USA).zip")
-        self.write_cards({"SD": {"device": "full", "layout": "esde",
-                                 "surprises": [{"system": "gba", "bucket": "gba/A (USA).zip", "title": "A (USA)"}]}})
-        self.assertIn("gba/A (USA).zip", mirroring.mirror_wanted(store.load_manifest(store.all_card_names())))
 
 
 class Step(StorageCase):
@@ -622,14 +614,6 @@ class Step(StorageCase):
         self.assertEqual(got, current[1:])
         self.assertEqual(store.load_cards()["SD"]["surprises"], current[1:])
         self.assertEqual(edits, ["SD"])
-
-    def test_candidates_come_from_storage_not_the_mirror(self):
-        mirror = os.path.join(self.tmp.name, "mirror")  # holds nothing
-        os.makedirs(mirror)
-        with mock.patch.object(runtime, "_mirror_root", mirror), self.patched(filter_list=self.fail_call, edit_card=self.fail_call):
-            got = self.both(False, False, 6)
-            self.assertEqual(runtime._mirror_root, mirror)  # restored after the step
-        self.assertEqual(len(got), 10)
 
 
 if __name__ == "__main__":

@@ -34,7 +34,7 @@ class ConvertTest(unittest.TestCase):
     def setUp(self):
         self.base = os.path.realpath(self.enterContext(tempfile.TemporaryDirectory()))
         self.storage = self.enterContext(tempfile.TemporaryDirectory())  # empty storage folder, as runtime.ROOT
-        for name, value in (("ROOT", self.storage), ("BUCKET", None), ("ENDPOINT", None), ("_mirror_root", None)):
+        for name, value in (("ROOT", self.storage), ("BUCKET", None), ("ENDPOINT", None)):
             self.enterContext(mock.patch.object(runtime, name, value))
         inventory.reset()
         self.addCleanup(inventory.reset)

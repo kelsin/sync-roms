@@ -390,7 +390,7 @@ class CommandTest(helpers.Cmd):
         saves_match.reset()
         self.addCleanup(saves_match.reset)
         for p in (mock.patch.object(runtime, "ROOT", self.storage), mock.patch.object(runtime, "BUCKET", None),
-                  mock.patch.object(runtime, "_mirror_root", None), mock.patch.object(s3, "_root_checked", self.storage),
+                  mock.patch.object(s3, "_root_checked", self.storage),
                   mock.patch.object(save_store.getpass, "getuser", return_value="tester")):
             self.enterContext(p)
 

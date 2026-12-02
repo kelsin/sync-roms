@@ -2,14 +2,12 @@ import contextlib
 import io
 import os
 import sys
-import tempfile
 import unittest
-from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 from helpers import DataDir  # noqa: E402
-from sync_roms import mirroring, picker, runtime, store  # noqa: E402
+from sync_roms import picker, store  # noqa: E402
 
 
 def game(bucket):
@@ -132,16 +130,6 @@ class Wiring(unittest.TestCase):
         layouts = {"esde": {}}
         for saved in ({"games": {}}, {"device": "x"}, {"android_media": "never"}, None):
             self.assertIsNone(picker.saved_setup(saved, [], layouts))
-
-    def test_mirror_unions_all_cards(self):
-        with tempfile.TemporaryDirectory() as root, \
-                mock.patch.object(store, "all_card_names", return_value=["a", "b"]), \
-                mock.patch.object(store, "load_manifest", return_value={"systems": []}) as lm, \
-                mock.patch.object(mirroring, "mirror_wanted", return_value={}), \
-                contextlib.redirect_stdout(io.StringIO()):
-            open(os.path.join(root, runtime.MIRROR_MARKER), "w").close()
-            mirroring.refresh_mirror(root, dry_run=True)
-        lm.assert_called_once_with(["a", "b"])
 
 
 if __name__ == "__main__":

@@ -51,12 +51,11 @@ class Refresh(unittest.TestCase):
     def setUp(self):
         tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.storage = os.path.join(tmp, "storage")
-        self.mirror = os.path.join(tmp, "mirror")
         os.makedirs(self.storage)
         self.warned, self.calls, self.downloads = [], [], []
         self.releases = {}  # repo or feed URL -> release list/dict or an exception
         self.bodies = {}  # asset name -> bytes
-        for p in (mock.patch.object(runtime, "ROOT", self.storage), mock.patch.object(runtime, "_mirror_root", None),
+        for p in (mock.patch.object(runtime, "ROOT", self.storage),
                   mock.patch.object(ui, "warn", self.warned.append), mock.patch.object(github, "json", self.fake_json),
                   mock.patch.object(github, "get", self.fake_get)):
             self.enterContext(p)
@@ -163,15 +162,6 @@ class Refresh(unittest.TestCase):
         self.assertEqual(self.downloads, [])
         self.assertEqual(self.names(), ["obtainium.apk"])
         self.assertIn("would store Obtainium v1.7.5", self.out.getvalue())
-
-    def test_mirror_follows(self):
-        self.put("obtainium.apk")
-        self.put("obtainium.apk", root=self.mirror)
-        self.releases["o/obtainium"] = [release("v1.7.5", "app-arm64-v8a-release.apk")]
-        with mock.patch.object(runtime, "_mirror_root", self.mirror):
-            self.run_refresh([OBT])
-        self.assertEqual(self.names(self.mirror), ["obtainium-v1.7.5.apk"])
-        self.assertEqual(self.read("obtainium-v1.7.5.apk", self.mirror), apk_body())
 
 
 class Update(unittest.TestCase):

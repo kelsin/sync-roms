@@ -25,6 +25,14 @@ class ReadTest(Cmd):
         write(p, {"name": "Couch", "description": "d", "art": "rpg", "games": [RUBY]})
         self.assertEqual(collection_import.read(p), {"name": "Couch", "description": "d", "art": "rpg", "games": [RUBY]})
 
+    def test_esde_main_kept_only_when_true(self):
+        p = self.path("in.json")
+        write(p, {"name": "Couch", "esde_main": True, "games": [RUBY]})
+        self.assertIs(collection_import.read(p)["esde_main"], True)
+        for bad in ("yes", 1, False):
+            write(p, {"name": "Couch", "esde_main": bad, "games": [RUBY]})
+            self.assertNotIn("esde_main", collection_import.read(p))
+
     def test_missing_name_or_list_or_bad_json_raise(self):
         p = self.path("in.json")
         for data in ({"games": []}, [], {"name": "X", "games": None}, "{"):

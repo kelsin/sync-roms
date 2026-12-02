@@ -3,7 +3,7 @@ Flatpak RetroArch, ES-DE's emulator per system, and Syncthing for RetroArch's sa
 import os
 import subprocess
 
-from . import android, android_settings, applied, frontend, steamos_syncthing, store, ui
+from . import android, android_settings, applied, dosbox_conf, frontend, steamos_syncthing, store, ui
 
 RA_DIR = "~/.var/app/org.libretro.RetroArch/config/retroarch"
 RA_PROCESS = "org.libretro.RetroArch"
@@ -14,6 +14,8 @@ ESDE_PROCESS = "es-de"
 # github.com/dragoonDorise/EmuDeck, main at d181675e.
 EMUDECK_SETTINGS = ("~/.config/EmuDeck/settings.sh", "~/emudeck/settings.sh")
 SAVE_KEYS = ("savefile_directory", "savestate_directory")
+EMUDECK_NOTE = ('EmuDeck sets dosbox_pure_conf back to "inside" when it updates: run `sync-roms config apply` again after '
+                "an EmuDeck update")
 
 
 def folders(cfg_text, ra_dir):
@@ -28,6 +30,27 @@ def folders(cfg_text, ra_dir):
             value = os.path.join(ra_dir, value[1:].lstrip("/"))
         result[name] = os.path.realpath(os.path.expanduser(value))
     return result
+
+
+def core_options_path(cfg_text, ra_dir):
+    """DOSBox Pure's core options file under retroarch.cfg's rgui_config_directory (`:` is RetroArch's own folder)."""
+    folder = android.parse_config(cfg_text).get("rgui_config_directory", "")
+    if not folder or folder == "default":
+        folder = os.path.join(ra_dir, "config")
+    elif folder.startswith(":"):
+        folder = os.path.join(ra_dir, folder[1:].lstrip("/"))
+    return os.path.join(os.path.expanduser(folder), "DOSBox-pure", "DOSBox-pure.opt")
+
+
+def _read_opt(path):
+    """The option file's text, "" when it is missing (it is made); None, with a warning, when it can't be read."""
+    try:
+        return _read(path)
+    except FileNotFoundError:
+        return ""
+    except (OSError, UnicodeDecodeError) as e:
+        ui.warn(f"Can't read {path}: {e}; DOSBox Pure's options left as they are")
+        return None
 
 
 def _read(path):
@@ -122,7 +145,7 @@ def _esde_part(base, layout, systems):
     computer's ES-DE doesn't serve the card."""
     roms = os.path.join(base, layout["roms_dir"])
     have = {s["folders"]["esde"] for s in systems if s.get("folders", {}).get("esde")}
-    wanted = [(f, label) for f, label in android_settings.esde_wanted(have) if os.path.isdir(os.path.join(roms, f))]
+    wanted = [(f, label) for f, label in android_settings.esde_wanted(have, platform="steamos") if os.path.isdir(os.path.join(roms, f))]
     if not wanted:
         return []
     problem = frontend.emudeck_problem(base, roms)
@@ -156,7 +179,7 @@ def _write_esde(gamelists, failed):
 
 
 def apply(base, layout, systems, dry_run):
-    """Set the wanted RetroArch, ES-DE and Syncthing settings on this computer for the card at base; 0, or 1 when a write failed."""
+    """Set the wanted RetroArch (DOSBox Pure's core options among them), ES-DE and Syncthing settings on this computer for the card at base; 0, or 1 when a write failed."""
     ra_dir = os.path.expanduser(RA_DIR)
     cfg = os.path.join(ra_dir, android_settings.CFG)
     wanted = android_settings.cfg_wanted(platform="steamos")
@@ -167,9 +190,12 @@ def apply(base, layout, systems, dry_run):
         text = None
         ui.warn(f"Can't read RetroArch's settings at {cfg}: skipping them and Syncthing (open RetroArch once, then run again)")
     ra_entries = android_settings.cfg_entries(text, wanted) if text is not None else []
+    opt = core_options_path(text, ra_dir) if text is not None else None
+    opt_text = _read_opt(opt) if opt else None
+    opt_entries = dosbox_conf.option_entries(opt, opt_text) if opt_text is not None else []
     gamelists = _esde_part(base, layout, systems)
     if dry_run:
-        applied.show(ra_entries + [g[0] for g in gamelists], True)
+        applied.show(ra_entries + opt_entries + [g[0] for g in gamelists], True)
     else:
         if any(applied.changed(e) for e in ra_entries):
             _wait_closed()
@@ -177,10 +203,18 @@ def apply(base, layout, systems, dry_run):
             ra_entries = android_settings.cfg_entries(text, wanted)
             if any(applied.changed(e) for e in ra_entries) and _write(cfg, android_settings.cfg_apply(text, ra_entries), failed):
                 applied.show(ra_entries, False)
+        if any(applied.changed(e) for e in opt_entries):
+            _wait_closed()  # RetroArch rewrites its option files on quit too
+            opt_text = _read_opt(opt)
+            opt_entries = dosbox_conf.option_entries(opt, opt_text) if opt_text is not None else []
+            if any(applied.changed(e) for e in opt_entries) and _write(opt, dosbox_conf.edit_options(opt_text), failed):
+                applied.show(opt_entries, False)
         if any(applied.changed(g[0]) for g in gamelists):
             _write_esde(gamelists, failed)
     for warning in warnings(ra_dir, _emudeck_settings()):
         ui.warn(warning)
+    if opt_entries:
+        print(ui.dim(EMUDECK_NOTE))
     if text is not None:
         steamos_syncthing.apply(folders(text, ra_dir), dry_run, failed)
     return 1 if failed else 0

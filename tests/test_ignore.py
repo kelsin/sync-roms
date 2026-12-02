@@ -3,7 +3,6 @@ import io
 import json
 import os
 import sys
-import tempfile
 import unittest
 from unittest import mock
 
@@ -47,11 +46,6 @@ class LoadTest(IgnoreList):
         self.assertTrue(ignore.is_ignored("fbneo/bubsys.zip"))
         self.assertFalse(ignore.is_ignored("fbneo/sf2.zip"))
         self.assertEqual(self.local(), {"fbneo": ["bubsys.zip"]})
-
-    def test_reads_storage_not_mirror(self):
-        self.store_list({"gb": ["x.zip"]})
-        with tempfile.TemporaryDirectory() as mirror, mock.patch.object(runtime, "_mirror_root", mirror):
-            self.assertEqual(ignore.keys(), frozenset({"gb/x.zip"}))
 
     def test_same_tag_uses_local_copy(self):
         self.store_list({"gb": ["x.zip"]})

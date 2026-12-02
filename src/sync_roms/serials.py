@@ -98,7 +98,7 @@ def _read(system):
                 return cached["serials"]
         except (OSError, ValueError, KeyError, AttributeError):
             pass
-        s3.download((key, path + ".src", 0), storage=True)
+        s3.download((key, path + ".src", 0))
         with open(path + ".src", encoding="utf-8") as f:
             serials = json.load(f)
         os.remove(path + ".src")

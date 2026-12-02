@@ -1,5 +1,4 @@
 import contextlib
-import hashlib
 import io
 import json
 import os
@@ -13,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import clean, cli, commands, downloads, inventory, mirroring, names, runtime, s3, store, themeart, ui, usersettings  # noqa: E402
+from sync_roms import clean, cli, commands, downloads, inventory, names, runtime, store, ui, usersettings  # noqa: E402
 from helpers import Cmd, DataDir, StorageDir, storage_tags  # noqa: E402
 
 
@@ -176,7 +175,7 @@ class ConfigSetTest(Cmd):
                 self.assertEqual(self.run_cmd("config", *argv)[0], 2)
 
     def test_paths_are_expanded_and_must_be_absolute(self):
-        for name in ("root", "mirror"):
+        for name in ("root",):
             with self.subTest(name=name):
                 code, _, err = self.run_cmd("config", "set", name, "~/roms")
                 self.assertEqual((code, err), (0, ""))
@@ -671,7 +670,7 @@ class CliTest(unittest.TestCase):
 
 
 class PlainCommands(unittest.TestCase):
-    """The plain commands (sync, edit, devices, upload, diff, playlist, prepare, install, mirror) as subcommands."""
+    """The plain commands (sync, edit, devices, upload, diff, playlist, prepare, install) as subcommands."""
 
     def setUp(self):
         self.tmp = self.enterContext(tempfile.TemporaryDirectory())
@@ -721,13 +720,6 @@ class PlainCommands(unittest.TestCase):
             for argv in (["tools", "install"], ["games", "edit"], ["cards", "edit"]):
                 with self.subTest(argv=argv):
                     self.assertEqual(self.fails(*argv)[0], 2)
-
-    def test_mirror_forms(self):
-        for argv, action, folder in ((["mirror"], None, None), (["mirror", "/m"], None, "/m"),
-                                     (["mirror", "use", "/m"], "use", "/m"), (["mirror", "clear"], "clear", None)):
-            with self.subTest(argv=argv), mock.patch.object(mirroring, "mirror_command", return_value=0) as mirror:
-                self.run_cli(*argv)
-                self.assertEqual((mirror.call_args.args[0].action, mirror.call_args.args[0].dir), (action, folder))
 
     def test_doctor_fix_installs_missing_tools(self):
         from sync_roms import external
@@ -984,183 +976,6 @@ class DownloadsTest(unittest.TestCase):
                 self.assertIn("check it (First Aid, chkdsk or fsck), then sync again", out)
                 self.assertNotIn("repairVolume", out)
                 run.assert_not_called()
-
-    def test_mirror_keeps_stale_files_when_a_download_failed(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as root:
-            open(os.path.join(root, ".sync-roms-mirror"), "w").close()
-            stale = os.path.join(root, "gba", "Old.zip")
-            os.makedirs(os.path.dirname(stale))
-            open(stale, "w").close()
-            with mock.patch.object(mirroring.store, "load_manifest", return_value={}), \
-                    mock.patch.object(mirroring.store, "all_card_names", return_value=[]), \
-                    mock.patch.object(mirroring, "mirror_wanted", return_value={"gba/New.zip": 3}), \
-                    mock.patch.object(mirroring.downloads, "run_downloads", return_value=1), \
-                    contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(mirroring.refresh_mirror(root), 1)
-            self.assertTrue(os.path.exists(stale))
-
-    def test_mirror_deletes_its_leftover_part_files(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as root:
-            open(os.path.join(root, ".sync-roms-mirror"), "w").close()
-            os.makedirs(os.path.join(root, "gba"))
-            for name in ("Keep.zip", "Keep.zip.part"):
-                open(os.path.join(root, "gba", name), "w").close()
-            with mock.patch.object(mirroring.store, "load_manifest", return_value={}), \
-                    mock.patch.object(mirroring.store, "all_card_names", return_value=[]), \
-                    mock.patch.object(mirroring, "mirror_wanted", return_value={"gba/Keep.zip": 0}), \
-                    mock.patch.object(mirroring.downloads, "run_downloads", return_value=0), \
-                    mock.patch.object(mirroring.ui, "confirm", return_value=True), \
-                    contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(mirroring.refresh_mirror(root), 0)
-            self.assertEqual(os.listdir(os.path.join(root, "gba")), ["Keep.zip"])
-
-    def test_mirror_skips_a_key_that_would_leave_it_with_a_warning(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as root:
-            open(os.path.join(root, ".sync-roms-mirror"), "w").close()
-            got = []
-            with mock.patch.object(mirroring.store, "load_manifest", return_value={}), \
-                    mock.patch.object(mirroring.store, "all_card_names", return_value=[]), \
-                    mock.patch.object(mirroring, "mirror_wanted", return_value={"../evil.zip": 3, "gba/New.zip": 3}), \
-                    mock.patch.object(mirroring.downloads, "run_downloads", side_effect=lambda jobs, *a: got.extend(jobs) or 0), \
-                    contextlib.redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(mirroring.refresh_mirror(root), 0)
-            self.assertEqual(got, [("gba/New.zip", os.path.join(root, "gba/New.zip"), 3)])
-        self.assertIn("\n  ⚠️  skipping unsafe path: '../evil.zip'\n", out.getvalue())
-
-    def test_mirror_lists_the_first_ten_files_it_asks_about_deleting(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as root:
-            open(os.path.join(root, ".sync-roms-mirror"), "w").close()
-            os.makedirs(os.path.join(root, "gba"))
-            for i in range(12):
-                open(os.path.join(root, "gba", f"{i:02}.zip"), "w").close()
-            with mock.patch.object(mirroring.store, "load_manifest", return_value={}), \
-                    mock.patch.object(mirroring.store, "all_card_names", return_value=[]), \
-                    mock.patch.object(mirroring, "mirror_wanted", return_value={}), \
-                    mock.patch.object(mirroring.downloads, "run_downloads", return_value=0), \
-                    mock.patch.object(mirroring.ui, "confirm", return_value=False), \
-                    mock.patch.object(ui, "_COLOR", True), contextlib.redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(mirroring.refresh_mirror(root), 0)
-            self.assertEqual(len(os.listdir(os.path.join(root, "gba"))), 12)
-        self.assertEqual([line for line in out.getvalue().split("\n") if line.startswith("\x1b[2m")],
-                         [f"\x1b[2m     gba/{i:02}.zip\x1b[0m" for i in range(10)] + ["\x1b[2m     … and 2 more\x1b[0m"])
-
-
-class MirrorCardsTest(DataDir):
-    def test_mirror_leaves_out_guest_cards_games(self):
-        store.write_cards({"mine": {"device": "full", "layout": "esde", "games": {"gba": [{"bucket": "gba/Mine.zip"}]}},
-                           "friend": {"device": "full", "layout": "esde", "guest": True,
-                                      "games": {"gba": [{"bucket": "gba/Seeded.zip"}]}}})
-        manifests = []
-        with tempfile.TemporaryDirectory() as root:
-            with mock.patch.object(mirroring, "mirror_wanted", side_effect=lambda m: manifests.append(m) or {}), \
-                    mock.patch.object(mirroring.downloads, "run_downloads", return_value=0), \
-                    contextlib.redirect_stdout(io.StringIO()):
-                mirroring.refresh_mirror(root)
-        gba = next(s for s in manifests[0]["systems"] if s["bucket"] == "gba")
-        self.assertEqual([g["bucket"] for g in gba["games"]], ["gba/Mine.zip"])
-
-
-def etag(data):
-    return f'"{hashlib.md5(data).hexdigest()}"'
-
-
-class MirrorThemeUpdateTest(DataDir):
-    """A bucket whose cache and mirror hold the theme archive and its commit file, before `themes update`."""
-    OLD, NEW = b"a" * 40 + b"\n", b"b" * 40 + b"\n"  # a commit file is always 41 bytes
-
-    def setUp(self):
-        super().setUp()
-        inventory.reset()
-        self.addCleanup(inventory.reset)
-        for name, value in (("ROOT", None), ("BUCKET", "roms"), ("ENDPOINT", None), ("_mirror_root", None)):
-            self.enterContext(mock.patch.object(runtime, name, value))
-        client = mock.Mock()
-        client.get_paginator.return_value.paginate.return_value = [{"Contents": [
-            {"Key": themeart.ESDE_ARCHIVE, "Size": 3, "ETag": etag(b"old")},
-            {"Key": themeart.ESDE_COMMIT, "Size": 41, "ETag": etag(self.OLD)}]}]
-        client.put_object.side_effect = lambda **kw: {"ETag": etag(kw["Body"])}
-        self.enterContext(mock.patch.object(s3, "s3_client", return_value=client))
-        with contextlib.redirect_stdout(io.StringIO()):
-            inventory.update()
-        self.mirror = os.path.join(self.tmp.name, "mirror")
-        for key, data in ((runtime.MIRROR_MARKER, b""), (themeart.ESDE_ARCHIVE, b"old"), (themeart.ESDE_COMMIT, self.OLD)):
-            os.makedirs(os.path.dirname(os.path.join(self.mirror, key)), exist_ok=True)
-            with open(os.path.join(self.mirror, key), "wb") as f:
-                f.write(data)
-        self.storage = {themeart.ESDE_ARCHIVE: b"old", themeart.ESDE_COMMIT: self.OLD}  # what the bucket holds
-
-    def themes_update(self, archive=b"newer", commit=NEW):
-        """What `themes update` writes to the bucket."""
-        path = os.path.join(self.tmp.name, "theme.tar.gz")
-        with open(path, "wb") as f:
-            f.write(archive)
-        s3.put_file(themeart.ESDE_ARCHIVE, path)
-        s3.put_text(themeart.ESDE_COMMIT, commit.decode())
-        self.storage = {themeart.ESDE_ARCHIVE: archive, themeart.ESDE_COMMIT: commit}
-
-    def fetched(self, fail=()):
-        """The keys a mirror refresh downloads, in the order of its download batches; the keys in fail fail."""
-        batches = []
-
-        def run_downloads(jobs, label, icon, base, failures=None):
-            batches.append(sorted(k for k, _, _ in jobs))
-            for key, path, _ in jobs:
-                if key in fail:
-                    if failures is not None:
-                        failures.append((key, "boom"))
-                    continue
-                with open(path, "wb") as f:
-                    f.write(self.storage[key])
-            return sum(k in fail for k, _, _ in jobs)
-        with mock.patch.object(mirroring.store, "load_manifest", return_value={"systems": []}), \
-                mock.patch.object(mirroring.store, "all_card_names", return_value=[]), \
-                mock.patch.object(mirroring.downloads, "run_downloads", side_effect=run_downloads), \
-                contextlib.redirect_stdout(io.StringIO()):
-            mirroring.refresh_mirror(self.mirror)
-        return [b for b in batches if b]
-
-    def stored_commit(self):
-        """The commit a card sees, read through the mirror."""
-        with mock.patch.object(runtime, "_mirror_root", self.mirror):
-            return themeart._stored_commit()
-
-    def test_mirror_fetches_the_archive_then_the_commit_after_themes_update(self):
-        self.themes_update()
-        self.assertEqual(self.fetched(), [[themeart.ESDE_ARCHIVE], [themeart.ESDE_COMMIT]])
-        self.assertEqual(self.stored_commit(), self.NEW.decode().strip())
-
-    def test_mirror_fetches_a_same_size_archive_when_the_commit_changed(self):
-        self.themes_update(archive=b"new")
-        self.assertEqual(self.fetched(), [[themeart.ESDE_ARCHIVE], [themeart.ESDE_COMMIT]])
-        with open(os.path.join(self.mirror, themeart.ESDE_ARCHIVE), "rb") as f:
-            self.assertEqual(f.read(), b"new")
-
-    def test_mirror_keeps_the_old_commit_when_the_archive_fails(self):
-        self.themes_update()
-        self.assertEqual(self.fetched(fail={themeart.ESDE_ARCHIVE}), [[themeart.ESDE_ARCHIVE]])
-        self.assertEqual(self.stored_commit(), self.OLD.decode().strip())
-
-    def test_mirror_keeps_a_commit_file_storage_still_has(self):
-        self.assertEqual(self.fetched(), [])
-
-    def test_an_unreadable_mirror_copy_of_the_commit_file_counts_as_changed(self):
-        unreadable = os.path.join(self.mirror, "unreadable")
-        os.makedirs(unreadable)  # opening a folder raises an OSError
-        self.assertTrue(mirroring.commit_changed(unreadable))
-
-    def test_a_commit_file_with_an_unknown_or_multipart_etag_counts_as_changed_and_is_fetched(self):
-        for tag in (None, '"0123abcd-2"'):
-            with self.subTest(tag=tag):
-                if tag is None:
-                    inventory.current().etags.pop(themeart.ESDE_COMMIT)
-                else:
-                    inventory.current().etags[themeart.ESDE_COMMIT] = tag
-                self.assertEqual(self.fetched(), [[themeart.ESDE_ARCHIVE], [themeart.ESDE_COMMIT]])
-                self.assertEqual(self.stored_commit(), self.OLD.decode().strip())
 
 
 class Aliases(unittest.TestCase):

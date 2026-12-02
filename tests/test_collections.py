@@ -121,6 +121,19 @@ class Art(DataDir):
             json.dump({**FAVS, "art": 5}, f)
         self.assertNotIn("art", collections.load_collections()[0])
 
+    def test_esde_main_round_trips_and_is_only_stored_when_true(self):
+        collections.save_collection({"id": "favs", "esde_main": True, **FAVS})
+        self.assertIs(collections.load_collections()[0]["esde_main"], True)
+        self.assertEqual(list(self.read("collections/favs.json")), ["name", "esde_main", "games"])
+        self.assertIs(self.read("collections/favs.json")["esde_main"], True)
+        collections.save_collection({"id": "favs", "esde_main": False, **FAVS})
+        self.assertNotIn("esde_main", self.read("collections/favs.json"))
+        self.assertNotIn("esde_main", collections.load_collections()[0])
+        for bad in ("yes", 1):
+            with open(os.path.join(collections.collections_dir(), "favs.json"), "w") as f:
+                json.dump({**FAVS, "esde_main": bad}, f)
+            self.assertNotIn("esde_main", collections.load_collections()[0])
+
 
 class Check(DataDir):
     def test_collection_files_are_checked(self):
@@ -212,12 +225,12 @@ class Selection(DataDir):
         self.assertEqual(store.systems_off({"systems_off": "gba"}), set())
         self.assertEqual(store.systems_off(None), set())
 
-    def test_every_cards_collections_are_in_the_mirror_list(self):
+    def test_every_cards_collections_are_in_the_all_cards_list(self):
         self.write_json("cards.json", {"a": {"collections": ["favs"]}, "b": {"collections": ["more"]}})
         gba = next(s for s in store.load_manifest(store.all_card_names())["systems"] if s["bucket"] == "gba")
         self.assertEqual(sorted(g["bucket"] for g in gba["games"]), ["gba/Ruby.zip", "gba/Zelda.zip"])
 
-    def test_every_card_keeps_its_own_excluded_and_systems_off_in_the_mirror_list(self):
+    def test_every_card_keeps_its_own_excluded_and_systems_off_in_the_all_cards_list(self):
         self.write_json("cards.json", {
             "a": {"collections": ["favs"], "excluded": {"gba": ["gba/Ruby.zip", "gba/B.zip"]}, "systems_off": ["nes"],
                   "games": {"nes": [{"bucket": "nes/N.zip"}], "snes": {"full_system": True}}},
