@@ -14,10 +14,11 @@ there at another size leaves the zip, a file is never written over one that is t
 every file it went to is on the disk at its size. A zip that can't be read (any error) is listed and left. Finder
 litter in a zip (__MACOSX/, .DS_Store) is ignored.
 
-A 3DS zip holding more than one file and exactly one game is split instead: the game (a .3ds/.cci, or a game CIA cut
-to its content 0 as `<stem>.cxi`) into the system folder, update and DLC CIAs into os/3ds/install/, and every other
-file into os/3ds/sd/<game title ID>/<its path in the zip>. The zip's references move to the game once it is out, and
-the zip is deleted once every file is.
+A 3DS zip holding more than one file and exactly one game is split instead: the game into the system folder under
+the zip's own name, so a translation's tags in the zip name stay (a .3ds/.cci as `<zip stem>.<its extension>`, a game
+CIA cut to its content 0 as `<zip stem>.cxi`), update and DLC CIAs into os/3ds/install/, and every other file into
+os/3ds/sd/<game title ID>/<its path in the zip>. The zip's references move to the game once it is out, and the zip is
+deleted once every file is.
 """
 import argparse
 import os
@@ -106,9 +107,10 @@ def _reader(z, info):
     return read
 
 
-def split_plan(bucket, z, members, size_of, claimed):
+def split_plan(bucket, stem, z, members, size_of, claimed):
     """(game name, [(member, target key, size, cut, already out)]) for a zip holding one 3DS game and its extras, or
-    (None, why). cut is (offset, size) of the content 0 to take out of a game CIA, else None. size_of(key) is the size
+    (None, why). The game is named after the zip (stem): `<stem><its extension>`, or `<stem>.cxi` for a game CIA.
+    cut is (offset, size) of the content 0 to take out of a game CIA, else None. size_of(key) is the size
     of the file on the disk at key, or None. A target in claimed (folded keys other zips of the run write) or written
     twice by this zip leaves the zip; a planned zip's targets are added to claimed."""
     games, parts = [], []
@@ -121,7 +123,7 @@ def split_plan(bucket, z, members, size_of, claimed):
             tid = azahar.title_id(read(0, 0x200), ext)
             if tid is None:
                 return None, f"{info.filename} isn't an NCSD file"
-            games.append((info, f"{bucket}/{name}", info.file_size, None, tid))
+            games.append((info, f"{bucket}/{stem}{os.path.splitext(name)[1]}", info.file_size, None, tid))
         elif ext == ".cia":
             tid = azahar.cia_title_id(read)
             if tid is None:
@@ -139,7 +141,7 @@ def split_plan(bucket, z, members, size_of, claimed):
                 return None, f"{info.filename}'s content 0 is encrypted"
             if read(offset + 0x100, offset + 0x104) != b"NCCH":
                 return None, f"{info.filename}'s content 0 isn't an NCCH"
-            games.append((info, f"{bucket}/{os.path.splitext(name)[0]}.cxi", size, (offset, size), tid))
+            games.append((info, f"{bucket}/{stem}.cxi", size, (offset, size), tid))
         else:
             parts.append((info, None, info.file_size, None))
     if len(games) != 1:
@@ -184,7 +186,7 @@ def _plan_zip(bucket, name, size_of, claimed):
     with zipfile.ZipFile(s3.safe_join(runtime.ROOT, f"{bucket}/{name}")) as z:
         members = [i for i in z.infolist() if not i.is_dir() and not _junk(i)]
         if len(members) > 1:
-            game, parts = split_plan(bucket, z, members, size_of, claimed)
+            game, parts = split_plan(bucket, os.path.splitext(name)[0], z, members, size_of, claimed)
             return parts if game is None else (game, parts)
     stem = os.path.splitext(name)[0]
     if len(members) != 1 or "/" in members[0].filename or os.path.splitext(members[0].filename)[0] != stem:

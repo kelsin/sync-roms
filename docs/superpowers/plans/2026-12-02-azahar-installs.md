@@ -49,7 +49,7 @@ In `cli.py`'s sync, next to the bezel step: when `"3DS"` is in `android.card_dir
 
 Extend the one-off script (it already unzips single-ROM zips and moves references with `upload.move_references`). A zip that holds more than one file and exactly one game member is split, all through `s3.write_file`:
 
-- the game member, a `.3ds`/`.cci` (NCSD) → `3ds/<its file name>`; or a `.cia` whose title ID type is `00040000` → `3ds/<cia stem>.cxi`, holding exactly content 0 (refuse when content 0 is marked encrypted or doesn't start with `b"NCCH"` at 0x100);
+- the game member, a `.3ds`/`.cci` (NCSD) → `3ds/<zip stem><its extension>`; or a `.cia` whose title ID type is `00040000` → `3ds/<zip stem>.cxi` (named after the zip, so a translation's tags stay), holding exactly content 0 (refuse when content 0 is marked encrypted or doesn't start with `b"NCCH"` at 0x100);
 - `.cia` members of type update or DLC → `os/3ds/install/<file name>`;
 - every other file → `os/3ds/sd/<game title ID>/<its path in the zip>`.
 

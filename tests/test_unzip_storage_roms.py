@@ -174,12 +174,24 @@ class Split(helpers.StorageDir):
         self.assertIn("X1.zip", [s[0] for s in splits])
         self.assertIn(("X2.zip", "os/3ds/install/update.CIA is also the target of another file"), skipped)
 
-    def test_single_rom_target_claimed_by_a_split_is_left(self):
-        self.zip("3ds/Aa.zip", {"SOLO.3ds": ncsd(GAME_B), "x.bin": b"x"})  # sorts before Solo.zip, claims 3ds/SOLO.3ds
+    def test_split_game_is_named_after_the_zip(self):
+        self.zip("3ds/Game (Japan) [T-En by X] [i].zip", {"Game (Japan).3ds": ncsd(GAME_B), "Upd.cia": UPDATE})
+        self.zip("3ds/Game (Japan).zip", {"Game (Japan).3ds": ncsd(GAME_A) + b"untranslated"})
+        self.zip("3ds/Cia Zip [T-En].zip", {"Inner Name.cia": GAME_B_CIA, "a.bin": b"a"})
         todo, skipped, splits = unzip.plan("3ds")
-        self.assertIn("Aa.zip", [s[0] for s in splits])
-        self.assertIn(("Solo.zip", "3ds/Solo.3ds is also the target of another file"), skipped)
-        self.assertNotIn("Solo.3ds", [t[2] for t in todo])
+        games = {name: (game, parts[0][1]) for name, game, parts in splits}
+        self.assertEqual(games["Game (Japan) [T-En by X] [i].zip"],
+                         ("Game (Japan) [T-En by X] [i].3ds", "3ds/Game (Japan) [T-En by X] [i].3ds"))
+        self.assertEqual(games["Cia Zip [T-En].zip"], ("Cia Zip [T-En].cxi", "3ds/Cia Zip [T-En].cxi"))
+        self.assertIn("Game (Japan).3ds", [t[2] for t in todo])  # the untranslated zip isn't a collision any more
+        self.assertNotIn("Game (Japan).zip", [name for name, _ in skipped])
+        code, out = self.main("--write")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.read("3ds/Game (Japan) [T-En by X] [i].3ds"), ncsd(GAME_B))
+        self.assertEqual(self.read("3ds/Game (Japan).3ds"), ncsd(GAME_A) + b"untranslated")
+        self.assertEqual(self.read("3ds/Cia Zip [T-En].cxi"), ncch(GAME_B))
+        self.assertIn(("3ds", [("Game (Japan) [T-En by X] [i].zip", "Game (Japan) [T-En by X] [i].3ds")]),
+                      [c.args for c in self.moves.call_args_list])
 
     def listing(self, extra=(), drop=()):
         """Patch the storage listing (what a storage cache would answer) to the disk's plus extra minus drop."""
