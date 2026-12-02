@@ -216,7 +216,7 @@ class UsageHelpTest(Isolated):
                 self.assertEqual((code, out), (2, ""))
 
     def test_completion_has_no_old_flags(self):
-        old = {"--edit", "-e", "--upload", "-c", "--clean-scrapes", "--m3u", "--cd", "--chd", "--install-tools", "--mirror", "--use-mirror",
+        old = {"--edit", "--upload", "--clean-scrapes", "--m3u", "--cd", "--chd", "--install-tools", "--mirror", "--use-mirror",
                "--clear-mirror", "--diff", "--devices", "--scrape", "--scrape-match", "--scrape-review", "--scrape-missing", "--scrape-art"}
         self.assertEqual(old & set(commands.all_flags()), set())
 
@@ -483,3 +483,38 @@ class EofTest(EditBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShortFlagTest(unittest.TestCase):
+    def parsers(self):
+        import argparse
+        found = []
+
+        def walk(parser, path):
+            found.append((path, parser))
+            for action in parser._actions:
+                if isinstance(action, argparse._SubParsersAction):
+                    for name, child in action.choices.items():
+                        walk(child, f"{path} {name}".strip())
+        walk(commands.build_parser(), "")
+        return found
+
+    def test_every_option_has_a_short_form_and_no_letter_repeats(self):
+        for path, parser in self.parsers():
+            shorts = []
+            for action in parser._actions:
+                options = [o for o in action.option_strings if o not in ("-h", "--help")]
+                if not options:
+                    continue
+                short = [o for o in options if len(o) == 2]
+                self.assertEqual(len(short), 1, f"{path}: {options} needs one short form")
+                shorts.append(short[0])
+            self.assertEqual(len(shorts), len(set(shorts)), f"{path}: a short letter repeats")
+
+    def test_a_short_letter_means_one_flag_everywhere(self):
+        meaning = {}
+        for path, parser in self.parsers():
+            for action in parser._actions:
+                for short in (o for o in action.option_strings if len(o) == 2 and o != "-h"):
+                    long = [o for o in action.option_strings if o.startswith("--")][0]
+                    self.assertEqual(meaning.setdefault(short, long), long, f"{path}: {short}")

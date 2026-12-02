@@ -61,7 +61,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
 
 TOPICS = {
     "sync": """
-  sync-roms [sync] [CARD] [--dry-run] [--ask] [--yes] [--device ID|full] [--layout NAME]
+  sync-roms [sync] [CARD] [--dry-run] [--ask] [--yes] [-d, --device ID|full] [-l, --layout NAME]
       [--no-delete] [--no-clean] [--no-eject]
 
   CARD is the card or folder root (default: the current directory); the chosen firmware decides the
@@ -112,18 +112,18 @@ TOPICS = {
   asks for your password).
 """,
     "games": """
-  sync-roms games list --card NAME [--json]
-  sync-roms games add SYSTEM KEY... --card NAME [-n]
+  sync-roms games list -c, --card NAME [-j, --json]
+  sync-roms games add SYSTEM KEY... -c, --card NAME [-n]
       KEY: file name, SYSTEM/file key, or a glob like 'Mario*'
-  sync-roms games remove SYSTEM KEY... --card NAME [-n]
-  sync-roms games full SYSTEM on|off --card NAME [-n]
-  sync-roms games export --card NAME        one SYSTEM/file per line (full systems as 'SYSTEM/*'),
+  sync-roms games remove SYSTEM KEY... -c, --card NAME [-n]
+  sync-roms games full SYSTEM on|off -c, --card NAME [-n]
+  sync-roms games export -c, --card NAME      one SYSTEM/file per line (full systems as 'SYSTEM/*'),
                                             then '@collections ID', '@frontend_collections NAME',
                                             '@drivers NAME', '@pico8 ZIP', '@surprise true|false'
                                             (only when it differs from the layout's default: on for
                                             esde/knulli/rocknix/emudeck/muos/nextui/onion/spruce,
                                             off for allium) and '@surprises SYSTEM/file' lines
-  sync-roms games import FILE --card NAME [-n]
+  sync-roms games import FILE -c, --card NAME [-n]
       add the games in such a file (- reads it from standard input); '@' lines replace the card's
       collections / frontend_collections / drivers / surprises and set pico8, and set Surprise on or
       off
@@ -179,14 +179,14 @@ TOPICS = {
   nothing. `refresh` runs it. The page already shows scraped names first.
 """,
     "site": """
-  sync-roms site page [--out FILE]            write an HTML page of your collections and open it
+  sync-roms site page [-o, --out FILE]            write an HTML page of your collections and open it
   sync-roms site prune-art [--dry-run] [--yes]
                                               delete CDN pictures no published page uses
-  sync-roms site publish [--user NAME] [--no-wait] [--dry-run]
+  sync-roms site publish [-u, --user NAME] [-W, --no-wait] [--dry-run]
                                               publish that page to https://sync-roms.games/
   sync-roms site share                        share that page on your tailnet with tailscale serve
   sync-roms site unshare                      stop serving it
-  sync-roms site update [--user NAME]         run site share, then site publish
+  sync-roms site update [-u, --user NAME]         run site share, then site publish
 
   The pages show your collections (from `sync-roms collections edit`) and every game in storage.
 
@@ -239,7 +239,7 @@ TOPICS = {
   sync-roms themes pick                       choose the PyUI themes every spruce card gets by
                                               default (saved as spruce_themes)
 
-  sync-roms themes build [STYLE...] [--out DIR]
+  sync-roms themes build [STYLE...] [-o, --out DIR]
       build custom spruce themes
 
   Builds each named custom theme style (Pixel, Zelda; both without names). Each is built once, under
@@ -271,7 +271,7 @@ TOPICS = {
   `sync-roms cache update`.
 """,
     "download": """
-  sync-roms download pico8 [--count N] [--dry-run] [--yes]
+  sync-roms download pico8 [-N, --count N] [--dry-run] [--yes]
       add the BBS Featured carts to storage's pico8/
 
   Reads every page of the Lexaloffle BBS Featured PICO-8 listing (--count N: stops after N carts to
@@ -284,11 +284,11 @@ TOPICS = {
   Requests go one at a time; the first HTTP error stops it, keeping what was added.
 """,
     "ports": """
-  sync-roms ports search [TEXT...] [--needs-data | --ready] [--refresh] [-n] [-y]
+  sync-roms ports search [TEXT...] [-m, --needs-data | -e, --ready] [-R, --refresh] [-n] [-y]
       find ports in PortMaster's catalogue and pick ones to download
-  sync-roms ports download [ZIP...] [--update] [--refresh] [--dry-run]
+  sync-roms ports download [ZIP...] [-U, --update] [-R, --refresh] [--dry-run]
       put PortMaster ports in storage's ports/
-  sync-roms ports done CARD PORT... [--undo]
+  sync-roms ports done CARD PORT... [-x, --undo]
       say the card already has the ports' game data (--undo: it doesn't)
   sync-roms ports needed
       list the ports still waiting for game data
@@ -396,12 +396,12 @@ TOPICS = {
   step still running, quits at once, and unsaved changes in the open editor are lost.
 """,
     "cards": """
-  sync-roms cards [list] [--all] [--json]     list is the default; guest cards are hidden unless
-                                              --all
-  sync-roms cards new NAME --device ID|full --layout NAME [--size 512GB]
-  sync-roms cards set NAME [--device ID|full] [--layout NAME] [--size 512GB]
+  sync-roms cards [list] [-A, --all] [-j, --json]  list is the default; guest cards are
+                                              hidden unless -A, --all
+  sync-roms cards new NAME -d, --device ID|full -l, --layout NAME [-S, --size 512GB]
+  sync-roms cards set NAME [-d, --device ID|full] [-l, --layout NAME] [-S, --size 512GB]
   sync-roms cards rename OLD NEW
-  sync-roms cards layout [CARD] --layout NAME [--dry-run] [--yes]
+  sync-roms cards layout [CARD] -l, --layout NAME [--dry-run] [--yes]
       move the card's ROMs, BIOS and saves to another layout's folders
   sync-roms cards install [CARD] [--dry-run] [--yes]
       put storage's newest spruceOS on a spruce card: a clean install: deletes all but Roms, then
@@ -425,11 +425,11 @@ TOPICS = {
   and save nothing.
 """,
     "saves": """
-  sync-roms saves stash [CARD] [--retroarch DIR] [--user NAME] [--dry-run]
+  sync-roms saves stash [CARD] [-t, --retroarch DIR] [-u, --user NAME] [--dry-run]
       copy picked saves and states off the card into storage
-  sync-roms saves apply [CARD] [--retroarch DIR] [--user NAME] [--dry-run]
+  sync-roms saves apply [CARD] [-t, --retroarch DIR] [-u, --user NAME] [--dry-run]
       copy picked stashed ones onto the card
-  sync-roms saves manage [--user NAME] [--dry-run] [--yes]
+  sync-roms saves manage [-u, --user NAME] [--dry-run] [--yes]
       inspect, move and delete stashes
   sync-roms saves serials [--dry-run]
       fetch the Redump serial lists of the PSP and PS2 into storage (scrapes/<system>/serials.json),
@@ -493,20 +493,20 @@ TOPICS = {
   of the system.
 """,
     "devices": """
-  sync-roms devices [ID] [--json]
+  sync-roms devices [ID] [-j, --json]
 
   Without an ID: every device with its chip and system count. With one: its firmwares, note and
   systems.
 """,
     "layouts": """
-  sync-roms layouts [ID] [--json]
+  sync-roms layouts [ID] [-j, --json]
 
   Without an ID: every firmware layout with its ROMs and BIOS folders and how many devices run it.
   With one: its folders, note and the devices that run it (marked where it's their default
   firmware).
 """,
     "upload": """
-  sync-roms upload [DIR] [--replace] [--dry-run]    upload the ROMs in DIR (default: current
+  sync-roms upload [DIR] [-r, --replace] [--dry-run]    upload the ROMs in DIR (default: current
                                                     directory) to storage folder of a system you
                                                     pick
 
@@ -522,7 +522,7 @@ TOPICS = {
   system (a failure there only warns), so a following `refresh` has nothing to do.
 """,
     "diff": """
-  sync-roms diff [DIR] [--system ID] [--json]
+  sync-roms diff [DIR] [-s, --system ID] [-j, --json]
 
   Lists the ROMs in only one of DIR and storage folder of a system you pick. Same path and size is
   the same file; the rest are matched by content (the CRCs inside zips, the bytes of other files, as
@@ -532,15 +532,16 @@ TOPICS = {
                 system)
 """,
     "scrape": """
-  sync-roms scrape [SYSTEM | --system ID] [--all] [--retry] [--fill-media] [--skip-media TYPES]
+  sync-roms scrape [SYSTEM | -s, --system ID] [-A, --all] [-T, --retry] [-M, --fill-media]
+      [-k, --skip-media TYPES] [--dry-run]
+  sync-roms scrape match SYSTEM ROM GAME_ID_OR_NAME [-k, --skip-media TYPES] [-L, --translated]
       [--dry-run]
-  sync-roms scrape match SYSTEM ROM GAME_ID_OR_NAME [--skip-media TYPES] [--translated] [--dry-run]
   sync-roms scrape review [SYSTEM]
-  sync-roms scrape missing [SYSTEM | --system ID] [--all]
-  sync-roms scrape art [SYSTEM | --system ID] [--for onion|spruce|both] [--dry-run] [--replace]
-      [--workers N]
+  sync-roms scrape missing [SYSTEM | -s, --system ID] [-A, --all]
+  sync-roms scrape art [SYSTEM | -s, --system ID] [-O, --for onion|spruce|both] [--dry-run]
+      [-r, --replace] [-w, --workers N]
   sync-roms scrape clean [--dry-run]
-  sync-roms scrape --set-credentials
+  sync-roms scrape -p, --set-credentials
 
   Looks up every available ROM with no entry in scrapes/<system>/metadata.json on ScreenScraper and
   writes its metadata and media (and the Onion images) to storage; pico8 carts with an entry but no
@@ -698,7 +699,7 @@ TOPICS = {
   --dry-run lists every setting, changed or not; --yes skips the questions.
 """,
     "cache": """
-  sync-roms cache [update [--full]]
+  sync-roms cache [update [-f, --full]]
 
   Every command reads what storage holds (file names, sizes and, for a bucket, ETags) from a cache
   in ~/.sync-roms/cache/storage-cache.json; only the files themselves are downloaded from storage.
@@ -733,7 +734,7 @@ TOPICS = {
   Exits 1 when any delete failed, 3 when storage can't be read.
 """,
     "refresh": """
-  sync-roms refresh [--full]
+  sync-roms refresh [-f, --full]
 
   Runs, in order, stopping at the first that fails:
     sync-roms cache update
@@ -769,7 +770,7 @@ TOPICS = {
   page.
 """,
     "check": """
-  sync-roms check [--bucket-keys]
+  sync-roms check [-b, --bucket-keys]
 
   Validates cards.json, surprises.json, device-systems.json, storage's tags.json and your
   collections: bad JSON, unknown systems, devices, tags and art, tags without a name or emoji or
@@ -957,7 +958,7 @@ def list_devices(args=None):
     return commands.show_devices(catalog["devices"], catalog["systems"], getattr(args, "device_id", None), getattr(args, "json", False))
 
 
-LEAD_FLAGS = {"-n", "--dry-run", "-y", "--yes", "-a", "--ask", "--json"}  # flags that may come before the command
+LEAD_FLAGS = {"-n", "--dry-run", "-y", "--yes", "-a", "--ask", "-j", "--json"}  # flags that may come before the command
 
 
 GLOBAL_VALUE_FLAGS = {"--profile": "profile", "--write-profile": "write_profile", "--bucket": "bucket", "--root": "root", "--endpoint": "endpoint"}
