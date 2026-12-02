@@ -1,9 +1,9 @@
-"""Android bezels in storage: os/android/bezels/<device id>/..., copied to an esde card's Bezels/ folder."""
+"""Device bezels in storage: os/bezels/<device id>/..., copied to an esde card's Bezels/ folder."""
 import os
 
 from . import downloads, inventory
 
-PREFIX = "os/android/bezels/"
+PREFIX = "os/bezels/"
 
 
 def _listing():
