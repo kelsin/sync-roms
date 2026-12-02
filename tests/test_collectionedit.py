@@ -487,6 +487,11 @@ class GamesFirst(unittest.TestCase):
 
 
 class SettingsMenu(unittest.TestCase):
+    def test_diff_lists_sees_an_esde_main_only_change(self):
+        before = {"favs": {"name": "Favs", "games": []}}
+        after = {"favs": {"name": "Favs", "games": [], "esde_main": True}}
+        self.assertEqual(listedit.diff_lists(before, after), [("changed", "favs", ["edited"])])
+
     def test_settings_menu_toggles_the_es_de_main_menu_row(self):
         collection = {"name": "Favs", "games": []}
         answers, labels, states = iter([3, 3, None]), [], []
