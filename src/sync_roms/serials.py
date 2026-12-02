@@ -13,6 +13,12 @@ from . import __version__, drivers, inventory, s3, store, ui
 URL = "http://redump.org/datfile/{system}/serial"
 SYSTEMS = ("psp", "ps2")
 MAX_BYTES = 64 << 20
+_loaded = {}
+
+
+def reset():
+    """Forget the lists read so far (each system's is read once per run)."""
+    _loaded.clear()
 
 
 def _key(system):
@@ -56,11 +62,19 @@ def refresh(system, dry_run=False):
     serials = parse(download(system))
     if not dry_run:
         s3.put_text(_key(system), json.dumps(serials, indent=1, sort_keys=True) + "\n")
+        _loaded.pop(system, None)
     return len(serials)
 
 
 def load(system):
-    """{serial: [names]} from storage's list, read again only when its storage tag changes. {} when there is none."""
+    """{serial: [names]} from storage's list, read once per run and again only when its storage tag changes. {} when
+    there is none."""
+    if system not in _loaded:
+        _loaded[system] = _read(system)
+    return _loaded[system]
+
+
+def _read(system):
     key = _key(system)
     path = os.path.join(store.cache_dir(), "serials", f"{system}.json")
     try:

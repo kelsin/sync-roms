@@ -27,6 +27,11 @@ def dat_zip():
 
 
 class Serials(StorageDir):
+    def setUp(self):
+        super().setUp()
+        serials.reset()
+        self.addCleanup(serials.reset)
+
     def test_parse_splits_and_normalizes(self):
         got = serials.parse(DAT)
         self.assertEqual(got["UCES00465"], ["Wipeout Pulse (Europe, Australia) (En,Fr,De,Es,It)"])
@@ -51,6 +56,13 @@ class Serials(StorageDir):
         self.refreshed()
         self.assertIsNone(serials.lookup("psp", "NOPE00000", {USA}))
         self.assertIsNone(serials.lookup("ps2", "UCUS98712", {USA}))
+
+    def test_load_reads_storage_once(self):
+        self.refreshed()
+        with mock.patch.object(serials.inventory, "tag", wraps=serials.inventory.tag) as tag:
+            serials.lookup("psp", "UCUS98712", {USA})
+            serials.lookup("psp", "UCES00465", {USA})
+        self.assertEqual(tag.call_count, 1)
 
     def test_refresh_writes_storage(self):
         resp = mock.MagicMock()
