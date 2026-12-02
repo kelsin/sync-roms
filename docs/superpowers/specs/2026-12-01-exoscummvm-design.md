@@ -83,7 +83,7 @@ After ScreenScraper, for each imported zip with no metadata entry (or in `notgam
   - `knulli`: `<ROM folder>/<Name>/` holding the data and `<Name>.scummvm`.
 - `emudeck`: ES-DE passes the inner file only when it has exactly the folder's name, so EmuDeck uses the `esde` shape and `config apply` sets the scummvm system's `<alternativeEmulator>` to ES-DE's core label "ScummVM" (EmuDeck's own default is the standalone, which would get `<Name>` instead of the id).
 - A card field `scummvm` (`{ROM key: {"zip": <storage tag>, "version": <folder>}}`) records what was unpacked, and each game folder gets a `.sync-roms-files` list of the files sync wrote there (one relative path per line; written last, so a stopped sync is redone). A ROM leaving the picks has exactly its folder and `.scummvm` removed (through the delete prompt; `--no-delete` keeps them); a changed zip tag or version re-runs the per-file check and removes only listed files the new version lacks, so anything ScummVM or the firmware wrote in the folder stays. Nothing in the ScummVM folder that the field doesn't name is touched; `find_extras` treats a recorded game's folder and file as the ROM, not as extras.
-- `upload` and `diff` from a card skip the unpacked folders and `.scummvm` files (`downloads.card_only`), as they skip DOS confs.
+- `upload` and `diff` from a card skip the unpacked folders and `.scummvm` files (`downloads.never_uploaded`: nothing in a subfolder of `scummvm/` and no `.scummvm` file is ever uploaded).
 - The size budget counts the version's unpacked size from the zip index.
 - Dry runs say how many games they would unpack and their size.
 - Guest cards: unpack only games not on the card (a guest sync never overwrites); deselected seeded games are removed like other ROMs.
