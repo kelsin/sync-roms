@@ -82,7 +82,7 @@ class BashCompletion(unittest.TestCase):
         self.assertIn("layout", self.complete("sync-roms", "cards", "lay"))
         self.assertNotIn("convert", self.complete("sync-roms", "cards", ""))
         self.assertEqual(self.complete("sync-roms", "card", "lay"), ["layout"])
-        self.assertEqual(self.complete("sync-roms", "config", "s"), ["show", "set"])
+        self.assertEqual(self.complete("sync-roms", "config", "s"), ["show", "set", "syncthing-login"])
         self.assertEqual(self.complete("sync-roms", "config", "im"), ["import"])
         self.assertEqual(self.complete("sync-roms", "config", "unset", "surprise_t"), ["surprise_ttl_days"])
 

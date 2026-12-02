@@ -767,6 +767,11 @@ def config_cmd(args):
             ui.fail("`config apply` takes only a card name or folder", 2)
         from . import settings_apply
         return settings_apply.run(name, args.dry_run)
+    if args.action == "syncthing-login":
+        if name is not None:
+            ui.fail("`config syncthing-login` takes no arguments", 2)
+        from . import syncthing_login
+        return syncthing_login.run()
     if args.action == "push":
         if not name or value is not None or name.startswith("-"):
             ui.fail("`config push` takes one USER@HOST, e.g. `sync-roms config push deck@steamdeck`", 2)
@@ -1984,7 +1989,7 @@ def build_parser():
     p = svsub.add_parser("serials", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=saves_serials)
 
     p = sub.add_parser("layouts", allow_abbrev=False); common(p, card=False); p.add_argument("layout_id", nargs="?"); p.add_argument("--json", action="store_true"); p.set_defaults(fn=layouts_cmd)
-    p = sub.add_parser("config", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["show", "path", "set", "unset", "import", "apply", "push"], nargs="?", default="show")
+    p = sub.add_parser("config", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["show", "path", "set", "unset", "import", "apply", "push", "syncthing-login"], nargs="?", default="show")
     p.add_argument("name", nargs="?"); p.add_argument("value", nargs="?"); p.set_defaults(fn=config_cmd)
     p = sub.add_parser("cache", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["update"], nargs="?"); p.add_argument("--full", action="store_true"); p.set_defaults(fn=cache_cmd)
     storage = sub.add_parser("storage", add_help=False, allow_abbrev=False)

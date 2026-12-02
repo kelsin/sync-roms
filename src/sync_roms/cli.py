@@ -52,7 +52,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "install": ("", "brew install the 7z, unar and chdman that `prepare` needs"),
     "cache": ("[update [--full]]", "show the storage cache every command reads file lists and sizes from, or update it"),
     "storage": ("clean", "delete macOS's ._ and .DS_Store files from storage"),
-    "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST", "show the effective settings and where each comes from, or change one"),
+    "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST|syncthing-login", "show the effective settings and where each comes from, or change one"),
     "guide": ("", "open the device setup guide (steps to finish a device by hand) in a browser"),
     "doctor": ("", "check the AWS profile, storage access, tools and your data files"),
     "check": ("", "validate cards.json, surprises.json, the device overlay, tags.json and your collections"),
@@ -638,6 +638,8 @@ TOPICS = {
                                                       or EmuDeck card or an Android device
   sync-roms config push USER@HOST [--dry-run]   copy settings.json and the collections to a
                                                 SteamOS device over SSH
+  sync-roms config syncthing-login      ask for the Syncthing web UI user and password and save
+                                        the login's bcrypt hash as syncthing_gui (needs htpasswd)
 
   NAME is bucket, root, endpoint, profile, write_profile, screenscraper_user or
   screenscraper_password (text), eject, storage_cache_declined or syncthing (true or false),

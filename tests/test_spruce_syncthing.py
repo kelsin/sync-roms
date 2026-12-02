@@ -147,6 +147,11 @@ class Config(helpers.DataDir):
     def fresh(self):
         return spruce_syncthing.merge_config(None, self.server())
 
+    def test_fresh_config_with_login_merges_again_unchanged(self):
+        text, _, _ = spruce_syncthing.merge_config(None, self.server(), ("k", USER_HASH))
+        again, lines, warnings = spruce_syncthing.merge_config(text, self.server(), ("k", USER_HASH))
+        self.assertEqual((again, lines, warnings), (None, [], []))
+
     def test_fresh_config(self):
         text, lines, warnings = self.fresh()
         root = ET.fromstring(text)
@@ -683,7 +688,8 @@ class GuiLogin(helpers.DataDir):
         self.assertIsNone(login)
         self.assertIn("syncthing_gui in settings.json is ignored", out)
         self.assertIn("sync-roms config syncthing-login", out)
-        self.assertNotIn("pw\n", out.replace("syncthing-login", ""))
+        self.assertEqual(out.count("syncthing_gui in settings.json is ignored"), 1)
+        self.assertNotRegex(out, r"(?<![\w-])pw(?![\w-])")
 
     def test_differs_equal(self):
         self.assertFalse(spruce_syncthing.login_differs(("k", USER_HASH), "k", USER_HASH))
