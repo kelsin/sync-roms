@@ -6,7 +6,7 @@ from sync_roms import adb, android_handheld, applied
 
 SYSTEM = ["screen_off_timeout"]
 RETROID = ["performance_mode", "fan_mode", "temp_abxy_layout_mode", "no_create_gamepad_button_layout", "trigger_input_mode"]
-NEW_RETROID = ["percent_80_charge_limit", "is_charging_separation", "joystick_light_enabled"]
+NEW_RETROID = ["percent_80_charge_limit", "is_charging_separation", "joystick_light_enabled", "prevent_press_home_accidentally"]
 REFRESH = ["peak_refresh_rate", "min_refresh_rate"]
 
 
