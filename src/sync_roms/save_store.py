@@ -113,8 +113,6 @@ def _valid(data):
             or not safe_segment(data["system"]):
         return False
     files = data.get("files")
-    if "rom" in data and not isinstance(data["rom"], str):
-        return False
     return STAMP.fullmatch(data["stamp"]) is not None and isinstance(files, list) \
         and all(_valid_file(f, data["game"]) for f in files)
 
@@ -142,9 +140,13 @@ def scan(user):
             except (ValueError, UnicodeDecodeError):
                 pass
             except s3.ERRORS as e:
+                s3.check_root()  # a share that dropped fails the listing: its stashes are no broken rows
                 ui.warn(f"Couldn't read {folder}stash.json ({e}); listed as a folder without a valid stash.json")
         if _valid(data) and data["system"] == folder.split("/")[2] \
                 and all(f"{folder}{data['stamp']}/{f['emulator']}/{f['rel']}" in listing for f in data["files"]):
+            rom = data.pop("rom", None)
+            if isinstance(rom, str) and rom.startswith(f"{data['system']}/") and safe_rel(rom):
+                data["rom"] = rom  # else ignored: the lists show <game>
             good.append({**data, "key": folder})
         else:
             bad.append({"key": folder, "files": keys})

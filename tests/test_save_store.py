@@ -245,6 +245,33 @@ class SaveStoreTest(helpers.StorageDir):
         warn.assert_called_once()
         self.assertIn("saves/kelsin/gc/F-Zero GX (USA)/RGCUBE/", warn.call_args[0][0])
 
+    def test_read_error_with_storage_gone_fails_the_listing(self):
+        self.write()
+        dropped = []
+
+        def check():
+            if dropped:
+                raise FileNotFoundError("storage is missing")
+
+        def read(key):
+            dropped.append(key)
+            raise OSError("share dropped")
+        with mock.patch.object(s3, "check_root", check), mock.patch.object(s3, "get_bytes", read), \
+                mock.patch.object(save_store.ui, "warn") as warn, self.assertRaises(FileNotFoundError):
+            save_store.scan("kelsin")
+        warn.assert_not_called()
+
+    def test_rom_kept_only_under_its_system(self):
+        self.write()
+        key = "saves/kelsin/gc/F-Zero GX (USA)/POCKETNOVA/stash.json"
+        meta = self.read_json(key)
+        for rom, kept in (("gc/F-Zero GX (USA).rvz", True), ("gc/Sub/A.iso", True), ("mame/sf2.zip", False),
+                          ("gc/../mame/sf2.zip", False), ("gc/", False), ("gc", False), (5, False)):
+            with self.subTest(rom=rom):
+                self.put(key, json.dumps(dict(meta, rom=rom)).encode())
+                (stash,) = save_store.stashes("kelsin")
+                self.assertEqual(stash.get("rom"), rom if kept else None)
+
     def test_stray_files_above_card_folders_are_broken(self):
         self.write()
         self.put("saves/kelsin/notes.txt")

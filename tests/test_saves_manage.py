@@ -331,7 +331,7 @@ class ManageCommandTest(helpers.Cmd):
         self.assertEqual(code, 0, err)
         self.assertEqual(self.calls[0][1], ["Game", "saves/tester/gba/"])
         self.assertEqual([text.strip() for text, _ in self.calls[0][2]["extras"][1]][-2], "1 file(s), outside a card folder")
-        self.assertIn("saves/tester/gba/ (1 file(s), outside a card folder)", out)
+        self.assertIn("1 file(s) in saves/tester/gba/ (outside a card folder)", out)
         self.assertNotIn("saves/tester/gba/stray.bin", self.keys())
         self.assertEqual(len(save_store.stashes("tester")), 1)
 
@@ -347,6 +347,18 @@ class ManageCommandTest(helpers.Cmd):
         code, out, err = self.run_cmd("saves", "manage")
         self.assertEqual(code, 0, err)
         self.assertEqual(self.calls[0][1], ["Street Fighter II"])
+
+    def test_dry_run_delete_of_stray_files_names_the_files(self):
+        self.retroarch()
+        helpers.touch(os.path.join(self.storage, "saves/tester/gba/stray.bin"), "x")
+        before = self.keys()
+        self.lists(("d", 1), None)
+        with mock.patch.object(ui, "confirm", lambda *a, **k: True):
+            code, out, err = self.run_cmd("saves", "manage", "--dry-run")
+        self.assertEqual(code, 0, err)
+        self.assertIn("would delete 1 file(s) in saves/tester/gba/", out)
+        self.assertNotIn("would delete saves/tester/gba/\n", out)
+        self.assertEqual(self.keys(), before)
 
     def test_needs_a_terminal(self):
         self.retroarch()

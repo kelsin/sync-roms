@@ -46,6 +46,8 @@ def _show_files(stash):
 
 
 def _describe(stash, names):
+    if stash.get("stray"):
+        return f"{_where(stash)} (outside a card folder)"
     if stash.get("broken"):
         return f"{stash['key']} ({_what(stash)})"
     return f"{stash['game']} · {names.get(stash['system'], stash['system'])} · from {stash['card']}"
@@ -102,9 +104,14 @@ def _delete(targets, names, dry_run):
             ui.warn(f"Couldn't delete {stash['key']}: {e}")
             continue
         if dry_run:
-            print(ui.dim(f"  would delete {stash['key']}"))
+            print(ui.dim(f"  would delete {_where(stash) if stash.get('stray') else stash['key']}"))
         gone.append(stash)
     return gone
+
+
+def _where(row):
+    """A stray row's files, by their folder: deleting it never deletes the folder."""
+    return f"{len(row['files'])} file(s) in {row['key']}"
 
 
 def _what(row):
