@@ -49,6 +49,7 @@ Every mode is a command (plain `sync-roms [CARD]` syncs a card). A command's ali
 | `guide` | open the device setup guide in a browser | |
 | `doctor [--fix]` | check AWS profile, storage, tools and data files; `--fix` runs `install` when tools are missing | |
 | `check` | validate your JSON data files (`cards.json`, `surprises.json`, the device overlay, storage's tags and your collections) | |
+| `estimate [-l LAYOUT]` | plan a NAS or card size: an interactive list of every system the firmware syncs (all on) with a live total of ROMs, scrapes and BIOS of the enabled ones as full systems, read from the storage cache. `Space` toggles a system; `D` dual screen, `C` disc, `R` cartridge, `H` handheld and `2`-`8` a generation (each switches the group off when all of it is on, else on); `B` this row's generation and below; `A` all, `N` none; `Enter` prints the summary, `Esc` quits. Without a terminal or with `--json` it summarizes every system. Writes nothing | |
 | `completion bash\|zsh\|fish` | shell completion script | |
 
 Flags that make no sense for a command (`--dry-run` with `edit`, `--replace` without `upload` or `scrape art`) are refused rather than ignored, and abbreviations like `--up` are not accepted. A card folder named like a command or alias: write `./edit`.
@@ -61,7 +62,7 @@ For every command they make sense with:
 | --- | --- |
 | `-n`, `--dry-run` | Show what would be done (a sync: what would be downloaded, with total sizes) and change nothing. Commands that only read (`diff`, `check`, `doctor`, `guide`, `cache`, `refresh`, `config` (except `config apply` and `config push`, which list what they would set), `completion`, `themes pick`/`build`/`palettes`, `games list`/`export`) or can't honor it (`edit`, `scrape review`, `scrape missing`, ...) refuse it with exit 2 |
 | `-y`, `--yes` | Answer prompts with their default. It is the confirmation of `upload` (overwrites), `scrape clean`, `storage clean`, `prepare` (removes the originals), `cards clean`, `cards layout`, `cards install` (deletes the card's other files), `cards delete`, `cards export` (overwrites FILE), `saves manage` (deletes the picked stashes), `themes publish` (stale theme files), `download pico8` and `scrape match` (`upload`, `prepare`, `scrape clean`, `storage clean`, `cards install`, `cards export`, `themes publish`, `download pico8` and `scrape match` ask otherwise, `scrape clean` with default no and the others with default yes, and exit 2 without a terminal) |
-| `-j`, `--json` | `devices`, `layouts`, `games list`, `cards list`, `diff` and `sync --dry-run`: one JSON document on stdout, nothing else (pass `--device`/`--layout` so no picker is needed; `diff` also needs `--system ID` unless the folder is named after a system) |
+| `-j`, `--json` | `devices`, `layouts`, `estimate`, `games list`, `cards list`, `diff` and `sync --dry-run`: one JSON document on stdout, nothing else (pass `--device`/`--layout` so no picker is needed; `diff` also needs `--system ID` unless the folder is named after a system) |
 | `--quiet` | Print only errors (failed files and a sync's failure count included, and `check`'s problems), warnings and `--json` data, all on stderr except the JSON; commands whose whole output is the answer (`doctor`, `config show`, `cache`, `cards list`, `games list`, ...) still print it; prompts are asked on stderr |
 | `--verbose` | Also print the effective settings and where each came from, on stderr |
 | `--profile P`, `--write-profile P`, `--bucket B`, `--root DIR`, `--endpoint URL` | Override those settings for this run. Precedence: flag, then environment variable, then `settings.json`, then the default |
@@ -73,7 +74,7 @@ For one command:
 | Flag | Command | Description |
 | --- | --- | --- |
 | `-a`, `--ask` | `sync` | Confirm the saved device and layout instead of using them silently |
-| `-d`, `--device ID\|full`, `-l`, `--layout NAME` | `sync`, `cards new`, `cards set` | Choose the setup without the picker (it is saved for the card). `cards layout` takes `--layout` too |
+| `-d`, `--device ID\|full`, `-l`, `--layout NAME` | `sync`, `cards new`, `cards set`, `estimate` (`--layout` only) | Choose the setup without the picker (it is saved for the card). `cards layout` takes `--layout` too |
 | `-g`, `--guest` | `sync` | Make the card a guest card (saved): each sync seeds its picks from the storage ROMs on it (name and size), copies only ROMs, BIOS and scrapes, never overwrites a file and deletes only the seeded ROMs you deselect, with their media |
 | `-D`, `--no-delete`, `-C`, `--no-clean`, `-E`, `--no-eject` | `sync` | Never delete from the card (what would have been deleted is listed instead); skip the end-of-run card tidy; leave the card mounted |
 | `-S`, `--size SIZE` | `cards new`, `cards set` | The card's size as people read it (`256`, `512GB`, `1TB`), shown by `cards list` and on sync |

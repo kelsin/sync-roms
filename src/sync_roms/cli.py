@@ -56,6 +56,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "guide": ("", "open the device setup guide (steps to finish a device by hand) in a browser"),
     "doctor": ("", "check the AWS profile, storage access, tools and your data files"),
     "check": ("", "validate cards.json, surprises.json, the device overlay, tags.json and your collections"),
+    "estimate": ("[-l LAYOUT]", "pick systems and see how much space their ROMs, scrapes and BIOS take (read-only)"),
     "completion": ("bash|zsh|fish", "print a shell completion script"),
 }
 
@@ -770,6 +771,16 @@ TOPICS = {
   Opens the device setup guide in your browser: the apps to install and the frontend, RetroArch and
   emulator settings to change after a card is synced. Pick a device and layout at the top of the
   page.
+""",
+    "estimate": """
+  sync-roms estimate [-l, --layout ID] [-j, --json]
+
+  Plan a NAS or card size: an interactive list of every system the layout syncs (asked for when
+  --layout is missing), all on to start, with a live total of the enabled systems as full
+  systems (ROMs, the layout's scrapes and BIOS). Space toggles a system; D dual screen, C disc,
+  R cartridge, H handheld and 2-8 a generation; B this row's generation and below; A all, N none.
+  Enter prints the summary, Esc quits. Without a terminal or with --json it summarizes every
+  system. Writes nothing (--dry-run is accepted and changes nothing).
 """,
     "check": """
   sync-roms check [-b, --bucket-keys]
