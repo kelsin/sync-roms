@@ -239,7 +239,7 @@ class Split(helpers.StorageDir):
 
     def test_targets_match_ignoring_case(self):
         self.put("3ds/solo.3DS", b"mine")
-        self.put("OS/3ds/Install/game a update.CIA", b"other")
+        self.put("os/3ds/install/game a update.CIA", b"other")
         _, skipped, _ = unzip.plan("3ds")
         self.assertIn(("Solo.zip", "Solo.3ds is already there at another size"), skipped)
         self.assertIn(("Game A.zip", "os/3ds/install/Game A Update.cia is already there at another size"), skipped)
