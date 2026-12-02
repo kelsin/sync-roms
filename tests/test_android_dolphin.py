@@ -37,6 +37,7 @@ class Vendor(unittest.TestCase):
         r = dol.remotes(NOVA)
         self.assertIn(dol.WIIMOTE, r)
         self.assertIn(dol.PROFILES + "/Classic Controller.ini", r)
+        self.assertIn(dol.PROFILES + "/Wii Remote Sideways.ini", r)
 
 
 class Text(unittest.TestCase):
@@ -63,13 +64,16 @@ class Text(unittest.TestCase):
 
 
 class Plan(unittest.TestCase):
-    def test_fresh_device_writes_four(self):
+    def test_fresh_device_writes_five(self):
         entries, writes = dol.plan(NOVA, fresh())
-        self.assertEqual(len(writes), 4)
+        self.assertEqual(len(writes), 5)
         self.assertEqual([e.key for e in entries],
-                         ["profile Wii Remote + Nunchuk", "profile Classic Controller", "Wii Remote 1", "GameCube controller 1"])
-        self.assertEqual([(e.old, e.new) for e in entries[2:]], [("unbound", "Wii Remote + Nunchuk"), ("unbound", "sync-roms binds")])
+                         ["profile Wii Remote + Nunchuk", "profile Classic Controller", "profile Wii Remote Sideways", "Wii Remote 1", "GameCube controller 1"])
+        self.assertEqual([(e.old, e.new) for e in entries[3:]], [("unbound", "Wii Remote + Nunchuk"), ("unbound", "sync-roms binds")])
         self.assertIn("[Wiimote1]\nDevice = Android/1/Retroid Pocket Controller\n", writes[dol.WIIMOTE])
+        side = writes[dol.profile_path("Wii Remote Sideways")]
+        self.assertIn("Options/Sideways Wiimote = True", side)
+        self.assertIn("Extension = None", side)
 
     def test_nova_like_state(self):
         texts = fresh()
@@ -77,7 +81,7 @@ class Plan(unittest.TestCase):
         texts[dol.WIIMOTE] = "[Wiimote1]\nIMUAccelerometer/Up = `Accel Up`\n[Wiimote2]\nSource = 0\n"
         entries, writes = dol.plan(NOVA, texts)
         self.assertNotIn(dol.GCPAD, writes)
-        self.assertEqual(len(writes), 3)
+        self.assertEqual(len(writes), 4)
         self.assertNotIn("GameCube controller 1", [e.key for e in entries])
         self.assertTrue(writes[dol.WIIMOTE].endswith("[Wiimote2]\nSource = 0\n"))
         self.assertNotIn("IMUAccelerometer", writes[dol.WIIMOTE])

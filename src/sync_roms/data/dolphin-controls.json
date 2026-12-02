@@ -1,5 +1,5 @@
 {
-  "note": "Dolphin's controller binds on Android handhelds, after EmuDeck's Wii profiles (Wii_base_nunchuck, Wii_classic_controller) moved onto the device's own controller: right stick points, L1 shakes, L2 + left stick tilts, R1/R2 are the Nunchuk's C/Z, Select + Start is Home. The Classic Controller profile binds only the Classic Controller. Input names are Android's for the vendor's controller with its Nintendo button layout (bottom sends Button B, right Button A, top Button X, left Button Y). Wii Remote 1 and GameCube controller 1 are set only while unbound; the profiles are rewritten whenever they differ.",
+  "note": "Dolphin's controller binds on Android handhelds, after EmuDeck's Wii profiles (Wii_base_nunchuck, Wii_classic_controller) moved onto the device's own controller: right stick points, L1 shakes, L2 + left stick tilts, R1/R2 are the Nunchuk's C/Z, Select + Start is Home. The Classic Controller profile binds only the Classic Controller. The Sideways profile has no extension and turns on Dolphin's Sideways Wii Remote option (which rotates the d-pad), with 2 on the bottom button, 1 on the left, A on the top, B on the right and the left stick also as the d-pad, for games held sideways (New Super Mario Bros. Wii, Kirby's Epic Yarn). Input names are Android's for the vendor's controller with its Nintendo button layout (bottom sends Button B, right Button A, top Button X, left Button Y). Wii Remote 1 and GameCube controller 1 are set only while unbound; the profiles are rewritten whenever they differ.",
   "vendors": [
     {
       "prefix": "retroid-",
@@ -100,6 +100,39 @@
           "Classic/D-Pad/Left": "`Axis 15-`",
           "Classic/D-Pad/Right": "`Axis 15+`",
           "Rumble/Motor": "`Android/0/Device Sensors:Motor 0`"
+        },
+        "Wii Remote Sideways": {
+          "Device": "Android/1/Retroid Pocket Controller",
+          "Buttons/A": "`Button X`",
+          "Buttons/B": "`Button A`",
+          "Buttons/1": "`Button Y`",
+          "Buttons/2": "`Button B`",
+          "Buttons/-": "Select",
+          "Buttons/+": "Start",
+          "Buttons/Home": "Select&Start",
+          "D-Pad/Up": "`Axis 16-`|`Axis 1-`",
+          "D-Pad/Down": "`Axis 16+`|`Axis 1+`",
+          "D-Pad/Left": "`Axis 15-`|`Axis 0-`",
+          "D-Pad/Right": "`Axis 15+`|`Axis 0+`",
+          "IR/Vertical Offset": "12.",
+          "IR/Total Yaw": "19.",
+          "IR/Total Pitch": "22.",
+          "IR/Auto-Hide": "True",
+          "IR/Up": "`Axis 14-`",
+          "IR/Down": "`Axis 14+`",
+          "IR/Left": "`Axis 11-`",
+          "IR/Right": "`Axis 11+`",
+          "IR/Hide": "`Button L3`",
+          "Shake/X": "`Button L1`",
+          "Shake/Y": "`Button L1`",
+          "Shake/Z": "`Button L1`",
+          "Tilt/Forward": "`Axis 23+`&`Axis 1+`",
+          "Tilt/Backward": "`Axis 23+`&`Axis 1-`",
+          "Tilt/Left": "`Axis 23+`&`Axis 0-`",
+          "Tilt/Right": "`Axis 23+`&`Axis 0+`",
+          "Extension": "None",
+          "Rumble/Motor": "`Android/0/Device Sensors:Motor 0`",
+          "Options/Sideways Wiimote": "True"
         }
       }
     }

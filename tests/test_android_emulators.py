@@ -402,7 +402,8 @@ class Apply(unittest.TestCase):
         em.apply("S", TARGET, False, failed, "retroid-pocket-nova")
         self.assertEqual(failed, [])
         self.assertEqual(sorted(self.pushed), [config + "/GCPadNew.ini", config + "/Profiles/Wiimote/Classic Controller.ini",
-                                               config + "/Profiles/Wiimote/Wii Remote + Nunchuk.ini", config + "/WiimoteNew.ini"])
+                                               config + "/Profiles/Wiimote/Wii Remote + Nunchuk.ini",
+                                               config + "/Profiles/Wiimote/Wii Remote Sideways.ini", config + "/WiimoteNew.ini"])
         self.assertIn(("mkdir", "-p", config + "/Profiles/Wiimote"), self.shells)
         self.assertTrue(self.pushed[config + "/GCPadNew.ini"].startswith("[GCPad1]\nDevice = Android/1/Retroid Pocket Controller\n"))
         self.assertIn("Wii Remote 1", self.out.getvalue())
