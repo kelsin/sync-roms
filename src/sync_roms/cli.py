@@ -40,7 +40,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
     "mount": ("", "mount again an SD card that was unmounted but not pulled out"),
     "cards": ("[list|new|set|rename|layout|install|clean|delete|copy|export|import]", "list and manage the cards you've synced"),
-    "saves": ("stash|apply [CARD] [--retroarch DIR], manage, serials", "copy RetroArch saves and states off a card, or onto one (Android: over adb), or tidy the stashes"),
+    "saves": ("stash|apply [CARD] [--retroarch DIR], manage, serials", "copy saves and states of RetroArch and standalone emulators to and from storage"),
     "devices": ("[ID]", "list the supported devices, or one device's systems"),
     "layouts": ("[ID]", "list the firmware card layouts, or one layout's folders and devices"),
     "upload": ("[DIR]", "upload ROMs to the storage folder of a system you pick"),
@@ -404,12 +404,12 @@ TOPICS = {
   and save nothing.
 """,
     "saves": """
-  sync-roms saves stash [CARD] [--retroarch DIR] [--dry-run]
-      copy picked saves and states off the card
-  sync-roms saves apply [CARD] [--retroarch DIR] [--dry-run]
+  sync-roms saves stash [CARD] [--retroarch DIR] [--user NAME] [--dry-run]
+      copy picked saves and states off the card into storage
+  sync-roms saves apply [CARD] [--retroarch DIR] [--user NAME] [--dry-run]
       copy picked stashed ones onto the card
-  sync-roms saves manage [--dry-run] [--yes]
-      inspect, label, move, prune and delete stashes
+  sync-roms saves manage [--user NAME] [--dry-run] [--yes]
+      inspect, move and delete stashes
   sync-roms saves serials [--dry-run]
       fetch the Redump serial lists of the PSP and PS2 into storage (scrapes/<system>/serials.json),
       which name a standalone emulator's saves after the storage ROM
@@ -423,20 +423,24 @@ TOPICS = {
   to, then checks again); its save and state folders are read from its retroarch.cfg. apply copies
   onto a temp copy, then pushes the files it wrote; --dry-run never writes to the device. A name of
   another layout's card fails: pass its mounted folder. stash lists the card's games that have
-  RetroArch saves (.srm and .rtc) or states (.state, .stateN, .state.auto and their .png), then
-  their files, and copies them to ~/.sync-roms/saves/<system>/<game>/<time>-<card>/ (with
-  stash.json). On layouts sorted by core a save whose game isn't on the card is
+  saves or states (RetroArch's .srm, .rtc, .state, .stateN, .state.auto and their .png; over adb
+  also Dolphin, PPSSPP, ARMSX2, Azahar and WatermelonDS, see docs/emulator-saves.md), sorted by
+  name, and copies every file of the picked games into storage, at
+  saves/<user>/<system>/<game>/<card>/ (with stash.json): one stash per game per card, replaced
+  by the next stash of that card once the new files are in storage. <user> is your login name or
+  --user NAME. On layouts sorted by core a save whose game isn't on the card is
   skipped; on Knulli and ROCKNIX the folder gives the system (on ROCKNIX, where saves sit beside the
   ROMs, a save or state whose game isn't in the system's ROM folder is skipped too). apply lists the
-  stashes of systems the card syncs (one per game, with each one's label from `saves manage`) and
-  copies them into the card's RetroArch folders. A different file already there is only overwritten
+  stashes of systems the card syncs (one per game, sorted by name) and copies each into its own
+  emulator's folders on the card; a stash whose emulator isn't set up there can't be picked, and
+  each emulator must be closed first. A different file already there is only overwritten
   after you confirm (default yes); identical ones are skipped. A stash without a core going to a
   layout sorted by core asks which core folder to use (skipped with --yes). manage lists every stash
-  (unreadable ones too, which can only be inspected and deleted). Space picks; m and d act on the
-  picked stashes, else the highlighted one. Enter lists a stash's files, w labels it, m moves it to
-  another system (its game never changes), p picks all but the newest N of each game, d deletes
-  after you confirm (default no; it can't be undone; --yes skips the question). --dry-run changes
-  nothing and says what it would do.
+  in storage (unreadable ones too, which can only be inspected and deleted). Space picks; m and d
+  act on the picked stashes, else the highlighted one. Enter lists a stash's files, m moves a
+  RetroArch stash to another system (its game never changes), d deletes from storage after you
+  confirm (default no; it can't be undone; --yes skips the question). --dry-run changes nothing and
+  says what it would do.
 
   Layout    RetroArch folder             saves            states
   esde      RetroArch                    saves/<core>     states/<core>
