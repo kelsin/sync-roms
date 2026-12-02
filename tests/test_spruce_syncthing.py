@@ -519,3 +519,51 @@ class Card(helpers.CardDir):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GuiLogin(helpers.DataDir):
+    def gui(self, value):
+        usersettings.save_settings({"syncthing_gui": value})
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(err):
+            return spruce_syncthing.gui_login(), err.getvalue()
+
+    def test_unset_is_none(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(err):
+            self.assertIsNone(spruce_syncthing.gui_login())
+        self.assertEqual(err.getvalue(), "")
+
+    def test_valid(self):
+        self.assertEqual(self.gui({"user": "kelsin", "password": "pw"})[0], ("kelsin", "pw"))
+
+    def test_malformed_warns_and_ignored(self):
+        for value in ("x", {"user": "", "password": "pw"}, {"user": "k"}, {"user": "k", "password": 5}):
+            login, out = self.gui(value)
+            self.assertIsNone(login, value)
+            self.assertIn("syncthing_gui in settings.json is ignored", out)
+
+    def test_password_over_72_bytes_ignored(self):
+        login, out = self.gui({"user": "k", "password": "é" * 37})
+        self.assertIsNone(login)
+        self.assertIn("syncthing_gui in settings.json is ignored", out)
+
+    def test_hash_roundtrip(self):
+        h = spruce_syncthing.hash_password("pw")
+        self.assertTrue(h.startswith("$2a$10$"))
+        self.assertFalse(spruce_syncthing.login_differs(("k", "pw"), "k", h))
+
+    def test_differs_on_user(self):
+        h = spruce_syncthing.hash_password("pw")
+        self.assertTrue(spruce_syncthing.login_differs(("k", "pw"), "spruce", h))
+
+    def test_differs_on_password(self):
+        h = spruce_syncthing.hash_password("pw")
+        self.assertTrue(spruce_syncthing.login_differs(("k", "other"), "k", h))
+
+    def test_differs_on_invalid_hash(self):
+        for stored in (None, "", "pw"):
+            self.assertTrue(spruce_syncthing.login_differs(("k", "pw"), "k", stored))
+
+    def test_default_spruce_hash_is_happygaming(self):
+        self.assertFalse(spruce_syncthing.login_differs(("spruce", "happygaming"), "spruce", spruce_syncthing.GUI_PASSWORD))

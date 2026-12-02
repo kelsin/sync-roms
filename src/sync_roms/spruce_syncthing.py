@@ -5,6 +5,8 @@ import os
 import re
 import xml.etree.ElementTree as ET
 
+import bcrypt
+
 from . import applied, cardfs, spruce_emu, store, ui, usersettings
 
 NO_WIFI_SKIPS = ("Network Settings", "enableSyncthing")
@@ -92,6 +94,41 @@ def server():
             "folders": [(role, setting["folders"][role], folder["label"], CARD_ROOT + folder["path"])
                         for role, folder in shared.items()],
             "ps2": ps2 if isinstance(ps2, str) and ps2 else None}
+
+
+def gui_login():
+    """The validated `syncthing_gui` setting as (user, password), or None when unset or malformed (malformed warns once)."""
+    setting = usersettings.load_settings().get("syncthing_gui")
+    if setting is None:
+        return None
+    problem = None
+    if not isinstance(setting, dict):
+        problem = "must be an object"
+    elif not isinstance(setting.get("user"), str) or not setting["user"]:
+        problem = '"user" must be a non-empty string'
+    elif not isinstance(setting.get("password"), str) or not setting["password"]:
+        problem = '"password" must be a non-empty string'
+    elif len(setting["password"].encode()) > 72:
+        problem = '"password" must be at most 72 bytes'
+    if problem:
+        ui.warn(f"syncthing_gui in settings.json is ignored: {problem}")
+        return None
+    return setting["user"], setting["password"]
+
+
+def hash_password(password):
+    """The bcrypt hash (`$2a$10$...`) Syncthing's config.xml stores for a GUI password."""
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(10, b"2a")).decode()
+
+
+def login_differs(login, user, stored):
+    """True when the config's GUI user isn't login's or its stored hash doesn't verify against login's password."""
+    if user != login[0]:
+        return True
+    try:
+        return not bcrypt.checkpw(login[1].encode(), (stored or "").encode())
+    except ValueError:
+        return True
 
 
 def _insert(root, element, after):
