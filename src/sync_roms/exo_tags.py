@@ -22,9 +22,11 @@ def xml_source(pack):
         root = os.path.dirname(os.path.dirname(pack.games))
         path, members = os.path.join(root, "Content", "XODOSMetadata.zip"), DOS_XML
     else:
-        path, members = pack.images, scummvm_exo_meta.XMLS
-    if not path or not os.path.isfile(path):
-        ui.fail(f"No eXo metadata zip at {path or 'Content/XOScummVMMetadata.zip'}", 2)
+        root = os.path.dirname(os.path.dirname(pack.games))
+        path = pack.images or os.path.join(root, "Content", "XOScummVMMetadata.zip")
+        members = scummvm_exo_meta.XMLS
+    if not os.path.isfile(path):
+        ui.fail(f"No eXo metadata zip at {path}", 2)
     return path, members
 
 
@@ -53,11 +55,14 @@ def pack_games(pack):
     bucket = "dos" if pack.kind == "dos" else "scummvm"
     path, members = xml_source(pack)
     xml = {}
-    with zipfile.ZipFile(path) as z:
-        names = set(z.namelist())
-        for member in members:
-            if member in names:
-                xml.update(read_games(z.read(member).decode("utf-8-sig")))
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = set(z.namelist())
+            for member in members:
+                if member in names:
+                    xml.update(read_games(z.read(member).decode("utf-8-sig")))
+    except (zipfile.BadZipFile, ET.ParseError, UnicodeDecodeError, OSError) as e:
+        ui.fail(f"Couldn't read the eXo metadata zip {path}: {e}", 2)
     zips = {}
     for key in inventory.files(f"{bucket}/", sizes=False):
         name = key[len(bucket) + 1:]
@@ -128,7 +133,9 @@ def suggest(games, mapping, collections, declined_picks):
         declined = set(declined_picks.get(col["id"], ()))
         keys = sorted(k for k, game in games.items()
                       if k not in held and k not in declined
-                      and any(norm(s, exo=True) == want for s in game["series"]))
+                      and any(norm(s, exo=True) == want and not (s.split()[-1:] == ["variants"]
+                                                                 and not mapping["series"].get(s))
+                              for s in game["series"]))
         if keys:
             picks[col["id"]] = keys
     return {"tags": out_tags, "new_tags": new, "picks": picks, "unknown_series": unknown["series"],
@@ -143,11 +150,16 @@ def load_declined_picks():
     """{collection id: [keys]}: the collection picks the user turned down (exo-declined.json), {} when there is none."""
     try:
         with open(_declined_path(), encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
     except FileNotFoundError:
         return {}
     except ValueError as e:
         ui.fail(f"{_declined_path()} isn't valid JSON ({e})", 1)
+    if not isinstance(data, dict) or not all(
+            isinstance(k, str) and isinstance(v, list) and all(isinstance(i, str) for i in v)
+            for k, v in data.items()):
+        ui.fail(f"{_declined_path()} isn't valid JSON ({{collection id: [keys]}} expected)", 1)
+    return data
 
 
 def save_declined_picks(add):
@@ -252,8 +264,8 @@ def tags_command(args):
         print("Nothing was saved.")
         return 0
     try:
-        for i in new:
-            tags.define_tag(i, mapping["tags"][i])
+        for i in tags.define_missing({i: mapping["tags"][i] for i in new}):
+            ui.warn(f"New tag {i!r} not created: it or its emoji is already a tag in storage")
         if accepted:
             tags.add_tags(accepted)
         if declined:
@@ -261,10 +273,15 @@ def tags_command(args):
     except (*s3.ERRORS, ValueError) as e:  # ValueError: tags.json in storage isn't valid JSON
         ui.fail(f"Couldn't save the tags in storage: {e}", 1)
     try:
+        fresh = {c["id"]: c for c in collections_mod.load_collections()}
         for col_id, keys in picks.items():
-            col = cols[col_id]
+            col = fresh.get(col_id)
+            if col is None:
+                ui.warn(f"Collection {cols[col_id]['name']!r} is gone; its picks weren't added")
+                continue
+            held = {k for g in col["games"] for k in (g["bucket"], *g.get("files", ()))}
             col["games"] = col["games"] + [{"title": names.title(k), "system": k.partition("/")[0], "bucket": k}
-                                           for k in keys]
+                                           for k in keys if k not in held]
             collections_mod.save_collection(col)
         if declined_picks:
             save_declined_picks(declined_picks)

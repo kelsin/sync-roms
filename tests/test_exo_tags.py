@@ -104,9 +104,38 @@ class Read(Base):
         svm = exo_import.Pack("scummvm", os.path.join(top, "eXo", "eXoScummVM"), "m", os.path.join(top, "i.zip"))
         self.assertEqual(exo_tags.xml_source(svm)[0], os.path.join(top, "i.zip"))
         self.assertEqual(exo_tags.xml_source(svm)[1], exo_tags.scummvm_exo_meta.XMLS)
-        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()):
+        err = io.StringIO()
+        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err):
             exo_tags.xml_source(svm._replace(images=None))
         self.assertEqual(cm.exception.code, 2)
+        self.assertIn(os.path.join(top, "Content", "XOScummVMMetadata.zip"), err.getvalue())
+
+    def test_pack_games_bad_zip_fails_naming_it(self):
+        top = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, top)
+        pack = exo_import.Pack("dos", os.path.join(top, "eXo", "eXoDOS"), "m")
+        path = os.path.join(top, "Content", "XODOSMetadata.zip")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "wb") as f:
+            f.write(b"garbage")
+        err = io.StringIO()
+        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err):
+            exo_tags.pack_games(pack)
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn(path, err.getvalue())
+        zipped(path, {"xml/all/MS-DOS.xml": "<LaunchBox><Game>"})
+        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()):
+            exo_tags.pack_games(pack)
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_declined_picks_wrong_shape_fails(self):
+        path = os.path.join(store.data_dir(), "exo-declined.json")
+        for bad in ('[1]', '{"a": "b"}', '{"a": [1]}', '{"a": null}'):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(bad)
+            with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()):
+                exo_tags.load_declined_picks()
+            self.assertEqual(cm.exception.code, 1, bad)
 
     def test_norm(self):
         self.assertEqual(exo_tags.norm("Ghost 'N Goblins series", exo=True), exo_tags.norm("Ghosts'n Goblins"))
@@ -162,6 +191,14 @@ class Suggest(Base):
         out = self.run_suggest(self.games(**extra), mapping)
         self.assertNotIn("dos/Hero (1999).zip", out["tags"])
         self.assertEqual(out["bad_ids"], ["nope"])
+
+    def test_empty_variants_series_never_matches_a_collection(self):
+        mapping = {**MAPPING, "series": {**MAPPING["series"], "Foo variants": []}}
+        games = {"dos/F.zip": {"stem": "F", "series": ["Foo variants"], "genres": [], "genre": ""}}
+        col = {"id": "foo", "name": "Foo", "games": []}
+        self.assertEqual(exo_tags.suggest(games, mapping, [col], {})["picks"], {})
+        mapping["series"]["Foo variants"] = ["quest"]
+        self.assertEqual(exo_tags.suggest(games, mapping, [col], {})["picks"], {"foo": ["dos/F.zip"]})
 
     def test_collection_picks(self):
         col = {"id": "quest-col", "name": "Quest",
@@ -237,6 +274,32 @@ class Command(Base):
     def test_list_rows_and_columns(self):
         _, _, _, shown = self.run_cmd(confirm=False)
         self.assertEqual(shown, ["🔫 FPS", "🗡️ Quest (new)", "🗡️ Quest (new)", "📚 Quest", "🧙 RPG"])
+
+    def test_collection_reloaded_before_saving_picks(self):
+        def edited(*a, **k):  # the collection changes on disk while the question is open
+            col = {**self.col, "games": self.col["games"] + [
+                {"title": "Mine", "system": "dos", "bucket": "dos/Mine.zip"},
+                {"title": "A", "system": "dos", "bucket": "dos/Alpha Quest (1990).zip"}]}
+            collections.save_collection(col)
+            return True
+        with mock.patch.object(ui, "has_terminal", return_value=True):
+            self.run_cmd(confirm=False)
+            with mock.patch.object(edit, "toggle_games", lambda *a, **k: None), \
+                    mock.patch.object(ui, "confirm", edited), contextlib.redirect_stdout(io.StringIO()):
+                commands.run(["exo", "tags", self.pack])
+        keys = self.col_keys()
+        self.assertIn("dos/Mine.zip", keys)
+        self.assertEqual(keys.count("dos/Alpha Quest (1990).zip"), 1)
+
+    def test_existing_tag_definition_kept_when_added_meanwhile(self):
+        def edited(*a, **k):
+            tags.define_tag("quest", {"name": "Mine", "emoji": "🐝"})
+            return True
+        with mock.patch.object(edit, "toggle_games", lambda *a, **k: None), mock.patch.object(ui, "confirm", edited), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            commands.run(["exo", "tags", self.pack])
+        tags.reset()
+        self.assertEqual(tags.all_tags()["quest"], {"name": "Mine", "emoji": "🐝"})
 
     def test_not_confirmed_saves_nothing(self):
         before = self.state()

@@ -9,7 +9,7 @@ import helpers  # noqa: E402,F401
 from sync_roms import store  # noqa: E402
 
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-# The existing tag ids the mapping uses, copied once from the real tags.json; catches typos.
+# The existing tag ids the mapping uses; catches typos.
 KNOWN_EXISTING = {
     "3d-fighters", "adult", "adventure", "anime-manga", "arcade-brawlers", "barbie", "baseball", "basketball",
     "batman", "bomberman", "boxing-wrestling", "breakout", "bubble-bobble", "cabal-style", "casino-pachinko",
