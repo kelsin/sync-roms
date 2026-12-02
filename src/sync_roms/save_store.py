@@ -44,8 +44,9 @@ def _text(meta):
     return json.dumps(meta, indent=2, ensure_ascii=False) + "\n"
 
 
-def write(user, system, game, card, layout, entries, now, dry_run=False):
-    """Stash entries as the card's stash of the game, replacing the card's earlier one. Returns the card folder key."""
+def write(user, system, game, card, layout, entries, now, dry_run=False, rom=None):
+    """Stash entries as the card's stash of the game (rom: the storage ROM key it matched, kept for its name),
+    replacing the card's earlier one. Returns the card folder key."""
     folder = card_dir(user, system, game, card)
     if dry_run:
         return folder
@@ -62,6 +63,8 @@ def write(user, system, game, card, layout, entries, now, dry_run=False):
         uploads.append((f"{folder}{stamp}/{e['emulator']}/{e['rel']}", e["path"]))
     meta = {"system": system, "game": game, "card": card, "layout": layout, "stashed": now.isoformat(timespec="seconds"),
             "stamp": stamp, "files": files}
+    if rom:
+        meta["rom"] = rom
     done = []
     try:
         for key, path in uploads:
@@ -106,25 +109,29 @@ def _valid_file(f, game):
 def _valid(data):
     """Whether data is a stash.json whose paths (stamp, each file's emulator, rel, core, Pickles ROM dir and game)
     all stay inside their folders, locally and on a card."""
-    if not isinstance(data, dict) or not all(isinstance(data.get(k), str) for k in ("system", "game", "card", "stamp")):
+    if not isinstance(data, dict) or not all(isinstance(data.get(k), str) for k in ("system", "game", "card", "stamp")) \
+            or not safe_segment(data["system"]):
         return False
     files = data.get("files")
     return STAMP.fullmatch(data["stamp"]) is not None and isinstance(files, list) \
         and all(_valid_file(f, data["game"]) for f in files)
 
 
-def _scan(user):
-    """(stashes, broken) of the user's card folders in storage: see stashes and broken."""
+def scan(user):
+    """(stashes, broken) of the user's folders in storage, from one listing and one read of each stash.json: see
+    stashes and broken."""
     prefix = f"{ROOT}/{user}/"
     s3.check_root()
     inventory.relist(prefix)
     listing = inventory.files(prefix, sizes=False)
-    folders = {}
+    folders, stray = {}, {}
     for key in sorted(listing):
         parts = key.split("/")
         if len(parts) >= 6:  # saves/<user>/<system>/<game>/<card>/...
             folders.setdefault("/".join(parts[:5]) + "/", []).append(key)
-    good, bad = [], []
+        else:  # a file above a card folder
+            stray.setdefault("/".join(parts[:-1]) + "/", []).append(key)
+    good, bad = [], [{"key": k, "files": v, "stray": True} for k, v in stray.items()]
     for folder, keys in folders.items():
         data = None
         if folder + "stash.json" in listing and all(safe_segment(p) for p in folder.split("/")[2:5]):
@@ -132,23 +139,31 @@ def _scan(user):
                 data = json.loads(s3.get_bytes(folder + "stash.json").decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
                 pass
-        if _valid(data) and all(f"{folder}{data['stamp']}/{f['emulator']}/{f['rel']}" in listing
-                                for f in data["files"]):
+            except s3.ERRORS as e:
+                s3.check_root()  # a share that dropped fails the listing: its stashes are no broken rows
+                ui.warn(f"Couldn't read {folder}stash.json ({e}); listed as a folder without a valid stash.json")
+        if _valid(data) and data["system"] == folder.split("/")[2] \
+                and all(f"{folder}{data['stamp']}/{f['emulator']}/{f['rel']}" in listing for f in data["files"]):
+            rom = data.pop("rom", None)
+            if isinstance(rom, str) and rom.startswith(f"{data['system']}/") and safe_rel(rom):
+                data["rom"] = rom  # else ignored: the lists show <game>
             good.append({**data, "key": folder})
         else:
             bad.append({"key": folder, "files": keys})
-    return sorted(good, key=lambda d: (store.sort_key(d["game"]), d["system"], d["card"])), bad
+    return sorted(good, key=lambda d: (store.sort_key(d["game"]), d["system"], d["card"])), \
+        sorted(bad, key=lambda b: b["key"])
 
 
 def stashes(user):
     """Every stash of the user in storage, as its stash.json plus "key" (the card folder), sorted by game, system, card."""
-    return _scan(user)[0]
+    return scan(user)[0]
 
 
 def broken(user):
     """The user's card folders in storage that hold files but no valid stash.json (unreadable, invalid, naming a file
-    that's missing, or a move cut short), as {"key": card folder, "files": [keys]}, sorted by folder."""
-    return _scan(user)[1]
+    that's missing, or a move cut short), as {"key": card folder, "files": [keys]}, and the files above a card folder,
+    as {"key": their folder, "files": [keys], "stray": True}; sorted by folder."""
+    return scan(user)[1]
 
 
 def file_key(stash, f):
@@ -188,11 +203,15 @@ def fetch(stash):
 
 
 def delete(stash, dry_run=False):
-    """Delete the stash's card folder from storage."""
+    """Delete the stash's card folder from storage (a stray row: only its files)."""
     if dry_run:
         return
-    inventory.relist(stash["key"])
-    errors = s3.delete_keys(sorted(inventory.files(stash["key"], sizes=False)))
+    if stash.get("stray"):  # only those files: the folder holds stashes too
+        keys = sorted(stash["files"])
+    else:
+        inventory.relist(stash["key"])
+        keys = sorted(inventory.files(stash["key"], sizes=False))
+    errors = s3.delete_keys(keys)
     if errors:
         raise OSError(f"couldn't delete {len(errors)} file(s): {errors[0].get('Message')}")
 

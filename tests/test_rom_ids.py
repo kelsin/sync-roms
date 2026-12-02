@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import StorageDir  # noqa: E402
-from sync_roms import rom_ids, s3  # noqa: E402
+from sync_roms import inventory, rom_ids, runtime, s3  # noqa: E402
 
 
 def header_3ds(title_id=0x000400000F700100):
@@ -49,7 +49,7 @@ class RomIds(StorageDir):
     def test_unreadable_header_is_none(self):
         self.put("gc/A.iso", b"abc")
         self.assertEqual(rom_ids.index("gc"), {})
-        self.assertEqual(self.read_cache()["gc/A.iso"], [3, None])
+        self.assertEqual(self.read_cache()["ids"]["gc/A.iso"], [3, None])
 
     def test_read_error_is_not_cached(self):
         self.put("gc/A.iso", b"GFZE01" + b"\0" * 10)
@@ -64,7 +64,7 @@ class RomIds(StorageDir):
             self.assertEqual(rom_ids.index("gc"), {"GALE01": ["gc/B.iso"]})
         self.assertEqual(warn.call_count, 1)
         self.assertIn("gc/A.iso", warn.call_args[0][0])
-        self.assertNotIn("gc/A.iso", self.read_cache())
+        self.assertNotIn("gc/A.iso", self.read_cache()["ids"])
         self.assertEqual(rom_ids.index("gc"), {"GFZE01": ["gc/A.iso"], "GALE01": ["gc/B.iso"]})
 
     def read_cache(self):
@@ -77,6 +77,27 @@ class RomIds(StorageDir):
         self.put("gc/RE Zero (USA) (Disc 2).rvz", b"RVZ\x01" + b"\0" * 0x54 + b"GRZE08" + b"\0" * 10)
         self.put("gc/RE Zero (USA).m3u", b"x.rvz\n")
         self.assertEqual(rom_ids.index("gc"), {"GRZE08": ["gc/RE Zero (USA).m3u"]})
+
+
+    def test_playlist_disc_without_the_m3u_keeps_its_key(self):
+        self.put("gc/RE Zero (USA) (Disc 1).rvz", b"RVZ\x01" + b"\0" * 0x54 + b"GRZE08" + b"\0" * 10)
+        self.put("gc/RE Zero (USA) (Disc 2).rvz", b"RVZ\x01" + b"\0" * 0x54 + b"GRZE08" + b"\0" * 10)
+        self.assertEqual(rom_ids.index("gc"), {"GRZE08": ["gc/RE Zero (USA) (Disc 1).rvz",
+                                                          "gc/RE Zero (USA) (Disc 2).rvz"]})
+
+    def test_cache_is_per_storage(self):
+        self.put("gc/A.iso", b"GFZE01" + b"\0" * 10)
+        self.assertEqual(rom_ids.index("gc"), {"GFZE01": ["gc/A.iso"]})
+        other = os.path.join(self.tmp.name, "other")
+        os.makedirs(os.path.join(other, "gc"))
+        with open(os.path.join(other, "gc", "A.iso"), "wb") as f:
+            f.write(b"GALE01" + b"\0" * 10)  # same key and size, another game
+        with mock.patch.object(runtime, "ROOT", other), mock.patch.object(s3, "_root_checked", other):
+            inventory.reset()
+            self.assertEqual(rom_ids.index("gc"), {"GALE01": ["gc/A.iso"]})
+        inventory.reset()
+        self.assertEqual(rom_ids.index("gc"), {"GFZE01": ["gc/A.iso"]})
+        self.assertEqual(self.read_cache()["source"], self.root)
 
 
 if __name__ == "__main__":

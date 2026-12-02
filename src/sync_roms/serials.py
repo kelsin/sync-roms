@@ -48,7 +48,9 @@ def download(system):
     """The text of the .dat in Redump's serial datfile of the system."""
     request = urllib.request.Request(URL.format(system=system), headers={"User-Agent": f"sync-roms/{__version__}"})
     with urllib.request.urlopen(request, timeout=60) as r:
-        data = r.read(MAX_BYTES)
+        data = r.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError(f"the Redump list is larger than {MAX_BYTES >> 20} MiB")
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         names = [n for n in z.namelist() if n.lower().endswith(".dat")]
         if not names:

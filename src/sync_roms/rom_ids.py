@@ -2,7 +2,8 @@
 
 GameCube and Wii discs carry a 6 character id (Dolphin's GCI codes are its first 4), 3DS media a 16 digit title id
 (Azahar's save folders). Headers are read with `s3.read_range`; each result is kept in `cache/rom-ids.json` as
-`{key: [size, id or null]}` and reread only when the listing reports another size."""
+`{"source": inventory.source(), "ids": {key: [size, id or null]}}` and reread only when the listing reports another
+size; a cache of another storage is started afresh."""
 import json
 import os
 import struct
@@ -91,17 +92,19 @@ def _wanted(system, key):
 
 
 def _load():
+    """The cached ids of the storage in use: {key: [size, id or null]}."""
     try:
         with open(os.path.join(store.cache_dir(), KEY), encoding="utf-8") as f:
             data = json.load(f)
-        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
+    ids = data.get("ids") if isinstance(data, dict) and data.get("source") == inventory.source() else None
+    return ids if isinstance(ids, dict) else {}
 
 
 def index(system):
-    """{id: [storage keys]} of the system's ROMs, `{}` for a system without ids. A disc of a playlist maps to the
-    playlist's key."""
+    """{id: [storage keys]} of the system's ROMs, `{}` for a system without ids. A disc of a playlist storage holds maps
+    to the playlist's key."""
     if system not in DISC_SYSTEMS + CART_SYSTEMS:
         return {}
     prefix = f"{system}/"
@@ -134,15 +137,17 @@ def index(system):
     if changed:
         try:
             os.makedirs(store.cache_dir(), exist_ok=True)
-            store.write_json(os.path.join(store.cache_dir(), KEY), cache)
+            store.write_json(os.path.join(store.cache_dir(), KEY), {"source": inventory.source(), "ids": cache})
         except OSError as e:
             ui.warn(f"Couldn't save {KEY} ({e})")
     playlist = {}
     for m3u_name, discs in m3u.disc_groups([k[len(prefix):] for k in listing if "/" not in k[len(prefix):]]).items():
+        if prefix + m3u_name not in listing:
+            continue
         for disc in discs:
             playlist[prefix + disc] = prefix + m3u_name
     out = {}
-    for key, rom_id in ids.items():
+    for key, rom_id in sorted(ids.items()):  # a game's discs, without their playlist: Disc 1 first
         if rom_id is None:
             continue
         target = playlist.get(key, key)

@@ -77,6 +77,11 @@ def _base(base, layout, retroarch_dir):
 def rom_stems(base, layout_name, layout, systems, skip_saves=False):
     """{stem: {system ids}} of every file in the card's ROM folders (skip_saves: not RetroArch saves, states and
     thumbnails, which sit in the ROM folders on ROCKNIX)."""
+    return {stem: set(found) for stem, found in _rom_files(base, layout_name, layout, systems, skip_saves).items()}
+
+
+def _rom_files(base, layout_name, layout, systems, skip_saves=False):
+    """{stem: {system id: the first file of that stem, as a path under the system's ROM folder}}: see rom_stems."""
     stems = {}
     for s in systems:
         folder = s["folders"].get(layout_name)
@@ -88,7 +93,8 @@ def rom_stems(base, layout_name, layout, systems, skip_saves=False):
             for f in files:
                 if f.startswith("._") or (skip_saves and classify(f)):
                     continue
-                stems.setdefault(os.path.splitext(f)[0], set()).add(s["bucket"])
+                rel = os.path.relpath(os.path.join(dirpath, f), root).replace(os.sep, "/")
+                stems.setdefault(os.path.splitext(f)[0], {}).setdefault(s["bucket"], rel)
     return stems
 
 
@@ -159,12 +165,14 @@ def _folders(root, template, systems, layout_name):
 
 
 def scan(base, layout_name, layout, systems, retroarch_dir=None):
-    """({(system, stem): [entry]}, skipped): the card's RetroArch files by game. skipped counts files whose game
-    isn't on the card."""
+    """({(system, stem): [entry]}, skipped): the card's RetroArch files by game, each entry with its game's ROM as
+    "rom" (`<system>/<path under its ROM folder>`, as storage keys it) when the card has one. skipped counts files whose
+    game isn't on the card."""
     root = _base(base, layout, retroarch_dir)
     ra = layout["retroarch"]
     in_rom_folders = beside_roms(layout)  # ROCKNIX: saves live in the ROM folders, so a ROM must be there
-    stems = rom_stems(base, layout_name, layout, systems, skip_saves=in_rom_folders)
+    roms = _rom_files(base, layout_name, layout, systems, skip_saves=in_rom_folders)
+    stems = {stem: set(found) for stem, found in roms.items()}
     folders = {s["bucket"]: s["folders"].get(layout_name) for s in systems}
     games, skipped, seen = {}, 0, set()
     for template in (ra["saves"], ra["states"]):
@@ -198,11 +206,13 @@ def scan(base, layout_name, layout, systems, retroarch_dir=None):
                     skipped += 1
                     continue
                 # systems sharing a ROM folder (WS, NGP) are one candidate: the first in systems order
-                found = {next(s["bucket"] for s in systems if s["bucket"] in found)}
+                bucket = next(s["bucket"] for s in systems if s["bucket"] in found)
                 st = os.stat(path)
-                games.setdefault((next(iter(found)), stem), []).append(
-                    {"path": path, "name": name, "kind": kind, "core": core, "size": st.st_size,
-                     "mtime": st.st_mtime})
+                entry = {"path": path, "name": name, "kind": kind, "core": core, "size": st.st_size,
+                         "mtime": st.st_mtime}
+                if rom := roms.get(stem, {}).get(bucket):
+                    entry["rom"] = f"{bucket}/{rom}"
+                games.setdefault((bucket, stem), []).append(entry)
     return games, skipped
 
 
@@ -361,6 +371,18 @@ def emulator_name(emulator):
     return NAMES.get(emulator) or (EMULATORS[emulator].NAME if emulator in EMULATORS else emulator)
 
 
+def title(game, rom):
+    """A game's name in the lists: the scraped name of its storage ROM key (rom) for a MAME or FBNeo set or a PICO-8
+    cart, else game."""
+    from . import names  # names imports modules that import this one
+    return names.title(rom) if isinstance(rom, str) and rom.partition("/")[0] in names.SYSTEMS else game
+
+
+def _rom(entries):
+    """The storage ROM key the entries of one game carry, or None."""
+    return next((e["rom"] for e in entries if e.get("rom")), None)
+
+
 def _pad(cells):
     """A row's extras with the two spaces between columns the lists use."""
     return [("  " + text, color) for text, color in cells]
@@ -381,7 +403,8 @@ def pick_stash(games, names):
                                 extra_values=lambda i, col: values[col][i] or None if col in values else None)
     extras = [_pad([(_counts([e["kind"] for e in games[k]]), ""), (core, "cyan"), (emulator, "")])
               for k, core, emulator in zip(keys, cores, emulators)]
-    state = picker.filter_list("💾 Games to stash", [game for _, game in keys], multi=True, initial=[False] * len(keys),
+    state = picker.filter_list("💾 Games to stash", [title(game, _rom(games[(system, game)])) for system, game in keys],
+                               multi=True, initial=[False] * len(keys),
                                esc_asks=False, hint="Space toggle · Enter stash every save and state of them",
                                **{**cols.kwargs(extras), "sort": NAME_SORT})
     return [k for k, on in zip(keys, state or []) if on] or None
@@ -403,6 +426,8 @@ def stash_command(args):
 def _entry(e, emulator):
     """A RetroArch or Pickles scan entry as a save_store Entry: its file name as rel; Pickles' ROM dir as pickles_rel."""
     out = {"path": e["path"], "emulator": emulator, "rel": e["name"], "kind": e["kind"]}
+    if e.get("rom"):
+        out["rom"] = e["rom"]
     if e["core"] is not None:
         out["core"] = e["core"]
     if emulator == "pickles":
@@ -444,18 +469,20 @@ def _card_games(args, base, card, layout_name, layout, systems):
 
 
 def _emulator_games(session):
-    """{(system, game): [Entry]} of the session's set-up emulators, named by saves_match."""
+    """{(system, game): [Entry]} of the session's set-up emulators, named by saves_match, each Entry with the storage
+    ROM key it matched as "rom"."""
     from . import saves_match  # saves_match imports modules that import this one
-    founds = [f for eid, local in session.emulators.items() for f in EMULATORS[eid].scan(local)]
     games = {}
-    for key, group in saves_match.group(founds).items():
-        for found in group:
-            local = session.emulators[found.emulator]
+    for eid, local in session.emulators.items():
+        for found in EMULATORS[eid].scan(local):
+            system, game, rom = saves_match.name(found)
             for rel, kind in found.files:
                 e = {"path": os.path.join(local, *rel.split("/")), "emulator": found.emulator, "rel": rel, "kind": kind}
                 if found.ids:
                     e["ids"] = list(found.ids)
-                games.setdefault(key, []).append(e)
+                if rom:
+                    e["rom"] = rom
+                games.setdefault((system, game), []).append(e)
     return games
 
 
@@ -477,12 +504,19 @@ def _stash(args, user, base, card, layout_name, layout, catalog, session):
     if not picked:
         print(ui.yellow("↩️  Nothing stashed"))
         return 0
+    where = f"{save_store.ROOT}/{user}/"
+    if args.dry_run:  # what's there is read per game: an unmounted share fails once, here
+        try:
+            s3.check_root()
+        except s3.ERRORS as e:
+            ui.fail(f"Couldn't read the stashes in {where}: {e}", 1)
     now = datetime.datetime.now()  # one time for the run, so its stashes stay one run
     failed, files = 0, 0
     for system, game in picked:
         entries = _unique_rels(games[(system, game)])
         try:
-            folder = save_store.write(user, system, game, card, layout_name, entries, now, dry_run=args.dry_run)
+            folder = save_store.write(user, system, game, card, layout_name, entries, now, dry_run=args.dry_run,
+                                      rom=_rom(entries))
             if args.dry_run:
                 old = _has_stash(folder)
         except (OSError, *s3.ERRORS) as e:
@@ -493,7 +527,6 @@ def _stash(args, user, base, card, layout_name, layout, catalog, session):
         if args.dry_run:
             print(ui.dim(f"  {folder}: {', '.join(e['emulator'] + '/' + e['rel'] for e in entries)}"
                          + (" (replaces the stash there)" if old else "")))
-    where = f"{save_store.ROOT}/{user}/"
     done = f"{files} file(s) of {len(picked) - failed} game(s) to {where}"
     if args.dry_run:
         print(ui.yellow(f"🧪 Would stash {done}"))
@@ -512,7 +545,6 @@ def _stash(args, user, base, card, layout_name, layout, catalog, session):
 def _has_stash(folder):
     """Whether storage holds a stash in the card folder (a dry run's "replaces")."""
     from . import inventory  # inventory imports modules that import this one
-    s3.check_root()
     inventory.relist(folder)
     return bool(inventory.files(folder, sizes=False))
 
@@ -585,9 +617,11 @@ def apply_command(args):
             session.close()
 
 
-def _label(stash):
-    """The core of each RetroArch or Pickles file, else its emulator's name: the Emulator column."""
-    return ", ".join(sorted({f["core"] if f["emulator"] in NAMES and f.get("core") else emulator_name(f["emulator"])
+def _label(stash, missing=()):
+    """The core of each RetroArch or Pickles file, else its emulator's name, marked when its emulator id is in
+    missing (not set up on the card): the Emulator column."""
+    return ", ".join(sorted({(f["core"] if f["emulator"] in NAMES and f.get("core") else emulator_name(f["emulator"]))
+                             + (" (not set up)" if f["emulator"] in missing else "")
                              for f in stash["files"]}, key=str.casefold))
 
 
@@ -596,15 +630,15 @@ def _pickles_rels(stash):
 
 
 def stash_label(stash):
-    """A stash's row label: its game, and on muOS its Pickles ROM dirs."""
+    """A stash's row label: its game (title), and on muOS its Pickles ROM dirs."""
     rel = _pickles_rels(stash)
-    return stash["game"] + (f" · {', '.join(rel)}" if rel else "")
+    return title(stash["game"], stash.get("rom")) + (f" · {', '.join(rel)}" if rel else "")
 
 
-def stash_cells(stash):
-    """A stash's STASH_COLUMNS cells: card, stash time, counts and emulators."""
+def stash_cells(stash, missing=()):
+    """A stash's STASH_COLUMNS cells: card, stash time, counts and emulators (those in missing marked not set up)."""
     return [(f"from {stash['card']}", ""), (str(stash.get("stashed", ""))[:16].replace("T", " "), "dim"),
-            (_counts([f["kind"] for f in stash["files"]]), ""), (_label(stash), "cyan")]
+            (_counts([f["kind"] for f in stash["files"]]), ""), (_label(stash, missing), "cyan")]
 
 
 def stash_value(extras, col):
@@ -643,15 +677,15 @@ def _apply(args, user, base, card, layout_name, layout, device, catalog, session
     if not rows:
         print(ui.yellow(f"↩️  No stashed saves for the systems {card} syncs (in {where})"))
         return 0
-    missing = [sorted({emulator_name(f["emulator"]) for f in stash["files"]
-                       if f["emulator"] != own_kind and f["emulator"] not in set_up}, key=str.casefold)
+    missing = [{f["emulator"] for f in stash["files"] if f["emulator"] != own_kind and f["emulator"] not in set_up}
                for stash, _ in rows]
     locked = [not any(f["emulator"] == own_kind or f["emulator"] in set_up for f in stash["files"])
               for stash, _ in rows]
-    notes = [f"{', '.join(names)} not set up on {card}" if names else "" for names in missing]
-    extras = [_pad(stash_cells(stash) + [("" if system["bucket"] in stems.get(stash["game"], ()) else "not on card",
-                                          "red")])
-              for stash, system in rows]
+    notes = [f"{', '.join(sorted(map(emulator_name, ids), key=str.casefold))} not set up on {card}" if ids else ""
+             for ids in missing]
+    extras = [_pad(stash_cells(stash, ids) + [("" if system["bucket"] in stems.get(stash["game"], ()) else "not on card",
+                                               "red")])
+              for (stash, system), ids in zip(rows, missing)]
     rels = [_pickles_rels(stash) for stash, _ in rows]  # a game per ROM dir set on muOS
     labels = [stash_label(stash) for stash, _ in rows]
     games = [(system["bucket"], stash["game"], tuple(rel)) for (stash, system), rel in zip(rows, rels)]
@@ -729,6 +763,7 @@ def _apply(args, user, base, card, layout_name, layout, device, catalog, session
     if args.dry_run:
         print(ui.yellow(f"🧪 Would apply {done}" + (f" ({len(differs)} overwriting a different file, asked first)"
                                                     if differs else "")))
+        print(ui.dim("  the picked stashes were downloaded to the cache, nothing written to the card"))
     else:
         print(ui.green(f"💾 Applied {done}"))
     if same:
