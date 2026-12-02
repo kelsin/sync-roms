@@ -36,6 +36,8 @@ def replace_section(text, section, values):
         return em.ini_set(text, section, values)
     start, end = span
     eol = em._eol(text)
+    if start == len(lines) and not em._split(lines[-1])[1]:  # the header is the last line with no line end
+        lines[-1] += eol
     keep = end
     while keep > start and not em._split(lines[keep - 1])[0].strip():
         keep -= 1

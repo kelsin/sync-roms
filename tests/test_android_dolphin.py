@@ -50,6 +50,10 @@ class Text(unittest.TestCase):
     def test_last_section(self):
         self.assertEqual(dol.replace_section("[A]\nx = 1\n[B]\nold = 1", "B", {"k": "v"}), "[A]\nx = 1\n[B]\nk = v\n")
 
+    def test_header_as_last_line_without_line_end(self):
+        self.assertEqual(dol.replace_section("[Wiimote1]", "Wiimote1", {"k": "v"}), "[Wiimote1]\nk = v\n")
+        self.assertEqual(dol.replace_section("[A]\r\n[B]", "B", {"k": "v"}), "[A]\r\n[B]\r\nk = v\r\n")
+
     def test_crlf(self):
         self.assertEqual(dol.replace_section("[A]\r\nx = 1\r\n\r\n[B]\r\ny = 2\r\n", "A", {"k": "v"}), "[A]\r\nk = v\r\n\r\n[B]\r\ny = 2\r\n")
 
