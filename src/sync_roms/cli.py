@@ -34,7 +34,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
-    "exo": ("import PATH|archive PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/"),
+    "exo": ("import PATH|archive PATH|gaps PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/; archive a pack's other files; list what storage lacks"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
     "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
@@ -344,6 +344,15 @@ TOPICS = {
   the same size are skipped, so a rerun resumes. Last it writes os/exo/<pack>/manifest.json (sizes
   of the files storage holds and of the skipped game zips). It asks once (--yes answers it;
   without a terminal and --yes it exits 2); --dry-run stops after the report.
+
+  sync-roms exo gaps PATH [-P FILE]
+      list what storage lacks of a pack, and what the pack's torrent lists that the drive lacks
+
+  PATH is as for `archive`. With --torrent FILE (-P, the pack's .torrent), it lists the files the
+  torrent has that the drive lacks or holds at another size, and the drive's files it doesn't
+  list. Then it lists the files `archive` would upload (storage lacks them, or holds another size)
+  and, for eXoDOS, eXoScummVM, eXoAppleIIGS and eXoWin3x, the game zips missing from the system's
+  folder in storage. Writes nothing; exits 0 when nothing is listed, 1 otherwise.
 """,
     "flash": """
   sync-roms flash [--dry-run]                 write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image
