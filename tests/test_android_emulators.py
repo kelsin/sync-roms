@@ -238,6 +238,15 @@ class Apply(unittest.TestCase):
         self.assertEqual(self.pushed, {})
         self.assertIn("Flycast is open on the device: its RetroAchievements settings weren't written", self.err.getvalue())
 
+    def test_open_emulator_makes_no_login_request(self):
+        self.packages = ["com.flycast.emulator"]
+        self.remote["/storage/emulated/0/Android/data/com.flycast.emulator/files/emu.cfg"] = "[achievements]\nEnabled = no\n"
+        self.settings = {"ra_username": "kelsin", "ra_password": "pw"}
+        self.running, self.assume_yes = True, True
+        self.run_apply()
+        self.assertEqual(self.token_calls, [])
+        self.assertEqual(self.pushed, {})
+
     def test_running_emulator_stopped_when_confirmed(self):
         self.packages = ["com.flycast.emulator"]
         self.remote["/storage/emulated/0/Android/data/com.flycast.emulator/files/emu.cfg"] = "[achievements]\nEnabled = no\n"

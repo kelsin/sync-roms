@@ -227,10 +227,12 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch):
                   "sync-roms made. Slot 2, mcd002.ps2, is a normal file card and syncs whole, the newest copy winning)")
     if dry_run or not (values or login):
         return True
+    if not _may_write(serial, emu, package):
+        return True
     token = fetch() if login else None
     if login and token is None:
         login = False
-    if not (values or login) or not _may_write(serial, emu, package):
+    if not (values or login):
         return True
     if login:
         values[emu["user"]] = settings["ra_username"]
