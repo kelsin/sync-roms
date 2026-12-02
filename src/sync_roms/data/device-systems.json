@@ -92,7 +92,9 @@
       "id": "gc-ps2",
       "add": [
         "gc",
-        "ps2"
+        "ps2",
+        "apple2gs",
+        "windows3x"
       ],
       "note": "Strong through PSP, Dreamcast and Saturn. GameCube and PS2 included but game-dependent. Wii, 3DS and Switch are game-dependent, so left off."
     },
