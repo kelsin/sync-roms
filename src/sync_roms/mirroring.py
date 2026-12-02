@@ -13,7 +13,7 @@ MIRROR_PRUNE_ASK = 25  # delete more unreferenced mirror files than this (or ove
 def mirror_wanted(manifest):
     """{bucket key: size} of everything the game lists and BIOS requirements reference that is in storage: the ROMs a sync
     installs with the .conf files of its DOS games, every system's BIOS files, the scraped data of those ROMs, storage's Onion themes, its ES-DE theme archives,
-    its GPU driver zips, its PICO-8 zips, its Android APKs folder, the bezels, the newest Surprise app zip, the newest RAOfflineProxy
+    its GPU driver zips, its PICO-8 zips, its Android APKs folder and Obtainium app list, the bezels, the newest Surprise app zip, the newest RAOfflineProxy
     file of each layout, the newest spruceOS 7z, and the PyUI themes of the default list and the cards' current themes."""
     systems = manifest["systems"]
     todo = [s for s in systems if s.get("full_system") or store.listed(s)]
@@ -42,6 +42,7 @@ def mirror_wanted(manifest):
             if "BIOS/" + f in bios:
                 wanted["BIOS/" + f] = bios["BIOS/" + f]
     wanted.update((k, v) for k, v in {**themes, **esde_themes, **driver_zips, **pico8_zips, **apks, **bezel_files}.items() if not k.endswith("/"))
+    wanted.update(inventory.stat_one(runtime.OBTAINIUM_LIST))
     chosen = set(spruce_themes.default_list()) | {c["spruce_theme"] for c in store.load_cards().values()
                                                  if isinstance(c, dict) and isinstance(c.get("spruce_theme"), str)}
     prefix = runtime.SPRUCE_THEMES_PREFIX

@@ -1,4 +1,4 @@
-"""The user's Obtainium app list (`os/android/APKs/obtainium-apps.json`), sent to Obtainium on the device through an `obtainium://apps/` link when entries changed."""
+"""The user's Obtainium app list (`os/android/obtainium-apps.json`), sent to Obtainium on the device through an `obtainium://apps/` link when entries changed."""
 import hashlib
 import json
 import os
@@ -6,9 +6,9 @@ import shlex
 import tempfile
 import urllib.parse
 
-from . import adb, android, mirroring, s3, store, ui
+from . import adb, android, mirroring, runtime, s3, store, ui
 
-KEY = "os/android/APKs/obtainium-apps.json"
+KEY = runtime.OBTAINIUM_LIST
 PACKAGE = "dev.imranr.obtainium"
 KEPT = ("id", "url", "author", "name", "preferredApkIndex", "additionalSettings", "categories", "allowIdChange", "overrideSource")
 REMOTE = "/data/local/tmp/sync-roms-obtainium.sh"

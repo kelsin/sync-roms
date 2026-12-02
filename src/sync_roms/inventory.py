@@ -177,6 +177,12 @@ def stat(keys):
     return _unignored({k: tree.files[k] for k in keys if k in tree.files and not k.endswith("/")})
 
 
+def stat_one(key):
+    """{key: size} when key is a file in storage, else {}: a bucket lists just that key, not its whole top folder."""
+    have = stat([key]) if current() is not None or s3.read_root() else files(key)
+    return {k: n for k, n in have.items() if k == key}
+
+
 def etags(prefix):
     """{path under prefix: (size, ETag)}, as s3.list_with_etags. A file whose ETag isn't known has "-", like a folder's."""
     tree = current()
