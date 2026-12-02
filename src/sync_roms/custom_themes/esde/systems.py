@@ -20,7 +20,7 @@ ICONS = {
     "megaduck": "megaduck", "naomi": "naomi", "naomi2": "naomi", "naomigd": "naomi", "openbor": "openbor",
     "pico8": "pico", "pokemini": "poke", "ports": "ports", "psx": "ps", "psp": "psp", "satellaview": "satella",
     "scummvm": "scummvm", "sufami": "sufami", "supervision": "supervision", "tic80": "tic", "quake": "quake",
-    "msx": "msx", "msx2": "msx", "c64": "c64", "gamate": "gamate",
+    "msx": "msx", "msx2": "msx", "c64": "c64", "gamate": "gamate", "dos": "dos",
 }
 # ES-DE name -> {"CONSOLES": draw, "CONTROLLERS": draw} for drawings that aren't a Spruce icon id
 EXTRA = {"mark3": {"CONSOLES": variants.mark3_console, "CONTROLLERS": variants.mark3_pad}}

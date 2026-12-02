@@ -3732,5 +3732,31 @@
         "vice_x64"
       ]
     }
+  },
+  {
+    "name": "MS-DOS",
+    "short": "MS-DOS",
+    "company": "Microsoft",
+    "bucket": "dos",
+    "ratio": "4:3",
+    "screenscraper": 135,
+    "folders": {
+      "esde": "dos",
+      "knulli": "dos",
+      "onion": null,
+      "allium": "DOS",
+      "spruce": "DOS",
+      "muos": "dos",
+      "emudeck": "dos",
+      "rocknix": "pc",
+      "nextui": null
+    },
+    "muos_catalogue": "PC DOS",
+    "bios": {
+      "files": [],
+      "libretro_cores": [
+        "dosbox_pure"
+      ]
+    }
   }
 ]

@@ -40,7 +40,9 @@
         "sufami",
         "supervision",
         "sg1000",
-        "arcadia"
+        "arcadia",
+        "c64",
+        "scummvm"
       ],
       "note": "Stable through PS1. NDS and Neo Geo CD are too heavy for 128MB RAM, so left off."
     },
@@ -60,9 +62,10 @@
       "id": "nds",
       "add": [
         "nds",
-        "neogeocd"
+        "neogeocd",
+        "dos"
       ],
-      "note": "Stable through PS1 and NDS. N64, Dreamcast, Saturn and PSP are inconsistent on the H700, so left off."
+      "note": "Stable through PS1 and NDS, and DOS through the early 90s. N64, Dreamcast, Saturn and PSP are inconsistent on the H700, so left off."
     },
     {
       "id": "psp-n64-dc",
@@ -127,7 +130,6 @@
         "n64dd",
         "openbor",
         "ports",
-        "scummvm",
         "tic80",
         "quake",
         "uzebox",
@@ -146,7 +148,6 @@
         "wiiu",
         "xbox",
         "xbox360",
-        "c64",
         "gamate",
         "gamecom",
         "msx",
