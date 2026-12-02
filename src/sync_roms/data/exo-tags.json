@@ -1,0 +1,2042 @@
+{
+  "genres": {
+    "Action": [],
+    "Action / Arcade": [],
+    "Action / Platform": [
+      "platformers"
+    ],
+    "Adventure": [
+      "adventure"
+    ],
+    "Adventure / First Person": [
+      "adventure"
+    ],
+    "Adventure / Interactive Book": [
+      "adventure"
+    ],
+    "Adventure / Interactive Fiction": [
+      "adventure"
+    ],
+    "Adventure / Interactive Movie": [
+      "adventure"
+    ],
+    "Adventure / Point & Click": [
+      "adventure",
+      "point-and-click"
+    ],
+    "Application / Screensaver": [],
+    "Arcade": [],
+    "Board Game / Backgammon": [
+      "mahjong-board-games"
+    ],
+    "Board Game / Battleship": [
+      "mahjong-board-games"
+    ],
+    "Board Game / Checkers & Draughts": [
+      "mahjong-board-games"
+    ],
+    "Board Game / Chess": [
+      "mahjong-board-games"
+    ],
+    "Board Game / Monopoly": [
+      "mahjong-board-games"
+    ],
+    "Board Game / Party Game": [
+      "mahjong-board-games"
+    ],
+    "Board Game / Reverse or Othello": [
+      "mahjong-board-games"
+    ],
+    "Board Game / Reversi or Othello": [
+      "mahjong-board-games"
+    ],
+    "Board Game / Risk": [
+      "mahjong-board-games"
+    ],
+    "Cards & Tiles": [
+      "mahjong-board-games"
+    ],
+    "Cards & Tiles / Blackjack": [
+      "casino-pachinko",
+      "mahjong-board-games"
+    ],
+    "Cards & Tiles / Bridge": [
+      "mahjong-board-games"
+    ],
+    "Cards & Tiles / Casino": [
+      "casino-pachinko"
+    ],
+    "Cards & Tiles / Cribbage": [
+      "mahjong-board-games"
+    ],
+    "Cards & Tiles / Gin Rummy": [
+      "mahjong-board-games"
+    ],
+    "Cards & Tiles / Poker": [
+      "casino-pachinko",
+      "mahjong-board-games"
+    ],
+    "Cards & Tiles / Solitaire / Patience": [
+      "mahjong-board-games"
+    ],
+    "Casino": [
+      "casino-pachinko"
+    ],
+    "Construction and Management Simulation": [
+      "city-tycoon"
+    ],
+    "Construction and Management Simulation / City Building": [
+      "city-tycoon"
+    ],
+    "Creativity": [],
+    "Demo": [],
+    "Education": [
+      "educational"
+    ],
+    "Fighting": [
+      "fighting"
+    ],
+    "Fighting / Beat 'em Up": [
+      "arcade-brawlers"
+    ],
+    "Fighting / Versus Fighting": [
+      "fighting"
+    ],
+    "First Person Shooter": [
+      "fps"
+    ],
+    "Flight Simulator": [
+      "simulation"
+    ],
+    "Game Show": [
+      "quiz-game-shows"
+    ],
+    "Hidden Object": [
+      "hidden-object"
+    ],
+    "Interactive Fiction": [
+      "adventure"
+    ],
+    "Interactive Movie": [
+      "adventure"
+    ],
+    "Paddle & Pong": [],
+    "Pinball": [
+      "pinball"
+    ],
+    "Platform": [
+      "platformers"
+    ],
+    "Puzzle": [
+      "puzzle"
+    ],
+    "Puzzle / Falling block puzzle": [
+      "puzzle",
+      "falling-block"
+    ],
+    "Puzzle / Jigsaw": [
+      "puzzle"
+    ],
+    "Puzzle / Maze": [
+      "puzzle"
+    ],
+    "Puzzle / Sliding block & tile": [
+      "puzzle"
+    ],
+    "Puzzle / Tile matching": [
+      "puzzle"
+    ],
+    "Quiz": [
+      "quiz-game-shows"
+    ],
+    "Racing & Driving": [
+      "racing"
+    ],
+    "Racing & Driving / Kart racing": [
+      "racing",
+      "kart-racers"
+    ],
+    "Reference": [],
+    "Role-Playing": [
+      "rpg"
+    ],
+    "Shooter": [],
+    "Shooter / Fixed-screen shoot'em up": [
+      "shmups"
+    ],
+    "Shooter / Rail shooter": [
+      "rail-shooters"
+    ],
+    "Shooter / Scrolling shoot'em up": [
+      "shmups"
+    ],
+    "Simulation": [
+      "simulation"
+    ],
+    "Simulation / Political": [
+      "simulation"
+    ],
+    "Sports": [
+      "sports"
+    ],
+    "Sports / Baseball": [
+      "sports",
+      "baseball"
+    ],
+    "Sports / Basketball": [
+      "sports",
+      "basketball"
+    ],
+    "Sports / Bowling": [
+      "sports"
+    ],
+    "Sports / Boxing": [
+      "sports",
+      "boxing-wrestling"
+    ],
+    "Sports / Cricket": [
+      "sports"
+    ],
+    "Sports / Darts": [
+      "sports"
+    ],
+    "Sports / Dodgeball": [
+      "sports"
+    ],
+    "Sports / Fishing": [
+      "sports",
+      "fishing-hunting"
+    ],
+    "Sports / Football": [
+      "sports",
+      "football"
+    ],
+    "Sports / Golf": [
+      "sports",
+      "golf-tennis"
+    ],
+    "Sports / Hockey": [
+      "sports",
+      "hockey"
+    ],
+    "Sports / Miniature Golf": [
+      "sports",
+      "golf-tennis"
+    ],
+    "Sports / Olympiad": [
+      "sports",
+      "olympic-multi-event"
+    ],
+    "Sports / Pool & Snooker": [
+      "sports"
+    ],
+    "Sports / Rugby": [
+      "sports"
+    ],
+    "Sports / Skiing": [
+      "sports"
+    ],
+    "Sports / Soccer": [
+      "sports",
+      "soccer"
+    ],
+    "Sports / Tennis": [
+      "sports",
+      "golf-tennis"
+    ],
+    "Sports / Volleyball": [
+      "sports"
+    ],
+    "Sports / Wrestling": [
+      "sports",
+      "boxing-wrestling"
+    ],
+    "Strategy": [
+      "strategy-tactics"
+    ],
+    "Strategy / 4X": [
+      "strategy-tactics"
+    ],
+    "Strategy / God game": [
+      "strategy-tactics",
+      "god-games-evolution"
+    ],
+    "Strategy / RTS": [
+      "strategy-tactics",
+      "real-time-strategy"
+    ],
+    "Strategy / Turn-based": [
+      "strategy-tactics",
+      "turn-based-strategy"
+    ],
+    "Text-Based": [],
+    "Vehicle Simulation": [
+      "simulation"
+    ]
+  },
+  "note": "eXoDOS and eXoScummVM LaunchBox Series and Genre values and the tags `exo tags` suggests for each; [] means known and mapped to nothing, and `tags` defines the new tags the series use.",
+  "series": {
+    "21st Century Entertainment Pinball series": [
+      "pinball"
+    ],
+    "3D Engine: Pie in the Sky": [],
+    "3D Engine: Wolf3D": [],
+    "5-Star General series": [],
+    "7th Guest Series": [],
+    "A-Train series": [
+      "city-tycoon"
+    ],
+    "A320 Airbus series": [
+      "simulation"
+    ],
+    "ACE series": [
+      "flight-combat"
+    ],
+    "ALF licensees": [
+      "movies-tv"
+    ],
+    "ATF series": [
+      "flight-combat"
+    ],
+    "Aces Series": [],
+    "Activision's Shanghai series": [
+      "mahjong-board-games"
+    ],
+    "Adrian Mole series": [],
+    "Adventure versions": [],
+    "Adventures with Edison": [],
+    "Advertising / Product tie-ins / Advergames": [],
+    "Airline Simulator series": [
+      "simulation"
+    ],
+    "Al Pond series": [],
+    "Aldo series": [],
+    "Alice in Wonderland games": [],
+    "Alien Breed series": [],
+    "Alien(s) games": [
+      "movies-tv"
+    ],
+    "Alimardan series": [],
+    "Alone in the Dark series": [],
+    "Altered Beast series": [],
+    "Amidar variants / Line-coloring games": [],
+    "Ancient Art of War series": [],
+    "Ancients series": [],
+    "Animal Simulator series": [],
+    "Apogee Rescue series": [],
+    "Archon series": [],
+    "Arkanoid series": [
+      "breakout",
+      "taito"
+    ],
+    "Armored Fist series": [],
+    "Arnie series": [],
+    "Aro series": [],
+    "Artillery variants": [],
+    "Asterix and Obelix licensees": [
+      "comics"
+    ],
+    "Asteroids variants": [],
+    "Ataxx variants": [],
+    "Avalanche variants": [],
+    "B.A.T. series": [],
+    "BBS Door games": [],
+    "BC's Quest for Tires series": [],
+    "Back to the Future licensees": [
+      "movies-tv"
+    ],
+    "Backyard Sports series": [
+      "humongous"
+    ],
+    "Balance of Power series": [],
+    "Ballblazer games": [],
+    "Barbarian legacy": [],
+    "Barbie licensees": [
+      "barbie"
+    ],
+    "Bard's Tale series": [],
+    "Barney Bear series": [],
+    "Baron Baldric series": [],
+    "Batman licensees": [
+      "batman"
+    ],
+    "Battle Arena Toshinden series": [
+      "fighting",
+      "3d-fighters"
+    ],
+    "Battle Chess series": [
+      "mahjong-board-games"
+    ],
+    "Battle Isle series": [],
+    "BattleTech universe": [],
+    "Battlezone series": [],
+    "Battune series": [],
+    "Beat the House series": [
+      "casino-pachinko"
+    ],
+    "Bedlam series": [],
+    "Beetlejuice licensees": [
+      "movies-tv"
+    ],
+    "Berenstain Bears games": [],
+    "Berzerk variants": [],
+    "Big Thinkers series": [],
+    "Biing series": [],
+    "Bill Elliott licensees": [
+      "nascar"
+    ],
+    "Bionic Commando series": [],
+    "Blake Stone series": [],
+    "Blitz variants": [],
+    "Blood series": [
+      "duke-nukem-build-engine"
+    ],
+    "Blue Byte Great Courts series": [
+      "golf-tennis"
+    ],
+    "Blue's Clues series": [
+      "kids-tv",
+      "nickelodeon"
+    ],
+    "Blues Brothers series": [
+      "movies-tv"
+    ],
+    "Blupi games": [],
+    "Board / Party Game translations": [
+      "mahjong-board-games"
+    ],
+    "Bob Morane series": [],
+    "Body Blows series": [
+      "fighting"
+    ],
+    "Bomb Jack series": [],
+    "Bomberman games": [
+      "bomberman"
+    ],
+    "Boulder Dash variants": [],
+    "Bouncy Bee series": [],
+    "Brad Stallion series": [
+      "adult"
+    ],
+    "Bram Stoker's Dracula licensees": [
+      "movies-tv"
+    ],
+    "Bratockian Saga": [],
+    "Breach series": [],
+    "Breakout variants": [
+      "breakout"
+    ],
+    "Brian Cotton Adventures": [],
+    "Brian Howarth's Mysterious Adventures": [
+      "brian-howarths-mysterious-adventures"
+    ],
+    "Brian Lara Cricket series": [
+      "sports"
+    ],
+    "Brix series": [],
+    "Broken Sword series": [],
+    "Bruce Lee licensees": [],
+    "Bubble Blobb series": [],
+    "Bubble Bobble & Rainbow Islands games": [
+      "bubble-bobble"
+    ],
+    "Buck Rogers games": [],
+    "Bumpy series": [],
+    "Bundesliga Manager series": [
+      "soccer"
+    ],
+    "Burgertime series": [],
+    "Burgertime variants": [],
+    "Bust-A-Move / Puzzle Bobble variants": [
+      "bubble-bobble"
+    ],
+    "Bust-a-Move series": [
+      "bubble-bobble"
+    ],
+    "CJ Elephant series": [],
+    "Cabal variants": [
+      "cabal-style"
+    ],
+    "Cadaver series": [],
+    "Caesar series": [
+      "city-tycoon"
+    ],
+    "Caesars Palace games": [
+      "casino-pachinko"
+    ],
+    "Calamari Cubes series": [],
+    "California Games series": [
+      "olympic-multi-event",
+      "extreme-sports"
+    ],
+    "Campaign series": [],
+    "Cannon Fodder series": [],
+    "Capitalism series": [
+      "city-tycoon"
+    ],
+    "Captain Blood series": [],
+    "Captain Comic series": [],
+    "Captain Spleen series": [],
+    "Card game - Blackjack": [
+      "casino-pachinko"
+    ],
+    "Card game - Bridge": [
+      "mahjong-board-games"
+    ],
+    "Card game - Cribbage": [
+      "mahjong-board-games"
+    ],
+    "Card game - Gin Rummy": [
+      "mahjong-board-games"
+    ],
+    "Card game - Poker": [
+      "casino-pachinko"
+    ],
+    "Card game - Solitaire / Patience": [
+      "mahjong-board-games"
+    ],
+    "Carmageddon series": [
+      "kart-racers"
+    ],
+    "Carmen Sandiego series": [
+      "carmen-sandiego"
+    ],
+    "Carol Reed series": [
+      "carol-reed"
+    ],
+    "Carriers at War series": [],
+    "Castle Master series": [
+      "freescape"
+    ],
+    "Castle Wolfenstein series": [],
+    "Castle Zhagwhar series": [],
+    "Castles series": [],
+    "Castlevania series": [
+      "castlevania"
+    ],
+    "Catacomb series": [],
+    "Cauldron series": [],
+    "Cave-flyers and Thrust variants": [],
+    "Centipede variants": [],
+    "Challenge Olympiad series": [
+      "olympic-multi-event"
+    ],
+    "Champions of Krynn series": [
+      "dungeons-dragons"
+    ],
+    "Championship Manager series": [
+      "soccer"
+    ],
+    "Charlie the Duck series": [],
+    "Chess Housers series": [
+      "mahjong-board-games"
+    ],
+    "Chessmaster series": [
+      "mahjong-board-games"
+    ],
+    "Chex Quest series": [
+      "doom-id-tech"
+    ],
+    "Chickens series": [],
+    "Chip 'N Dale games": [
+      "disney"
+    ],
+    "Chrono Quest series": [],
+    "Chuck Rock series": [],
+    "Cinemaware-style games": [],
+    "Civilization series": [
+      "sid-meier"
+    ],
+    "Cliff Diver series": [],
+    "Clive Barker games": [
+      "horror"
+    ],
+    "Clonk series": [],
+    "Clyde's adventures": [],
+    "Cohort series": [],
+    "Colossal Cave series": [],
+    "Comanche series": [
+      "flight-combat"
+    ],
+    "Command & Conquer games": [],
+    "Commander Keen series": [
+      "commander-keen"
+    ],
+    "Conan licensees": [],
+    "Concentration / Memory variants": [],
+    "Concentration variants": [],
+    "Conquest of the New World Series": [],
+    "Conquests series": [],
+    "Construction Bob series": [],
+    "Contra series": [
+      "contra"
+    ],
+    "Corncob 3-D series": [],
+    "Crazy Cars series": [
+      "racing"
+    ],
+    "Crime Patrol series": [
+      "light-gun",
+      "fmv-shooters"
+    ],
+    "Crusader series": [],
+    "Crusher series": [],
+    "CyberStrike series": [],
+    "Cyberdogs series": [],
+    "Cyberia series": [],
+    "D!Zone series": [],
+    "D&D / AD&D licensees": [
+      "dungeons-dragons"
+    ],
+    "DC Universe": [
+      "comics"
+    ],
+    "DOOM series": [
+      "doom-id-tech"
+    ],
+    "DRED series": [],
+    "Daemon Quest series": [],
+    "Dangerous Dave series": [],
+    "Dark Castle series": [],
+    "Dark Convergence series": [],
+    "Dark Designs series": [],
+    "Dark Seed series": [],
+    "Dark Sun series": [
+      "dungeons-dragons"
+    ],
+    "Dawn Patrol": [
+      "flight-combat"
+    ],
+    "Death Rally series": [
+      "kart-racers"
+    ],
+    "Decisive Battles of the American Civil War series": [
+      "war"
+    ],
+    "Defender games": [
+      "shmups"
+    ],
+    "Defender variants": [
+      "shmups"
+    ],
+    "Demon Stalkers series": [],
+    "Descent series": [],
+    "Designasaurus series": [],
+    "Despair series": [],
+    "Destruction Derby series": [],
+    "Dick Tracy licensees": [
+      "comics",
+      "movies-tv"
+    ],
+    "Die Hard licensees": [
+      "movies-tv"
+    ],
+    "Diggers series": [],
+    "Digital Illusions Pinball series": [
+      "pinball"
+    ],
+    "Discworld Universe": [],
+    "Dismal Passages series": [],
+    "Dizzy series": [],
+    "Doctor Who licensees": [
+      "movies-tv"
+    ],
+    "Dog-n-cat series": [],
+    "Dolphin Boating series": [],
+    "Don Bluth / Readysoft interactive movies": [
+      "dragons-lair"
+    ],
+    "Donkey Kong games": [
+      "donkey-kong"
+    ],
+    "Donkey Kong variants": [],
+    "Doom Adventure Trilogy": [],
+    "Doppy & Pru series": [],
+    "Double Dragon series": [],
+    "Double Dribble series": [
+      "basketball",
+      "konami"
+    ],
+    "Dr. Brain series": [],
+    "Dragon Lore series": [],
+    "Dragon Spirit series": [],
+    "Dragon's Lair series and versions": [
+      "dragons-lair"
+    ],
+    "Dragonlance": [
+      "dungeons-dragons"
+    ],
+    "Dragonlance series": [
+      "dungeons-dragons"
+    ],
+    "Driller series": [
+      "freescape"
+    ],
+    "Duke Nukem games": [],
+    "Dune series": [],
+    "Dungeon Keeper series": [],
+    "Dungeon Master series": [],
+    "Dungeons of Grimlor series": [],
+    "Dunjonquest series": [],
+    "Dylan Dog licensees": [
+      "comics"
+    ],
+    "Dynablaster/Bomberman variants": [],
+    "Déjà Vu series": [],
+    "EA Chuck Yeager Flight series": [
+      "simulation"
+    ],
+    "EA Cricket series": [
+      "sports"
+    ],
+    "EA FIFA series": [
+      "fifa",
+      "soccer"
+    ],
+    "EA Sports NHL series": [
+      "nhl",
+      "hockey"
+    ],
+    "EA Sports Rugby series": [
+      "sports"
+    ],
+    "EA Sports games": [],
+    "EF2000 series": [
+      "flight-combat"
+    ],
+    "ESPN licensees": [],
+    "Eagle Eye Mysteries": [],
+    "Eamon Adventure Series": [],
+    "Earl Weaver Baseball series": [
+      "baseball"
+    ],
+    "Earthworm Jim series": [],
+    "EcoQuest series": [],
+    "Ecstatica series": [],
+    "Education: Ecology / Nature": [
+      "educational"
+    ],
+    "Education: Geography": [
+      "educational"
+    ],
+    "Education: Math / Logic": [
+      "educational"
+    ],
+    "Education: Reading / Writing": [
+      "educational"
+    ],
+    "Education: Science": [
+      "educational"
+    ],
+    "Elder Scrolls series": [],
+    "Electric Crayon games": [],
+    "Electronic Arts' \"Construction Set\" series": [],
+    "Electronic Arts' Strike series": [
+      "flight-combat"
+    ],
+    "Electronic Arts' Theme series": [
+      "city-tycoon"
+    ],
+    "Elite series": [],
+    "Elvira licensees": [],
+    "Elvira series": [],
+    "Emergency Room series": [],
+    "Empire games": [],
+    "Enhanced remakes": [],
+    "Epic / Inferno series": [],
+    "Epic Pinball series": [
+      "pinball"
+    ],
+    "Epyx \"Games\" series": [
+      "olympic-multi-event"
+    ],
+    "Excelsior series": [],
+    "Eye of the Beholder series": [
+      "dungeons-dragons"
+    ],
+    "F-15 Strike Eagle series": [
+      "flight-combat"
+    ],
+    "F-22 series": [
+      "flight-combat"
+    ],
+    "Faery Tale Adventure series": [],
+    "Falcon series": [
+      "flight-combat"
+    ],
+    "Fallout games": [],
+    "Fangames": [],
+    "Fatty Bear's series": [
+      "humongous"
+    ],
+    "Fighter Bomber series": [
+      "flight-combat"
+    ],
+    "Fighter Duel series": [
+      "flight-combat"
+    ],
+    "Fire and Forget series": [],
+    "First / Second Samurai series": [],
+    "Flanker games": [
+      "flight-combat"
+    ],
+    "Flashback series": [
+      "cinematic-platformers"
+    ],
+    "Fleet Defender series": [
+      "flight-combat"
+    ],
+    "Flying Tigers series": [
+      "flight-combat"
+    ],
+    "Football Manager series": [
+      "soccer"
+    ],
+    "Ford Simulator series": [],
+    "Forgotten Realms world": [
+      "dungeons-dragons"
+    ],
+    "Forgotten Sound series": [],
+    "Formula 1 racing games": [
+      "formula-1"
+    ],
+    "Fox Ranger series": [],
+    "Freddi Fish series": [
+      "humongous"
+    ],
+    "Freddy Hardest games": [],
+    "Freescape games": [
+      "freescape"
+    ],
+    "Frogger series": [],
+    "Frogger variants": [],
+    "Front Page Sports series": [],
+    "Fuck Quest series": [
+      "adult"
+    ],
+    "Fun School series": [],
+    "Gabriel Knight series": [],
+    "Galactic Empire series": [],
+    "Galaga variants": [
+      "shmups"
+    ],
+    "Galaxian variants": [
+      "shmups"
+    ],
+    "Gals Panic series": [],
+    "Game Over series": [],
+    "Gameplay: Stealth": [
+      "stealth"
+    ],
+    "Gateway series": [],
+    "Gauntlet series": [],
+    "Geekwad series": [],
+    "Genghis Khan series": [
+      "koei"
+    ],
+    "Genocide series": [],
+    "Genre: Mystery": [
+      "detective-mystery"
+    ],
+    "Genre: Rolling ball": [],
+    "Genre: Spy": [],
+    "Genre: Stealth": [
+      "stealth"
+    ],
+    "Genre: Text-based": [],
+    "Ghost 'N Goblins series": [],
+    "Ghostbusters games": [
+      "movies-tv"
+    ],
+    "Giana Sisters series": [],
+    "Gnome Ranger series": [],
+    "Goblins series": [],
+    "Golden Axe series": [],
+    "Grand Theft Auto series": [
+      "grand-theft-auto"
+    ],
+    "Great Naval Battles series": [],
+    "Gremlins licensees": [
+      "movies-tv"
+    ],
+    "Gunship series": [
+      "flight-combat"
+    ],
+    "Hacker series": [],
+    "Halloween Harry series": [],
+    "Hangman games": [],
+    "Hard Drivin' series": [
+      "racing"
+    ],
+    "HardBall series": [
+      "baseball"
+    ],
+    "Harley-Davidson licensees": [
+      "motorcycle"
+    ],
+    "Harpoon series": [],
+    "Head On variants": [],
+    "Heavy Barrel series": [],
+    "Heimdall series": [],
+    "Heretic and Hexen series": [
+      "doom-id-tech"
+    ],
+    "Heroes of Might and Magic series": [
+      "might-and-magic"
+    ],
+    "Hi-Res Adventures": [],
+    "Historical Conflict: American Civil War": [
+      "war"
+    ],
+    "Historical Conflict: American Revolutionary War": [
+      "war"
+    ],
+    "Historical Conflict: Arab-Israeli conflict": [
+      "war"
+    ],
+    "Historical Conflict: Cold War": [
+      "war"
+    ],
+    "Historical Conflict: Hundred Years War": [
+      "war"
+    ],
+    "Historical Conflict: Korean War": [
+      "war"
+    ],
+    "Historical Conflict: Napoleonic Wars": [
+      "war"
+    ],
+    "Historical Conflict: Persian Gulf War": [
+      "war"
+    ],
+    "Historical Conflict: Vietnam War": [
+      "war"
+    ],
+    "Historical Conflict: World War I": [
+      "war"
+    ],
+    "Historical Conflict: World War II": [
+      "war"
+    ],
+    "Hockey League Simulator series": [
+      "hockey"
+    ],
+    "Home Alone licensees": [
+      "movies-tv"
+    ],
+    "Hong Gildong-jeon series": [],
+    "Hoyle licensees": [
+      "mahjong-board-games"
+    ],
+    "Hugo series": [],
+    "Hugo the TV Troll licensees": [],
+    "Hunt for Red October adaptations": [
+      "tom-clancy"
+    ],
+    "I.M. Meen series": [],
+    "IBM Trivia games": [
+      "quiz-game-shows"
+    ],
+    "IOC licensees": [
+      "olympic-multi-event"
+    ],
+    "Ikari Warriors games": [],
+    "Impossible Mission series": [],
+    "Inca series": [],
+    "Indiana Jones licensees": [
+      "indiana-jones"
+    ],
+    "IndyCar Racing series": [
+      "racing"
+    ],
+    "Infiltrator series": [],
+    "InfoComics games": [],
+    "Infocom Enchanter series": [
+      "zork"
+    ],
+    "Infogrames Crystal Collection games": [],
+    "Inspiration: TV game shows": [
+      "quiz-game-shows"
+    ],
+    "Iron Man licensees": [
+      "marvel"
+    ],
+    "Ishar series": [],
+    "Iznogoud licensees": [
+      "comics"
+    ],
+    "J.R.R. Tolkien games": [],
+    "J.U.L.I.A. series": [],
+    "Jack Nicklaus Golf games": [
+      "golf-tennis"
+    ],
+    "Jack T. Ladd series": [],
+    "Jagged Alliance series": [],
+    "James Bond licensees": [
+      "james-bond-007"
+    ],
+    "James Pond series": [],
+    "Jane's Combat Simulations": [
+      "flight-combat"
+    ],
+    "Jazz Jackrabbit series": [],
+    "Jet Pack Hero series": [],
+    "Jetfighter series": [
+      "flight-combat"
+    ],
+    "Jetman games": [],
+    "Jill of the Jungle series": [],
+    "Jim Henson licensees": [
+      "kids-tv"
+    ],
+    "Joe Blade Legacy": [],
+    "Joe Snow series": [],
+    "Journeyman Project series": [],
+    "Joust variants": [],
+    "Judge Dredd licensees": [
+      "comics",
+      "movies-tv"
+    ],
+    "Jumpman Legacy": [],
+    "Junior Adventure games": [
+      "humongous"
+    ],
+    "Junior Field Trips games": [
+      "humongous"
+    ],
+    "Jurassic Park licensees": [
+      "movies-tv"
+    ],
+    "KOEI Historical Simulation series": [
+      "koei"
+    ],
+    "KOEI Imagination series": [
+      "koei"
+    ],
+    "Kart racing": [
+      "kart-racers"
+    ],
+    "Kick Boxer series": [],
+    "Kick Off series": [
+      "soccer"
+    ],
+    "King Arthur / Camelot games": [],
+    "King's Quest series": [
+      "kings-quest"
+    ],
+    "King's Valley series": [],
+    "Kingdom Far Reaches series": [],
+    "Knightmare games": [],
+    "Krondor series": [],
+    "Kroz series": [],
+    "Lands of Lore series": [],
+    "Larry Vales series": [],
+    "Last Half of Darkness series": [],
+    "Last Ninja series": [],
+    "Laura Bow series": [],
+    "Law Practice": [],
+    "Leather Goddesses of Phobos series": [],
+    "Legacy of the Necromancer series": [],
+    "Legend of Kyrandia series": [],
+    "Legend series": [],
+    "Legends of Murder Series": [],
+    "Leisure Suit Larry series": [
+      "leisure-suit-larry"
+    ],
+    "Lemmings series": [
+      "lemmings"
+    ],
+    "Lemmings variants": [
+      "lemmings"
+    ],
+    "Les Manley series": [],
+    "Lethal Weapon licensees": [
+      "movies-tv"
+    ],
+    "Level 9 Middle Earth series": [],
+    "Life & Death series": [],
+    "Light Cycle games": [],
+    "LineWars series": [],
+    "Links series": [
+      "golf-tennis"
+    ],
+    "Little Big Adventure series": [],
+    "Little Fighter series": [
+      "fighting"
+    ],
+    "Livingstone Supongo series": [],
+    "Loaded series": [],
+    "Lode Runner games": [
+      "lode-runner"
+    ],
+    "Looney Tunes licensees": [
+      "looney-tunes"
+    ],
+    "Lords of Midnight series": [],
+    "Lords of the Realm series": [],
+    "Lost Viking series": [],
+    "Lotus Challenge series": [
+      "racing"
+    ],
+    "Lucasfilm WWII Air Combat trilogy": [
+      "flight-combat"
+    ],
+    "Lucky Luke licensees": [
+      "comics"
+    ],
+    "Lunar Lander variants": [],
+    "Lunar Rescue variants": [],
+    "M.U.L.E. games": [],
+    "MDK series": [],
+    "Mad Business simulations": [
+      "city-tycoon"
+    ],
+    "Mad Dog McCree series": [
+      "light-gun",
+      "fmv-shooters"
+    ],
+    "Mad Mix series": [],
+    "Madden series": [
+      "nfl",
+      "football"
+    ],
+    "Magic Candle series": [],
+    "Magic Carpet series": [],
+    "Manchester United games": [
+      "soccer"
+    ],
+    "Manhunter series": [],
+    "Maniac Mansion series": [],
+    "Mario Andretti licensees": [
+      "racing"
+    ],
+    "Mario games": [
+      "mario"
+    ],
+    "Marvel universe": [
+      "marvel"
+    ],
+    "Marvelous Mice Adventures series": [],
+    "Master of Orion series": [],
+    "Mastermind variants": [],
+    "Math Assault series": [],
+    "Math Blaster series": [],
+    "Maxis Sim series": [
+      "maxis"
+    ],
+    "McGee series": [],
+    "MechWarrior series": [],
+    "Mega Man / Rockman games": [
+      "mega-man"
+    ],
+    "Mega-Venture series": [],
+    "MegaRace series": [],
+    "MegaTraveller series": [],
+    "Merchant / Trade-oriented games": [],
+    "Merchant Prince games": [],
+    "Metal Gear series": [
+      "metal-gear"
+    ],
+    "Metaltech / Earthsiege series": [
+      "mecha"
+    ],
+    "Micro League Sports series": [],
+    "Micro Machines series": [
+      "racing"
+    ],
+    "MicroProse Grand Prix series": [
+      "formula-1"
+    ],
+    "MicroProse Stealth Fighter series": [
+      "flight-combat"
+    ],
+    "Microprose Command Series games": [],
+    "Microprose Lightspeed series": [],
+    "Microprose Tycoon series": [
+      "city-tycoon"
+    ],
+    "Microsoft Flight Simulator series": [
+      "simulation"
+    ],
+    "Midwinter series": [],
+    "Might and Magic series": [
+      "might-and-magic"
+    ],
+    "Might and Magic universe": [
+      "might-and-magic"
+    ],
+    "Miner 2049r series": [],
+    "Miner Willy series": [],
+    "Minesweeper variants": [
+      "puzzle"
+    ],
+    "Missile Command variants": [],
+    "Mission: Impossible games": [
+      "movies-tv"
+    ],
+    "Moebius series": [],
+    "Monkey Island series": [],
+    "Montezuma's Revenge series": [],
+    "Monty Python licensees": [
+      "movies-tv"
+    ],
+    "Moraff RPG series": [],
+    "Mortal Kombat games": [
+      "mortal-kombat"
+    ],
+    "Moves series": [],
+    "Mr. Do variants": [
+      "maze"
+    ],
+    "Muncher series": [],
+    "Murders series": [],
+    "Mutant Camels series": [],
+    "Mutant Space Bats series": [],
+    "Myst series": [],
+    "Mystery Master series": [],
+    "Mystic Midway series": [],
+    "NASCAR licensees": [
+      "nascar"
+    ],
+    "NBA Live / NBA Elite series": [
+      "nba",
+      "basketball"
+    ],
+    "NBA licensees": [
+      "nba",
+      "basketball"
+    ],
+    "NCAA basketball games": [
+      "basketball"
+    ],
+    "NFL Coaches Club series": [
+      "nfl",
+      "football"
+    ],
+    "NFL Quarterback series": [
+      "nfl",
+      "football"
+    ],
+    "NFL licensees": [
+      "nfl",
+      "football"
+    ],
+    "Nancy Drew licensees": [],
+    "Need for Speed series": [
+      "need-for-speed"
+    ],
+    "NetHack revisions": [
+      "roguelikes"
+    ],
+    "Nevada Smith series": [],
+    "Neverending Story licensees": [
+      "movies-tv"
+    ],
+    "Nick Fletcher": [],
+    "Nick Hunter series": [],
+    "Nicky Boom series": [],
+    "Night Mission Pinball versions": [
+      "pinball"
+    ],
+    "Ninja Gaiden series": [],
+    "Ninja Rabbits series": [],
+    "Nobunaga's Ambition series": [
+      "nobunaga-s-ambition",
+      "koei"
+    ],
+    "Nogginknockers series": [],
+    "Nyet series": [],
+    "Oddworld series": [
+      "cinematic-platformers"
+    ],
+    "Oil's Well versions": [],
+    "On the Ball / ANSTOSS series": [
+      "soccer"
+    ],
+    "Once Upon A Time...": [],
+    "One Must Fall series": [
+      "fighting"
+    ],
+    "Operation Combat series": [],
+    "Operation Vulture series": [],
+    "Operation Wolf / Thunderbolt series": [
+      "light-gun",
+      "taito"
+    ],
+    "Out of the Park series": [
+      "baseball"
+    ],
+    "OutRun series": [
+      "racing",
+      "sega"
+    ],
+    "Oxyd series": [],
+    "PC Basket series": [
+      "basketball"
+    ],
+    "PC Futbol series": [
+      "soccer"
+    ],
+    "PHM Pegasus series": [],
+    "Pac-Man games (licensed)": [
+      "pac-man",
+      "namco"
+    ],
+    "Pac-Man variants": [
+      "pac-man",
+      "maze"
+    ],
+    "Pacific Strike series": [],
+    "Pajama Sam series": [
+      "humongous"
+    ],
+    "Pako series": [],
+    "Paladin series": [],
+    "Pang variants": [
+      "pang"
+    ],
+    "Paperboy series": [],
+    "Perfect General series": [],
+    "Petka series": [],
+    "Phantasie series": [],
+    "Phantasmagoria series": [],
+    "Pilot Brothers series": [],
+    "Pinball": [
+      "pinball"
+    ],
+    "Pinball Dreams series": [
+      "pinball"
+    ],
+    "Pirates! series": [
+      "sid-meier"
+    ],
+    "Pitfall series": [
+      "pitfall"
+    ],
+    "Planetfall series": [],
+    "Playtoons series": [],
+    "Pole Position series": [
+      "racing",
+      "namco"
+    ],
+    "Police Quest series": [
+      "police-quest"
+    ],
+    "Pong variants": [],
+    "Pool of Radiance series": [
+      "dungeons-dragons"
+    ],
+    "Popeye licensees": [
+      "comics"
+    ],
+    "Populous series": [
+      "god-games-evolution"
+    ],
+    "Pork series": [],
+    "Postman Pat games": [
+      "kids-tv"
+    ],
+    "Predator series": [
+      "movies-tv"
+    ],
+    "Prehistorik series": [],
+    "Premier Manager series": [
+      "soccer"
+    ],
+    "President is Missing series": [],
+    "Prince of Persia series": [
+      "cinematic-platformers"
+    ],
+    "Print Shop series": [],
+    "Privateer series": [],
+    "Pro Pinball series": [
+      "pinball"
+    ],
+    "Project-X series": [],
+    "Psygnosis' Barbarian series": [],
+    "Puff the Dragon series": [],
+    "Punisher licensees": [
+      "marvel"
+    ],
+    "Pure-stat series": [
+      "basketball"
+    ],
+    "Putt-Putt series": [
+      "humongous"
+    ],
+    "Py & Gity series": [],
+    "Q*Bert variants": [],
+    "QIX variants": [],
+    "Quake series": [
+      "doom-id-tech"
+    ],
+    "Quarantine series": [],
+    "Quest for Glory series": [
+      "quest-for-glory"
+    ],
+    "R.B.I. Baseball series": [
+      "baseball"
+    ],
+    "REEL Magic games": [],
+    "Racquetball / Squash games": [
+      "sports"
+    ],
+    "Raiden series": [
+      "shmups"
+    ],
+    "Railroad Tycoon series": [
+      "sid-meier"
+    ],
+    "Rally Championship series": [
+      "racing"
+    ],
+    "Rambo licensees": [
+      "movies-tv"
+    ],
+    "Rastan series": [],
+    "Ravenloft series": [
+      "dungeons-dragons"
+    ],
+    "Ray's Maze series": [],
+    "Rayman series": [
+      "rayman"
+    ],
+    "Reader Rabbit series": [],
+    "Reality-on-the-Norm series": [
+      "reality-on-the-norm"
+    ],
+    "Realms of Arkania series": [],
+    "Rebecca Carlson series": [],
+    "Rebel Moon series": [],
+    "Red Baron games": [
+      "flight-combat"
+    ],
+    "RedCat games": [],
+    "Redneck Rampage series": [
+      "duke-nukem-build-engine"
+    ],
+    "Renegade Legion universe": [],
+    "Renegade series": [],
+    "Rescue Rover series": [],
+    "Revell series": [],
+    "Reversion series": [],
+    "Richard Scarry licensees": [],
+    "Rick Dangerous series": [],
+    "Rings of Medusa series": [],
+    "Ringworld series": [],
+    "Rise of the Robots series": [
+      "fighting"
+    ],
+    "Rise of the Triad series": [],
+    "River Raid series": [
+      "shmups"
+    ],
+    "Roadwar series": [],
+    "Rob Blanc series": [],
+    "Robinson's Requiem series": [],
+    "RoboCop games": [
+      "movies-tv"
+    ],
+    "Robomaze series": [],
+    "Robot series": [],
+    "Robotech series": [
+      "anime-manga"
+    ],
+    "Robotron variants": [],
+    "Roger Rabbit games": [
+      "disney",
+      "movies-tv"
+    ],
+    "Rogue variants / Roguelikes": [
+      "roguelikes"
+    ],
+    "Romance of the Three Kingdoms series": [
+      "romance-of-the-three-kingdoms",
+      "koei"
+    ],
+    "Rubik's Cube games": [
+      "puzzle"
+    ],
+    "Rules of Engagement series": [],
+    "SEGA Sports games": [
+      "sports"
+    ],
+    "SSI Dragonlance games": [
+      "dungeons-dragons"
+    ],
+    "Sabotage / Paratrooper variants": [],
+    "Saboteur series": [],
+    "Sam & Max series": [],
+    "Sango Fighter / Wu Jiang Zheng Ba series": [
+      "fighting"
+    ],
+    "Santa Fe Mysteries series": [],
+    "Sargon series": [
+      "mahjong-board-games"
+    ],
+    "Savage Frontier series": [
+      "dungeons-dragons"
+    ],
+    "Scott Adam's Adventure series": [
+      "scott-adams"
+    ],
+    "Scott Adams Classic Adventures": [
+      "scott-adams"
+    ],
+    "Scott Adams Questprobe series": [],
+    "Scramble variants": [
+      "shmups"
+    ],
+    "Screamer series": [
+      "racing"
+    ],
+    "Secret Weapons series": [
+      "flight-combat"
+    ],
+    "Sensible Soccer games": [
+      "soccer"
+    ],
+    "Sensible Sports games": [
+      "sports"
+    ],
+    "Sesame Street licensees": [
+      "kids-tv"
+    ],
+    "Settlers series": [],
+    "Seven Cities of Gold series": [],
+    "Seymour series": [],
+    "Shadow Warrior series": [
+      "duke-nukem-build-engine"
+    ],
+    "Shadow of Yserbius series": [],
+    "Shadowlands series": [],
+    "Shaw's Nightmare series": [],
+    "Sherlock Holmes Games": [
+      "sherlock-holmes"
+    ],
+    "Shinobi series": [],
+    "Sibal Monkey series": [],
+    "Sid Meier's games": [
+      "sid-meier"
+    ],
+    "Sierra Discovery Series": [],
+    "Sierra Hi-Res Adventures": [],
+    "Sierra/Papyrus NASCAR series": [
+      "nascar"
+    ],
+    "Silent Hunter series": [],
+    "Silent Service series": [],
+    "Silkworm / SWIV series": [
+      "shmups"
+    ],
+    "Silverball series": [
+      "pinball"
+    ],
+    "SimCity series": [
+      "city-tycoon"
+    ],
+    "Simis MiG-29 series": [
+      "flight-combat"
+    ],
+    "Simon the Sorcerer series": [],
+    "Simpsons licensees": [],
+    "Ski King series": [],
+    "Skull Quest series": [],
+    "Skunny series": [],
+    "Skweek series": [],
+    "SkyRoads series": [],
+    "Skyfox series": [
+      "flight-combat"
+    ],
+    "Slam 'N Jam series": [
+      "basketball"
+    ],
+    "Slot Machine games": [
+      "casino-pachinko"
+    ],
+    "Smurfs licensees": [
+      "comics"
+    ],
+    "Snake variants": [],
+    "Snooper Troops series": [],
+    "Soko-Ban variants": [],
+    "Sopwith games": [
+      "flight-combat"
+    ],
+    "Space Ace series": [
+      "dragons-lair"
+    ],
+    "Space Adventure Cobra licensees": [
+      "anime-manga"
+    ],
+    "Space Harrier series": [
+      "rail-shooters",
+      "sega"
+    ],
+    "Space Invaders licensees": [
+      "shmups",
+      "taito"
+    ],
+    "Space Invaders variants": [],
+    "Space Quest series": [
+      "space-quest"
+    ],
+    "Space Shuttle games": [],
+    "Spectre series": [],
+    "Speedball series": [
+      "sports"
+    ],
+    "Spellcasting series": [],
+    "Spider-Man licensees": [
+      "spider-man"
+    ],
+    "Spirou licensees": [
+      "comics"
+    ],
+    "Spy Fox series": [
+      "humongous"
+    ],
+    "Spy Hunter series": [],
+    "Star Control series": [],
+    "Star Crusader series": [],
+    "Star Fleet series": [],
+    "Star Saga series": [],
+    "Star Trek licensees": [
+      "star-trek"
+    ],
+    "Star Trek universe": [
+      "star-trek"
+    ],
+    "Star Trek variants": [
+      "star-trek"
+    ],
+    "Star Wars X-Wing / Tie Fighter series": [
+      "star-wars",
+      "flight-combat"
+    ],
+    "Star Wars universe": [
+      "star-wars"
+    ],
+    "StarFight series": [],
+    "StarMines series": [],
+    "Stardust series": [
+      "shmups"
+    ],
+    "Starflight series": [],
+    "Starglider series": [],
+    "Steel Panthers series": [],
+    "Stellar 7 series": [],
+    "Stickybear licensees": [
+      "educational"
+    ],
+    "Stock Exchange-themed games": [],
+    "Stormlord series": [],
+    "Street Fighter series": [
+      "street-fighter"
+    ],
+    "Street Rod series": [
+      "racing"
+    ],
+    "Street Sports series": [],
+    "Strider series": [],
+    "Strike Commander series": [
+      "flight-combat"
+    ],
+    "Striker series": [
+      "soccer"
+    ],
+    "Strip Poker games": [
+      "adult",
+      "casino-pachinko"
+    ],
+    "Sublogic Jet series": [
+      "flight-combat"
+    ],
+    "Sudoku games": [
+      "puzzle"
+    ],
+    "Super Cars series": [
+      "racing"
+    ],
+    "Super Huey games": [
+      "flight-combat"
+    ],
+    "Super Ski series": [],
+    "Super Solvers series": [
+      "super-solvers"
+    ],
+    "Sword Quest series": [],
+    "Syberia series": [],
+    "Syndicate series": [],
+    "System Shock series": [],
+    "TV Game Show games": [
+      "quiz-game-shows"
+    ],
+    "TV Sports series": [],
+    "Tank variants": [],
+    "Targ variants": [],
+    "Tau Ceti series": [],
+    "Taxi games": [],
+    "Team Yankee legacy": [],
+    "Teenage Mutant Ninja Turtles licensees": [
+      "teenage-mutant-ninja-turtles"
+    ],
+    "Temple of Apshai series": [],
+    "Tennis Cup series": [
+      "golf-tennis"
+    ],
+    "Terminator games": [
+      "movies-tv"
+    ],
+    "Test Drive series and add-ons": [
+      "racing"
+    ],
+    "Tetris licensees": [
+      "tetris"
+    ],
+    "Tetris variants": [
+      "tetris"
+    ],
+    "Tex Murphy series": [],
+    "The 7th Guest series": [],
+    "The Chaos Engine series": [],
+    "The Chzo mythos": [],
+    "The Day / Geu Nal-i Omyeon  series": [],
+    "The Flintstones licensees": [
+      "looney-tunes"
+    ],
+    "The Humans series": [],
+    "The Incredible Machine series": [],
+    "The Jetsons licensees": [
+      "looney-tunes"
+    ],
+    "The Lawnmower Man licensees": [
+      "movies-tv"
+    ],
+    "The Secret Codes of C.Y.P.H.E.R. series": [],
+    "The Spy's Adventure Series": [],
+    "The Sumer Game variants": [],
+    "The Tolkien Software Adventure series": [],
+    "Their Finest Hour series": [
+      "flight-combat"
+    ],
+    "Theme: Adult": [
+      "adult"
+    ],
+    "Theme: Fantasy": [
+      "fantasy"
+    ],
+    "Theme: Horror": [
+      "horror"
+    ],
+    "Theme: Humor": [],
+    "Theme: Mystery": [
+      "detective-mystery"
+    ],
+    "Theme: Religion": [],
+    "Theme: Sci-Fi": [
+      "sci-fi"
+    ],
+    "Theme: Spy": [],
+    "Thexder series": [],
+    "Thunderstrike/Thunderhawk series": [
+      "flight-combat"
+    ],
+    "Tic-Tac-Toe games": [
+      "mahjong-board-games"
+    ],
+    "Tigers on the Prowl series": [],
+    "Tile game - Mahjong": [],
+    "Tintin licensees": [
+      "comics"
+    ],
+    "Titus the Fox versions": [],
+    "Tom & Jerry games": [
+      "looney-tunes"
+    ],
+    "Tom Clancy licensees": [
+      "tom-clancy"
+    ],
+    "Tomb Raider series": [
+      "tomb-raider"
+    ],
+    "Tommy's Games": [],
+    "Tony La Russa Baseball series": [
+      "baseball"
+    ],
+    "Tony Tough series": [],
+    "Top Gun licensees": [
+      "movies-tv",
+      "flight-combat"
+    ],
+    "Topo Soft's Luigi series": [],
+    "Tornado series": [
+      "flight-combat"
+    ],
+    "Total Eclipse series": [
+      "freescape"
+    ],
+    "Touring Car Racing games": [
+      "racing"
+    ],
+    "Tracon series": [
+      "simulation"
+    ],
+    "Trail games": [],
+    "Transylvania series": [],
+    "Trazere universe": [],
+    "Triple Play series": [
+      "baseball"
+    ],
+    "Trivial Pursuit licensees": [
+      "quiz-game-shows"
+    ],
+    "Trump Castle series": [
+      "casino-pachinko"
+    ],
+    "Turrican series": [],
+    "Tush-Tush Series": [],
+    "Tynesoft Challenge / Olympiad series": [
+      "olympic-multi-event"
+    ],
+    "Tyrian series": [
+      "shmups"
+    ],
+    "UEFA-sanctioned games": [
+      "soccer"
+    ],
+    "UMS series": [],
+    "Udoiana Raunes series": [],
+    "Ultima series": [
+      "ultima"
+    ],
+    "Ultimate Soccer Manager series": [
+      "soccer"
+    ],
+    "Ultizurk series": [],
+    "Uncharted Waters / Daikokai Jidai series": [
+      "koei"
+    ],
+    "Universe series": [],
+    "Unnecessary Roughness series": [
+      "football"
+    ],
+    "Unnkulian Unventure series": [],
+    "V for Victory series": [],
+    "Vehicle: Boat": [],
+    "Vehicle: Helicopter": [],
+    "Vehicle: Jet": [],
+    "Vehicle: Motorcycle": [
+      "motorcycle"
+    ],
+    "Vehicle: Submarine": [],
+    "Vehicle: Tank": [],
+    "Virgin Excalibur series": [],
+    "Virtual Reality Studio series": [],
+    "Voyeur series": [],
+    "WWF wrestling games": [
+      "wwe"
+    ],
+    "Walt Disney games": [
+      "disney"
+    ],
+    "Warcraft universe": [],
+    "Wargame Construction Set series": [],
+    "Warhammer 40,000 universe": [],
+    "Warhead universe": [],
+    "Warlords universe": [],
+    "Wasteland series": [],
+    "Wayne Gretzky licensees": [
+      "hockey"
+    ],
+    "Whale's Voyage series": [],
+    "Wheel of Fortune licensees": [
+      "quiz-game-shows"
+    ],
+    "Wilderness survival games": [],
+    "Willy the Worm series": [],
+    "Wing Commander series": [],
+    "Wing Commander universe": [],
+    "WipEout series": [
+      "wipeout"
+    ],
+    "Wisdom Tree's Bible-themed games": [],
+    "Witchaven series": [
+      "duke-nukem-build-engine"
+    ],
+    "Wizard's Castle variants": [],
+    "Wizardry series": [
+      "wizardry"
+    ],
+    "Wizball series": [],
+    "World Builder games": [],
+    "World Championship Soccer series": [
+      "soccer"
+    ],
+    "World Empire series": [],
+    "World at War series": [],
+    "World of Aden series": [],
+    "Worlds of Ultima series": [
+      "ultima"
+    ],
+    "Worms series": [
+      "worms"
+    ],
+    "X-COM series": [],
+    "X-Men licensees": [
+      "x-men"
+    ],
+    "Xenon series": [
+      "shmups"
+    ],
+    "Xtreme series": [
+      "extreme-sports"
+    ],
+    "Yahtzee variants": [],
+    "Yendorian Tales series": [],
+    "Ys series": [
+      "ys"
+    ],
+    "ZZT series": [],
+    "Zaxxon series": [
+      "shmups",
+      "sega"
+    ],
+    "Zool series": [],
+    "Zork universe": [
+      "zork"
+    ]
+  },
+  "tags": {
+    "brian-howarths-mysterious-adventures": {
+      "description": "Brian Howarth's Mysterious Adventures text adventures.",
+      "emoji": "🌫️",
+      "name": "Mysterious Adventures"
+    },
+    "carmen-sandiego": {
+      "description": "The Where in the World Is Carmen Sandiego? games.",
+      "emoji": "🧳",
+      "name": "Carmen Sandiego"
+    },
+    "carol-reed": {
+      "description": "The Carol Reed mystery adventures.",
+      "emoji": "📷",
+      "name": "Carol Reed"
+    },
+    "commander-keen": {
+      "description": "id Software's Commander Keen platformers.",
+      "emoji": "⛑️",
+      "name": "Commander Keen"
+    },
+    "dragons-lair": {
+      "description": "Don Bluth's interactive cartoons: Dragon's Lair, Space Ace and more.",
+      "emoji": "🤴",
+      "name": "Dragon's Lair"
+    },
+    "fantasy": {
+      "description": "Games set in fantasy worlds of magic, monsters and myth.",
+      "emoji": "🧚",
+      "name": "Fantasy"
+    },
+    "freescape": {
+      "description": "Incentive's Freescape 3D games: Driller, Total Eclipse, Castle Master and more.",
+      "emoji": "🧊",
+      "name": "Freescape"
+    },
+    "horror": {
+      "description": "Games with a horror theme.",
+      "emoji": "💀",
+      "name": "Horror"
+    },
+    "humongous": {
+      "description": "Humongous's kids' games: Putt-Putt, Freddi Fish, Pajama Sam, Spy Fox, Backyard Sports and more.",
+      "emoji": "🐟",
+      "name": "Humongous Entertainment"
+    },
+    "kings-quest": {
+      "description": "Sierra's King's Quest adventures.",
+      "emoji": "👑",
+      "name": "King's Quest"
+    },
+    "leisure-suit-larry": {
+      "description": "Sierra's Leisure Suit Larry adventures.",
+      "emoji": "🕺",
+      "name": "Leisure Suit Larry"
+    },
+    "lemmings": {
+      "description": "Lemmings and the games that play like it.",
+      "emoji": "🐹",
+      "name": "Lemmings"
+    },
+    "maxis": {
+      "description": "Maxis's Sim games.",
+      "emoji": "🔷",
+      "name": "Maxis Sims"
+    },
+    "might-and-magic": {
+      "description": "Might and Magic role-playing games and Heroes of Might and Magic.",
+      "emoji": "📯",
+      "name": "Might and Magic"
+    },
+    "police-quest": {
+      "description": "Sierra's Police Quest adventures.",
+      "emoji": "👮",
+      "name": "Police Quest"
+    },
+    "quest-for-glory": {
+      "description": "Sierra's Quest for Glory adventure role-playing games.",
+      "emoji": "🏵️",
+      "name": "Quest for Glory"
+    },
+    "reality-on-the-norm": {
+      "description": "The shared-town adventures of the Reality-on-the-Norm community.",
+      "emoji": "🏘️",
+      "name": "Reality-on-the-Norm"
+    },
+    "sci-fi": {
+      "description": "Games set in science fiction worlds: space, aliens, robots and the future.",
+      "emoji": "👽",
+      "name": "Sci-Fi"
+    },
+    "scott-adams": {
+      "description": "Scott Adams's text adventures.",
+      "emoji": "📝",
+      "name": "Scott Adams Adventures"
+    },
+    "sherlock-holmes": {
+      "description": "Games starring Sherlock Holmes.",
+      "emoji": "🎻",
+      "name": "Sherlock Holmes"
+    },
+    "sid-meier": {
+      "description": "Sid Meier's games: Pirates!, Railroad Tycoon, Civilization and more.",
+      "emoji": "📜",
+      "name": "Sid Meier"
+    },
+    "space-quest": {
+      "description": "Sierra's Space Quest adventures.",
+      "emoji": "🧹",
+      "name": "Space Quest"
+    },
+    "super-solvers": {
+      "description": "The Learning Company's Super Solvers educational games.",
+      "emoji": "🔬",
+      "name": "Super Solvers"
+    },
+    "ultima": {
+      "description": "Origin's Ultima role-playing games and the Worlds of Ultima.",
+      "emoji": "⚜️",
+      "name": "Ultima"
+    },
+    "war": {
+      "description": "Games set in a historical war, from the Napoleonic Wars to the Gulf War.",
+      "emoji": "💂",
+      "name": "War"
+    },
+    "zork": {
+      "description": "Infocom's Zork games, the Enchanter trilogy among them.",
+      "emoji": "🏠",
+      "name": "Zork"
+    }
+  }
+}

@@ -34,7 +34,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
-    "exo": ("import PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/"),
+    "exo": ("import|tags PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/; suggest tags and collection picks from the packs' metadata"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
     "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
@@ -334,6 +334,20 @@ TOPICS = {
   the same text are skipped, so a rerun picks up where an interrupted one stopped. It asks once
   before uploading (--yes answers it; without a terminal and --yes it exits 2), then offers to
   scrape the new games (`scrape dos --all` and `scrape art`). --dry-run stops after the report.
+
+  sync-roms exo tags PATH [PATH ...] [--dry-run] [--yes]
+      suggest tags and collection picks from eXo's metadata
+
+  Reads each pack's LaunchBox XML (eXoDOS's Content/XODOSMetadata.zip, eXoScummVM's
+  Content/XOScummVMMetadata.zip) and matches its games to the zips in storage's dos/ and
+  scummvm/. Each game's series and genres suggest tags through the repo's exo-tags.json (genres
+  only for a game ScreenScraper gave no genre), creating a new tag the first time one is kept; a
+  series also suggests the game for a collection of that name. Tags a game has or turned down
+  aren't suggested, and the eXo values exo-tags.json doesn't list are reported. After the counts,
+  one list of every suggestion, all checked: the checked ones are added and the others turned
+  down (tags.json's declined, and ~/.sync-roms/exo-declined.json for collection picks), so a
+  rerun only suggests what is new. --yes takes every suggestion without the list (without a
+  terminal and --yes it exits 2); --dry-run stops after the counts.
 """,
     "flash": """
   sync-roms flash [--dry-run]                 write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image
