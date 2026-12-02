@@ -5,14 +5,13 @@ import os
 import re
 import xml.etree.ElementTree as ET
 
-import bcrypt
-
 from . import applied, cardfs, spruce_emu, store, ui, usersettings
 
 NO_WIFI_SKIPS = ("Network Settings", "enableSyncthing")
 CARD_ROOT = "/mnt/SDCARD/"
 DEVICE_ID = re.compile(r"[A-Z2-7]{7}(-[A-Z2-7]{7}){7}")
 CONFIG = ("Saves", "syncthing", "config", "config.xml")
+PASSWORD_HASH = re.compile(r"\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}")
 GUI_PASSWORD = "$2a$10$Eycxnvj3BtN8fq7suC4.W.ZrDRyH6fgN/pFY.LrOJCG6xIBeDSxdO"  # bcrypt of spruce's public default
 
 
@@ -97,7 +96,7 @@ def server():
 
 
 def gui_login():
-    """The validated `syncthing_gui` setting as (user, password), or None when unset or malformed (malformed warns once)."""
+    """The validated `syncthing_gui` setting as (user, bcrypt hash), or None when unset or malformed (malformed warns once)."""
     setting = usersettings.load_settings().get("syncthing_gui")
     if setting is None:
         return None
@@ -106,29 +105,19 @@ def gui_login():
         problem = "must be an object"
     elif not isinstance(setting.get("user"), str) or not setting["user"]:
         problem = '"user" must be a non-empty string'
-    elif not isinstance(setting.get("password"), str) or not setting["password"]:
-        problem = '"password" must be a non-empty string'
-    elif len(setting["password"].encode()) > 72:
-        problem = '"password" must be at most 72 bytes'
+    elif "password_hash" not in setting and "password" in setting:
+        problem = 'it holds a "password" now replaced by a "password_hash"; run `sync-roms config syncthing-login` to set it'
+    elif not isinstance(setting.get("password_hash"), str) or not PASSWORD_HASH.fullmatch(setting["password_hash"]):
+        problem = '"password_hash" must be a bcrypt hash (`$2y$10$...`); run `sync-roms config syncthing-login` to make it'
     if problem:
         ui.warn(f"syncthing_gui in settings.json is ignored: {problem}")
         return None
-    return setting["user"], setting["password"]
-
-
-def hash_password(password):
-    """The bcrypt hash (`$2a$10$...`) Syncthing's config.xml stores for a GUI password."""
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(10, b"2a")).decode()
+    return setting["user"], setting["password_hash"]
 
 
 def login_differs(login, user, stored):
-    """True when the config's GUI user isn't login's or its stored hash doesn't verify against login's password."""
-    if user != login[0]:
-        return True
-    try:
-        return not bcrypt.checkpw(login[1].encode(), (stored or "").encode())
-    except ValueError:
-        return True
+    """True when the config's GUI user or stored hash isn't login's."""
+    return user != login[0] or stored != login[1]
 
 
 def _insert(root, element, after):
@@ -201,7 +190,7 @@ def _fresh_root(login=None):
     gui = ET.SubElement(root, "gui", {"enabled": "true", "tls": "false"})
     ET.SubElement(gui, "address").text = "0.0.0.0:8384"
     ET.SubElement(gui, "user").text = login[0] if login else "spruce"
-    ET.SubElement(gui, "password").text = hash_password(login[1]) if login else GUI_PASSWORD
+    ET.SubElement(gui, "password").text = login[1] if login else GUI_PASSWORD
     ET.SubElement(ET.SubElement(root, "options"), "listenAddress").text = "default"
     return root
 
@@ -229,7 +218,7 @@ def merge_config(old, srv, login=None):
     if login and login_differs(login, None if gui is None else gui.findtext("user"), None if gui is None else gui.findtext("password")):
         if gui is None:
             gui = ET.SubElement(root, "gui", {"enabled": "true", "tls": "false"})
-        for tag, value in (("user", login[0]), ("password", hash_password(login[1]))):
+        for tag, value in (("user", login[0]), ("password", login[1])):
             element = gui.find(tag)
             if element is None:
                 element = ET.SubElement(gui, tag)
@@ -385,7 +374,7 @@ def _config_entries(base, srv, login):
         gui = None if root is None else root.find("gui")
         user, stored = (None, None) if gui is None else (gui.findtext("user"), gui.findtext("password"))
         result.append(applied.Entry(where, "gui user", user, login[0], False))
-        new = stored if not login_differs(login, login[0], stored) else "(new)"  # never the password itself
+        new = stored if not login_differs(login, login[0], stored) else "(new)"  # never the hash itself
         result.append(applied.Entry(where, "gui password", stored, new, True))
     if srv is None:
         return result
