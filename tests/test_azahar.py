@@ -40,6 +40,20 @@ def reader(data):
     return lambda a, b: data[a:b]
 
 
+def cia_with(tid, content, ctype=0, sig=0x10004):
+    """A CIA whose TMD lists one content chunk (type ctype) holding content, each section 64-byte aligned."""
+    sigsize = {0x10003: 0x23C, 0x10004: 0x13C, 0x10005: 0x7C}[sig]
+    tmd = bytearray(4 + sigsize + 0xC4 + 0x900 + 0x30)
+    struct.pack_into(">I", tmd, 0, sig)
+    struct.pack_into(">Q", tmd, 4 + sigsize + 0x4C, tid)
+    struct.pack_into(">IHHQ", tmd, 4 + sigsize + 0xC4 + 0x900, 0, 0, ctype, len(content))
+    head = bytearray(0x20)
+    struct.pack_into("<IIII", head, 0, 0x2020, 0, 0xA00, 0x350)
+    struct.pack_into("<I", head, 0x10, len(tmd))
+    pad = lambda b: bytes(b).ljust((len(b) + 63) & ~63, b"\0")  # noqa: E731
+    return pad(head.ljust(0x2020, b"\0")) + pad(bytes(0xA00)) + pad(bytes(0x350)) + pad(tmd) + content + b"meta"
+
+
 class Parsers(unittest.TestCase):
     def test_ncsd(self):
         self.assertEqual(azahar.title_id(ncsd(GAME), ".3ds"), "0004000000197100")
@@ -58,6 +72,20 @@ class Parsers(unittest.TestCase):
     def test_cia_bad(self):
         self.assertIsNone(azahar.cia_title_id(reader(b"")))
         self.assertIsNone(azahar.cia_title_id(reader(bytes(0x4000))))
+
+    def test_cia_content0(self):
+        for sig in (0x10003, 0x10004, 0x10005):
+            data = cia_with(GAME, b"NCCH-content", sig=sig)
+            offset, size, encrypted = azahar.cia_content0(reader(data))
+            self.assertEqual(data[offset:offset + size], b"NCCH-content")
+            self.assertFalse(encrypted)
+            self.assertEqual(azahar.cia_title_id(reader(data)), "0004000000197100")
+        self.assertTrue(azahar.cia_content0(reader(cia_with(GAME, b"x", ctype=0x0001)))[2])
+
+    def test_cia_content0_bad(self):
+        self.assertIsNone(azahar.cia_content0(reader(b"")))
+        self.assertIsNone(azahar.cia_content0(reader(bytes(0x4000))))
+        self.assertIsNone(azahar.cia_content0(reader(cia(GAME))))  # the TMD has no chunk record
 
 
 class Jobs(unittest.TestCase):

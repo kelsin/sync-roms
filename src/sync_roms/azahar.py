@@ -31,8 +31,8 @@ def _align(n):
     return (n + 63) & ~63
 
 
-def cia_title_id(read):
-    """The TMD's title ID of a CIA, read through read(start, end) -> bytes; None when the data doesn't parse."""
+def _tmd(read):
+    """(TMD offset, TMD size, TMD header offset) of a CIA read through read(start, end) -> bytes; None when it doesn't parse."""
     head = read(0, 0x20)
     if len(head) < 0x20:
         return None
@@ -42,11 +42,34 @@ def cia_title_id(read):
     if len(kind) < 4:
         return None
     sig = _SIGNATURE.get(struct.unpack(">I", kind)[0])
-    if sig is None or tmd < 4 + sig + 0x4C + 8:
+    return None if sig is None else (at, tmd, at + 4 + sig)
+
+
+def cia_title_id(read):
+    """The TMD's title ID of a CIA, read through read(start, end) -> bytes; None when the data doesn't parse."""
+    found = _tmd(read)
+    if found is None or found[1] < found[2] - found[0] + 0x4C + 8:
         return None
-    start = at + 4 + sig + 0x4C
+    start = found[2] + 0x4C
     raw = read(start, start + 8)
     return f"{struct.unpack('>Q', raw)[0]:016X}" if len(raw) == 8 else None
+
+
+def cia_content0(read):
+    """(offset, size, encrypted) of a CIA's content 0 (its first chunk record), read through read(start, end) -> bytes;
+    None when the data doesn't parse."""
+    found = _tmd(read)
+    if found is None:
+        return None
+    at, tmd, header = found
+    record = header + 0xC4 + 0x900
+    if tmd < record - at + 0x30:
+        return None
+    raw = read(record, record + 0x30)
+    if len(raw) < 0x30:
+        return None
+    _, _, kind, size = struct.unpack_from(">IHHQ", raw, 0)
+    return at + _align(tmd), size, bool(kind & 0x0001)
 
 
 def _cache_path():
