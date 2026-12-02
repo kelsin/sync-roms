@@ -185,9 +185,32 @@ class EsdeWanted(helpers.DataDir):
         found = android_settings.esde_wanted(["nes", "sg-1000", "zzz"])
         self.assertEqual(found, [("nes", "FCEUmm"), ("sg-1000", "Genesis Plus GX")])
 
-    def test_off_without_syncthing(self):
+    def test_set_without_syncthing(self):
         usersettings.save_settings({"syncthing": False})
-        self.assertEqual(android_settings.esde_wanted(["nes"]), [])
+        self.assertEqual(android_settings.esde_wanted(["nes"]), [("nes", "FCEUmm")])
+
+    def test_android_labels_in_systems_order(self):
+        found = android_settings.esde_wanted(["xbox360", "ps2", "dreamcast", "nes"])
+        self.assertEqual(found, [("nes", "FCEUmm"), ("dreamcast", "Flycast"), ("ps2", "ARMSX2 (Standalone)"), ("xbox360", "XenDroid (Standalone)")])
+
+    def test_android_labels_by_esde_folder(self):
+        found = dict(android_settings.esde_wanted(["n3ds", "ps3"]))
+        self.assertEqual(found, {"n3ds": "Azahar (Standalone)", "ps3": "ARMSX3 Directory or ISO (Standalone)"})
+
+    def test_steamos_gets_no_android_labels(self):
+        found = android_settings.esde_wanted(["xbox360", "ps2", "dreamcast", "nes"], platform="steamos")
+        self.assertEqual(found, [("nes", "FCEUmm")])
+
+
+class EsdeEmulatorsData(unittest.TestCase):
+    def test_shape(self):
+        d = store.repo_json("esde-emulators")
+        self.assertEqual(set(d), {"note", "android"})
+        self.assertIsInstance(d["note"], str)
+        folders = {s["bucket"]: s.get("folders", {}).get("esde") for s in store.repo_json("systems")}
+        for system, label in d["android"].items():
+            self.assertTrue(folders.get(system), system)
+            self.assertIsInstance(label, str)
 
 
 OLD_CFG = 'cloud_sync_enable = "true"\nsavefile_directory = "x"\n'
@@ -198,6 +221,7 @@ LAYOUT = {"roms_dir": "ROMs"}
 APKS = "os/android/APKs/"
 CARD_APK = "/storage/6AF3-53E9/APKs/app.apk"
 OPT = "/storage/emulated/0/RetroArch/config/DOSBox-pure/DOSBox-pure.opt"
+GAMELIST = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"
 
 
 class Apply(helpers.DataDir):
@@ -217,6 +241,7 @@ class Apply(helpers.DataDir):
         self.files = {}
         self.dirs = {"/storage/6AF3-53E9/ROMs/nes"}
         self.files[OPT] = dosbox_conf.edit_options("")  # right unless a test changes it
+        self.files[GAMELIST] = android_settings.gamelist_apply(None, "FCEUmm")  # likewise
         self.tmps = []
         self.pull_error = None
         self.push_error = None
@@ -733,7 +758,7 @@ class Apply(helpers.DataDir):
         self.assertIn('input_enable_hotkey_btn = "98"', self.files[self.cfg_path])
 
     def test_apply_restarts_esde_after_writing_gamelists(self):
-        usersettings.save_settings({"syncthing": True})
+        del self.files[GAMELIST]
         self.files[self.cfg_path] = "".join(f'{k} = "{v}"\n' for k, v in android_settings.cfg_wanted().items())
         self.run_apply()
         gamelist = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"
@@ -742,7 +767,7 @@ class Apply(helpers.DataDir):
         self.assertIn("FCEUmm", self.files[gamelist])
 
     def test_apply_declined_esde_skips_gamelists(self):
-        usersettings.save_settings({"syncthing": True})
+        del self.files[GAMELIST]
         self.files[self.cfg_path] = "".join(f'{k} = "{v}"\n' for k, v in android_settings.cfg_wanted().items())
         self.confirm = False
         self.assertEqual(self.run_apply(), 0)
@@ -762,7 +787,7 @@ class Apply(helpers.DataDir):
         self.run_apply()
         self.assertNotIn("cloud_sync_enable", self.out.getvalue())
         self.out.truncate(0), self.out.seek(0)
-        usersettings.save_settings({"syncthing": True})
+        del self.files[GAMELIST]
         self.push_error = None
         self.files[self.cfg_path] = self.synced_cfg()
         self.confirm = False
@@ -773,7 +798,7 @@ class Apply(helpers.DataDir):
         self.assertIn("alternativeEmulator = FCEUmm", self.out.getvalue())
 
     def test_apply_relaunches_home_when_a_write_raises(self):
-        usersettings.save_settings({"syncthing": True})
+        del self.files[GAMELIST]
         self.files[self.cfg_path] = self.synced_cfg()
         self.push_error = RuntimeError("boom")
         with self.assertRaises(RuntimeError):
@@ -781,8 +806,7 @@ class Apply(helpers.DataDir):
         self.assertEqual([n for n in self.names() if n in ("force-stop", "start")], ["force-stop", "start"])
 
     def test_apply_rereads_gamelist_changed_while_esde_closes(self):
-        usersettings.save_settings({"syncthing": True})
-        gamelist = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"
+        gamelist = GAMELIST
         self.files[self.cfg_path] = self.synced_cfg()
         self.files[gamelist] = '<?xml version="1.0"?>\n<gameList>\n</gameList>\n'
         real = self.shell
@@ -797,8 +821,7 @@ class Apply(helpers.DataDir):
         self.assertIn("FCEUmm", self.files[gamelist])
 
     def test_apply_skips_gamelist_that_is_not_a_gamelist(self):
-        usersettings.save_settings({"syncthing": True})
-        gamelist = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"
+        gamelist = GAMELIST
         self.files[self.cfg_path] = self.synced_cfg()
         self.files[gamelist] = "<html>oops</html>"
         self.assertEqual(self.run_apply(), 0)
@@ -856,7 +879,7 @@ class Apply(helpers.DataDir):
         self.assertIn("retroarch.cfg", warn.call_args[0][0])
 
     def test_apply_creates_missing_gamelist(self):
-        usersettings.save_settings({"syncthing": True})
+        del self.files[GAMELIST]
         self.files[self.cfg_path] = "".join(f'{k} = "{v}"\n' for k, v in android_settings.cfg_wanted().items())
         self.run_apply()
         gamelist = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"

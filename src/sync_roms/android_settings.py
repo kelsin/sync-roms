@@ -112,18 +112,18 @@ def gamelist_apply(text, label):
     return text[:at] + block + text[at:]
 
 
-def esde_wanted(folders):
-    """[(ES-DE ROM folder, emulator label)] for the Syncthing cores on the folders the card has; [] when Syncthing is off."""
-    if not spruce_syncthing.enabled():
-        return []
+def esde_wanted(folders, platform="android"):
+    """[(ES-DE ROM folder, emulator label)] in systems.json order for the folders the card has: the Syncthing cores' labels and, on Android, esde-emulators.json's (which win)."""
     have = set(folders)
     data = spruce_syncthing.data()
-    systems = {s["bucket"]: s for s in store.repo_json("systems")}
+    labels = {system: data["esde_labels"][core] for system, core in data["cores"].items()}
+    if platform == "android":
+        labels.update(store.repo_json("esde-emulators")["android"])
     result = []
-    for system, core in data["cores"].items():
-        folder = systems.get(system, {}).get("folders", {}).get("esde")
-        if folder in have:
-            result.append((folder, data["esde_labels"][core]))
+    for s in store.repo_json("systems"):
+        folder = s.get("folders", {}).get("esde")
+        if s["bucket"] in labels and folder in have:
+            result.append((folder, labels[s["bucket"]]))
     return result
 
 

@@ -145,7 +145,7 @@ def _esde_part(base, layout, systems):
     computer's ES-DE doesn't serve the card."""
     roms = os.path.join(base, layout["roms_dir"])
     have = {s["folders"]["esde"] for s in systems if s.get("folders", {}).get("esde")}
-    wanted = [(f, label) for f, label in android_settings.esde_wanted(have) if os.path.isdir(os.path.join(roms, f))]
+    wanted = [(f, label) for f, label in android_settings.esde_wanted(have, platform="steamos") if os.path.isdir(os.path.join(roms, f))]
     if not wanted:
         return []
     problem = frontend.emudeck_problem(base, roms)
