@@ -2,7 +2,7 @@
 and each system's games with tag and scraped-metadata filters. Changes are saved to cards.json as they are made."""
 import queue
 
-from . import budget, cardpicks, collections as colls, edit, gamecols, guest, inventory, languages, listedit, metafilter, names, picker, previews, s3, spruce_syncthing, spruce_themes, store, surprise, tagui, tags, theme_options, themeart, ui, usersettings
+from . import budget, cardpicks, collections as colls, edit, gamecols, guest, inventory, languages, listedit, metafilter, names, picker, previews, s3, scummvm_compat, spruce_syncthing, spruce_themes, store, surprise, tagui, tags, theme_options, themeart, ui, usersettings
 from .gamemeta import LOADING, Metadata, _spawn  # noqa: F401  (Metadata, LOADING: used here and by tests)
 
 FULL_KEY = "f"
@@ -91,6 +91,18 @@ def shown_rows(sp, keep):
     """The rows of a SystemPicks a games list shows for keep(key): a shown playlist hides its discs."""
     kept = {r[1] for r in sp.rows if keep(r[1])}
     return [r for r in sp.rows if r[1] in kept and sp.playlist_of.get(r[1]) not in kept]
+
+
+def scummvm_hidden(setup, sps, keys):
+    """(the scummvm keys among keys the card's ScummVM release can't run and the card doesn't pick, the note for the
+    list's filters line, empty when none). sps: {system bucket: SystemPicks}."""
+    sp = sps.get("scummvm")
+    mine = [k for k in keys if k.startswith("scummvm/")]
+    if sp is None or not mine:
+        return set(), ""
+    states = sp.states()
+    gone = scummvm_compat.hidden(setup[1], mine, {k for k in mine if states.get(k)})
+    return gone, (f"{len(gone)} hidden: this card's ScummVM ({scummvm_compat.release(setup[1])}) can't run them" if gone else "")
 
 
 def _picks_stamp(name):
@@ -1048,19 +1060,20 @@ def edit_system(name, system, setup, to_fetch=None, card_usages=None):
     capacity = budget.card_capacity(card_entry(name, setup, cards))
     work = _work_out(picks, [sp], others, card_usages, to_fetch)
     start = sp.states()
+    gone, gone_note = scummvm_hidden(setup, {bucket: sp}, [r[1] for r in sp.rows])  # once per editor session
 
     place = {}  # picker.carry_place's: the last pass's row, filter text, view and scroll
     quitting = False  # Q: save, then leave the card editor
     off_note = " · 🚫 off on this card" if bucket in store.systems_off(store.saved_card(name, cards)) else ""
     try:
         while True:
-            shown = shown_rows(sp, filters.keep)
-            total = len(shown_rows(sp, lambda _key: True))
+            shown = shown_rows(sp, lambda key: key not in gone and filters.keep(key))
+            total = len(shown_rows(sp, lambda key: key not in gone))
             result = _games_pass(
                 f"✏️  {store.short_name(system)} on {name} — ✅ synced, ⬜ not{off_note}", shown, picks, {bucket: sp}, {},
                 start, work, capacity, to_fetch, place, hint=f"{tagui.games_hint(GAMES_HINT)} · {edit.QUIT_HINT}",
                 hotkeys=(*GameFilters.KEYS, VARIANT_KEY, *tagui.TAG_KEYS, tagui.BULK_KEY, edit.QUIT_KEY),
-                key_help=[*GAMES_KEYS, edit.QUIT_HELP], filters=filters.describe(len(shown), total))
+                key_help=[*GAMES_KEYS, edit.QUIT_HELP], filters=" · ".join(x for x in (filters.describe(len(shown), total), gone_note) if x))
             if not isinstance(result, tuple):
                 break
             if result[0] == edit.QUIT_KEY:
@@ -1138,6 +1151,8 @@ def edit_set(name, game_set, setup, to_fetch=None, card_usages=None, all_games=F
                       key=lambda r: (store.sort_key(r[2]), r[0]["name"].lower()))
     listed = [r for r in rows if r[0]["bucket"] not in sps  # a shown playlist hides its discs
               or sps[r[0]["bucket"]].playlist_of.get(r[1]) not in files_of]
+    gone, gone_note = scummvm_hidden(setup, sps, [r[1] for r in listed])
+    listed = [r for r in listed if r[1] not in gone]
     if pick_tags:
         tagui.FILTER.pick({r[1] for r in listed})
         if not tagui.FILTER.active():
@@ -1158,6 +1173,8 @@ def edit_set(name, game_set, setup, to_fetch=None, card_usages=None, all_games=F
             filters = tagui.banner(len(shown), len(listed))
             if not shown and listed:
                 filters += " · no games match the tag filter"
+            if gone_note:
+                filters += f" · {gone_note}"
             if all_games:
                 emoji, hint, hotkeys, key_help = "🌐", tagui.games_hint(ALL_GAMES_HINT, select_all=tagui.FILTER.active()), (VARIANT_KEY, *tagui.TAG_KEYS, tagui.BULK_KEY, *tagui.HOTKEYS), ALL_GAMES_KEYS
                 origin = ""

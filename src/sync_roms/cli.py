@@ -10,8 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
-from . import __version__, android, android_releases, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, mirroring, picker, runtime, s3, scrape_plan, store
-from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
+from . import __version__, android, android_releases, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, mirroring, names, picker, runtime, s3, scrape_plan, store
+from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, scummvm_compat, scummvm_games, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
 
@@ -1474,6 +1474,10 @@ def sync_card(args):
         return {os.path.basename(f) for f in s["bios"].get("rom_files", [])}
 
     rom_jobs, missing, extras, moved, renames = [], [], [], set(), []
+    for s in chosen:  # picked ScummVM games this card's release can't run still sync, with a warning
+        if s["bucket"] == scummvm_games.BUCKET:
+            for key in sorted(scummvm_compat.hidden(layout_name, available(s), set())):
+                ui.warn(f"{names.title(key)}: this card's ScummVM ({scummvm_compat.release(layout_name)}) can't run it")
     # each DOS game's .conf (os/dosbox/conf/) goes beside its zip, where DOSBox Pure reads it
     confs = (inventory.files(dosbox_conf.PREFIX)
              if layout_name in dosbox_conf.LAYOUTS and any(s["bucket"] == "dos" for s in chosen) else {})

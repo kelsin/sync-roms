@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 from helpers import DataDir, feed_list, pilot_list, screen_lines, storage_tags  # noqa: E402
 from helpers import VITA_DLC as DLC, VITA_GAME as G, VITA_OTHER as H, VITA_UPDATE as NEW  # noqa: E402
-from sync_roms import budget, cardedit, collections, edit, gamemeta, inventory, picker, previews, s3, store, surprise, tags, tagui, themeart, ui  # noqa: E402
+from sync_roms import budget, cardedit, collections, edit, gamemeta, inventory, picker, previews, s3, scummvm_compat, scummvm_games, store, surprise, tags, tagui, themeart, ui  # noqa: E402
 
 U = budget.Usage
 
@@ -2006,6 +2006,41 @@ class DiscFlow(Flow):
         self.psx(returns((cardedit.SET_KEY, 0)), returns(0), returns(None), filtered)
         self.assertEqual(sorted(x["bucket"] for x in store.card_games("c")["psx"]), sorted(DISCS))
         self.assertEqual(sorted(x["bucket"] for x in self.read("cards.json")["c"]["games"]["psx"]), sorted(DISCS))
+
+
+class ScummvmHidden(Flow):
+    """A card whose ScummVM release can't run some games hides them in the editor, keeping the picked ones."""
+    SVM = {**system("scummvm", "ScummVM", company="Game Engine"), "folders": {"esde": "scummvm", "knulli": "scummvm"},
+           "versions": {"knulli": "2.9.0"}}
+    GAMES = {"Good.zip": {"version": "v", "id": "a:good", "size": 1}, "Bad.zip": {"version": "v", "id": "a:bad", "size": 1},
+             "Bad2.zip": {"version": "v", "id": "a:bad2", "size": 1}}
+
+    def setUp(self):
+        super().setUp()
+        catalog = {**CATALOG, "systems": [GBA, GB, PSX, self.SVM]}
+        self.files["scummvm/"] = {"scummvm/Good.zip": 1, "scummvm/Bad.zip": 1, "scummvm/Bad2.zip": 1, "scummvm/Unknown.zip": 1}
+        for target, name, new in ((store, "load_catalog", lambda: catalog), (store, "repo_json", lambda n: catalog[n]),
+                                  (scummvm_games, "load", lambda: self.GAMES),
+                                  (scummvm_compat, "data", lambda: {"2.9.0": {"a:good": "Good", "a:bad": "Broken", "a:bad2": "Broken"}})):
+            self.enterContext(mock.patch.object(target, name, new))
+
+    def labels(self, layout, **entry):
+        self.write_json("cards.json", {"c": {"device": "d", "layout": layout, **entry}})
+        script = Script(lambda labels, kw: kw["session"]["sel"])
+        with mock.patch.object(picker, "filter_list", script), contextlib.redirect_stdout(io.StringIO()):
+            edit.edit_card_system("c", "scummvm", (DEVICE, layout))
+        return script.calls[0]
+
+    def test_unpicked_games_the_release_cant_run_are_hidden_and_counted(self):
+        _, labels, kw = self.labels("knulli", games={"scummvm": [g("scummvm/Bad2.zip")]})
+        self.assertEqual(len(labels), 2)  # Good and the picked Bad2: Bad (Broken) and Unknown (no entry) are hidden
+        self.assertTrue(any("Good" in x for x in labels) and any("Bad2" in x for x in labels))
+        self.assertIn("2 hidden: this card's ScummVM (2.9.0) can't run them", kw["filters"])
+
+    def test_a_layout_with_no_version_shows_everything(self):
+        _, labels, kw = self.labels("esde")
+        self.assertEqual(len(labels), 4)
+        self.assertNotIn("hidden", kw["filters"])
 
 
 class Links(unittest.TestCase):
