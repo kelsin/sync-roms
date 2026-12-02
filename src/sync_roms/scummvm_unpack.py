@@ -1,0 +1,136 @@
+"""Unpack a picked eXoScummVM version from its zip onto a card, file by file, and say what removing a game means.
+
+Only files the folder's `LIST` names are ever deleted: anything ScummVM or the firmware wrote there stays.
+"""
+
+import os
+import zipfile
+
+from . import cardfs, downloads, scummvm_pick
+
+LAYOUTS = ("spruce", "esde", "emudeck", "knulli", "muos")
+LIST = ".sync-roms-files"
+
+
+def paths(layout_name: str, dest: str, stem: str, game_id: str) -> tuple[str, str]:
+    """`(data folder, .scummvm file path)` of a game on a card."""
+    if layout_name in ("esde", "emudeck"):
+        folder = os.path.join(dest, stem + ".scummvm")
+        inner = game_id.partition(":")[2].lower() if layout_name == "emudeck" else stem
+        return folder, os.path.join(folder, (inner or stem) + ".scummvm")
+    folder = os.path.join(dest, stem)
+    if layout_name == "knulli":
+        return folder, os.path.join(folder, stem + ".scummvm")
+    return folder, os.path.join(dest, stem + ".scummvm")
+
+
+def _rel(name: str, version: str) -> str:
+    return name.partition("/")[2][len(version) + 1:]
+
+
+def _listed(folder: str) -> list[str]:
+    return [line for line in cardfs.text(os.path.join(folder, LIST)).splitlines() if line]
+
+
+def plan(zf: zipfile.ZipFile, version: str, folder: str) -> tuple[list[zipfile.ZipInfo], list[str]]:
+    """`(entries to write, card paths to delete)`: entries missing or of another size on the card; files of the
+    folder's old LIST that this version lacks."""
+    infos = {i.filename: i for i in zf.infolist()}
+    todo, wanted = [], set()
+    for name in scummvm_pick.version_entries(list(infos), version):
+        rel = _rel(name, version)
+        wanted.add(downloads.name_key(rel))
+        try:
+            same = os.path.getsize(os.path.join(folder, rel)) == infos[name].file_size
+        except OSError:
+            same = False
+        if not same:
+            todo.append(infos[name])
+    stale = [os.path.join(folder, rel) for rel in _listed(folder) if downloads.name_key(rel) not in wanted]
+    return todo, stale
+
+
+def _write(zf: zipfile.ZipFile, info: zipfile.ZipInfo, target: str):
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    tmp = os.path.join(os.path.dirname(target), "." + os.path.basename(target) + ".sync-tmp")
+    try:
+        with zf.open(info) as src, open(tmp, "wb") as out:
+            while chunk := src.read(1 << 20):
+                out.write(chunk)
+        os.replace(tmp, target)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def unpack(source, entry: dict, layout_name: str, dest: str, stem: str, dry_run: bool) -> int:
+    """Unpack the entry's version into the game's folder; returns the failure count (a dry run writes nothing)."""
+    version, game_id = entry["version"], entry["id"]
+    folder, id_file = paths(layout_name, dest, stem, game_id)
+    failures = 0
+    try:
+        with zipfile.ZipFile(source) as zf:
+            todo, stale = plan(zf, version, folder)
+            if dry_run:
+                return 0
+            for info in todo:
+                try:
+                    _write(zf, info, os.path.join(folder, _rel(info.filename, version)))
+                except (OSError, zipfile.BadZipFile) as e:
+                    failures += 1
+                    print(f"  could not write {info.filename}: {e}")
+            for path in stale:
+                try:
+                    os.remove(path)
+                except FileNotFoundError:
+                    pass
+                except OSError as e:
+                    failures += 1
+                    print(f"  could not delete {path}: {e}")
+                    continue
+                parent = os.path.dirname(path)
+                while parent != folder and parent.startswith(folder) and not os.listdir(parent):
+                    os.rmdir(parent)
+                    parent = os.path.dirname(parent)
+            if not failures:
+                rels = [_rel(n, version) for n in scummvm_pick.version_entries([i.filename for i in zf.infolist()], version)]
+                cardfs.write_text(os.path.join(folder, LIST), "".join(r + "\n" for r in rels))
+    except (OSError, zipfile.BadZipFile) as e:
+        print(f"  could not unpack {stem}: {e}")
+        return failures + 1
+    if layout_name != "muos" or not os.path.exists(id_file):
+        cardfs.write_text(id_file, game_id + "\n")
+    return failures
+
+
+def remove(layout_name: str, dest: str, stem: str, game_id: str) -> list[str]:
+    """The card paths deleting a game means: its LIST's files, the LIST, the `.scummvm` file and its folders once
+    empty. Never a file the LIST doesn't name."""
+    folder, id_file = paths(layout_name, dest, stem, game_id)
+    gone = {os.path.join(folder, rel) for rel in _listed(folder)}
+    gone.add(os.path.join(folder, LIST))
+    gone.add(id_file)
+    gone = {p for p in gone if os.path.exists(p)}
+    out = sorted(gone)
+    dirs = []
+
+    def empties(path: str) -> bool:
+        ok = True
+        for name in os.listdir(path):
+            full = os.path.join(path, name)
+            if os.path.isdir(full) and not os.path.islink(full):
+                ok = empties(full) and ok
+            elif full not in gone:
+                ok = False
+        if ok:
+            dirs.append(path)
+        return ok
+
+    if os.path.isdir(folder):
+        empties(folder)
+    return out + dirs
+
+
+def unpacked_size(zf: zipfile.ZipFile, version: str) -> int:
+    infos = {i.filename: i for i in zf.infolist()}
+    return sum(infos[n].file_size for n in scummvm_pick.version_entries(list(infos), version))
