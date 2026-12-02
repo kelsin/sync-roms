@@ -20,7 +20,7 @@ The user has eXoScummVM (832 games, 270 GB) at `/Volumes/RetroRocket/eXoScummVM/
 |---|---|---|---|---|
 | `spruce` | `Roms/SCUMMVM/<Name>.scummvm` beside `Roms/SCUMMVM/<Name>/` (PyUI hides folders without listed files) | game id (`engine:gameid` accepted) | standalone only (`spruce/scripts/emu/lib/scummvm_functions.sh`: `scummvm --path=<Name>/ <id>`); version to check | yes |
 | `esde` (Android) | `scummvm/<Name>.scummvm/<Name>.scummvm`, data in that folder (ES-DE "directories interpreted as files") | game id | RetroArch `scummvm_libretro` core (mainline ScummVM) | yes, core |
-| `emudeck` | as `esde` | game id; ES-DE Linux runs `scummvm %BASENAME%` in that folder, so the file name must be the id too | standalone flatpak or core | yes (file name: see below) |
+| `emudeck` | as `esde` | game id | EmuDeck defaults to standalone (`scummvm %BASENAME%`); `config apply` switches the system to the core | yes |
 | `knulli` | `roms/scummvm/<Name>/<Name>.scummvm` with the data | id or target | standalone 2.9.0 (`scummvmGenerator.py`: `--path=<folder> <id>`) | yes |
 | `muos` | `ROMS/ScummVM/<Name>.scummvm` beside `<Name>/` (or `.<Name>/`) | empty is autodetected and the target written back into the file; content with a colon is re-detected | standalone 2026.1.0 | yes |
 | `allium` | `.scummvm` inside the data folder (core rule) | id | core 2.7.0 | no: whether Allium opens a folder as a game is unverified |
@@ -81,7 +81,7 @@ After ScreenScraper, for each imported zip with no metadata entry (or in `notgam
   - `spruce`, `muos`: `<ROM folder>/<Name>.scummvm` + `<ROM folder>/<Name>/`.
   - `esde`, `emudeck`: `<ROM folder>/<Name>.scummvm/` holding the data and `<Name>.scummvm`.
   - `knulli`: `<ROM folder>/<Name>/` holding the data and `<Name>.scummvm`.
-- `emudeck` standalone runs `scummvm %BASENAME%`, which needs the id as the file name; the builder checks which emulator EmuDeck's ES-DE defaults to and, if it is standalone, gives the inner file the id as its name (`<Name>.scummvm/<gameid>.scummvm`) or sets the core as the system's alternative emulator in `config apply`.
+- `emudeck`: ES-DE passes the inner file only when it has exactly the folder's name, so EmuDeck uses the `esde` shape and `config apply` sets the scummvm system's `<alternativeEmulator>` to ES-DE's core label "ScummVM" (EmuDeck's own default is the standalone, which would get `<Name>` instead of the id).
 - A card field `scummvm` (`{ROM key: {"zip": <storage tag>, "version": <folder>}}`) records what was unpacked, and each game folder gets a `.sync-roms-files` list of the files sync wrote there (one relative path per line; written last, so a stopped sync is redone). A ROM leaving the picks has exactly its folder and `.scummvm` removed (through the delete prompt; `--no-delete` keeps them); a changed zip tag or version re-runs the per-file check and removes only listed files the new version lacks, so anything ScummVM or the firmware wrote in the folder stays. Nothing in the ScummVM folder that the field doesn't name is touched; `find_extras` treats a recorded game's folder and file as the ROM, not as extras.
 - `upload` and `diff` from a card skip the unpacked folders and `.scummvm` files (`downloads.card_only`), as they skip DOS confs.
 - The size budget counts the version's unpacked size from the zip index.
