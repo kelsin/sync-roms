@@ -70,8 +70,9 @@ def choose(layout, systems, usages):
         t = estimate.total(usages, on, systems)
         return f"{len(on)} systems · {size(t)}" + (" (partial: sizes still unknown)" if t.partial else "")
 
+    label = store.repo_json("layouts")[layout]["label"] if layout else "everything"
     while True:
-        result = picker.filter_list(f"Estimate · {store.repo_json('layouts')[layout]['label']}", labels, multi=True,
+        result = picker.filter_list(f"Estimate · {label}", labels, multi=True,
                                     extras=extras, status=status, hint=HINT, key_help=KEY_HELP, session=session,
                                     esc_asks=False, diff_marks=False,
                                     hotkeys=(*groups, *gens, BELOW_KEY, ALL_KEY, NONE_KEY))
@@ -105,14 +106,7 @@ def estimate_cmd(args):
         ui.set_output(True, ui.VERBOSE)
     layouts = store.repo_json("layouts")
     layout = args.layout
-    if layout is None:
-        ui.require_terminal("pick a firmware", "--layout ID")
-        if args.json:
-            ui.fail("--json needs --layout ID", 2)
-        layout = picker.pick_layout(layouts, next(iter(layouts)))
-        if layout is None:
-            return 0
-    if layout not in layouts:
+    if layout is not None and layout not in layouts:
         ui.fail(f"Unknown layout {layout!r} (known: {', '.join(layouts)})", 2)
     systems = estimate.systems_for(layout)
     usages = estimate.sizes(layout, systems)

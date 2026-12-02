@@ -5,7 +5,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from helpers import DataDir  # noqa: E402
+from helpers import DataDir, StorageFolder  # noqa: E402
 from sync_roms import budget, estimate, inventory, store  # noqa: E402
 
 GBA = {"bucket": "gba", "media": "cartridge", "portable": True, "generation": 6, "bios": {"files": ["a.bin", "shared.bin"]}}
@@ -55,6 +55,29 @@ class Toggles(unittest.TestCase):
         self.assertIn("gba", ids(got))
         self.assertNotIn("ports", ids(got))
         self.assertTrue(all(s["folders"].get("spruce") for s in got))
+
+
+class Everything(StorageFolder):
+    def test_no_layout_counts_every_system_and_all_files(self):
+        got = estimate.systems_for(None)
+        self.assertEqual(len(got), len(store.repo_json("systems")))
+        self.assertIn("ports", ids(got))
+
+    def test_everything_counts_roms_all_scrapes_and_bios_once(self):
+        a = {"bucket": "gba", "bios": {"files": ["x.bin"]}}
+        b = {"bucket": "ports", "bios": {"files": ["x.bin"]}}
+        self.put("ports/p.zip", 10)
+        for key, n in (("scrapes/gba/metadata.json", 5), ("scrapes/gba/miximages/a.png", 7), ("scrapes/gba/spruce/a.qoi", 11),
+                       ("scrapes/gba/matches.json", 13)):
+            self.put(key, n)
+        self.build()
+        usages = estimate.sizes(None, [a, b])
+        self.assertEqual((usages["gba"].bytes, usages["gba"].count), (1 + 2 + 5 + 7 + 11 + 13 + 3, 6))
+        self.assertEqual((usages["ports"].bytes, usages["ports"].count), (10 + 3, 1))
+        self.assertEqual(estimate.total(usages, {"gba", "ports"}, [a, b]).bytes, 3 + 10 + 36 + 3)
+
+    def test_everything_is_partial_without_a_cache(self):
+        self.assertTrue(estimate.sizes(None, [{"bucket": "gba"}])["gba"].partial)
 
 
 class Totals(DataDir):

@@ -1,6 +1,6 @@
 """Pure logic of `sync-roms estimate`: which systems a layout syncs, their sizes as full systems, toggling groups of
 systems and the total of the enabled ones. Read-only: sizes come from the storage cache through budget."""
-from . import budget, portmaster, store
+from . import budget, inventory, portmaster, store
 
 Usage = budget.Usage
 
@@ -47,7 +47,10 @@ def at_or_below(systems, gen):
 
 
 def systems_for(layout):
-    """The systems a Full card on the layout syncs (a folder in the layout, not spruce's port zips), by company then name."""
+    """The systems a Full card on the layout syncs (a folder in the layout, not spruce's port zips), by company then name.
+    With no layout, every system in systems.json (ports too)."""
+    if layout is None:
+        return sorted(store.repo_json("systems"), key=store.system_sort_key)
     return sorted((s for s in store.repo_json("systems")
                    if store.system_applies(s, None, layout) and not portmaster.skip(s, layout)),
                   key=store.system_sort_key)
@@ -56,8 +59,22 @@ def systems_for(layout):
 def sizes(layout, systems):
     """{bucket: budget.Usage} of each system as a full system on the layout (its own BIOS included), partial while
     its sizes aren't cached."""
+    if layout is None:
+        return {s["bucket"]: everything(s) for s in systems}
     card = {"layout": layout, "games": {}}
     return {s["bucket"]: budget.full_usage(card, s) for s in systems}
+
+
+def everything(system):
+    """Usage of every file in the system's storage folder and every file in its scrapes folder, plus its own BIOS;
+    partial while either listing isn't cached."""
+    bucket = system["bucket"]
+    roms = inventory.cached(f"{bucket}/")
+    scrapes = inventory.cached(f"scrapes/{bucket}/")
+    bios = budget.bios_usage([system])
+    parts = [p for p in (roms, scrapes) if p is not None]
+    return Usage(sum(sum(p.values()) for p in parts) + bios.bytes, sum(len(p) for p in parts),
+                 roms is None or scrapes is None or bios.partial)
 
 
 def total(usages, enabled, systems):

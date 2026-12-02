@@ -39,7 +39,6 @@ class EstimateCommand(Cmd):
 
     def test_unknown_layout_and_missing_layout(self):
         self.assertEqual(self.run_cmd("estimate", "--layout", "nope")[0], 2)
-        self.assertEqual(self.run_cmd("estimate")[0], 2)  # no terminal: needs --layout
 
     def test_no_storage_configured_fails_without_prompting(self):
         with mock.patch.object(runtime, "ROOT", None), mock.patch.object(runtime, "BUCKET", None), \
@@ -61,11 +60,13 @@ class EstimateCommand(Cmd):
         self.assertIn("Total: 2 systems", out)
         self.assertIn("Disc:", out)
 
-    def test_picker_esc_exits_zero(self):
-        with mock.patch.object(ui, "has_terminal", return_value=True), \
-                mock.patch.object(picker, "pick_layout", return_value=None):
+    def test_no_layout_means_everything_and_never_asks(self):
+        with mock.patch.object(picker, "pick_layout") as ask:
             code, out, _ = self.run_cmd("estimate")
-        self.assertEqual((code, out), (0, ""))
+        self.assertEqual(code, 0)
+        self.assertIn("Total: 2 systems", out)
+        ask.assert_not_called()
+        self.assertIsNone(estimate_cmd.summary(None, SYS, USAGES, {"gba"})["layout"])
 
     def test_hotkeys_then_enter(self):
         calls = []
