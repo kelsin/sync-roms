@@ -40,6 +40,9 @@ Systems that only ES-DE has (`ESDE_SYSTEMS` in `tools/zelda_systems/names.py`) h
 live apart, in `src/sync_roms/data/themes/zelda/esde-systems/<ES-DE name>.png` (336x480, same look). `systems/` is for
 the theme's icons only; never put these cards there.
 
+The seven special entries also have templates in `esde-characters/` (same look, no drawing: `--esde` makes them too). The
+theme build pastes a ToTK character onto each when ToTK is readable, else it uses the line-art cards above.
+
 ```bash
 uv run python tools/gen_zelda_systems.py --esde                  # all of them; removes any other card in the folder
 uv run python tools/gen_zelda_systems.py --esde --ref gc wii     # those ES-DE names only, plus a review sheet

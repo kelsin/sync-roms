@@ -13,6 +13,7 @@ from sync_roms.custom_themes.esde import build as esde_build  # noqa: E402
 from sync_roms.custom_themes.esde import systems as esde_systems  # noqa: E402
 from sync_roms.custom_themes.pixel import build as pixel_build  # noqa: E402
 from sync_roms.custom_themes.zelda_esde import build as zelda_build  # noqa: E402
+from sync_roms.custom_themes.zelda_esde import characters  # noqa: E402
 from sync_roms.custom_themes.zelda_esde import systems as zelda_systems  # noqa: E402
 
 
@@ -147,14 +148,14 @@ class Font(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(dest, "font", pixel_build.FONT)))
             self.assertTrue(os.path.isfile(os.path.join(dest, "font", "OFL.txt")))
 
-    def test_hylia_from_font_dir(self):
+    def test_hylia_from_base_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
             fonts = os.path.join(tmp, "totk")
             os.makedirs(fonts)
             for file in ("HYLIA.TTF", "LICENSE.txt", "config.json"):
                 with open(os.path.join(fonts, file), "w") as f:
                     f.write(file)
-            dest = zelda_build.build(os.path.join(tmp, "out"), font_dir=fonts)
+            dest = zelda_build.build(os.path.join(tmp, "out"), base_dir=fonts)
             self.assertEqual(zelda_build.font_used(dest), "hylia")
             files = set(os.listdir(os.path.join(dest, "font")))
             self.assertEqual(files, {"HYLIA.TTF", "LICENSE.txt", "FONT"})
@@ -169,7 +170,7 @@ class Font(unittest.TestCase):
             for file in ("HYLIA.TTF", "README.md", "config.json", "nunwen.ttf"):
                 with open(os.path.join(fonts, file), "w") as f:
                     f.write(file)
-            dest = zelda_build.build(os.path.join(tmp, "out"), font_dir=fonts)
+            dest = zelda_build.build(os.path.join(tmp, "out"), base_dir=fonts)
             self.assertEqual(set(os.listdir(os.path.join(dest, "font"))), {"HYLIA.TTF", "README.md", "FONT"})
 
     def test_build_replaces_the_folder(self):
@@ -180,6 +181,122 @@ class Font(unittest.TestCase):
                 f.write("x")
             zelda_build.build(tmp)
             self.assertFalse(os.path.exists(stray))
+
+
+SKINS = {"game": (200, 40, 40), "recent": (40, 200, 40), "favorite": (40, 40, 200), "app": (200, 200, 40),
+         "retroarch": (40, 200, 200)}
+
+
+def fake_base(folder, size=(156, 328)):
+    """A ToTK folder with HYLIA.TTF and the five lit menu cards, each a solid colour inside characters.INNER."""
+    os.makedirs(os.path.join(folder, "skin"))
+    with open(os.path.join(folder, "HYLIA.TTF"), "w") as f:
+        f.write("hylia")
+    for name, colour in SKINS.items():
+        img = Image.new("RGBA", size, (0, 0, 0, 0))
+        img.paste(colour + (255,), characters.INNER)
+        img.save(os.path.join(folder, "skin", f"ic-{name}-f.png"))
+    return folder
+
+
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+class Characters(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.base = fake_base(os.path.join(self.tmp, "ToTK"))
+
+    def built(self, name, base_dir):
+        dest = zelda_build.build(os.path.join(self.tmp, "out"), base_dir=base_dir)
+        return os.path.join(dest, "systems", f"{name}.png")
+
+    def assert_line_art(self, base_dir):
+        dest = zelda_build.build(os.path.join(self.tmp, "out"), base_dir=base_dir)
+        for name in esde_systems.SPECIAL:
+            self.assertEqual(read_bytes(os.path.join(dest, "systems", f"{name}.png")),
+                             read_bytes(zelda_systems.card_path(name)), name)
+
+    def test_templates_cover_the_characters(self):
+        self.assertEqual(set(zelda_systems.CHARACTERS), set(esde_systems.SPECIAL))
+        for name in zelda_systems.CHARACTERS:
+            with Image.open(os.path.join(zelda_systems.TEMPLATES, f"{name}.png")) as img:
+                self.assertEqual(img.size, (336, 480), name)
+
+    def test_character_cards_with_base(self):
+        dest = zelda_build.build(os.path.join(self.tmp, "out"), base_dir=self.base)
+        sources = zelda_systems.character_sources(self.base)
+        for name in esde_systems.SPECIAL:
+            with Image.open(os.path.join(dest, "systems", f"{name}.png")) as img:
+                self.assertEqual((img.size, img.mode), ((336, 480), "RGBA"), name)
+                card = img.copy()
+            kind, art = zelda_systems.CHARACTERS[name]
+            if kind == "totk":
+                want = SKINS[art]
+            else:  # the repo card's inner art, scaled as the composition scales it
+                with Image.open(sources[name]) as src:
+                    inner = src.convert("RGB").crop(characters.INNER)
+                scale = (characters.PIC[2] - characters.PIC[0]) / inner.width
+                inner = inner.resize((round(inner.width * scale), round(inner.height * scale)), Image.LANCZOS)
+                top = round(zelda_systems.TOP.get(art, 0) * scale)
+                want = inner.getpixel((168 - characters.PIC[0], 100 - characters.PIC[1] + top))
+            self.assertEqual(card.getpixel((168, 100))[:3], tuple(want), name)
+            with Image.open(os.path.join(zelda_systems.TEMPLATES, f"{name}.png")) as tpl:
+                self.assertEqual(card.getpixel((60, 370)), tpl.convert("RGBA").getpixel((60, 370)), name)
+
+    def test_card_top_offset_crops_lower(self):
+        src = os.path.join(self.tmp, "src.png")
+        img = Image.new("RGB", (156, 328), (0, 0, 0))
+        x0, y0, x1, y1 = characters.INNER
+        img.paste((200, 0, 0), (x0, y0, x1, y0 + 25))
+        img.paste((0, 0, 200), (x0, y0 + 25, x1, y1))
+        img.save(src)
+        tpl = os.path.join(zelda_systems.TEMPLATES, "androidgames.png")
+        self.assertEqual(characters.card(tpl, src).getpixel((168, 20))[:3], (200, 0, 0))
+        self.assertEqual(characters.card(tpl, src, top=25).getpixel((168, 20))[:3], (0, 0, 200))
+
+    def test_androidgames_uses_riju_offset(self):
+        dest = zelda_build.build(os.path.join(self.tmp, "out"), base_dir=self.base)
+        sources = zelda_systems.character_sources(self.base)
+        tpl = os.path.join(zelda_systems.TEMPLATES, "androidgames.png")
+        want = characters.card(tpl, sources["androidgames"], top=40)
+        with Image.open(os.path.join(dest, "systems", "androidgames.png")) as got:
+            self.assertEqual(got.convert("RGBA").tobytes(), want.tobytes())
+
+    def test_corners_stay_outside_the_art(self):
+        for name in esde_systems.SPECIAL:
+            with Image.open(self.built(name, self.base)) as img:
+                card = img.convert("RGBA")
+            with Image.open(os.path.join(zelda_systems.TEMPLATES, f"{name}.png")) as tpl:
+                tpl = tpl.convert("RGBA")
+            self.assertEqual(card.getpixel((2, 2))[3], 0, name)
+            self.assertEqual(card.getpixel((12, 12)), tpl.getpixel((12, 12)), name)
+
+    def test_line_art_without_base(self):
+        self.assert_line_art(None)
+
+    def test_line_art_when_a_source_is_missing(self):
+        os.remove(os.path.join(self.base, "skin", "ic-recent-f.png"))
+        self.assertIsNone(zelda_systems.character_sources(self.base))
+        self.assert_line_art(self.base)
+
+    def test_wrong_size_source_falls_back(self):
+        Image.new("RGBA", (100, 100), (1, 2, 3, 255)).save(os.path.join(self.base, "skin", "ic-app-f.png"))
+        self.assertIsNone(zelda_systems.character_sources(self.base))
+        self.assert_line_art(self.base)
+
+    def test_truncated_source_falls_back(self):
+        path = os.path.join(self.base, "skin", "ic-app-f.png")
+        with open(path, "rb") as f:
+            data = f.read()
+        with open(path, "wb") as f:
+            f.write(data[:len(data) // 2])
+        self.assertIsNone(zelda_systems.character_sources(self.base))
+        self.assert_line_art(self.base)
 
 
 if __name__ == "__main__":

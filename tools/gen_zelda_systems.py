@@ -9,7 +9,10 @@ With --sheet, also writes a contact sheet to the cache; with --ref, a sheet of e
 to its card (the outline read from the theme archive in storage). Prints the sheets' paths.
 
 With --esde, makes the cards of the systems only ES-DE has (ESDE_SYSTEMS) instead, into
-src/sync_roms/data/themes/zelda/esde-systems/<ES-DE name>.png, removing the others there when no names are given.
+src/sync_roms/data/themes/zelda/esde-systems/<ES-DE name>.png, removing the others there when no names are given; and
+the templates of the special entries' character cards (zelda_esde.systems.CHARACTERS: the card without its drawing) into
+src/sync_roms/data/themes/zelda/esde-characters/<ES-DE name>.png, all of them (removing the others there) when no names
+are given, else the named ones that have one.
 
 uv run python tools/gen_zelda_systems.py [--base DIR] [--esde] [--sheet] [--ref] [system ...]
 """
@@ -31,6 +34,7 @@ import gen_theme_art as g  # noqa: E402
 import gen_zelda_art as z  # noqa: E402
 import zelda_systems  # noqa: E402
 from sync_roms import store  # noqa: E402
+from sync_roms.custom_themes.zelda_esde.systems import CHARACTERS, TEMPLATES  # noqa: E402
 from zelda_systems.names import ESDE_SYSTEMS, ICON_SYSTEMS, NAMES  # noqa: E402
 
 OUT = os.path.join(store.REPO_DATA, "themes", "zelda", "systems")
@@ -77,6 +81,27 @@ def render(system, draw, font_path):
         z.title(img, plain(NAMES[system]), z.CREAM, 392, font_path)
     img.putalpha(z.corner_mask())
     return img
+
+
+def template(name, font_path):
+    """The character card template of the ES-DE special entry name: render() without the drawing, RGBA W x H."""
+    img = z.swirls(zlib.crc32(name.encode()), (44, 44, 40), (28, 28, 26))
+    z.frame(img, z.CREAM)
+    z.divider(img, 370, z.GOLD)
+    z.title(img, plain(NAMES[name]), z.CREAM, 392, font_path)
+    img.putalpha(z.corner_mask())
+    return img
+
+
+def write_templates(names, font_path):
+    """Write the templates of names (all of CHARACTERS when empty, removing the others in TEMPLATES)."""
+    if not names:
+        for file in sorted(os.listdir(TEMPLATES)) if os.path.isdir(TEMPLATES) else []:
+            if file.endswith(".png") and file[:-4] not in CHARACTERS:
+                os.remove(os.path.join(TEMPLATES, file))
+    os.makedirs(TEMPLATES, exist_ok=True)
+    for name in [n for n in names if n in CHARACTERS] if names else sorted(CHARACTERS):
+        z.sizes(template(name, font_path))["Imgs"].save(os.path.join(TEMPLATES, f"{name}.png"), optimize=True)
 
 
 def outline(system, archive=ARCHIVE):
@@ -144,6 +169,8 @@ def main():
         for name in sorted(os.listdir(out)) if os.path.isdir(out) else []:
             if name.endswith(".png") and name[:-4] not in ids:
                 os.remove(os.path.join(out, name))
+    if args.esde:
+        write_templates(args.systems, font_path)
     cards = []
     for system in systems:
         drawing = ids[system]
