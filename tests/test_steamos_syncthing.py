@@ -338,16 +338,16 @@ class ApplyTest(Base):
     def test_steamos_login_without_server(self):
         write(os.path.join(self.home, ".config/syncthing/config.xml"), CONFIG.format(tls="false", address="127.0.0.1:8384"))
         with mock.patch.object(spruce_syncthing, "server", return_value=None), \
-                mock.patch.object(spruce_syncthing, "gui_login", return_value=("k", "pw")):
+                mock.patch.object(spruce_syncthing, "gui_login", return_value=("k", "$2y$10$" + "A" * 53)):
             failed, out, err = self.apply()
         self.assertEqual(failed, [])
         self.configure.assert_called_once_with(8384, KEY, None, PATHS, False, "http", where="Syncthing",
-                                               mod_time_window=2, wait=False, login=("k", "pw"))
+                                               mod_time_window=2, wait=False, login=("k", "$2y$10$" + "A" * 53))
 
     def test_steamos_login_only_installs_nothing(self):
         for dry_run in (False, True):
             with self.subTest(dry_run=dry_run), mock.patch.object(spruce_syncthing, "server", return_value=None), \
-                    mock.patch.object(spruce_syncthing, "gui_login", return_value=("k", "pw")):
+                    mock.patch.object(spruce_syncthing, "gui_login", return_value=("k", "$2y$10$" + "A" * 53)):
                 failed, out, err = self.apply(dry_run)
             self.install.assert_not_called()
             self.configure.assert_not_called()

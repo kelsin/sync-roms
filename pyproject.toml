@@ -9,7 +9,6 @@ description = "Download ROMs and BIOS files from your ROM storage onto a handhel
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "bcrypt>=4.1",
     "boto3",
     "pillow>=13.0.0",
     "textual",

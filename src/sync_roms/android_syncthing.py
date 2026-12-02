@@ -167,7 +167,7 @@ def gui_plan(gui, login, where=WHERE):
     """(entries, REST calls) to set the GUI login, `gui` being GET /rest/config/gui's answer. The password is never in an entry."""
     user, stored = gui.get("user"), gui.get("password")
     differs = spruce_syncthing.login_differs(login, user, stored)
-    new = stored if not spruce_syncthing.login_differs(login, login[0], stored) else "(new)"  # the password alone
+    new = stored if not spruce_syncthing.login_differs(login, login[0], stored) else "(new)"  # the stored hash when it matches the login, else "(new)"
     entries = [applied.Entry(where, "gui user", user, login[0], False),
                applied.Entry(where, "gui password", stored, new, True)]
     return entries, [("PATCH", "/rest/config/gui", {"user": login[0], "password": login[1]})] if differs else []

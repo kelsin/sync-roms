@@ -15,6 +15,8 @@ import isolate  # noqa: E402,F401
 from sync_roms import adb, android, android_syncthing, applied, spruce_syncthing  # noqa: E402
 
 SID = "-".join(["AAAAAAA"] * 8)
+USER_HASH = "$2y$10$" + "a1B2c3D4e5F6g7H8i9J0k." + "L" * 31
+OTHER_HASH = "$2y$10$" + "z9Y8x7W6v5U4t3S2r1Q0p." + "M" * 31
 SRV = {"id": SID, "address": "tcp://server:22000",
        "folders": [("saves", "ra-saves", "RetroArch saves", "/mnt/SDCARD/Saves/saves"),
                    ("states", "ra-states", "RetroArch states", "/mnt/SDCARD/Saves/states")]}
@@ -197,26 +199,30 @@ class Plan(unittest.TestCase):
         self.assertNotIn("secretkey", err.getvalue())
 
     def test_gui_plan_differs_patches(self):
-        entries, calls = android_syncthing.gui_plan({"user": "spruce", "password": spruce_syncthing.GUI_PASSWORD}, ("k", "pw"))
-        self.assertEqual(calls, [("PATCH", "/rest/config/gui", {"user": "k", "password": "pw"})])
+        entries, calls = android_syncthing.gui_plan({"user": "spruce", "password": spruce_syncthing.GUI_PASSWORD}, ("k", USER_HASH))
+        self.assertEqual(calls, [("PATCH", "/rest/config/gui", {"user": "k", "password": USER_HASH})])
         self.assertEqual([(e.key, e.new, e.secret) for e in entries], [("gui user", "k", False), ("gui password", "(new)", True)])
 
     def test_gui_plan_same_is_empty(self):
-        stored = spruce_syncthing.hash_password("pw")
-        entries, calls = android_syncthing.gui_plan({"user": "k", "password": stored}, ("k", "pw"))
+        stored = USER_HASH
+        entries, calls = android_syncthing.gui_plan({"user": "k", "password": stored}, ("k", USER_HASH))
         self.assertEqual(calls, [])
         self.assertFalse(any(applied.changed(e) for e in entries))
 
+    def test_gui_plan_other_hash_patches(self):
+        entries, calls = android_syncthing.gui_plan({"user": "k", "password": OTHER_HASH}, ("k", USER_HASH))
+        self.assertEqual(calls, [("PATCH", "/rest/config/gui", {"user": "k", "password": USER_HASH})])
+
     def test_gui_plan_other_user_same_password(self):
-        stored = spruce_syncthing.hash_password("pw")
-        entries, calls = android_syncthing.gui_plan({"user": "old", "password": stored}, ("k", "pw"))
+        stored = USER_HASH
+        entries, calls = android_syncthing.gui_plan({"user": "old", "password": stored}, ("k", USER_HASH))
         self.assertEqual(len(calls), 1)
         self.assertEqual([e.key for e in entries if applied.changed(e)], ["gui user"])
 
     def test_not_set_names_what_is_skipped(self):
         self.assertEqual(android_syncthing.not_set(SRV, None), "the server and folders aren't set")
-        self.assertEqual(android_syncthing.not_set(None, ("k", "pw")), "the GUI login isn't set")
-        self.assertEqual(android_syncthing.not_set(SRV, ("k", "pw")), "the server, folders and GUI login aren't set")
+        self.assertEqual(android_syncthing.not_set(None, ("k", USER_HASH)), "the GUI login isn't set")
+        self.assertEqual(android_syncthing.not_set(SRV, ("k", USER_HASH)), "the server, folders and GUI login aren't set")
 
     def test_configure_sends_gui_patch(self):
         calls = []
@@ -225,9 +231,9 @@ class Plan(unittest.TestCase):
             calls.append((method, path, body))
             return {"user": "spruce", "password": spruce_syncthing.GUI_PASSWORD} if path == "/rest/config/gui" else None
         with mock.patch.object(android_syncthing, "_api", api):
-            entries = android_syncthing.configure(1, "k", None, None, False, wait=False, login=("k", "pw"))
+            entries = android_syncthing.configure(1, "k", None, None, False, wait=False, login=("k", USER_HASH))
         self.assertEqual(calls, [("GET", "/rest/config/gui", None),
-                                 ("PATCH", "/rest/config/gui", {"user": "k", "password": "pw"})])
+                                 ("PATCH", "/rest/config/gui", {"user": "k", "password": USER_HASH})])
         self.assertEqual([e.key for e in entries], ["gui user", "gui password"])
 
 
@@ -390,7 +396,7 @@ class Apply(unittest.TestCase):
         self.assertIn("Syncthing-Fork's export isn't a zip; the server and folders aren't set", self.err.getvalue())
 
     def test_bad_export_login_only_names_the_login(self):
-        self.exported, self.srv, self.login = b"nope", None, ("k", "pw")
+        self.exported, self.srv, self.login = b"nope", None, ("k", USER_HASH)
         self.assertEqual(self.run_apply(), [])
         self.assertIn("Syncthing-Fork's export isn't a zip; the GUI login isn't set", self.err.getvalue())
         self.assertNotIn("server", self.err.getvalue())
@@ -455,28 +461,28 @@ class Apply(unittest.TestCase):
         self.assertIn("ra-saves is at /elsewhere", self.err.getvalue())
 
     def test_android_login_without_server(self):
-        self.srv, self.login = None, ("k", "pw")
+        self.srv, self.login = None, ("k", USER_HASH)
         self.assertEqual(self.run_apply(), [])
-        self.assertEqual(self.written(), [("PATCH", "/rest/config/gui", {"user": "k", "password": "pw"})])
+        self.assertEqual(self.written(), [("PATCH", "/rest/config/gui", {"user": "k", "password": USER_HASH})])
         self.assertFalse(any(p.startswith("/rest/config/devices") for _, p, _ in self.api_calls))
         self.assertIn("gui password", self.out.getvalue())
 
     def test_web_gui_hint_only_when_login_sent(self):
-        self.srv, self.login = None, ("k", "pw")
+        self.srv, self.login = None, ("k", USER_HASH)
         self.run_apply(True)
         self.assertNotIn("Web GUI screen", self.out.getvalue())
         self.run_apply()
         self.assertEqual(self.out.getvalue().count("Web GUI screen now asks for your syncthing_gui login"), 1)
-        self.gui = {"user": "k", "password": spruce_syncthing.hash_password("pw")}
+        self.gui = {"user": "k", "password": USER_HASH}
         self.run_apply()
         self.assertEqual(self.out.getvalue().count("Web GUI screen"), 1)
 
     def test_gui_password_never_printed(self):
-        self.login = ("k", "s3cret-pw")
+        self.login = ("k", "$2y$10$" + "s3cretHASH" + "x" * 43)
         for dry_run in (True, False):
             self.run_apply(dry_run)
         self.assertIn("gui password", self.out.getvalue())
-        self.assertNotIn("s3cret-pw", self.out.getvalue() + self.err.getvalue())
+        self.assertNotIn("s3cretHASH", self.out.getvalue() + self.err.getvalue())
         self.assertNotIn(spruce_syncthing.GUI_PASSWORD, self.out.getvalue() + self.err.getvalue())
 
 
