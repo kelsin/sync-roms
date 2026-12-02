@@ -39,6 +39,17 @@ def names(conf_jobs):
     return sorted({os.path.basename(path) for _, path, _ in conf_jobs})
 
 
+def hidden_confs(conf_jobs, dests):
+    """{system: [card paths relative to its folder]} of CONF_JOBS' files, each only for the system whose conf key it is
+    (the longest PREFIXES match); DESTS: {system: its ROM folder on the card}."""
+    out = {}
+    for key, path, _ in conf_jobs:
+        system = max((b for b, p in PREFIXES.items() if key.startswith(p)), key=lambda b: len(PREFIXES[b]), default=None)
+        if system in dests:
+            out.setdefault(system, []).append(os.path.relpath(path, dests[system]))
+    return out
+
+
 def edit_options(text):
     for key, value in CORE_OPTIONS.items():
         text = spruce_hotkeys._edit(text, key, value)

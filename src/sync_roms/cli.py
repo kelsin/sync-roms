@@ -1771,10 +1771,10 @@ def sync_card(args):
                 disc_set = {k for g in m3u.file_groups(available(s)).values() if g[0].lower().endswith(".m3u") for k in g[1:]}
                 if discs := [r for r in scraped["rels"][s["bucket"]] if f"{s['bucket']}/{r}" in disc_set]:
                     hidden[s["bucket"]] = discs
-            if conf_jobs:  # DOS: each game's .conf sits beside its zip, out of the game list
-                dos_dest = next((dest_of(s) for s in chosen if s["bucket"] == "dos"), None)
-                if dos_dest:
-                    hidden.setdefault("dos", []).extend(os.path.relpath(p, dos_dest) for _, p, _ in conf_jobs)
+            if conf_jobs:  # each game's .conf sits beside its zip, out of the game list
+                for bucket, rels in dosbox_conf.hidden_confs(
+                        conf_jobs, {s["bucket"]: dest_of(s) for s in chosen if s["bucket"] in dosbox_conf.PREFIXES}).items():
+                    hidden.setdefault(bucket, []).extend(rels)
         plan = scrape_plan.build_scrape_plan(layout_name, chosen, scraped["data"], scraped["rels"], dest_of, es_dir, present, base,
                                              recheck=recheck, **({"hidden": hidden} if hidden else {}))
         if esde_problem and plan["gamelists"]:

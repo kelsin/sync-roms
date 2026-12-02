@@ -63,6 +63,15 @@ class JobsTest(unittest.TestCase):
             open(os.path.join(d, "Clue (1996).zip"), "w").close()
             self.assertTrue(downloads.card_only(d, "Clue (1996).conf"))
 
+    def test_hidden_confs_stay_in_their_own_system(self):
+        jobs = [("os/dosbox/conf/A.conf", "/c/Roms/DOS/A.conf", 1),
+                ("os/dosbox/conf/sub/B.conf", "/c/Roms/DOS/sub/B.conf", 1),
+                ("os/dosbox/conf/windows3x/X.conf", "/c/Roms/WIN3X/X.conf", 1)]
+        dests = {"dos": "/c/Roms/DOS", "windows3x": "/c/Roms/WIN3X"}
+        self.assertEqual(dosbox_conf.hidden_confs(jobs, dests), {"dos": ["A.conf", "sub/B.conf"], "windows3x": ["X.conf"]})
+        self.assertEqual(dosbox_conf.hidden_confs(jobs, {"dos": "/c/Roms/DOS"}), {"dos": ["A.conf", "sub/B.conf"]})
+        self.assertEqual(dosbox_conf.hidden_confs(jobs, {"windows3x": "/c/Roms/WIN3X"}), {"windows3x": ["X.conf"]})
+
 
 class SpruceInstallTest(unittest.TestCase):
     def setUp(self):
