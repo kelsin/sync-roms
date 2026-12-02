@@ -4069,6 +4069,8 @@
     "short": "Apple IIGS",
     "company": "Apple",
     "bucket": "apple2gs",
+    "media": "other",
+    "kind": "computer",
     "ratio": "4:3",
     "screenscraper": 217,
     "folders": {
@@ -4098,6 +4100,8 @@
     "short": "Windows 3.x",
     "company": "Microsoft",
     "bucket": "windows3x",
+    "media": "other",
+    "kind": "computer",
     "ratio": "4:3",
     "screenscraper": 136,
     "folders": {
