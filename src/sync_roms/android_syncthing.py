@@ -15,10 +15,20 @@ PACKAGE = "com.github.catfriend1.syncthingfork"
 EXPORT = "/storage/emulated/0/backups/syncthing/config.zip"
 WHERE = "Syncthing-Fork"
 NO_EXPORT = ("Syncthing-Fork has no export at /storage/emulated/0/backups/syncthing/config.zip: export its settings "
-             "(Settings > Import and Export > Export, no backup password) so config apply can add the server and folders")
-DOWN = "Syncthing-Fork isn't running (its run conditions may keep it stopped); the server and folders aren't set"
+             "(Settings > Import and Export > Export, no backup password) so config apply can set {what}")
+DOWN = "Syncthing-Fork isn't running (its run conditions may keep it stopped); {not_set}"
 ENCRYPTED = "is encrypted (export it without a backup password)"
 PATHS = {"saves": android.DEFAULT_SAVES, "states": android.DEFAULT_STATES}
+
+
+def skipped(srv, login):
+    """What a REST step sets: the server and folders, the GUI login, or both."""
+    return ("the server, folders and GUI login" if srv and login else "the server and folders" if srv else "the GUI login")
+
+
+def not_set(srv, login):
+    """`<what> isn't set` / `aren't set` for skipped(srv, login)."""
+    return f"{skipped(srv, login)} {'isn' if login and not srv else 'aren'}'t set"
 
 
 def read_export(data):
@@ -153,27 +163,44 @@ def _up(port, key, scheme="https"):
         time.sleep(1)
 
 
-def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_time_window=None, wait=True):
-    """entries for the server and folders (their REST calls sent unless a dry run), or None with a warning when the API can't be used.
+def gui_plan(gui, login, where=WHERE):
+    """(entries, REST calls) to set the GUI login, `gui` being GET /rest/config/gui's answer. The password is never in an entry."""
+    user, stored = gui.get("user"), gui.get("password")
+    differs = spruce_syncthing.login_differs(login, user, stored)
+    new = stored if not spruce_syncthing.login_differs(login, login[0], stored) else "(new)"  # the password alone
+    entries = [applied.Entry(where, "gui user", user, login[0], False),
+               applied.Entry(where, "gui password", stored, new, True)]
+    return entries, [("PATCH", "/rest/config/gui", {"user": login[0], "password": login[1]})] if differs else []
+
+
+def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_time_window=None, wait=True, login=None):
+    """entries for the server and folders and the GUI `login` (their REST calls sent unless a dry run), or None with a warning
+    when the API can't be used. `srv` None plans no server or folders.
 
     `wait` False skips the wait for the health check (the caller already did it)."""
     if wait and not _up(port, key, scheme):
+        down = DOWN.format(not_set=not_set(srv, login))
         if dry_run:
-            print(ui.dim(DOWN))
+            print(ui.dim(down))
         else:
-            ui.warn(DOWN)
+            ui.warn(down)
         return None
     try:
-        config = _api(port, key, "GET", "/rest/config", scheme=scheme)
-        device = _api(port, key, "GET", "/rest/config/defaults/device", scheme=scheme)
-        default = _api(port, key, "GET", "/rest/config/defaults/folder", scheme=scheme)
+        if srv:
+            config = _api(port, key, "GET", "/rest/config", scheme=scheme)
+            device = _api(port, key, "GET", "/rest/config/defaults/device", scheme=scheme)
+            default = _api(port, key, "GET", "/rest/config/defaults/folder", scheme=scheme)
+        gui = _api(port, key, "GET", "/rest/config/gui", scheme=scheme) if login else None
     except urllib.error.HTTPError as e:
         if e.code != 403:
             raise
         ui.warn(f"{where} refused the export's API key: export its settings again" if where == WHERE
                 else f"{where} refused the API key")
         return None
-    entries, calls, warnings = plan(config, srv, device, default, paths, where, mod_time_window)
+    entries, calls, warnings = plan(config, srv, device, default, paths, where, mod_time_window) if srv else ([], [], [])
+    if login:
+        gui_entries, gui_calls = gui_plan(gui, login, where)
+        entries, calls = entries + gui_entries, calls + gui_calls
     for warning in warnings:
         ui.warn(warning)
     if not dry_run:
@@ -182,18 +209,18 @@ def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_t
     return entries
 
 
-def _folder_part(serial, srv, dry_run, ps2=None):
-    """entries for the server and folders (their REST calls sent unless a dry run), or [] with a warning when they can't be
-    reached. A missing export is waited for (android.wait_for) unless a dry run."""
+def _folder_part(serial, srv, dry_run, ps2=None, login=None):
+    """entries for the server and folders and the GUI `login` (their REST calls sent unless a dry run), or [] with a warning
+    when they can't be reached. A missing export is waited for (android.wait_for) unless a dry run."""
     def exported():
         return adb.is_file(serial, EXPORT)
     if not (exported() if dry_run else android.wait_for(
             "export Syncthing-Fork's settings (Settings > Import and Export > Export, no backup password)", exported)):
-        ui.warn(NO_EXPORT)
+        ui.warn(NO_EXPORT.format(what=skipped(srv, login)))
         return []
     found = read_export(adb.exec_out(serial, "cat", EXPORT))
     if isinstance(found, str):
-        ui.warn(f"Syncthing-Fork's export {found}; the server and folders aren't set")
+        ui.warn(f"Syncthing-Fork's export {found}; {not_set(srv, login)}")
         return []
     key, remote = found
     port = adb.forward(serial, remote)
@@ -202,17 +229,18 @@ def _folder_part(serial, srv, dry_run, ps2=None):
             if not dry_run:
                 adb.shell(serial, "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
             if dry_run or not _up(port, key):
+                down = DOWN.format(not_set=not_set(srv, login))
                 if dry_run:
-                    print(ui.dim(DOWN))
+                    print(ui.dim(down))
                 else:
-                    ui.warn(DOWN)
+                    ui.warn(down)
                 return []
         paths = None
-        if ps2 and srv.get("ps2"):
+        if srv and ps2 and srv.get("ps2"):
             label = spruce_syncthing.data()["android"]["folders"]["ps2"]["label"]
             srv = {**srv, "folders": srv["folders"] + [("ps2", srv["ps2"], label, None)]}
             paths = {**PATHS, "ps2": ps2}
-        return configure(port, key, srv, paths, dry_run, wait=False) or []
+        return configure(port, key, srv, paths, dry_run, wait=False, login=login) or []
     finally:
         adb.forward_remove(serial, port)
 
@@ -232,9 +260,11 @@ def apply(serial, dry_run, failed, ps2=None):
         if not dry_run:
             android_access.apply(serial, access)
             applied.show([e for e, _ in access], False)
-        srv = spruce_syncthing.server()
-        entries = _folder_part(serial, srv, dry_run, ps2) if srv else []
+        srv, login = spruce_syncthing.server(), spruce_syncthing.gui_login()
+        entries = _folder_part(serial, srv, dry_run, ps2, login) if srv or login else []
         applied.show(([e for e, _ in access] if dry_run else []) + entries, dry_run)
+        if not dry_run and any(e.key.startswith("gui ") and applied.changed(e) for e in entries):
+            print(ui.yellow("Syncthing-Fork's Web GUI screen now asks for your syncthing_gui login"))
     except (adb.AdbError, OSError, ValueError) as e:
         ui.warn(f"Syncthing-Fork: {e}")
         failed.append("Syncthing-Fork")

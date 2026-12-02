@@ -5,6 +5,8 @@ import os
 import re
 import xml.etree.ElementTree as ET
 
+import bcrypt
+
 from . import applied, cardfs, spruce_emu, store, ui, usersettings
 
 NO_WIFI_SKIPS = ("Network Settings", "enableSyncthing")
@@ -94,6 +96,41 @@ def server():
             "ps2": ps2 if isinstance(ps2, str) and ps2 else None}
 
 
+def gui_login():
+    """The validated `syncthing_gui` setting as (user, password), or None when unset or malformed (malformed warns once)."""
+    setting = usersettings.load_settings().get("syncthing_gui")
+    if setting is None:
+        return None
+    problem = None
+    if not isinstance(setting, dict):
+        problem = "must be an object"
+    elif not isinstance(setting.get("user"), str) or not setting["user"]:
+        problem = '"user" must be a non-empty string'
+    elif not isinstance(setting.get("password"), str) or not setting["password"]:
+        problem = '"password" must be a non-empty string'
+    elif len(setting["password"].encode()) > 72:
+        problem = '"password" must be at most 72 bytes'
+    if problem:
+        ui.warn(f"syncthing_gui in settings.json is ignored: {problem}")
+        return None
+    return setting["user"], setting["password"]
+
+
+def hash_password(password):
+    """The bcrypt hash (`$2a$10$...`) Syncthing's config.xml stores for a GUI password."""
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(10, b"2a")).decode()
+
+
+def login_differs(login, user, stored):
+    """True when the config's GUI user isn't login's or its stored hash doesn't verify against login's password."""
+    if user != login[0]:
+        return True
+    try:
+        return not bcrypt.checkpw(login[1].encode(), (stored or "").encode())
+    except ValueError:
+        return True
+
+
 def _insert(root, element, after):
     """Put element after the last root child tagged `after` (or first when there is none)."""
     children = list(root)
@@ -159,36 +196,49 @@ def _new_folder(srv, folder_id, label, path):
     return folder
 
 
-def _fresh_root():
+def _fresh_root(login=None):
     root = ET.Element("configuration", {"version": "37"})
     gui = ET.SubElement(root, "gui", {"enabled": "true", "tls": "false"})
     ET.SubElement(gui, "address").text = "0.0.0.0:8384"
-    ET.SubElement(gui, "user").text = "spruce"
-    ET.SubElement(gui, "password").text = GUI_PASSWORD
+    ET.SubElement(gui, "user").text = login[0] if login else "spruce"
+    ET.SubElement(gui, "password").text = hash_password(login[1]) if login else GUI_PASSWORD
     ET.SubElement(ET.SubElement(root, "options"), "listenAddress").text = "default"
     return root
 
 
-def merge_config(old, srv):
-    """(new text or None when unchanged, lines, warnings): the server device and shared folders merged into a Syncthing config.xml text.
+def merge_config(old, srv, login=None):
+    """(new text or None when unchanged, lines, warnings): the server device and shared folders (`srv` None: neither)
+    and the GUI login (`login` None: `<gui>` as it is) merged into a Syncthing config.xml text.
 
     `old` None builds a fresh config. Anything else in the config is kept."""
     lines, warnings = [], []
     if old is None:
-        root = _fresh_root()
+        root = _fresh_root(login)
         lines.append("   config.xml: new config")
+        if login:
+            lines.append("   config.xml: GUI login")
     else:
         try:
             root = ET.fromstring(old)
         except ET.ParseError:
-            return None, [], ["Saves/syncthing/config/config.xml can't be parsed; the Syncthing server and folders left as they are"]
+            return None, [], ["Saves/syncthing/config/config.xml can't be parsed; Syncthing's config left as it is"]
         if root.tag != "configuration":
-            return None, [], ["Saves/syncthing/config/config.xml isn't a Syncthing config; the Syncthing server and folders left as they are"]
+            return None, [], ["Saves/syncthing/config/config.xml isn't a Syncthing config; Syncthing's config left as it is"]
     before = ET.tostring(root, encoding="unicode")
-    if not any(d.get("id") == srv["id"] for d in root.findall("device")):
+    gui = root.find("gui")
+    if login and login_differs(login, None if gui is None else gui.findtext("user"), None if gui is None else gui.findtext("password")):
+        if gui is None:
+            gui = ET.SubElement(root, "gui", {"enabled": "true", "tls": "false"})
+        for tag, value in (("user", login[0]), ("password", hash_password(login[1]))):
+            element = gui.find(tag)
+            if element is None:
+                element = ET.SubElement(gui, tag)
+            element.text = value
+        lines.append("   config.xml: GUI login")
+    if srv is not None and not any(d.get("id") == srv["id"] for d in root.findall("device")):
         _insert(root, _server_device(srv), "device" if root.find("device") is not None else "folder")
         lines.append("   config.xml: server device")
-    for _, folder_id, label, path in srv["folders"]:
+    for _, folder_id, label, path in srv["folders"] if srv is not None else []:
         found = next((f for f in root.findall("folder") if f.get("id") == folder_id), None)
         if found is None:
             clash = next((f for f in root.findall("folder") if (f.get("path") or "").rstrip("/") == path.rstrip("/")), None)
@@ -218,21 +268,21 @@ def merge_config(old, srv):
     return ET.tostring(root, encoding="unicode") + "\n", lines, warnings
 
 
-def _config_plan(card, base, srv):
-    """(writes, lines, warnings) for config.xml given the validated server (None: nothing to do)."""
-    if srv is None or _no_wifi(card):
+def _config_plan(card, base, srv, login):
+    """(writes, lines, warnings) for config.xml given the validated server and GUI login (both None: nothing to do)."""
+    if srv is None and login is None or _no_wifi(card):
         return [], [], []
     path = os.path.join(base, *CONFIG)
     old = cardfs.text(path) or None
     if old is None and not cardfs.is_dir(os.path.join(base, "Saves")):
         return [], [], ["Saves/ is missing (spruceOS isn't installed?); Syncthing's config not written"]
-    new, lines, warnings = merge_config(old, srv)
+    new, lines, warnings = merge_config(old, srv, login)
     return ([(path, new)] if new is not None else []), lines, warnings
 
 
 def config_writes(card, base):
-    """(writes, lines, warnings): Saves/syncthing/config/config.xml with the server device and shared folders."""
-    return _config_plan(card, base, server())
+    """(writes, lines, warnings): Saves/syncthing/config/config.xml with the server device, shared folders and GUI login."""
+    return _config_plan(card, base, server(), gui_login())
 
 
 def _cores(base, warnings):
@@ -319,7 +369,7 @@ def _same(line, value):
     return line.split("=", 1)[1].strip().strip('"') == value
 
 
-def _config_entries(base, srv):
+def _config_entries(base, srv, login):
     where = "/".join(CONFIG)
     text = cardfs.text(os.path.join(base, *CONFIG)) or ""
     root = None
@@ -330,8 +380,17 @@ def _config_entries(base, srv):
             return []  # merge_config warns about it
         if root.tag != "configuration":
             return []
+    result = []
+    if login:
+        gui = None if root is None else root.find("gui")
+        user, stored = (None, None) if gui is None else (gui.findtext("user"), gui.findtext("password"))
+        result.append(applied.Entry(where, "gui user", user, login[0], False))
+        new = stored if not login_differs(login, login[0], stored) else "(new)"  # never the password itself
+        result.append(applied.Entry(where, "gui password", stored, new, True))
+    if srv is None:
+        return result
     found = root is not None and any(d.get("id") == srv["id"] for d in root.findall("device"))
-    result = [applied.Entry(where, "server", srv["id"] if found else None, srv["id"], False)]
+    result.append(applied.Entry(where, "server", srv["id"] if found else None, srv["id"], False))
     for _, folder_id, label, path in srv["folders"]:
         folder = next((f for f in root.findall("folder") if f.get("id") == folder_id), None) if root is not None else None
         old_path = None if folder is None else (folder.get("path") or "").rstrip("/")
@@ -349,7 +408,7 @@ def _config_entries(base, srv):
 
 
 def entries(card, base):
-    """[Entry] for every Syncthing core and RetroArch save setting, changed or not; [] when Syncthing is off."""
+    """[Entry] for every Syncthing core, RetroArch save setting and config.xml setting, changed or not; [] when Syncthing is off."""
     if not enabled(card):
         return []
     warnings = []
@@ -368,11 +427,11 @@ def entries(card, base):
             found = _pattern(key).search(text)
             old = found.group(0).split("=", 1)[1].strip().strip('"') if found else None
             result.append(applied.Entry(f"Saves/ra-configs/{os.path.basename(path)}", key, old, value, False))
-    srv = server()
+    srv, login = server(), gui_login()
     config_warnings = []
-    if srv is not None and not _no_wifi(card):
-        config_warnings = _config_plan(card, base, srv)[2]
-        result += _config_entries(base, srv)
+    if (srv is not None or login is not None) and not _no_wifi(card):
+        config_warnings = _config_plan(card, base, srv, login)[2]
+        result += _config_entries(base, srv, login)
     for warning in warnings + retroarch_writes(base)[2] + config_warnings:
         ui.warn(warning)
     return result
@@ -384,7 +443,7 @@ def run(card, layout_name, base, dry_run):
         return 0
     writes, lines, warnings = [], [], []
     srv = server()
-    for part in (core_writes(base), retroarch_writes(base), _config_plan(card, base, srv)):
+    for part in (core_writes(base), retroarch_writes(base), _config_plan(card, base, srv, gui_login())):
         writes += part[0]
         lines += part[1]
         warnings += part[2]
@@ -399,10 +458,12 @@ def run(card, layout_name, base, dry_run):
         return 0
     for path, text in writes:
         cardfs.write_text(path, text)
-    if any(path == os.path.join(base, *CONFIG) for path, _ in writes):
+    if srv is not None and any(path == os.path.join(base, *CONFIG) for path, _ in writes):
         for _, _, _, path in srv["folders"]:
             os.makedirs(os.path.join(base, path[len(CARD_ROOT):], ".stfolder"), exist_ok=True)
-    print(ui.green(f"🔄 Syncthing: set {sum(1 for line in lines if not line.endswith(": new config"))} setting(s) so saves and states sync"))
+    counted = [line for line in lines if not line.endswith(": new config")]
+    reason = "" if all(line.endswith(": GUI login") for line in counted) else " so saves and states sync"
+    print(ui.green(f"🔄 Syncthing: set {len(counted)} setting(s){reason}"))
     for line in lines:
         print(line)
     return 0

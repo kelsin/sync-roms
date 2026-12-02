@@ -227,7 +227,7 @@ def apply(paths, dry_run, failed):
                     "running and has no config yet: start it with `systemctl --user start syncthing`, then run config apply again")
             failed.append(WHERE)
             return
-        srv = spruce_syncthing.server()
+        srv, login = spruce_syncthing.server(), spruce_syncthing.gui_login()
         if found is None and not srv:
             print(ui.dim("Syncthing isn't installed, since syncthing_server isn't set in settings.json"))
             return
@@ -240,14 +240,14 @@ def apply(paths, dry_run, failed):
         with open(found.config, encoding="utf-8") as f:
             config = read_config(f.read())
         if isinstance(config, str):
-            ui.warn(f"Syncthing's {found.config} {config}; the server and folders aren't set")
+            ui.warn(f"Syncthing's {found.config} {config}; {android_syncthing.not_set(srv, login)}")
             return
         key, port, scheme = config
         entries = _flatpak_access(found.flatpak, list(paths.values()), dry_run) if found.flatpak else []
-        if srv:
+        if srv or login:
             if android_syncthing._up(port, key, scheme):
                 entries += android_syncthing.configure(port, key, srv, paths, dry_run, scheme, where=WHERE,
-                                                       mod_time_window=2, wait=False) or []
+                                                       mod_time_window=2, wait=False, login=login) or []
             else:
                 ui.warn(f"Syncthing ({found.config}) doesn't answer on port {port}: start it, then run config apply again")
         applied.show(entries, dry_run)

@@ -257,8 +257,66 @@ class Config(helpers.DataDir):
     def test_merge_unparsable_warns(self):
         new, lines, warnings = spruce_syncthing.merge_config("<configuration", self.server())
         self.assertEqual((new, lines), (None, []))
-        self.assertEqual(len(warnings), 1)
-        self.assertIn("config.xml", warnings[0])
+        self.assertEqual(warnings, ["Saves/syncthing/config/config.xml can't be parsed; Syncthing's config left as it is"])
+        login = ("kelsin", "pw")
+        self.assertEqual(spruce_syncthing.merge_config("<nope/>", None, login),
+                         (None, [], ["Saves/syncthing/config/config.xml isn't a Syncthing config; Syncthing's config left as it is"]))
+
+    LOGIN = ("kelsin", "pw")
+
+    def test_fresh_config_with_login(self):
+        text = spruce_syncthing.merge_config(None, self.server(), self.LOGIN)[0]
+        gui = ET.fromstring(text).find("gui")
+        self.assertEqual(gui.findtext("user"), "kelsin")
+        self.assertFalse(spruce_syncthing.login_differs(self.LOGIN, "kelsin", gui.findtext("password")))
+        self.assertEqual(gui.findtext("address"), "0.0.0.0:8384")
+
+    def test_fresh_config_without_login_keeps_default(self):
+        gui = ET.fromstring(spruce_syncthing.merge_config(None, self.server(), None)[0]).find("gui")
+        self.assertEqual((gui.findtext("user"), gui.findtext("password")), ("spruce", HASH))
+
+    def test_merge_replaces_default_login(self):
+        srv = self.server()
+        old = spruce_syncthing.merge_config(None, srv)[0]
+        text, lines, warnings = spruce_syncthing.merge_config(old, srv, self.LOGIN)
+        root = ET.fromstring(text)
+        self.assertEqual(root.findtext("gui/user"), "kelsin")
+        self.assertFalse(spruce_syncthing.login_differs(self.LOGIN, "kelsin", root.findtext("gui/password")))
+        self.assertEqual(root.findtext("gui/address"), "0.0.0.0:8384")
+        self.assertEqual(lines, ["   config.xml: GUI login"])
+        self.assertEqual(warnings, [])
+        text, lines, _ = spruce_syncthing.merge_config(self.OLD, srv, self.LOGIN)
+        root = ET.fromstring(text)
+        self.assertIn("   config.xml: GUI login", lines)
+        self.assertIn("   config.xml: server device", lines)
+        self.assertEqual(len(root.findall("folder")), 3)
+
+    def test_merge_right_login_untouched(self):
+        srv = self.server()
+        old = spruce_syncthing.merge_config(None, srv)[0].replace(">spruce<", ">kelsin<").replace(
+            HASH, spruce_syncthing.hash_password("pw"))
+        self.assertEqual(spruce_syncthing.merge_config(old, srv, self.LOGIN), (None, [], []))
+
+    def test_merge_login_creates_gui_elements(self):
+        for old in ('<configuration><device id="MINE"/></configuration>',
+                    '<configuration><gui enabled="true"><address>1.2.3.4:8384</address></gui></configuration>'):
+            text, lines, _ = spruce_syncthing.merge_config(old, None, self.LOGIN)
+            root = ET.fromstring(text)
+            self.assertEqual(len(root.findall("gui")), 1, old)
+            self.assertEqual(root.findtext("gui/user"), "kelsin")
+            self.assertFalse(spruce_syncthing.login_differs(self.LOGIN, "kelsin", root.findtext("gui/password")))
+            self.assertEqual(lines, ["   config.xml: GUI login"])
+        self.assertEqual(root.findtext("gui/address"), "1.2.3.4:8384")
+
+    def test_merge_login_only(self):
+        text, lines, _ = spruce_syncthing.merge_config(self.OLD, None, self.LOGIN)
+        root = ET.fromstring(text)
+        self.assertEqual([d.get("id") for d in root.findall("device")], ["MINE"])
+        self.assertEqual([f.get("id") for f in root.findall("folder")], ["other"])
+        self.assertEqual(root.findtext("gui/apikey"), "KEY")
+        self.assertEqual(root.findtext("gui/user"), "kelsin")
+        self.assertEqual(lines, ["   config.xml: GUI login"])
+        self.assertEqual(spruce_syncthing.merge_config(text, None, self.LOGIN), (None, [], []))
 
 
 class Card(helpers.CardDir):
@@ -341,6 +399,10 @@ class Card(helpers.CardDir):
 
     def test_entries_warn_without_a_cfg(self):
         self.assertIn("Saves/ra-configs has no retroarch-*.cfg yet", self.entries_err()[1])
+
+    def test_reason_kept_without_server(self):
+        self.put("Saves/ra-configs/retroarch-A.cfg", self.CFG)
+        self.assertIn("🔄 Syncthing: set 6 setting(s) so saves and states sync", self.run_sync())
 
     def test_missing_emu_config_is_skipped_quietly(self):
         self.put("Saves/ra-configs/retroarch-A.cfg", self.CFG)
@@ -432,6 +494,7 @@ class Card(helpers.CardDir):
         os.makedirs(self.cp("Saves"))
         out = self.run_sync()
         self.assertIn("config.xml: new config", out)
+        self.assertIn("🔄 Syncthing: set 3 setting(s) so saves and states sync", out)
         root = ET.fromstring(self.read(self.CONF))
         self.assertEqual([f.get("id") for f in root.findall("folder")], ["jkx7j-mnlfo", "w5nqg-xmpq6"])
         self.assertTrue(os.path.isdir(self.cp("Saves", "saves", ".stfolder")))
@@ -506,6 +569,73 @@ class Card(helpers.CardDir):
         self.assertEqual(found[(self.CONF, "server")].old, SERVER)
         self.assertEqual(found[(self.CONF, "RetroArch saves")].old, "/mnt/SDCARD/Saves/saves")
 
+    def set_login(self, password="pw", **extra):
+        usersettings.save_settings({"syncthing_gui": {"user": "kelsin", "password": password}, **extra})
+
+    def test_login_without_server_existing_config(self):
+        self.set_login()
+        self.put(self.CONF, '<configuration><gui enabled="true"><address>0.0.0.0:8384</address><user>spruce</user>'
+                 '<password>%s</password></gui></configuration>' % HASH)
+        out = self.run_sync()
+        self.assertIn("🔄 Syncthing: set 1 setting(s)\n", out)
+        root = ET.fromstring(self.read(self.CONF))
+        self.assertEqual(root.findtext("gui/user"), "kelsin")
+        self.assertFalse(spruce_syncthing.login_differs(("kelsin", "pw"), "kelsin", root.findtext("gui/password")))
+        self.assertEqual(root.findall("device"), [])
+        self.assertEqual(root.findall("folder"), [])
+
+    def test_login_without_server_fresh_config(self):
+        self.set_login()
+        os.makedirs(self.cp("Saves"))
+        out = self.run_sync()
+        self.assertIn("config.xml: new config", out)
+        self.assertIn("🔄 Syncthing: set 1 setting(s)\n", out)
+        self.assertNotIn("so saves and states sync", out)
+        root = ET.fromstring(self.read(self.CONF))
+        self.assertEqual(root.findtext("gui/user"), "kelsin")
+        self.assertFalse(spruce_syncthing.login_differs(("kelsin", "pw"), "kelsin", root.findtext("gui/password")))
+        self.assertEqual((root.findall("device"), root.findall("folder")), ([], []))
+        self.assertFalse(os.path.exists(self.cp("Saves", "saves")))
+        self.assertNotIn("config.xml", self.run_sync())
+
+    def test_login_no_wifi_device_skipped(self):
+        self.set_login()
+        store.write_cards({"c": {"device": "miyoo-mini", "layout": "spruce"}})
+        old = '<configuration><gui><user>spruce</user><password>%s</password></gui></configuration>' % HASH
+        self.put(self.CONF, old)
+        self.assertNotIn("config.xml", self.run_sync())
+        self.assertEqual(self.read(self.CONF), old)
+
+    def test_password_never_printed(self):
+        self.set_login("s3cret-pw", syncthing_server=SETTING)
+        os.makedirs(self.cp("Saves"))
+        out = self.run_sync(dry_run=True) + self.run_sync()
+        self.put(self.CONF, self.read(self.CONF).replace(">kelsin<", ">spruce<"))
+        out += self.run_sync()
+        self.assertIn("config.xml: GUI login", out)
+        self.assertNotIn("s3cret-pw", out)
+        self.assertNotIn("$2a$", out)
+        with contextlib.redirect_stderr(io.StringIO()):
+            found = {(e.where, e.key): e for e in spruce_syncthing.entries("c", self.card)}
+        user, password = found[(self.CONF, "gui user")], found[(self.CONF, "gui password")]
+        self.assertFalse(user.secret)
+        self.assertTrue(password.secret)
+        self.assertEqual((user.old, user.new), ("kelsin", "kelsin"))
+        self.assertEqual(password.old, password.new)
+        self.assertNotIn("s3cret-pw", repr(list(found.values())))
+        self.put(self.CONF, self.read(self.CONF).replace(">kelsin<", ">spruce<").replace(password.old, HASH))
+        with contextlib.redirect_stderr(io.StringIO()):
+            found = {(e.where, e.key): e for e in spruce_syncthing.entries("c", self.card)}
+        self.assertEqual(found[(self.CONF, "gui user")].old, "spruce")
+        self.assertNotEqual(found[(self.CONF, "gui password")].old, found[(self.CONF, "gui password")].new)
+        self.assertNotIn("s3cret-pw", repr(list(found.values())))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            from sync_roms import applied
+            applied.show(list(found.values()), True)
+        self.assertNotIn("s3cret-pw", out.getvalue())
+        self.assertNotIn("$2a$", out.getvalue())
+
     def test_emu_ignore_list_and_core_both_kept_in_one_sync(self):
         # cli.py runs spruce_emu_step (apply) before stage_spruce (this run) in a real sync
         self.put("Emu/SFC/config.json", self.emu())
@@ -515,6 +645,54 @@ class Card(helpers.CardDir):
         data = json.loads(self.read("Emu/SFC/config.json"))
         self.assertEqual(data["ignoreList"], ["bios.zip"])
         self.assertEqual(data["menuOptions"]["Emulator_64"]["selected"], "snes9x")
+
+
+class GuiLogin(helpers.DataDir):
+    def gui(self, value):
+        usersettings.save_settings({"syncthing_gui": value})
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(err):
+            return spruce_syncthing.gui_login(), err.getvalue()
+
+    def test_unset_is_none(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(err):
+            self.assertIsNone(spruce_syncthing.gui_login())
+        self.assertEqual(err.getvalue(), "")
+
+    def test_valid(self):
+        self.assertEqual(self.gui({"user": "kelsin", "password": "pw"})[0], ("kelsin", "pw"))
+
+    def test_malformed_warns_and_ignored(self):
+        for value in ("x", {"user": "", "password": "pw"}, {"user": "k"}, {"user": "k", "password": 5}):
+            login, out = self.gui(value)
+            self.assertIsNone(login, value)
+            self.assertIn("syncthing_gui in settings.json is ignored", out)
+
+    def test_password_over_72_bytes_ignored(self):
+        login, out = self.gui({"user": "k", "password": "é" * 37})
+        self.assertIsNone(login)
+        self.assertIn("syncthing_gui in settings.json is ignored", out)
+
+    def test_hash_roundtrip(self):
+        h = spruce_syncthing.hash_password("pw")
+        self.assertTrue(h.startswith("$2a$10$"))
+        self.assertFalse(spruce_syncthing.login_differs(("k", "pw"), "k", h))
+
+    def test_differs_on_user(self):
+        h = spruce_syncthing.hash_password("pw")
+        self.assertTrue(spruce_syncthing.login_differs(("k", "pw"), "spruce", h))
+
+    def test_differs_on_password(self):
+        h = spruce_syncthing.hash_password("pw")
+        self.assertTrue(spruce_syncthing.login_differs(("k", "other"), "k", h))
+
+    def test_differs_on_invalid_hash(self):
+        for stored in (None, "", "pw"):
+            self.assertTrue(spruce_syncthing.login_differs(("k", "pw"), "k", stored))
+
+    def test_default_spruce_hash_is_happygaming(self):
+        self.assertFalse(spruce_syncthing.login_differs(("spruce", "happygaming"), "spruce", spruce_syncthing.GUI_PASSWORD))
 
 
 if __name__ == "__main__":
