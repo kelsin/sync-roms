@@ -1617,7 +1617,7 @@ class SyncSmokeTest(DataDir):
             touch(os.path.join(self.svm_root, "scrapes", "scummvm", "metadata.json"), json.dumps({"G.zip": {"name": "Game G"}}))
             inventory.reset()
             self.assertEqual(self.unpack_sync(card, ["G.zip"], layout="esde"), 0, self.out.getvalue() + self.err.getvalue())
-            cover = os.path.join(card, "ES-DE", "downloaded_media", "scummvm", "covers", "G.png")
+            cover = os.path.join(card, "ES-DE", "downloaded_media", "scummvm", "covers", "G.scummvm.png")
             self.assertTrue(os.path.exists(cover), self.out.getvalue())
             with open(os.path.join(card, "ES-DE", "gamelists", "scummvm", "gamelist.xml")) as f:
                 self.assertIn("<path>./G.scummvm</path>", f.read())
