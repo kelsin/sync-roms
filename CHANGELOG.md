@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.0.1](https://github.com/kelsin/sync-roms/compare/v6.0.0...v6.0.1) (2026-12-02)
+
+
+### :bug: Bug Fixes
+
+* **syncthing:** store the gui login as a hash and drop bcrypt ([#791](https://github.com/kelsin/sync-roms/issues/791)) ([8167b1e](https://github.com/kelsin/sync-roms/commit/8167b1e4bb7fce63af0815f8e667157789741ab0))
+
 ## [6.0.0](https://github.com/kelsin/sync-roms/compare/v5.5.0...v6.0.0) (2026-12-02)
 
 
