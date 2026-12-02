@@ -131,6 +131,13 @@ class ImportTest(helpers.StorageDir):
         written = sorted(os.path.relpath(os.path.join(d, f), self.root) for d, _, fs in os.walk(os.path.join(self.root, "dos")) for f in fs)
         self.assertEqual(written, ["dos/A (1990).zip", "dos/B (1991).zip", "dos/C (1992).zip"])
 
+    def test_zip_stored_in_another_case_is_same(self):
+        with open(os.path.join(self.pack_dir, "eXo", "eXoDOS", "A (1990).zip"), "rb") as f:
+            self.put("dos/a (1990).zip", f.read())
+        plan = self.plan()
+        self.assertEqual([k for k, _, _ in plan["zips_same"]], ["dos/a (1990).zip"])
+        self.assertEqual(sorted(k for k, _, _ in plan["zips_new"]), ["dos/B (1991).zip", "dos/C (1992).zip"])
+
     def test_ignored_zip_gets_no_conf(self):
         self.enterContext(mock.patch.object(ignore, "_keys", frozenset({"dos/A (1990).zip"})))
         self.assertEqual(exo_import.pairs(self.pack), {"B (1991).zip": "b", "C (1992).zip": None})

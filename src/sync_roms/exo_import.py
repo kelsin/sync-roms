@@ -88,9 +88,10 @@ def plan(pack, pairs, confs):
     """The paired zips as upload plans them (new, changed by size, same) and the conf keys whose storage bytes are
     missing or differ. Only the zips of pairs are planned, never the other files under eXo/eXoDOS/."""
     planned = upload.plan_rom_upload(pack.games, BUCKET, inventory.files(BUCKET + "/"))
-    zips = {f"{BUCKET}/{name}" for name in pairs}
-    new, changed, same = ([job for job in jobs if job[0] in zips] for jobs in planned)
-    stored = sorted(k for k in confs if k in inventory.files(dosbox_conf.PREFIX))
+    zips = {os.path.join(pack.games, name) for name in pairs}  # by local path: the key may be storage's own spelling
+    new, changed, same = ([job for job in jobs if job[1] in zips] for jobs in planned)
+    listed = inventory.files(dosbox_conf.PREFIX)
+    stored = sorted(k for k in confs if k in listed)
     with ThreadPoolExecutor(runtime.WORKERS) as ex:  # bytes, not text: a storage folder's text reads turn CRLF into LF
         data = dict(zip(stored, ex.map(s3.get_bytes, stored)))
     return {"zips_new": new, "zips_changed": changed, "zips_same": same,
