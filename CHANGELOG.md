@@ -1,5 +1,18 @@
 # Changelog
 
+## [6.1.0](https://github.com/kelsin/sync-roms/compare/v6.0.1...v6.1.0) (2026-12-02)
+
+
+### :video_game: Features
+
+* **cli:** add short forms for every flag ([#793](https://github.com/kelsin/sync-roms/issues/793)) ([2d6d41d](https://github.com/kelsin/sync-roms/commit/2d6d41d854e5e18e775ab4d9d4725412274fde75))
+
+
+### :book: Documentation
+
+* **guide:** install 8bitdo ultimate software v2 from google play ([#796](https://github.com/kelsin/sync-roms/issues/796)) ([562fd8e](https://github.com/kelsin/sync-roms/commit/562fd8e7ff547fe42844bd8c8b096431f2cb8d10))
+* publish the user docs to the github wiki from wiki/ ([#794](https://github.com/kelsin/sync-roms/issues/794)) ([b51ae29](https://github.com/kelsin/sync-roms/commit/b51ae2984a53faf8290b0362736818d9372f51a5))
+
 ## [6.0.1](https://github.com/kelsin/sync-roms/compare/v6.0.0...v6.0.1) (2026-12-02)
 
 
