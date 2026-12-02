@@ -43,9 +43,11 @@ def _reader(z, info):
     return read
 
 
-def split_plan(bucket, z, members, have):
+def split_plan(bucket, z, members, have, claimed):
     """(game name, [(member, target key, size, cut, already out)]) for a zip holding one 3DS game and its extras, or
-    (None, why). cut is (offset, size) of the content 0 to take out of a game CIA, else None."""
+    (None, why). cut is (offset, size) of the content 0 to take out of a game CIA, else None. A target in claimed
+    (casefolded keys other zips of the run write) or written twice by this zip leaves the zip; a planned zip's targets
+    are added to claimed."""
     games, parts = [], []
     for info in members:
         if info.filename.startswith("/") or ".." in info.filename.split("/"):
@@ -81,12 +83,16 @@ def split_plan(bucket, z, members, have):
         return None, f"{len(games)} games: " + ", ".join(m.filename for m in members[:3])
     info, game, size, cut, tid = games[0]
     parts = [(info, game, size, cut)] + [(m, k or f"{azahar.PREFIX_SD}{tid}/{m.filename}", n, c) for m, k, n, c in parts]
-    out = []
+    out, mine = [], set()
     for info, key, size, cut in parts:
+        if key.casefold() in claimed or key.casefold() in mine:
+            return None, f"{key} is also the target of another file"
+        mine.add(key.casefold())
         there = have.get(key)
         if there is not None and there != size:
             return None, f"{key} is already there at another size"
         out.append((info.filename, key, size, cut, there is not None))
+    claimed |= mine
     return game[len(bucket) + 1:], out
 
 
@@ -95,7 +101,7 @@ def plan(bucket):
     [(zip name, game name, split_plan's parts)]) for the folder's zips."""
     todo, skipped, splits = [], [], []
     have = inventory.files(bucket + "/")
-    extras = None
+    extras, claimed = None, set()
     for key in sorted(k for k in have if k.lower().endswith(".zip") and "/" not in k[len(bucket) + 1:]):
         name = key[len(bucket) + 1:]
         try:
@@ -104,7 +110,7 @@ def plan(bucket):
                 if len(members) > 1:
                     if extras is None:
                         extras = inventory.files("os/3ds/")
-                    game, parts = split_plan(bucket, z, members, {**have, **extras})
+                    game, parts = split_plan(bucket, z, members, {**have, **extras}, claimed)
                     if game is None:
                         skipped.append((name, parts))
                     else:
@@ -119,10 +125,14 @@ def plan(bucket):
             continue
         member = members[0]
         new = member.filename
+        if f"{bucket}/{new}".casefold() in claimed:
+            skipped.append((name, f"{bucket}/{new} is also the target of another file"))
+            continue
         out = have.get(f"{bucket}/{new}")
         if out is not None and out != member.file_size:
             skipped.append((name, f"{new} is already there at another size"))
             continue
+        claimed.add(f"{bucket}/{new}".casefold())
         todo.append((name, member.filename, new, member.file_size, out is not None))
     return todo, skipped, splits
 

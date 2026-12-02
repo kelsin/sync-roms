@@ -159,3 +159,23 @@ class Split(helpers.StorageDir):
         self.zip("3ds/Extras.zip", {"Game A Update.cia": UPDATE, "notes.txt": b"n"})
         _, skipped, _ = unzip.plan("3ds")
         self.assertIn("Extras.zip", [name for name, _ in skipped])
+
+    def test_duplicate_target_inside_a_zip_is_left(self):
+        self.zip("3ds/Dup.zip", {"Dup.3ds": ncsd(GAME_B), "a/Update.cia": UPDATE, "b/Update.cia": UPDATE})
+        _, skipped, splits = unzip.plan("3ds")
+        self.assertIn(("Dup.zip", "os/3ds/install/Update.cia is also the target of another file"), skipped)
+        self.assertNotIn("Dup.zip", [s[0] for s in splits])
+
+    def test_duplicate_target_across_zips_leaves_the_later_one(self):
+        self.zip("3ds/X1.zip", {"X1.3ds": ncsd(GAME_B), "Update.cia": UPDATE})
+        self.zip("3ds/X2.zip", {"X2.3ds": ncsd(GAME_B), "update.CIA": UPDATE})  # differs only in case
+        _, skipped, splits = unzip.plan("3ds")
+        self.assertIn("X1.zip", [s[0] for s in splits])
+        self.assertIn(("X2.zip", "os/3ds/install/update.CIA is also the target of another file"), skipped)
+
+    def test_single_rom_target_claimed_by_a_split_is_left(self):
+        self.zip("3ds/Aa.zip", {"SOLO.3ds": ncsd(GAME_B), "x.bin": b"x"})  # sorts before Solo.zip, claims 3ds/SOLO.3ds
+        todo, skipped, splits = unzip.plan("3ds")
+        self.assertIn("Aa.zip", [s[0] for s in splits])
+        self.assertIn(("Solo.zip", "3ds/Solo.3ds is also the target of another file"), skipped)
+        self.assertNotIn("Solo.3ds", [t[2] for t in todo])
