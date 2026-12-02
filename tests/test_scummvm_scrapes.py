@@ -42,6 +42,13 @@ class GamelistTest(unittest.TestCase):
             plan, _ = self.plan(layout, lambda path: path.endswith("G.zip"))
             self.assertFalse(plan["jobs"], layout)
 
+    def test_esde_media_is_named_after_the_scummvm_folder(self):
+        for layout in ("esde", "emudeck"):
+            plan, _ = self.plan(layout)
+            names = sorted(os.path.relpath(path, os.path.dirname(os.path.dirname(path))) for _, path, _ in plan["jobs"])
+            self.assertEqual(names, [os.path.join("covers", "G.scummvm.png"), os.path.join("screenshots", "G.scummvm.png")],
+                             layout)
+
 
 class StaleMediaTest(unittest.TestCase):
     def test_an_unpacked_games_esde_media_is_not_stale(self):
@@ -50,14 +57,16 @@ class StaleMediaTest(unittest.TestCase):
             touch(os.path.join(roms, "scummvm", "G.scummvm", "G.scummvm"), b"e:g\n")
             touch(os.path.join(roms, "scummvm", "G.scummvm", "a.dat"))
             es_dir = os.path.join(base, "ES-DE")
-            kept = os.path.join(es_dir, "downloaded_media", "scummvm", "covers", "G.png")
-            gone = os.path.join(es_dir, "downloaded_media", "scummvm", "covers", "Old.png")
-            for path in (kept, gone):
+            covers = os.path.join(es_dir, "downloaded_media", "scummvm", "covers")
+            kept = os.path.join(covers, "G.scummvm.png")
+            gone = [os.path.join(covers, "Old.png"), os.path.join(covers, "G.png")]
+            for path in (kept, *gone):
                 touch(path)
             cardfs.clear()
             stale = scrape_plan.stale_media("esde", [SVM], roms, es_dir, base)
             self.assertNotIn(kept, stale)
-            self.assertIn(gone, stale)
+            for path in gone:
+                self.assertIn(path, stale)
 
 
 if __name__ == "__main__":

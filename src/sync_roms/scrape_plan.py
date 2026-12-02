@@ -212,7 +212,10 @@ def plan_scrapes(layout_name, rom_rels, listing, meta, media_root, rom_dir, pres
         if layout_name in frontend.ESDE_LAYOUTS:
             for mtype, (key, size) in found.items():
                 if mtype in MEDIA_TYPES:  # not the Onion-only art
-                    add(key, media_root, f"{mtype}/{key.split('/', 3)[3]}", size)
+                    rel = key.split('/', 3)[3]
+                    if listed:  # ES-DE names a folder-as-file's media after the folder, extension and all
+                        rel = os.path.splitext(rel)[0] + ".scummvm" + os.path.splitext(rel)[1]
+                    add(key, media_root, f"{mtype}/{rel}", size)
         elif layout_name in ("knulli", "rocknix"):
             for tag, folder, suffix, types in KNULLI_MEDIA:
                 mtype = next((t for t in types if t in found), None)
@@ -542,8 +545,9 @@ def apply_scrape_plan(plan, base, failures=None):
 
 def card_stems(rom_dir, flat, skip_db=False):
     """ROM names without extension in a system's ROM folder (base names only if flat)."""
-    stems = {name[:-len(".scummvm")] for name, (is_dir, _) in cardfs.listing(rom_dir).items()
-             if is_dir and name.lower().endswith(".scummvm")}  # an unpacked ScummVM game on ES-DE: the folder is the game
+    stems = {name for name, (is_dir, _) in cardfs.listing(rom_dir).items()
+             if is_dir and name.lower().endswith(".scummvm")}  # an unpacked ScummVM game on ES-DE: the folder is the game,
+    # and its media is named after the folder, .scummvm included
     for root, files in downloads.walk_roms(rom_dir, skip_db=skip_db):
         for f in files:
             rel = os.path.relpath(os.path.join(root, f), rom_dir).replace(os.sep, "/")
