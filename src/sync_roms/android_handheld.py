@@ -1,8 +1,10 @@
-"""Android settings on every handheld (screen timeout, Do Not Disturb, no lock screen, dark mode), the Retroid and AYN vendor ones and one device's own (120 Hz on devices with a 120 Hz panel), over adb."""
+"""Android settings on every handheld (screen timeout, Do Not Disturb, no lock screen, dark mode, no adb authorization timeout), the Retroid and AYN vendor ones and one device's own (120 Hz on devices with a 120 Hz panel), over adb, and a check that the Wireless debugging Quick Settings tile is on (adb can't enable it)."""
 from . import adb, applied, store, ui
 
 WHERE = "Handheld settings"
 DND, LOCK, DARK = "do not disturb", "lock screen", "dark mode"
+ADB_TIMEOUT = "adb authorization timeout"
+TILE_CLASS = "com.android.settings.development.qstile.DevelopmentTiles$WirelessDebugging"
 ZEN = {"0": "off", "1": "priority", "2": "total silence", "3": "alarms only"}
 NIGHT = {"0": "auto", "1": "off", "2": "on", "3": "custom"}
 
@@ -20,7 +22,7 @@ def wanted(device_id):
 
 
 def entries(serial, device_id):
-    """[Entry]: each wanted setting (a key that reads `null` or empty is missing, old None), then Do Not Disturb, the lock screen and dark mode."""
+    """[Entry]: each wanted setting (a key that reads `null` or empty is missing, old None), then Do Not Disturb, the lock screen, dark mode and the adb authorization timeout."""
     result = []
     for key, value in wanted(device_id).items():
         old = adb.shell(serial, "settings", "get", "system", key).strip()
@@ -31,7 +33,31 @@ def entries(serial, device_id):
     result.append(applied.Entry(WHERE, LOCK, "off" if disabled else "on", "off", False))
     night = adb.shell(serial, "settings", "get", "secure", "ui_night_mode").strip()
     result.append(applied.Entry(WHERE, DARK, NIGHT.get(night), "on", False))
+    # Android's default (null) is 7 days, after which a paired computer must be authorized again
+    timeout = adb.shell(serial, "settings", "get", "global", "adb_allowed_connection_time").strip()
+    result.append(applied.Entry(WHERE, ADB_TIMEOUT, "off" if timeout == "0" else "on", "off", False))
     return result
+
+
+def tile_enabled(serial):
+    """Whether Settings' Wireless debugging tile service is in an `enabledComponents:` block of `dumpsys package com.android.settings` (any user)."""
+    indent = None
+    for line in adb.shell(serial, "dumpsys", "package", "com.android.settings").splitlines():
+        depth = len(line) - len(line.lstrip())
+        if line.strip() == "enabledComponents:":
+            indent = depth
+        elif indent is not None and line.strip() and depth > indent:
+            if line.strip() == TILE_CLASS:
+                return True
+        elif line.strip():
+            indent = None
+    return False
+
+
+def check_tile(serial):
+    """Warn when the Wireless debugging tile is off: shell can't change Settings' component state, and turning it on in Developer options also adds it to the panel."""
+    if not tile_enabled(serial):
+        ui.warn("Turn on the Wireless debugging Quick Settings tile: Developer options → Quick settings developer tiles → Wireless debugging (adb can't).")
 
 
 def apply(serial, entries):
@@ -49,5 +75,7 @@ def apply(serial, entries):
         elif entry.key == DARK:
             # a bare `settings put secure ui_night_mode 2` only applies after a reboot
             adb.shell(serial, "cmd", "uimode", "night", "yes")
+        elif entry.key == ADB_TIMEOUT:
+            adb.shell(serial, "settings", "put", "global", "adb_allowed_connection_time", "0")
         else:
             adb.shell(serial, "settings", "put", "system", entry.key, entry.new)

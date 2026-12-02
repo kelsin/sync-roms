@@ -233,6 +233,9 @@ class Apply(helpers.DataDir):
         self.handheld = False
         self.enterContext(mock.patch.object(android_handheld, "entries",
                                             lambda serial, device_id: real_entries(serial, device_id) if self.handheld else []))
+        real_check = android_handheld.check_tile
+        self.enterContext(mock.patch.object(android_handheld, "check_tile", lambda serial: real_check(serial) if self.handheld else None))
+        self.tile_on = False  # whether `dumpsys package com.android.settings` lists the Wireless debugging tile as enabled
         self.settings = {}  # (namespace, key) -> value `settings get` answers
         self.lock_disabled = False
         self.lock_sticks = True  # False: a PIN, so set-disabled leaves get-disabled false
@@ -264,6 +267,8 @@ class Apply(helpers.DataDir):
             return self.settings.get(words[2:], "null") + "\n"
         if words[:2] == ("locksettings", "get-disabled"):
             return ("true" if self.lock_disabled else "false") + "\n"
+        if words[:1] == ("dumpsys",):
+            return f"      enabledComponents:\n        {android_handheld.TILE_CLASS}\n" if self.tile_on else ""
         if words[:2] == ("locksettings", "set-disabled"):
             self.lock_disabled = self.lock_sticks
             return "Lock screen disabled set to true\n"
@@ -461,19 +466,35 @@ class Apply(helpers.DataDir):
             writes = [c[1:] for c in self.calls if c[1:3] in (("settings", "put"), ("cmd", "notification"), ("locksettings", "set-disabled"))]
             self.assertEqual(writes, [("settings", "put", "system", "screen_off_timeout", "1800000"),
                                       ("cmd", "notification", "set_dnd", "priority"),
-                                      ("locksettings", "set-disabled", "true")])
+                                      ("locksettings", "set-disabled", "true"),
+                                      ("settings", "put", "global", "adb_allowed_connection_time", "0")])
         self.assertIn("   do not disturb = priority", self.out.getvalue())
         self.assertIn("   lock screen = off", self.out.getvalue())
 
     def test_dnd_and_lock_written_only_when_changed(self):
         self.handheld = True
         self.files[self.cfg_path] = RIGHT_CFG
-        self.settings = {("system", "screen_off_timeout"): "1800000", ("global", "zen_mode"): "1"}
+        self.settings = {("system", "screen_off_timeout"): "1800000", ("global", "zen_mode"): "1",
+                         ("global", "adb_allowed_connection_time"): "0"}
         self.lock_disabled = True
         self.assertEqual(self.run_apply(False), 0)
         self.assertNotIn("put", self.names())
         self.assertNotIn("set_dnd", self.calls_flat())
         self.assertNotIn("set-disabled", self.calls_flat())
+
+    def test_tile_checked_on_dry_and_real_runs(self):
+        self.handheld = True
+        self.files[self.cfg_path] = RIGHT_CFG
+        for dry_run in (True, False):
+            for on in (False, True):
+                self.tile_on = on
+                self.calls.clear()
+                with mock.patch.object(ui, "warn") as warn:
+                    self.run_apply(dry_run)
+                self.assertIn(("shell", "dumpsys", "package", "com.android.settings"), self.calls)
+                tile = [c for c in warn.call_args_list if "Wireless debugging" in c[0][0]]
+                self.assertEqual(len(tile), 0 if on else 1)
+                self.assertNotIn("sysui_qs_tiles", self.calls_flat())
 
     def calls_flat(self):
         return [w for c in self.calls for w in c]

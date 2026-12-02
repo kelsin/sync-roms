@@ -477,12 +477,13 @@ def _proxy_part(serial, target, dry_run, failed):
 
 
 def _handheld_part(serial, device_id, dry_run, failed):
-    """System settings, Do Not Disturb and lock screen for the device (plus Retroid and AYN vendor ones); an adb error warns and counts as a failure."""
+    """System settings, Do Not Disturb, lock screen, dark mode and no adb authorization timeout for the device (plus Retroid and AYN vendor ones), then a warning when the Wireless debugging tile is off; an adb error warns and counts as a failure."""
     try:
         handheld = android_handheld.entries(serial, device_id)
         if not dry_run:
             android_handheld.apply(serial, handheld)
         applied.show(handheld, dry_run)
+        android_handheld.check_tile(serial)
     except adb.AdbError as e:
         ui.warn(f"Handheld settings: {e}")
         failed.append("Handheld settings")
