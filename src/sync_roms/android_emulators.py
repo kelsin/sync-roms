@@ -1,4 +1,4 @@
-"""Sets RetroAchievements in the Android standalone emulators (PPSSPP, Flycast, Dolphin, ARMSX2) and reminds the user to pick the data folders of PPSSPP and ARMSX2."""
+"""Sets RetroAchievements in the Android standalone emulators (PPSSPP, Flycast, Dolphin, ARMSX2), Dolphin's controller binds on Retroid devices, and reminds the user to pick the data folders of PPSSPP and ARMSX2."""
 import json
 import os
 import re
@@ -8,7 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import __version__, adb, android, android_ps2, applied, ui, usersettings
+from . import __version__, adb, android, android_dolphin, android_ps2, applied, ui, usersettings
 
 LOGIN_URL = "https://retroachievements.org/dorequest.php"
 INTERNAL = "/storage/emulated/0"
@@ -188,12 +188,12 @@ def _may_write(serial, emu, package):
     if not android.running(serial, package):
         return True, False
     if ui.ASSUME_YES or not ui.has_terminal():
-        ui.warn(f"{name} is open on the device: its RetroAchievements settings weren't written")
+        ui.warn(f"{name} is open on the device: its settings weren't written")
         return False, False
     if ui.confirm(f"{name} is open: save in-game first. Stop it now?", default=False):
         adb.shell(serial, "am", "force-stop", package)
         return True, True
-    print(ui.dim(f"{name}: left open, its RetroAchievements settings weren't written"))
+    print(ui.dim(f"{name}: left open, its settings weren't written"))
     return False, False
 
 
@@ -209,7 +209,15 @@ def _read(serial, emu, ini, token_remote, tmp):
     return (_pull_text(serial, ini, local) if adb.is_file(serial, ini) else ""), token_text
 
 
-def _one(serial, target, dry_run, emu, package, tmp, settings, fetch):
+def _controls(serial, device_id, tmp):
+    """Dolphin's control files {remote path: text or None}, for a Retroid device."""
+    texts = {}
+    for i, remote in enumerate(android_dolphin.remotes(device_id)):
+        texts[remote] = _pull_text(serial, remote, os.path.join(tmp, f"dolphin-{i}.ini")) if adb.is_file(serial, remote) else None
+    return texts
+
+
+def _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id=None):
     """Handle one installed emulator; True on success. `fetch()` gives the shared login token or None."""
     name, volume = emu["name"], target.volume
     ini = path(emu, volume)
@@ -234,10 +242,12 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch):
         return True
     text, token_text = read
     entries, values, login = plan(emu, text, token_text, settings)
+    c_entries, c_writes = android_dolphin.plan(device_id, _controls(serial, device_id, tmp)) if name == "Dolphin" else ([], {})
+    entries += c_entries
     if dry_run:
         applied.show(entries, dry_run)
         return True
-    if not (values or login):
+    if not (values or login or c_writes):
         return True
     ok, stopped = _may_write(serial, emu, package)
     if not ok:
@@ -245,24 +255,33 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch):
     if stopped:  # it may have saved while stopping: edit what it left
         text, token_text = _read(serial, emu, ini, token_remote, tmp)
         entries, values, login = plan(emu, text, token_text, settings)
-        if not (values or login):
+        c_entries, c_writes = android_dolphin.plan(device_id, _controls(serial, device_id, tmp)) if name == "Dolphin" else ([], {})
+        entries += c_entries
+        if not (values or login or c_writes):
             return True
     token = fetch() if login else None
     if login and token is None:
         login = False
         entries = [e for e in entries if not e.secret]
-        if not values:
+        if not (values or c_writes):
             return True
     applied.show(entries, dry_run)
     if login:
         values[emu["user"]] = settings["ra_username"]
         if emu["token_key"]:
             values[emu["token_key"]] = token
-    new = ini_set(text, emu["section"], values)
-    if name == "ARMSX2":
-        adb.shell(serial, "mkdir", "-p", ini.rpartition("/")[0])
-    _write(local, new)
-    adb.push(serial, local, ini)
+    if values:
+        new = ini_set(text, emu["section"], values)
+        if name == "ARMSX2":
+            adb.shell(serial, "mkdir", "-p", ini.rpartition("/")[0])
+        _write(local, new)
+        adb.push(serial, local, ini)
+    for i, (remote, new) in enumerate(c_writes.items()):
+        if remote.startswith(android_dolphin.PROFILES + "/"):
+            adb.shell(serial, "mkdir", "-p", android_dolphin.PROFILES)
+        control = os.path.join(tmp, f"dolphin-push-{i}.ini")
+        _write(control, new)
+        adb.push(serial, control, remote)
     if login and token_remote:
         dat = os.path.join(tmp, name + ".dat")
         _write(dat, token)
@@ -270,7 +289,7 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch):
     return True
 
 
-def apply(serial, target, dry_run, failed):
+def apply(serial, target, dry_run, failed, device_id=None):
     """Set RetroAchievements in each installed standalone emulator and print the data folder reminders; trouble is warned about, adb errors counted in `failed` by emulator name."""
     try:
         packages = {w[8:] for w in adb.shell(serial, "pm", "list", "packages").split() if w.startswith("package:")}
@@ -293,7 +312,7 @@ def apply(serial, target, dry_run, failed):
             if package is None:
                 continue
             try:
-                _one(serial, target, dry_run, emu, package, tmp, settings, fetch)
+                _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id)
             except (adb.AdbError, OSError, ValueError) as e:
                 ui.warn(f"{emu['name']}: {e}")
                 failed.append(emu["name"])

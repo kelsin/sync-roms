@@ -1458,7 +1458,7 @@ const SECTIONS = [
   {
     id: "emulators",
     title: "Standalone emulators",
-    lede: "The settings I change by hand in the emulators this device uses. <code>sync-roms config apply</code> sets RetroArch's, PPSSPP's, Flycast's, Dolphin's and ARMSX2's RetroAchievements settings from <code>ra_*</code>.",
+    lede: "The settings I change by hand in the emulators this device uses. <code>sync-roms config apply</code> sets RetroArch's, PPSSPP's, Flycast's, Dolphin's and ARMSX2's RetroAchievements settings from <code>ra_*</code> (and, on Retroid devices, Dolphin's controller binds).",
     when: { platform: ["android"] },
     items: [
       { system: "Most older systems", emulator: "RetroArch", when: { systems: RETROARCH_SYSTEMS }, proxy: true },

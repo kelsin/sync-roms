@@ -255,7 +255,7 @@ class Apply(unittest.TestCase):
         failed = self.run_apply()
         self.assertEqual(failed, [])
         self.assertEqual(self.pushed, {})
-        self.assertIn("Flycast is open on the device: its RetroAchievements settings weren't written", self.err.getvalue())
+        self.assertIn("Flycast is open on the device: its settings weren't written", self.err.getvalue())
 
     def test_open_emulator_makes_no_login_request(self):
         self.packages = ["com.flycast.emulator"]
@@ -391,6 +391,33 @@ class Apply(unittest.TestCase):
         with mock.patch.object(adb, "shell", shell):
             self.run_apply()
         self.assertEqual(self.pushed[path], "[achievements]\nEnabled = yes\nHardcoreMode = no\n[saved]\nin_game = 1\n")
+
+    def test_dolphin_controls_pushed_on_retroid_only(self):
+        self.packages = ["org.dolphinemu.dolphinemu"]
+        config = "/storage/emulated/0/Android/data/org.dolphinemu.dolphinemu/files/Config"
+        self.dirs.add(config)
+        self.run_apply()
+        self.assertEqual(self.pushed, {})
+        failed = []
+        em.apply("S", TARGET, False, failed, "retroid-pocket-nova")
+        self.assertEqual(failed, [])
+        self.assertEqual(sorted(self.pushed), [config + "/GCPadNew.ini", config + "/Profiles/Wiimote/Classic Controller.ini",
+                                               config + "/Profiles/Wiimote/Wii Remote + Nunchuk.ini", config + "/WiimoteNew.ini"])
+        self.assertIn(("mkdir", "-p", config + "/Profiles/Wiimote"), self.shells)
+        self.assertTrue(self.pushed[config + "/GCPadNew.ini"].startswith("[GCPad1]\nDevice = Android/1/Retroid Pocket Controller\n"))
+        self.assertIn("Wii Remote 1", self.out.getvalue())
+
+    def test_dolphin_controls_dry_run_pushes_nothing_and_open_dolphin_is_skipped(self):
+        self.packages = ["org.dolphinemu.dolphinemu"]
+        self.dirs.add("/storage/emulated/0/Android/data/org.dolphinemu.dolphinemu/files/Config")
+        em.apply("S", TARGET, True, [], "retroid-pocket-nova")
+        self.assertEqual(self.pushed, {})
+        self.assertIn("GameCube controller 1", self.out.getvalue())
+        self.running, self.assume_yes = True, True
+        with mock.patch.object(ui, "ASSUME_YES", True):
+            em.apply("S", TARGET, False, [], "retroid-pocket-nova")
+        self.assertEqual(self.pushed, {})
+        self.assertIn("Dolphin is open on the device: its settings weren't written", self.err.getvalue())
 
     def test_armsx2_reminder_shows_even_when_its_file_cannot_be_read(self):
         self.packages = ["com.armsx2"]
