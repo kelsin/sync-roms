@@ -76,10 +76,6 @@ class Recommended(unittest.TestCase):
         self.assertEqual(got, base - {"nes"})
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SystemGroups(unittest.TestCase):
     def test_media_portable_and_generation_are_valid(self):
         for s in SYSTEMS:
@@ -99,3 +95,7 @@ class SystemGroups(unittest.TestCase):
                 self.assertEqual(s["media"], "disc", b)
         for b in store.repo_json("ratio-systems")["dual_screen"]:
             self.assertEqual(by[b]["media"], "cartridge", b)
+
+
+if __name__ == "__main__":
+    unittest.main()
