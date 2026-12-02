@@ -1,0 +1,110 @@
+{
+ "Indiana Jones and the Fate of Atlantis (Multi-Platform)": [
+  [
+   "Indiana Jones and the Fate of Atlantis (Amiga)",
+   false,
+   true
+  ],
+  [
+   "Indiana Jones and the Fate of Atlantis (DOS CD)",
+   false,
+   true
+  ],
+  [
+   "Indiana Jones and the Fate of Atlantis (DOS Floppy)",
+   false,
+   true
+  ],
+  [
+   "Indiana Jones and the Fate of Atlantis (FM Towns CD)",
+   false,
+   true
+  ],
+  [
+   "Indiana Jones and the Fate of Atlantis (Mac CD Power PC)",
+   false,
+   true
+  ],
+  [
+   "Indiana Jones and the Fate of Atlantis (Mac CD)",
+   false,
+   true
+  ],
+  [
+   "Indiana Jones and the Fate of Atlantis (Mac Floppy)",
+   false,
+   true
+  ]
+ ],
+ "Beneath a Steel Sky (Multi-Platform)": [
+  [
+   "Beneath a Steel Sky (DOS CD)",
+   false,
+   true
+  ],
+  [
+   "Beneath a Steel Sky (DOS Floppy)",
+   false,
+   true
+  ],
+  [
+   "Beneath a Steel Sky James Woodcock Enhanced Music (DOS CD)",
+   false,
+   true
+  ],
+  [
+   "Beneath a Steel Sky James Woodcock Enhanced Music (DOS Floppy)",
+   false,
+   true
+  ]
+ ],
+ "Operation Stealth (Multi-Platform)": [
+  [
+   "James Bond The Stealth Affair (US Release)",
+   true,
+   false
+  ],
+  [
+   "James Bond The Stealth Affair (US Release)/James Bond Stealth Affair (DOS EGA)",
+   false,
+   true
+  ],
+  [
+   "James Bond The Stealth Affair (US Release)/James Bond Stealth Affair (DOS VGA)",
+   false,
+   true
+  ],
+  [
+   "Operation Stealth (European Release)",
+   true,
+   false
+  ],
+  [
+   "Operation Stealth (European Release)/Operation Stealth (Amiga)",
+   false,
+   true
+  ],
+  [
+   "Operation Stealth (European Release)/Operation Stealth (Atari ST)",
+   false,
+   true
+  ],
+  [
+   "Operation Stealth (European Release)/Operation Stealth (DOS EGA)",
+   false,
+   true
+  ],
+  [
+   "Operation Stealth (European Release)/Operation Stealth (DOS VGA)",
+   false,
+   true
+  ]
+ ],
+ ".i.f (Macintosh)": [
+  [
+   ".i.f (Macintosh)",
+   false,
+   true
+  ]
+ ]
+}
