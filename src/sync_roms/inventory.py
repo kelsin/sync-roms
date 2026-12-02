@@ -368,6 +368,27 @@ def removed(keys, before=()):
     _patch(change, keys, before)
 
 
+def relist(prefix):
+    """List prefix (a folder, ending in /) in storage itself and make the cache's keys under it match (no-op without a
+    cache): another machine's writes there show up, files it deleted go."""
+    if current() is None:
+        return
+    s3.check_root()  # an unmounted share, not an empty folder
+    listing = _unignored(s3.list_sizes(prefix))
+
+    def change(tree):
+        old = tree.under(prefix)
+        for k in old:
+            tree.files.pop(k, None)
+            tree.etags.pop(k, None)
+        tree.files.update(listing)
+        return ()
+    with _lock:
+        tree = current()
+        keys = sorted(set(listing) | set(tree.under(prefix)))
+    _patch(change, keys)
+
+
 def moved(old, new, before=()):
     """A file was moved in storage (its ETag is dropped: a copy can change it)."""
     def change(tree):

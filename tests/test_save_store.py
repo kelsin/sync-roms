@@ -1,0 +1,164 @@
+import contextlib
+import datetime
+import io
+import json
+import os
+import sys
+import unittest
+from argparse import Namespace
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import helpers  # noqa: E402
+from sync_roms import inventory, runtime, s3, save_store  # noqa: E402
+
+GCI = "GC/USA/Card A/8P-GFZE-f_zero.dat.gci"
+T1 = datetime.datetime(2026, 12, 1, 15, 18)
+T2 = datetime.datetime(2026, 12, 2, 9, 0, 5)
+
+
+def quiet(fn, *args, **kw):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return fn(*args, **kw)
+
+
+class SaveStoreTest(helpers.StorageDir):
+    def setUp(self):
+        super().setUp()
+        inventory.reset()
+        self.addCleanup(inventory.reset)
+
+    def entry(self, rel=GCI, data=b"save", name="a.bin", **extra):
+        path = os.path.join(self.tmp.name, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        return {"path": path, "emulator": "dolphin", "rel": rel, "kind": "save", **extra}
+
+    def write(self, card="POCKETNOVA", now=T1, entries=None, game="F-Zero GX (USA)"):
+        return quiet(save_store.write, "kelsin", "gc", game, card, "esde", entries or [self.entry()], now)
+
+    def keys(self, prefix=""):
+        return sorted(os.path.relpath(os.path.join(d, n), self.root).replace(os.sep, "/")
+                      for d, _, ns in os.walk(os.path.join(self.root, prefix)) for n in ns)
+
+    def test_write_layout(self):
+        key = self.write()
+        base = "saves/kelsin/gc/F-Zero GX (USA)/POCKETNOVA/"
+        self.assertEqual(key, base)
+        self.assertEqual(self.keys(), [base + "20261201-151800/dolphin/" + GCI, base + "stash.json"])
+        data = self.read_json(base + "stash.json")
+        self.assertEqual(data["stamp"], "20261201-151800")
+        self.assertEqual(data["files"], [{"emulator": "dolphin", "rel": GCI, "kind": "save"}])
+
+    def test_extra_keys_are_kept(self):
+        self.write(entries=[self.entry(core="x", pickles_rel="GBA", ids=["a", "b"])])
+        f = save_store.stashes("kelsin")[0]["files"][0]
+        self.assertEqual((f["core"], f["pickles_rel"], f["ids"]), ("x", "GBA", ["a", "b"]))
+
+    def test_restash_replaces_only_own_card(self):
+        self.write("RGCUBE")
+        self.write()
+        self.write(now=T2)
+        folders = {k.split("/")[5] for k in self.keys() if "/POCKETNOVA/" in k}
+        self.assertEqual(folders, {"20261202-090005", "stash.json"})
+        self.assertIn("saves/kelsin/gc/F-Zero GX (USA)/RGCUBE/20261201-151800/dolphin/" + GCI, self.keys())
+
+    def test_failed_upload_keeps_old_stash(self):
+        self.write(entries=[self.entry(data=b"old")])
+        real = s3.put_file
+        calls = []
+
+        def flaky(key, path):
+            calls.append(key)
+            if len(calls) == 2:
+                raise OSError("boom")
+            return real(key, path)
+        entries = [self.entry(data=b"n1", name="n1"), self.entry(rel="b", data=b"n2", name="n2")]
+        with mock.patch.object(s3, "put_file", flaky), self.assertRaises(OSError):
+            self.write(now=T2, entries=entries)
+        (stash,) = save_store.stashes("kelsin")
+        self.assertEqual(stash["stamp"], "20261201-151800")
+        with open(os.path.join(save_store.fetch(stash), "dolphin", *GCI.split("/")), "rb") as f:
+            self.assertEqual(f.read(), b"old")
+        self.assertFalse([k for k in self.keys() if "20261202" in k])
+
+    def test_stash_json_written_last(self):
+        order = []
+        rf, rt = s3.put_file, s3.put_text
+        with mock.patch.object(s3, "put_file", lambda k, p: (order.append(k), rf(k, p))[1]), \
+                mock.patch.object(s3, "put_text", lambda k, t: (order.append(k), rt(k, t))[1]):
+            self.write(entries=[self.entry(), self.entry(rel="x/y", name="b")])
+        self.assertEqual(len(order), 3)
+        self.assertTrue(order[-1].endswith("/stash.json"))
+
+    def test_safe_name(self):
+        self.assertEqual(save_store.safe_name("Who? What: A/B"), "Who_ What_ A_B")
+        self.assertEqual(save_store.safe_name("x. ."), "x")
+        self.assertEqual(save_store.safe_name("..."), "_")
+        self.write(game="Who? What: A/B")
+        (stash,) = save_store.stashes("kelsin")
+        self.assertEqual(stash["game"], "Who? What: A/B")
+        self.assertEqual(stash["key"], "saves/kelsin/gc/Who_ What_ A_B/POCKETNOVA/")
+
+    def test_stashes_lists_other_machines(self):
+        self.write()
+        quiet(inventory.update, True)
+        self.put("saves/kelsin/gc/Other/RGCUBE/stash.json", json.dumps(
+            {"system": "gc", "game": "Other", "card": "RGCUBE", "stamp": "s", "files": [
+                {"emulator": "dolphin", "rel": "r", "kind": "save"}]}).encode())
+        self.put("saves/kelsin/gc/Other/RGCUBE/s/dolphin/r")
+        self.assertEqual([s["card"] for s in save_store.stashes("kelsin")], ["POCKETNOVA", "RGCUBE"])
+
+    def test_unmounted_storage_fails(self):
+        with mock.patch.object(runtime, "ROOT", os.path.join(self.tmp.name, "gone")), \
+                self.assertRaises(FileNotFoundError):
+            save_store.stashes("kelsin")
+
+    def test_invalid_stash_json_skipped(self):
+        self.put("saves/kelsin/gc/A/B/stash.json", b"{nope")
+        self.put("saves/kelsin/gc/C/D/stash.json", b'{"system": "gc"}')
+        self.put("saves/kelsin/gc/E/F/stash.json", json.dumps(
+            {"system": "gc", "game": "E", "card": "F", "stamp": "s", "files": [
+                {"emulator": "dolphin", "rel": "missing", "kind": "save"}]}).encode())
+        self.assertEqual(save_store.stashes("kelsin"), [])
+
+    def test_move_refuses_emulator_stash(self):
+        self.write()
+        (stash,) = save_store.stashes("kelsin")
+        with self.assertRaises(ValueError):
+            save_store.move(stash, "ngc")
+
+    def test_move_retroarch_stash(self):
+        quiet(save_store.write, "kelsin", "gba", "G", "C", "esde",
+              [self.entry(rel="G.srm") | {"emulator": "retroarch"}], T1)
+        (stash,) = save_store.stashes("kelsin")
+        new = quiet(save_store.move, stash, "gb")
+        self.assertEqual(new, "saves/kelsin/gb/G/C/")
+        self.assertEqual(self.keys(), [new + "20261201-151800/retroarch/G.srm", new + "stash.json"])
+        self.assertEqual(save_store.stashes("kelsin")[0]["system"], "gb")
+
+    def test_delete_removes_card_folder(self):
+        self.write("RGCUBE")
+        self.write()
+        stash = next(s for s in save_store.stashes("kelsin") if s["card"] == "POCKETNOVA")
+        quiet(save_store.delete, stash)
+        self.assertTrue(self.keys() and all("/RGCUBE/" in k for k in self.keys()))
+
+    def test_fetch_redownloads_changed_files(self):
+        self.write()
+        (stash,) = save_store.stashes("kelsin")
+        path = os.path.join(save_store.fetch(stash), "dolphin", *GCI.split("/"))
+        self.put(f"{stash['key']}{stash['stamp']}/dolphin/{GCI}", b"changed!")
+        save_store.fetch(stash)
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), b"changed!")
+
+    def test_user_invalid_exits_2(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as c:
+            save_store.user(Namespace(user="Bad Name"))
+        self.assertEqual(c.exception.code, 2)
+        self.assertEqual(save_store.user(Namespace(user="kel")), "kel")
+
+
+if __name__ == "__main__":
+    unittest.main()

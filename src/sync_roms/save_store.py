@@ -1,0 +1,170 @@
+"""Emulator save stashes in storage: `saves/<user>/<system>/<game>/<card>/`, holding `stash.json` and one `<stamp>/` folder
+of the stashed files (`<emulator>/<rel>`). A card's new stash replaces only its own: the files go up first and
+`stash.json`, which names them, last, so a failed upload leaves the old stash whole."""
+import contextlib
+import getpass
+import json
+import os
+import re
+import shutil
+
+from . import inventory, pages_site, s3, store, ui
+
+ROOT = "saves"
+RULE = "use lowercase letters, digits, '-' and '_', starting with a letter or digit, at most 39 (pick one with --user NAME)"
+Entry = dict  # path (local file), emulator, rel (path under <emulator>/), kind; optional core, pickles_rel, ids
+EXTRA = ("core", "pickles_rel", "ids")  # Entry keys kept in stash.json when present
+
+
+def user(args):
+    """The user name saves are kept under: --user, else the login name."""
+    try:
+        name = args.user or getpass.getuser()
+    except (OSError, KeyError, ImportError):  # what getpass.getuser raises without a login name, by Python version
+        ui.fail(f"Couldn't find your login name to use as the user name for saves: {RULE}", 2)
+    if not pages_site.valid_user(name):
+        ui.fail(f"{name!r} can't be a user name for saves: {RULE}", 2)
+    return name
+
+
+def safe_name(text):
+    """text as a folder name in storage: characters a share can't hold become _, trailing dots and spaces go."""
+    return re.sub(r'[/\\:*?"<>|\x00-\x1f]', "_", text).rstrip(". ") or "_"
+
+
+def card_dir(user, system, game, card):
+    return f"{ROOT}/{user}/{system}/{safe_name(game)}/{safe_name(card)}/"
+
+
+def _text(meta):
+    return json.dumps(meta, indent=2, ensure_ascii=False) + "\n"
+
+
+def write(user, system, game, card, layout, entries, now, dry_run=False):
+    """Stash entries as the card's stash of the game, replacing the card's earlier one. Returns the card folder key."""
+    folder = card_dir(user, system, game, card)
+    if dry_run:
+        return folder
+    stamp = now.strftime("%Y%m%d-%H%M%S")
+    s3.check_root()
+    inventory.relist(folder)
+    old = set(inventory.files(folder, sizes=False))
+    files, uploads = [], []
+    for e in entries:
+        files.append({**{k: e[k] for k in ("emulator", "rel", "kind")}, **{k: e[k] for k in EXTRA if k in e}})
+        uploads.append((f"{folder}{stamp}/{e['emulator']}/{e['rel']}", e["path"]))
+    meta = {"system": system, "game": game, "card": card, "layout": layout, "stashed": now.isoformat(timespec="seconds"),
+            "stamp": stamp, "files": files}
+    done = []
+    try:
+        for key, path in uploads:
+            s3.put_file(key, path)
+            done.append(key)
+        s3.put_text(folder + "stash.json", _text(meta))
+    except BaseException:
+        with contextlib.suppress(*s3.ERRORS):
+            s3.delete_keys([k for k in done if k not in old])  # the new stamp's partial files; the old stash is whole
+        raise
+    stale = sorted(old - {k for k, _ in uploads} - {folder + "stash.json"})
+    if stale:
+        s3.delete_keys(stale)
+    return folder
+
+
+def _valid(data):
+    """Whether data is a stash.json of a stash whose listed files are all there."""
+    if not isinstance(data, dict) or not all(isinstance(data.get(k), str) for k in ("system", "game", "card", "stamp")):
+        return False
+    files = data.get("files")
+    return isinstance(files, list) and all(isinstance(f, dict) and isinstance(f.get("emulator"), str)
+                                           and isinstance(f.get("rel"), str) for f in files)
+
+
+def stashes(user):
+    """Every stash of the user in storage, as its stash.json plus "key" (the card folder), sorted by game, system, card."""
+    prefix = f"{ROOT}/{user}/"
+    s3.check_root()
+    inventory.relist(prefix)
+    listing = inventory.files(prefix, sizes=False)
+    out = []
+    for key in sorted(listing):
+        parts = key.split("/")
+        if len(parts) != 6 or parts[-1] != "stash.json":
+            continue
+        folder = key[:-len("stash.json")]
+        try:
+            data = json.loads(s3.get_bytes(key, storage=True).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if _valid(data) and all(f"{folder}{data['stamp']}/{f['emulator']}/{f['rel']}" in listing
+                                         for f in data["files"]):
+            out.append({**data, "key": folder})
+    return sorted(out, key=lambda d: (store.sort_key(d["game"]), d["system"], d["card"]))
+
+
+def file_key(stash, f):
+    return f"{stash['key']}{stash['stamp']}/{f['emulator']}/{f['rel']}"
+
+
+def _tags_path():
+    return os.path.join(store.cache_dir(), ROOT, ".tags.json")
+
+
+def fetch(stash):
+    """The stash's files in a local folder (`cache/saves/<card folder key>/<stamp>/`), downloading those missing or whose
+    storage tag changed. Returns the folder."""
+    base = os.path.join(store.cache_dir(), ROOT)
+    folder = os.path.join(base, *stash["key"].rstrip("/").split("/")[1:], stash["stamp"])
+    try:
+        with open(_tags_path(), encoding="utf-8") as f:
+            tags = json.load(f)
+    except (OSError, ValueError):
+        tags = {}
+    changed = False
+    for f in stash["files"]:
+        key = file_key(stash, f)
+        path = os.path.join(folder, f["emulator"], *f["rel"].split("/"))
+        tag = inventory.tag(key)
+        if not os.path.isfile(path) or tags.get(key) != tag:
+            s3.download((key, path, 0), storage=True)
+            tags[key] = tag
+            changed = True
+    if changed:
+        store.write_json(_tags_path(), tags)
+    return folder
+
+
+def delete(stash, dry_run=False):
+    """Delete the stash's card folder from storage."""
+    if dry_run:
+        return
+    inventory.relist(stash["key"])
+    errors = s3.delete_keys(sorted(inventory.files(stash["key"], sizes=False)))
+    if errors:
+        raise OSError(f"couldn't delete {len(errors)} file(s): {errors[0].get('Message')}")
+
+
+def move(stash, system, dry_run=False):
+    """Move the stash to another system's folder; only RetroArch stashes (the system is part of their layout)."""
+    if any(f["emulator"] != "retroarch" for f in stash["files"]):
+        raise ValueError("only RetroArch stashes can move to another system")
+    user, _, rest = stash["key"][len(ROOT) + 1:].partition("/")
+    new = f"{ROOT}/{user}/{system}/{rest.partition('/')[2]}"
+    if dry_run:
+        return new
+    inventory.relist(stash["key"])
+    old = sorted(inventory.files(stash["key"], sizes=False))
+    tmp = os.path.join(store.cache_dir(), ROOT, ".move")
+    meta = {k: v for k, v in stash.items() if k != "key"}
+    meta["system"] = system
+    try:
+        for key in old:
+            if not key.endswith("/stash.json"):
+                path = os.path.join(tmp, *key.split("/"))
+                s3.download((key, path, 0), storage=True)
+                s3.put_file(new + key[len(stash["key"]):], path)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    s3.put_text(new + "stash.json", _text(meta))
+    s3.delete_keys(old)
+    return new
