@@ -380,6 +380,7 @@ class ExitCodeTest(Isolated):
         with mock.patch.object(store, "load_manifest", side_effect=err):
             self.assertEqual(self.code_of(scrape_files.clean_scrapes, mock.Mock(dry_run=True)), 3)
 
+    @unittest.skipIf(sys.platform == "win32", "chd conversion is tooling that Windows users don't need")
     def test_missing_tool_is_a_setup_problem(self):
         with tempfile.TemporaryDirectory() as tmp:
             os.makedirs(os.path.join(tmp, "psx"))

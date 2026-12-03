@@ -9,6 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402
 
 
+@unittest.skipIf(sys.platform == "win32", "Windows resolves every path whole (no lookup cache), and its symlinks need "
+                 "privileges and rename differently")
 class HookCacheTests(unittest.TestCase):
     """The audit hook caches directory lookups; the guard must still refuse the real folders."""
 

@@ -468,5 +468,10 @@ class Commands(unittest.TestCase):
         self.assertEqual(cli.SUBCOMMANDS["site"][0], "page|publish|prune-art|share|unshare|update")
 
 
+def load_tests(loader, tests, pattern):
+    """Sharing the collections page over Tailscale is tooling that Windows users don't need."""
+    return unittest.TestSuite() if sys.platform == "win32" else tests
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,7 @@ Full Path` header, a dashed rule, and one line per detected game: `<engine>:<gam
 columns separated by runs of spaces. One game folder can list several lines (kq6: DOS and Windows files).
 """
 import os
+import sys
 import stat
 import tempfile
 import unittest
@@ -99,6 +100,11 @@ class Binary(unittest.TestCase):
             self.assertIsNone(scummvm_detect.binary())
         with mock.patch("shutil.which", return_value=None), mock.patch("os.path.exists", return_value=True):
             self.assertEqual(scummvm_detect.binary(), scummvm_detect.APP)
+
+
+def load_tests(loader, tests, pattern):
+    """Detecting ScummVM games (for exo import) is tooling that Windows users don't need."""
+    return unittest.TestSuite() if sys.platform == "win32" else tests
 
 
 if __name__ == "__main__":

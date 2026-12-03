@@ -286,5 +286,10 @@ class Apply(helpers.DataDir):
         self.assertEqual(read(opt), 'dosbox_pure_conf = "inside"\n')
 
 
+def load_tests(loader, tests, pattern):
+    """SteamOS settings run on the Steam Deck or Steam Machine itself (Linux), never on Windows."""
+    return unittest.TestSuite() if sys.platform == "win32" else tests
+
+
 if __name__ == "__main__":
     unittest.main()

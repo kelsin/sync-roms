@@ -171,5 +171,10 @@ class ImportTest(helpers.StorageDir):
         self.assertEqual(snapshot(self.pack_dir), before)
 
 
+def load_tests(loader, tests, pattern):
+    """Importing eXo packs is tooling that Windows users don't need."""
+    return unittest.TestSuite() if sys.platform == "win32" else tests
+
+
 if __name__ == "__main__":
     unittest.main()
