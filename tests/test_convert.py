@@ -661,8 +661,8 @@ class ConvertCommandTest(unittest.TestCase):
                     mock.patch("sync_roms.store.sys.platform", "darwin"):  # the /Volumes lookup is macOS's
                 command(args)
             self.assertEqual(caught.exception.code, 2)
-            self.assertIn("No folder /Volumes/NOSUCHCARD7: give the card's mounted folder, e.g. `/Volumes/NOSUCHCARD7`",
-                          self.err.getvalue())
+            folder = os.path.join("/Volumes", "NOSUCHCARD7")
+            self.assertIn(f"No folder {folder}: give the card's mounted folder, e.g. `{folder}`", self.err.getvalue())
 
     def test_conflicts_reported_and_layout_still_saved(self):
         touch(os.path.join(self.base, "Roms", "Game Boy Advance (GBA)", "Game.zip"), b"other")
