@@ -57,10 +57,10 @@ class GapsTest(helpers.StorageDir):
     def test_storage_error_exits_3(self):
         real = inventory.files
 
-        def files(prefix, sizes=True):
+        def files(prefix, sizes=True, **kwargs):
             if prefix == "dos/":
                 raise OSError("down")
-            return real(prefix, sizes)
+            return real(prefix, sizes, **kwargs)
         with mock.patch.object(inventory, "files", side_effect=files):
             with self.assertRaises(SystemExit) as cm:
                 self.run_gaps()

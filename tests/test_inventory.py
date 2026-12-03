@@ -807,6 +807,9 @@ class IgnoredTest(helpers.StorageFolder):
     def test_files_drops_ignored(self):
         self.each(lambda: self.assertEqual(inventory.files("gba/"), {"gba/a.zip": 1}))
 
+    def test_files_keeps_ignored_when_asked(self):
+        self.each(lambda: self.assertEqual(inventory.files("gba/", ignored=True), {"gba/a.zip": 1, "gba/b.zip": 2}))
+
     def test_cached_drops_ignored(self):
         self.build()
         self.assertEqual(inventory.cached("gba/"), {"gba/a.zip": 1})

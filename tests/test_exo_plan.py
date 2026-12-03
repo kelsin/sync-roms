@@ -71,6 +71,27 @@ class PlanTests(unittest.TestCase):
         m = exo_plan.manifest_after(t, {"windows9x/Same.zip": 20}, None, set())
         self.assertEqual(m["games"], {})
 
+    def test_case_only_rename_is_the_same_file(self):
+        t = exo_torrent.parse(torrent("eXoWin3x", [("eXo/eXoWin3x/Foo (1990).zip", 10)]), "eXoWin3x")
+        man = {"files": {}, "games": {"eXo/eXoWin3x/foo (1990).zip": 3}}
+        p = exo_plan.plan(t, {"windows3x/foo (1990).zip": 3}, man, set(), set())
+        self.assertEqual((p.deletions, p.renames), ([], []))
+        self.assertEqual([g[3] for g in p.games], ["windows3x/Foo (1990).zip"])
+        self.assertEqual(p.changed, {"windows3x/Foo (1990).zip"})
+        listing = {"windows3x/foo (1990).zip": 10}  # after the upload, storage keeps its own spelling
+        self.assertEqual((exo_plan.plan(t, listing, man, set(), set()).games), [])
+        self.assertEqual(exo_plan.manifest_after(t, listing, man, set()),
+                         {"files": {}, "games": {"eXo/eXoWin3x/Foo (1990).zip": 10}})
+
+    def test_ignored_game_recorded_and_deleted_when_dropped(self):
+        t = dos()
+        listing = {"dos/Ign (1990).zip": 12, "dos/Gone (1990).zip": 1}
+        man = {"files": {}, "games": {"eXo/eXoDOS/Gone (1990).zip": 1}}
+        p = exo_plan.plan(t, listing, man, set(), {"dos/Ign (1990).zip", "dos/Gone (1990).zip"})
+        self.assertNotIn("dos/Ign (1990).zip", [g[3] for g in p.games])
+        self.assertEqual(p.deletions, ["dos/Gone (1990).zip"])
+        self.assertIn("eXo/eXoDOS/Ign (1990).zip", exo_plan.manifest_after(t, listing, man, set())["games"])
+
     def test_manifest_after_adopts_and_keeps(self):
         t = dos()
         listing = {"dos/Foo (1990).zip": 10, "dos/Bar (1990).zip": 99}

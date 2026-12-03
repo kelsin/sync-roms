@@ -44,12 +44,21 @@ def collisions(torrent):
     first, out = {}, []
     for _, rel, _ in torrent.files:
         if exo_torrent.game_zip(torrent.pack, rel):
-            key = exo_torrent.storage_key(torrent, rel)
+            key = exo_torrent.storage_key(torrent, rel).casefold()  # one file on a case-insensitive share
             if key in first:
                 out.append((first[key], rel))
             else:
                 first[key] = rel
     return out
+
+
+def held(listing):
+    """size(key) of the listing's file at key, or at the same key in another case (one file on a case-insensitive
+    share, as upload matches a ROM to storage's spelling); None when it holds neither."""
+    folded = {}
+    for k, v in listing.items():
+        folded.setdefault(k.casefold(), v)
+    return lambda key: listing[key] if key in listing else folded.get(key.casefold())
 
 
 def _shadowed(torrent):
@@ -59,6 +68,7 @@ def _shadowed(torrent):
 def plan(torrent, listing, manifest, others, ignored):
     games, files, changed = [], [], set()
     shadowed = _shadowed(torrent)
+    size_of = held(listing)
     for index, rel, size in torrent.files:
         key = exo_torrent.storage_key(torrent, rel)
         if key is None or rel in shadowed:
@@ -66,26 +76,29 @@ def plan(torrent, listing, manifest, others, ignored):
         is_game = exo_torrent.game_zip(torrent.pack, rel)
         if is_game and key in ignored:
             continue
-        if listing.get(key) == size:
+        stored = size_of(key)
+        if stored == size:
             continue
-        if key in listing:
+        if stored is not None:
             changed.add(key)
         (games if is_game else files).append((index, rel, size, key))
     in_torrent = {rel for _, rel, _ in torrent.files}
-    mapped = {exo_torrent.storage_key(torrent, rel) for rel in in_torrent}
+    mapped = {k.casefold() for rel in in_torrent if (k := exo_torrent.storage_key(torrent, rel))}
+    others = {k.casefold() for k in others}
     deletions = []
     for section, is_game in (("games", True), ("files", False)):
         for rel in (manifest or {}).get(section, {}):
             if rel in in_torrent:
                 continue
             key = _key(torrent, rel, is_game)
-            if key in listing and key not in others and key not in mapped and key not in deletions:
+            folded = key.casefold()  # a key the torrent still maps in another case is the same file, never deleted
+            if key in listing and folded not in others and folded not in mapped and key not in deletions:
                 deletions.append(key)
     renames = []
     bucket = exo_torrent.GAME_BUCKETS.get(torrent.pack)
     if bucket:
         gone = [k for k in deletions if k.startswith(bucket + "/")]
-        renames = match_renames(gone, [g[3] for g in games if g[3] not in listing])
+        renames = match_renames(gone, [g[3] for g in games if size_of(g[3]) is None])
     return Plan(games, files, changed, deletions, renames, manifest or {"files": {}, "games": {}})
 
 
@@ -94,18 +107,19 @@ def manifest_after(torrent, listing, old, deleted):
     in_torrent = set()
     mapped = set()
     shadowed = _shadowed(torrent)
+    size_of = held(listing)
     for _, rel, size in torrent.files:
         key = exo_torrent.storage_key(torrent, rel)
         if key is None:
             continue
         in_torrent.add(rel)
-        mapped.add(key)
-        if rel not in shadowed and listing.get(key) == size:
+        mapped.add(key.casefold())
+        if rel not in shadowed and size_of(key) == size:
             out["games" if exo_torrent.game_zip(torrent.pack, rel) else "files"][rel] = size
     for section in out:
         for rel, size in (old or {}).get(section, {}).items():
             key = _key(torrent, rel, section == "games")
-            if rel not in in_torrent and key not in mapped and key not in deleted:
+            if rel not in in_torrent and key.casefold() not in mapped and key not in deleted:
                 out[section][rel] = size
     return {s: dict(sorted(v.items())) for s, v in out.items()}
 
@@ -125,15 +139,22 @@ def _manifest(torrent):
     return data
 
 
+def storage(torrent):
+    """{key: size} of storage's game folder and archive folder for the torrent, ignored ROMs included: the torrent
+    owns those files too (an ignored game is never a gap, but it is recorded, and deleted when the torrent drops it)."""
+    listing = {}
+    bucket = exo_torrent.GAME_BUCKETS.get(torrent.pack)
+    if bucket:
+        listing.update(inventory.files(bucket + "/", ignored=True))
+    listing.update(inventory.files(exo_torrent.archive_prefix(torrent), ignored=True))
+    return listing
+
+
 def load_state(torrent):
     """(listing, manifest, others): {key: size} of storage's bucket and archive folder for the torrent, its stored
     manifest (None when missing or invalid) and the storage keys of every other stored torrent's manifest entries."""
     s3.check_root()
-    listing = {}
-    bucket = exo_torrent.GAME_BUCKETS.get(torrent.pack)
-    if bucket:
-        listing.update(inventory.files(bucket + "/"))
-    listing.update(inventory.files(exo_torrent.archive_prefix(torrent)))
+    listing = storage(torrent)
     others = set()
     for stem in exo_torrent.stored():
         if stem == torrent.stem:

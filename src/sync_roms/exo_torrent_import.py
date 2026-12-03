@@ -35,16 +35,6 @@ def _needs_metadata(torrent):
     return torrent.pack == "eXoScummVM" or bool(kind and kind.conf_prefix)
 
 
-def _listing(torrent):
-    """{key: size} of storage's game folder and archive folder for the torrent, as `exo_plan.load_state` lists them."""
-    listing = {}
-    bucket = exo_torrent.GAME_BUCKETS.get(torrent.pack)
-    if bucket:
-        listing.update(inventory.files(bucket + "/"))
-    listing.update(inventory.files(exo_torrent.archive_prefix(torrent)))
-    return listing
-
-
 def _lenient(text):
     try:
         data = json.loads(text)
@@ -61,7 +51,7 @@ def _save_manifest(torrent, old, deleted=frozenset()):
     """Write os/exo/<stem>/manifest.json from a fresh listing; False (after a warning) when storage refused."""
     key = exo_torrent.archive_prefix(torrent) + "manifest.json"
     try:
-        new = exo_plan.manifest_after(torrent, _listing(torrent), old, deleted)
+        new = exo_plan.manifest_after(torrent, exo_plan.storage(torrent), old, deleted)
         shared.update(key, _lenient, {}, lambda _: new, _dump)
     except s3.ERRORS as e:
         ui.warn(f"Couldn't write {key}: {e}")
@@ -115,14 +105,13 @@ def _confirm_renames(renames):
     return [r for r, on in zip(renames, states) if on]
 
 
-def _conf_names(torrent, p):
+def _conf_names(torrent, p, ignored):
     """The zip names whose configs are converted: the games downloaded, or every game when the metadata zip is."""
     kind = exo_import.PACKS.get(torrent.pack)
     if not kind or not kind.conf_prefix:
         return []
     if not any(f[1] == kind.metadata for f in p.files):
         return [g[1].rsplit("/", 1)[-1] for g in p.games]
-    ignored = ignore.keys()
     return [rel.rsplit("/", 1)[-1] for _, rel, _ in torrent.files
             if exo_torrent.game_zip(torrent.pack, rel) and exo_torrent.storage_key(torrent, rel) not in ignored]
 
@@ -159,18 +148,19 @@ def run(torrent, *, dry_run=False, offer_tags=True):
 
 def _run(torrent, dry_run, offer_tags):
     listing, manifest, others = exo_plan.load_state(torrent)
-    p = exo_plan.plan(torrent, listing, manifest, others, ignore.keys())
+    ignored = ignore.keys()
+    p = exo_plan.plan(torrent, listing, manifest, others, ignored)
     renames = p.renames
     if renames and not dry_run:
         renames = _confirm_renames(renames)
         if renames is None:
             print(ui.yellow("👋 Cancelled."))
             return 0
-        carried = [new.rsplit("/", 1)[-1] for old, new in renames if ignore.is_ignored(old)]
-        if carried:  # the new zip of an ignored game stays ignored, so it isn't downloaded
-            ignore.add({_bucket(torrent): carried})
-            p = exo_plan.plan(torrent, listing, manifest, others, ignore.keys())
-    conf_names = _conf_names(torrent, p)
+    carried = {new for old, new in renames if old in ignored}
+    if carried:  # the new zip of an ignored game is ignored too (exo_refs.carry writes that), so it isn't downloaded
+        ignored = ignored | carried
+        p = exo_plan.plan(torrent, listing, manifest, others, ignored)
+    conf_names = _conf_names(torrent, p, ignored)
     _report(torrent, p, renames, conf_names, exo_plan.collisions(torrent))
     if dry_run:
         print(ui.yellow("\n🧪 Dry run — nothing downloaded or written"))
@@ -301,12 +291,19 @@ def _finish(torrent, p, renames):
     """Carry the confirmed renames, delete what the torrent dropped and drop the dropped games' references; failures."""
     bucket = _bucket(torrent)
     name = lambda k: k.rsplit("/", 1)[-1]  # noqa: E731
+    size_of = exo_plan.held(exo_plan.storage(torrent))
+    planned = {g[3] for g in p.games}
+    lost = [r for r in renames if r[1] in planned and size_of(r[1]) is None]  # e.g. an eXoScummVM zip that can't be read
+    for old, new in lost:
+        ui.warn(f"{name(new)} wasn't uploaded: {old} is kept, and its tags, collections and scrapes stay on it")
+    renames = [r for r in renames if r not in lost]
+    deletions = [k for k in p.deletions if k not in {old for old, _ in lost}]
     if renames:
         exo_refs.carry(bucket, [(name(old), name(new)) for old, new in renames])
-    if not p.deletions:
+    if not deletions:
         return 0
-    games = [k for k in p.deletions if bucket and k.startswith(bucket + "/")]
-    keys = list(p.deletions)
+    games = [k for k in deletions if bucket and k.startswith(bucket + "/")]
+    keys = list(deletions)
     kind = exo_import.PACKS.get(torrent.pack)
     if kind and kind.conf_prefix and games:
         held = inventory.files(kind.conf_prefix)

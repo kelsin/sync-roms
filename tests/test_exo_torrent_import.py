@@ -200,6 +200,69 @@ class TorrentImportTest(helpers.StorageDir):
         tags.reset()
         self.assertIn("windows3x/Gone (1990).zip", tags.load()["games"])
 
+    def test_case_only_rename_keeps_the_game(self):
+        self.put("windows3x/foo (1990).zip", b"old")
+        self.put("os/exo/eXoWin3x/manifest.json", json.dumps({"files": {}, "games": {"eXo/eXoWin3x/foo (1990).zip": 3}}).encode())
+        self.pack("eXoWin3x", {"eXo/eXoWin3x/Foo (1990).zip": zip_bytes({"foo/FOO.EXE": b"F" * 40}),
+                               "Content/!Win3Xmetadata.zip": win3x_metadata(("foo", "Foo (1990)"))})
+        code, out, err = self.run_import()
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("Deleting", out)
+        held = os.listdir(os.path.join(self.root, "windows3x"))
+        self.assertEqual(len(held), 1)
+        self.assertEqual(held[0].casefold(), "foo (1990).zip")
+        self.assertEqual(self.stored("windows3x/" + held[0]), self.files["eXo/eXoWin3x/Foo (1990).zip"])
+        self.assertEqual(self.manifest()["games"], {"eXo/eXoWin3x/Foo (1990).zip": len(self.files["eXo/eXoWin3x/Foo (1990).zip"])})
+        with mock.patch.object(exo_download, "fetch", side_effect=AssertionError("downloaded")):
+            code, out, _ = self.run_import()
+        self.assertEqual(code, 0)
+        self.assertIn("Nothing to do ✨", out)
+
+    def test_ignored_game_renamed_stays_ignored_and_the_old_file_goes(self):
+        self.put("windows3x/Old (1990).zip", b"old")
+        self.put("ignored.json", json.dumps({"windows3x": ["Old (1990).zip"]}).encode())
+        self.put("os/exo/eXoWin3x/manifest.json", json.dumps({"files": {}, "games": {"eXo/eXoWin3x/Old (1990).zip": 3}}).encode())
+        self.pack("eXoWin3x", {"eXo/eXoWin3x/Old (1991).zip": zip_bytes({"old/OLD.EXE": b"O" * 40}),
+                               "Content/!Win3Xmetadata.zip": win3x_metadata(("old", "Old (1991)"))})
+        fetched = []
+        real = exo_download.fetch
+        with mock.patch.object(exo_download, "fetch", side_effect=lambda *a: fetched.extend(f[1] for f in a[1]) or real(*a)):
+            code, out, err = self.run_import()
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(fetched, ["Content/!Win3Xmetadata.zip"])  # the renamed zip is ignored: not downloaded
+        self.assertEqual(os.listdir(os.path.join(self.root, "windows3x")), [])  # the old file is deleted
+        self.assertFalse(os.path.exists(os.path.join(self.root, dosbox_conf.conf_key("windows3x/Old (1991).zip"))))
+        self.assertEqual(self.read_json("ignored.json"), {"windows3x": ["Old (1991).zip"]})
+        self.assertEqual(self.manifest()["games"], {})
+        self.assertEqual(self.run_import()[0], 0)
+
+    def test_ignored_game_in_the_torrent_stays_in_the_manifest(self):
+        self.win3x(**{"eXo/eXoWin3x/Ign (1990).zip": b"ignored zip"})
+        self.put("windows3x/Ign (1990).zip", b"ignored zip")
+        self.put("ignored.json", json.dumps({"windows3x": ["Ign (1990).zip"]}).encode())
+        code, out, err = self.run_import()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("eXo/eXoWin3x/Ign (1990).zip", self.manifest()["games"])
+        self.assertFalse(os.path.exists(os.path.join(self.root, dosbox_conf.conf_key("windows3x/Ign (1990).zip"))))
+
+    def test_scummvm_rename_to_a_bad_zip_keeps_the_old_game(self):
+        for name in ("Foo (1990).zip", "Gone (1990).zip"):
+            self.put(f"scummvm/{name}", b"old")
+        self.put("os/exo/eXoScummVM/manifest.json", json.dumps({"files": {}, "games": {
+            "eXo/eXoScummVM/Foo (1990).zip": 3, "eXo/eXoScummVM/Gone (1990).zip": 3}}).encode())
+        helpers.storage_tags(self, {"tags": {"a": {"name": "A", "emoji": "🅰️"}},
+                                    "games": {"scummvm/Foo (1990).zip": {"tags": ["a"]}}, "declined": {}}, self.root)
+        self.pack("eXoScummVM", {"eXo/util/utilSVM.zip": zip_bytes({"scummvm.txt": ""}),
+                                 "eXo/eXoScummVM/Foo (1991).zip": b"not a zip"}, stem="eXoScummVM")
+        self.enterContext(mock.patch.object(scummvm_detect, "binary", return_value="scummvm"))
+        code, out, err = self.run_import()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Foo (1991).zip wasn't uploaded", err)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.root, "scummvm"))), ["Foo (1990).zip"])  # Gone still goes
+        tags.reset()
+        self.assertEqual(tags.load()["games"], {"scummvm/Foo (1990).zip": {"tags": ["a"]}})
+        self.assertIn("eXo/eXoScummVM/Foo (1990).zip", self.manifest()["games"])  # still recorded: a later run deletes it
+
     def test_win9x_games_land_flat(self):
         first = zip_bytes({"A.VHD": b"first"})
         self.pack("95-97", {"eXo/eXoWin9x/1995/A (1995).zip": first,
