@@ -39,6 +39,9 @@ class Ca(helpers.DataDir):
             str(x509.IPAddress(__import__("ipaddress").ip_network("0.0.0.0/0"))),
             str(x509.IPAddress(__import__("ipaddress").ip_network("::/0")))]))
         self.assertIn(x509.SubjectKeyIdentifier, ext)
+        eku = cert.extensions.get_extension_for_class(x509.ExtendedKeyUsage)
+        self.assertFalse(eku.critical)
+        self.assertEqual(list(eku.value), [x509.oid.ExtendedKeyUsageOID.SERVER_AUTH])
         self.assertEqual(cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value, "sync-roms local CA")
         self.assertEqual((cert.not_valid_after_utc - cert.not_valid_before_utc).days, 3650)
         self.assertIsInstance(key.curve, ec.SECP256R1)
@@ -61,6 +64,13 @@ class Ca(helpers.DataDir):
         with self.assertRaises(RuntimeError):
             local_ca.ensure_ca()
         self.assertFalse(os.path.exists(self.path(local_ca.CA_KEY)))
+
+    def test_damaged_ca_raises_value_error_naming_its_files(self):
+        local_ca.ensure_ca()
+        with open(self.path(local_ca.CA_CERT), "w") as f:
+            f.write("garbage")
+        with self.assertRaisesRegex(ValueError, "local-ca.crt"):
+            local_ca.ensure_ca()
 
 
 class DeviceCert(helpers.DataDir):
@@ -114,6 +124,14 @@ class DeviceCert(helpers.DataDir):
         self.assertNotEqual(again[0], first[0])
         self.assertNotEqual(again[1], pem)
 
+    def test_renews_when_saved_cert_is_damaged(self):
+        local_ca.ensure_device_cert("pocketnova")
+        with open(local_ca.cert_paths("pocketnova")[0], "w") as f:
+            f.write("-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----\n")
+        again = local_ca.ensure_device_cert("pocketnova")
+        self.assertEqual(again[2:], (True, False))
+        x509.load_pem_x509_certificate(again[0])
+
     def test_renews_when_other_ca(self):
         first = local_ca.ensure_device_cert("pocketnova")
         for name in (local_ca.CA_CERT, local_ca.CA_KEY):
@@ -164,6 +182,17 @@ class CardHost(helpers.DataDir):
         self.assertEqual(local_ca.card_host("-A  B-"), "a--b")
         self.assertEqual(local_ca.card_host("x" * 70), "x" * 63)
         self.assertEqual(local_ca.card_host("x" * 62 + " y"), "x" * 62)
+
+
+    def test_usable_host_warns_once_for_an_empty_host(self):
+        store.write_cards({"日本": {"layout": "spruce"}, "Odin": {"layout": "spruce"}})
+        err = io.StringIO()
+        with mock.patch.object(local_ca, "_NO_HOST", set()), contextlib.redirect_stderr(err):
+            self.assertEqual(local_ca.card_host("日本"), "")
+            self.assertIsNone(local_ca.usable_host("日本"))
+            self.assertIsNone(local_ca.usable_host("日本"))
+            self.assertEqual(local_ca.usable_host("Odin"), "odin")
+        self.assertEqual(err.getvalue().count("no letter or digit"), 1)
 
 
 class Directions(helpers.DataDir):
@@ -229,7 +258,7 @@ class Commands(helpers.Cmd):
         def run(argv, **kw):
             calls.append(argv)
             return subprocess.CompletedProcess(argv, 1 if argv[1] == "verify-cert" else 0, b"", b"")
-        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(sys.stdin, "isatty", return_value=True), \
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(ui, "has_terminal", return_value=True), \
                 mock.patch.object(subprocess, "run", run), mock.patch.object(ui, "confirm", return_value=True):
             code, out, _ = self.run_cmd("config", "ca")
         self.assertEqual(code, 0)
@@ -243,7 +272,7 @@ class Commands(helpers.Cmd):
         def run(argv, **kw):
             calls.append(argv)
             return subprocess.CompletedProcess(argv, 0, b"", b"")
-        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(sys.stdin, "isatty", return_value=True), \
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(ui, "has_terminal", return_value=True), \
                 mock.patch.object(subprocess, "run", run):
             code, out, _ = self.run_cmd("config", "ca")
         self.assertEqual([c[1] for c in calls], ["verify-cert"])
@@ -252,7 +281,7 @@ class Commands(helpers.Cmd):
     def test_ca_declined_shows_command(self):
         def run(argv, **kw):
             return subprocess.CompletedProcess(argv, 1, b"", b"")
-        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(sys.stdin, "isatty", return_value=True), \
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch.object(ui, "has_terminal", return_value=True), \
                 mock.patch.object(subprocess, "run", run), mock.patch.object(ui, "confirm", return_value=False):
             code, out, _ = self.run_cmd("config", "ca")
         self.assertIn("security add-trusted-cert", out)
@@ -276,6 +305,29 @@ class Commands(helpers.Cmd):
         self.assertIn("Certificate for nova.local", out)
         self.assertRegex(out, r"valid until \d{4}-\d\d-\d\d")
         self.assertNotIn("Made the local CA", out)
+
+    def test_ca_half_or_damaged_fails(self):
+        local_ca.ensure_ca()
+        with open(self.path(local_ca.CA_CERT), "w") as f:
+            f.write("garbage")
+        code, _, err = self.run_cmd("config", "ca")
+        self.assertEqual(code, 1)
+        self.assertIn("local-ca.crt", err)
+        code, _, err = self.run_cmd("config", "cert", "Nova")
+        self.assertEqual(code, 1)
+        self.assertIn("move both away", err)
+        os.remove(self.path(local_ca.CA_CERT))
+        code, _, err = self.run_cmd("config", "ca")
+        self.assertEqual(code, 1)
+        self.assertIn("Only one of", err)
+
+    def test_cert_with_no_host_warns(self):
+        store.write_cards({"日本": {"layout": "spruce"}})
+        with mock.patch.object(local_ca, "_NO_HOST", set()):
+            code, _, err = self.run_cmd("config", "cert", "日本")
+        self.assertEqual(code, 1)
+        self.assertIn("no letter or digit", err)
+        self.assertFalse(os.path.exists(self.path(local_ca.CA_CERT)))
 
     def test_cert_usage(self):
         for argv in (("config", "cert"), ("config", "cert", "a", "b"), ("config", "cert", "Nope")):

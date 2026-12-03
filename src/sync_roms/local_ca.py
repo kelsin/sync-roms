@@ -52,11 +52,14 @@ def _read(path):
 
 
 def load():
-    """(certificate, private key) of the CA, or None when its files aren't there."""
+    """(certificate, private key) of the CA, or None when its files aren't there. Raises ValueError when they can't be read."""
     crt, key = _paths()
     if not (os.path.exists(crt) and os.path.exists(key)):
         return None
-    return x509.load_pem_x509_certificate(_read(crt)), serialization.load_pem_private_key(_read(key), None)
+    try:
+        return x509.load_pem_x509_certificate(_read(crt)), serialization.load_pem_private_key(_read(key), None)
+    except ValueError as e:
+        raise ValueError(f"{crt} or {key} can't be read ({e}): restore them, or move both away to make a new CA") from e
 
 
 def ensure_ca():
@@ -78,6 +81,7 @@ def ensure_ca():
             .add_extension(x509.KeyUsage(False, False, False, False, False, True, True, False, False), True)
             .add_extension(x509.NameConstraints([x509.DNSName("local")], [
                 x509.IPAddress(ipaddress.ip_network("0.0.0.0/0")), x509.IPAddress(ipaddress.ip_network("::/0"))]), True)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), False)
             .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False)
             .sign(key, hashes.SHA256()))
     _write(key_path, _pem_key(key), 0o600)
@@ -91,6 +95,18 @@ def card_host(card_name):
         return android_mdns.host(card_name)
     name = re.sub(r"[^a-z0-9-]", "", card_name.lower().replace(" ", "-")).strip("-")
     return name[:63].rstrip("-")
+
+
+_NO_HOST = set()  # the cards already warned about by usable_host
+
+
+def usable_host(card_name):
+    """card_host(card_name), or None with a warning (once per card and run) when the card's name leaves no host name."""
+    host = card_host(card_name)
+    if not host and card_name not in _NO_HOST:
+        _NO_HOST.add(card_name)
+        ui.warn(f"The card name {card_name!r} has no letter or digit for a device name: its .local name and certificate are skipped (rename the card)")
+    return host or None
 
 
 def cert_paths(host):
@@ -114,8 +130,8 @@ def _saved(host, ca):
     if not (os.path.exists(crt) and os.path.exists(key)):
         return None
     pem = _read(crt)
-    cert = x509.load_pem_x509_certificate(pem)
     try:
+        cert = x509.load_pem_x509_certificate(pem)
         mine = serialization.load_pem_private_key(_read(key), None).public_key()
     except ValueError:
         return None
@@ -201,7 +217,7 @@ def _trust_on_mac(crt):
     if subprocess.run(["security", "verify-cert", "-c", crt, "-p", "ssl"], capture_output=True).returncode == 0:
         print(ui.dim("Already trusted on this Mac."))
         return _print_directions(trust_directions()[-2:])
-    if not sys.stdin.isatty() or ui.ASSUME_YES or not ui.confirm(
+    if not ui.has_terminal() or ui.ASSUME_YES or not ui.confirm(
             "Trust it on this Mac (adds it to your login keychain; macOS asks for your password)?", default=True):
         return _print_directions()
     result = subprocess.run(["security", "add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k", os.path.expanduser(KEYCHAIN), crt],
@@ -215,7 +231,10 @@ def _trust_on_mac(crt):
 
 def run_ca():
     """`config ca`: make the CA when there is none, then help trust it on this Mac."""
-    cert, _, made = ensure_ca()
+    try:
+        cert, _, made = ensure_ca()
+    except (RuntimeError, ValueError) as e:
+        ui.fail(str(e), 1)
     crt = _paths()[0]
     print(ui.green(f"✅ Made the local CA: {crt}") if made else f"Local CA: {crt}")
     print(f"SHA-256 {_fingerprint(cert)}")
@@ -229,8 +248,13 @@ def run_ca():
 
 def run_cert(card):
     """`config cert CARD`: make (or reuse) the card's device certificate."""
-    host = card_host(card)
-    pem, _, made, ca_made = ensure_device_cert(host)
+    host = usable_host(card)
+    if host is None:
+        return 1
+    try:
+        pem, _, made, ca_made = ensure_device_cert(host)
+    except (RuntimeError, ValueError) as e:
+        ui.fail(str(e), 1)
     crt = cert_paths(host)[0]
     if made:
         print(ui.green(f"✅ Made a certificate for {host}.local: {crt}"))
