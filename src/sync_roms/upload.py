@@ -325,10 +325,11 @@ def upload_command(args):
     return 1 if failed else 0
 
 
-def move_references(bucket, renames):
+def move_references(bucket, renames, same_bytes=False):
     """Move what names each renamed ROM ((old, new) paths in the storage folder bucket, moved at once, so chains and
     swaps work) onto its new name: its tags, metadata entry, card picks, collections and surprise history, scraped
-    media and scrape state (its manual match moved, the rest forgotten). A step that fails only warns: the files are
+    media and scrape state (its manual match moved, the rest forgotten, unless same_bytes says the files only changed
+    name: then their hashes and not-offered media move too). A step that fails only warns: the files are
     already moved."""
     from . import bbs, names, scrape_state, tags
     keys = {f"{bucket}/{old}": f"{bucket}/{new}" for old, new in renames}
@@ -357,7 +358,7 @@ def move_references(bucket, renames):
                        ("card picks, collections and surprise history",
                         lambda: bbs.move_references({old: (new, names.title(new)) for old, new in keys.items()})),
                        ("scraped media", media),
-                       ("scrape state", lambda: scrape_state.move_roms(bucket, renames))):
+                       ("scrape state", lambda: scrape_state.move_roms(bucket, renames, same_bytes))):
         try:
             step()
         except (*s3.ERRORS, ValueError) as e:
@@ -430,7 +431,8 @@ def replace_command(args, folder, system):
     moved = []
     failed = s3.move_keys([(f"{bucket}/{old}", f"{bucket}/{n}") for old, n in renames], moved) if renames else 0
     if moved:
-        move_references(bucket, [(old[len(bucket) + 1:], n[len(bucket) + 1:]) for old, n in moved])
+        move_references(bucket, [(old[len(bucket) + 1:], n[len(bucket) + 1:]) for old, n in moved],
+                         same_bytes=True)
     failed += run_uploads(uploads) if uploads else 0
     if delete and failed:
         print(ui.yellow(f"\n⚠️  {failed} failure(s) above, so nothing was deleted; run it again once they are sorted"))
