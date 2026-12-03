@@ -3,7 +3,7 @@ import os
 import shutil
 import zipfile
 
-from . import inventory, play_games, play_library, s3, scummvm_unpack, store
+from . import inventory, play_games, play_launch, play_library, s3, scummvm_unpack, store
 
 MARGIN = 64 << 20
 
@@ -103,7 +103,25 @@ def ensure(game) -> bool:
             shutil.rmtree(target)
         os.replace(partial, target)
         store.write_json(os.path.join(root, play_library.FILE), {"tag": tag or "", "count": 0})
+        play_library.update(system, stem, title=game.title)
         return True
     except (OSError, zipfile.BadZipFile, s3.ERRORS) as e:
         print(f"  could not unpack {game.title}: {e}")
         return _fail(root, partial)
+
+
+def install(game) -> bool:
+    """Unpack game (ensure) and write its local launch files (play_launch.write_files), without launching it. False,
+    with the reason printed, when it can't be played or installed."""
+    game = play_games.probe(game)
+    if game.blocked:
+        print(f"{game.title}: {game.blocked}")
+        return False
+    if not ensure(game):
+        return False
+    try:
+        play_launch.write_files(game)
+    except (FileNotFoundError, *s3.ERRORS) as e:
+        print(f"can't install {game.title}: {e}")
+        return False
+    return True

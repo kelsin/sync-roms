@@ -27,21 +27,21 @@ class PlayTest(helpers.StorageDir):
                 mock.patch("sys.stdin.isatty", return_value=tty):
             return play.play_command(a), out.getvalue()
 
-    def patches(self, games, tool="/bin/emu", ensure=True):
+    def patches(self, games, tool="/bin/emu", install=True):
         self.listing = mock.patch.object(play_games, "listing", return_value=games).start()
         mock.patch.object(play_games, "probe", side_effect=lambda g: g).start()
         mock.patch.object(play.play_tools, "find", return_value=tool).start()
-        self.ensure = mock.patch.object(play.play_unpack, "ensure", return_value=ensure).start()
+        self.install = mock.patch.object(play.play_unpack, "install", return_value=install).start()
         self.prepare = mock.patch.object(play.play_launch, "prepare", return_value=["emu"]).start()
         self.run_ = mock.patch.object(play.play_launch, "run", return_value=0).start()
         self.addCleanup(mock.patch.stopall)
 
-    def test_missing_tool_skips_ensure(self):
+    def test_missing_tool_skips_install(self):
         self.patches([game("Doom")], tool=None)
         code, out = self.run_play(args(query="doom"))
         self.assertEqual(code, 1)
         self.assertIn(play_tools.hint("dosbox"), out)  # brew on macOS, winget on Windows
-        self.ensure.assert_not_called()
+        self.install.assert_not_called()
 
     def test_play_twice(self):
         self.patches([game("Doom")])
@@ -85,10 +85,10 @@ class PlayTest(helpers.StorageDir):
         code, out = self.run_play(args(query="win"))
         self.assertEqual(code, 1)
         self.assertIn("needs Windows", out)
-        self.ensure.assert_not_called()
+        self.install.assert_not_called()
 
-    def test_ensure_failure(self):
-        self.patches([game("Doom")], ensure=False)
+    def test_install_failure(self):
+        self.patches([game("Doom")], install=False)
         self.assertEqual(self.run_play(args(query="doom"))[0], 1)
         self.run_.assert_not_called()
 
@@ -155,10 +155,10 @@ class PlayTest(helpers.StorageDir):
         self.assertIn("needs a retro-computer emulator", out)
         self.assertEqual(self.prepare.call_args[0][0].title, "Doom II")
 
-    def test_ensure_failure_returns_to_picker(self):
+    def test_install_failure_returns_to_picker(self):
         a, b = game("Doom"), game("Doom II")
         self.patches([a, b])
-        self.ensure.side_effect = [False, True]
+        self.install.side_effect = [False, True]
         picker = mock.Mock()
         picker.pick.side_effect = [a, b]
         with mock.patch.dict(sys.modules, {"sync_roms.play_picker": picker}), \
@@ -178,6 +178,11 @@ class PlayTest(helpers.StorageDir):
             code, out = self.run_play(args(query="doom"))
         self.assertEqual(code, 1)
         self.assertIn("disk full", out)
+
+    def test_mark_records_title(self):
+        self.patches([play_games.Game("dos", "dos/doom.zip", "doom", "Doom", None, None)])
+        self.assertEqual(self.run_play(args(query="doom"))[0], 0)
+        self.assertEqual(play_library.played("dos", "doom")["title"], "Doom")
 
     def test_check_missing_tool(self):
         with mock.patch.object(play.play_tools, "find", return_value=None):

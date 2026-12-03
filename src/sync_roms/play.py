@@ -95,7 +95,7 @@ def _start(args, game, tty) -> int | None:
     if play_tools.find(tool) is None:
         print(f"{tool} isn't installed: {play_tools.hint(tool)}")
         return None
-    if not play_unpack.ensure(game):
+    if not play_unpack.install(game):
         return None
     try:
         argv = play_launch.prepare(game, _variant(game, tty))
@@ -107,7 +107,7 @@ def _start(args, game, tty) -> int | None:
         return None
     try:
         tag = (play_library.played(game.system, game.stem) or {}).get("tag", "")
-        play_library.mark(game.system, game.stem, tag)
+        play_library.mark(game.system, game.stem, tag, title=game.title)
         code = play_launch.run(argv, play_library.game_dir(game.system, game.stem))
     except OSError as e:
         print(f"can't run {game.title}: {e}")
