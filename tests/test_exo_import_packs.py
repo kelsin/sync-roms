@@ -1,4 +1,3 @@
-import argparse
 import contextlib
 import io
 import json
@@ -12,7 +11,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
 from sync_roms import dosbox_conf, exo_conf, exo_import, inventory, upload  # noqa: E402
-from test_exo_import import snapshot  # noqa: E402
 
 WIN3X_CONF = "[autoexec]\r\nmount c .\\eXoWin3x\\a\\\r\nc:\r\ncall run\r\n"
 
@@ -41,6 +39,9 @@ def make_apple(root):
         z.writestr("eXo/eXoAppleIIGS/!appleiigs/Game One/Game One.bat", "")
 
 
+PACKS = {make_win3x: ("eXoWin3x", "!Win3Xmetadata.zip"), make_apple: ("eXoAppleIIGS", "!AppleIIGSmetadata.zip")}
+
+
 class PacksTest(helpers.StorageDir):
     def setUp(self):
         super().setUp()
@@ -51,15 +52,20 @@ class PacksTest(helpers.StorageDir):
     def pack(self, make, name="pack"):
         path = os.path.join(self.tmp.name, name)
         make(path)
-        return path, exo_import.find_pack(path)
+        return path, self.pack_at(make, path)
 
-    def run_import(self, path, dry_run=False):
-        args = argparse.Namespace(path=path, dry_run=dry_run, yes=True)
+    def pack_at(self, make, path):
+        pack_name, metadata = PACKS[make]
+        images = os.path.join(path, *exo_import.EXO_META[exo_import.PACKS[pack_name].kind].images)
+        return exo_import.pack_at(pack_name, path, os.path.join(path, "Content", metadata),
+                                  images if os.path.isfile(images) else None)
+
+    def run_import(self, pack):
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), mock.patch.object(exo_import.ui, "ASSUME_YES", True):
-            return exo_import.import_command(args), out.getvalue()
+        with contextlib.redirect_stdout(out):
+            return exo_import.import_batch(pack, None, None), out.getvalue()
 
-    def test_find_pack_kinds(self):
+    def test_pack_at_kinds(self):
         for make, kind in ((make_win3x, "windows3x"), (make_apple, "apple2gs")):
             with self.subTest(kind=kind):
                 _, pack = self.pack(make, kind)
@@ -78,12 +84,11 @@ class PacksTest(helpers.StorageDir):
                          exo_conf.convert("a", WIN3X_CONF, pack="eXoWin3x").text)
 
     def test_win3x_import_uploads(self):
-        path, _ = self.pack(make_win3x)
-        code, _ = self.run_import(path)
-        self.assertEqual(code, 0)
+        _, pack = self.pack(make_win3x)
+        result, _ = self.run_import(pack)
+        self.assertEqual(result.failed, 0)
         self.assertTrue(os.path.exists(os.path.join(self.root, "windows3x", "A (1993).zip")))
         self.assertTrue(os.path.exists(os.path.join(self.root, "os", "dosbox", "conf", "windows3x", "A (1993).conf")))
-        self.scrape.assert_called_once_with("windows3x")
 
     def test_apple2gs_zip_without_conf(self):
         path, pack = self.pack(make_apple)
@@ -94,8 +99,8 @@ class PacksTest(helpers.StorageDir):
             plan = exo_import.plan(pack, paired, confs)
         self.assertEqual((confs, plan["confs"]), ({}, []))
         self.assertEqual(len(plan["zips_new"]), 2)
-        code, _ = self.run_import(path)
-        self.assertEqual(code, 0)
+        result, _ = self.run_import(pack)
+        self.assertEqual(result.failed, 0)
         self.assertTrue(os.path.exists(os.path.join(self.root, "apple2gs", "Game One.zip")))
         self.assertFalse(os.path.exists(os.path.join(self.root, "os")))
 
@@ -104,27 +109,16 @@ class PacksTest(helpers.StorageDir):
         with zipfile.ZipFile(os.path.join(path, "Content", "XOAppleIIGSMetadata.zip"), "w") as z:
             z.writestr("xml/all/Apple IIGS.xml", "<LaunchBox><Game><Title>Game One</Title>"
                        "<ApplicationPath>eXo\\x\\Game One.bat</ApplicationPath></Game></LaunchBox>")
-        self.assertTrue(exo_import.find_pack(path).images)
-        with mock.patch.object(exo_import.ui, "confirm", return_value=True):
-            code, out = self.run_import(path)
-        self.assertEqual(code, 0)
-        self.assertIn("Filled 1 game(s)", out)
+        pack = self.pack_at(make_apple, path)
+        self.assertTrue(pack.images)
+        result, _ = self.run_import(pack)
+        out = io.StringIO()
+        with mock.patch.object(exo_import.ui, "confirm", return_value=True), contextlib.redirect_stdout(out):
+            exo_import.offer_scrape(pack, result.uploaded)
+        self.scrape.assert_called_once_with("apple2gs")
+        self.assertIn("Filled 1 game(s)", out.getvalue())
         with open(os.path.join(self.root, "scrapes", "apple2gs", "metadata.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["Game One.zip"]["name"], "Game One")
-
-    def test_dry_run_writes_nothing(self):
-        for make, bucket in ((make_win3x, "windows3x"), (make_apple, "apple2gs")):
-            with self.subTest(bucket=bucket):
-                path = os.path.join(self.tmp.name, bucket)
-                make(path)
-                before = snapshot(path)
-                code, _ = self.run_import(path, dry_run=True)
-                self.assertEqual(code, 0)
-                self.assertFalse(os.path.exists(os.path.join(self.root, bucket)))
-                self.assertFalse(os.path.exists(os.path.join(self.root, "os")))
-                self.assertEqual(snapshot(path), before)
-        self.scrape.assert_not_called()
-
 
 if __name__ == "__main__":
     unittest.main()

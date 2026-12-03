@@ -9,6 +9,7 @@
 - [Syncing a card](Syncing-a-card)
 - [Editing games](Editing-games)
 - [Uploading ROMs](Uploading-ROMs)
+- [eXo packs](eXo-packs)
 - [Scraping](Scraping)
 - [Saves](Saves)
 - [Emulator saves](Emulator-saves)

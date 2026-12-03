@@ -68,6 +68,9 @@ class S3Test(unittest.TestCase):
                                                  "Contents": [{"Key": "readme.txt", "Size": 1}], "IsTruncated": False},
                              {"Bucket": BUCKET, "Delimiter": "/"})
         self.assertEqual(s3.list_folders(), {"BIOS", "gba"})
+        self.rs.add_response("list_objects_v2", {"CommonPrefixes": [{"Prefix": "os/exo/eXoDOS/"}], "IsTruncated": False},
+                             {"Bucket": BUCKET, "Delimiter": "/", "Prefix": "os/exo/"})
+        self.assertEqual(s3.list_folders("os/exo/"), {"eXoDOS"})
 
     def test_get_text(self):
         self.rs.add_response("get_object", {"Body": io.BytesIO("héllo".encode("utf-8"))},
@@ -146,6 +149,9 @@ class FolderListTest(unittest.TestCase):
             open(os.path.join(tmp, "notes.txt"), "w").close()
             with mock.patch.object(runtime, "ROOT", tmp):
                 self.assertEqual(s3.list_folders(), {"gba"})
+                os.makedirs(os.path.join(tmp, "os", "exo", "eXoDOS"))
+                self.assertEqual(s3.list_folders("os/exo/"), {"eXoDOS"})
+                self.assertEqual(s3.list_folders("missing/"), set())
 
 
 class CopyFileTest(unittest.TestCase):

@@ -24,9 +24,20 @@ class ExoSystems(unittest.TestCase):
         self.assertIsNone(r["folders"]["spruce"])
         self.assertEqual(r["bios"]["libretro_cores"], ["dosbox_pure"])
 
+    def test_windows9x_row(self):
+        r = row("windows9x")
+        self.assertEqual(r["screenscraper"], 138)
+        self.assertEqual(r["folders"]["esde"], r["folders"]["emudeck"])
+        self.assertEqual(r["folders"]["esde"], "windows9x")
+        for layout, folder in r["folders"].items():
+            if layout not in ("esde", "emudeck"):
+                self.assertIsNone(folder)
+        self.assertEqual(r["bios"], {"files": []})
+        self.assertEqual((r["kind"], r["media"], r["ratio"]), ("computer", "other", "4:3"))
+
     def test_every_layout_has_a_key(self):
         layouts = store.repo_json("layouts")
-        for bucket in ("apple2gs", "windows3x"):
+        for bucket in ("apple2gs", "windows3x", "windows9x"):
             for layout in layouts:
                 self.assertIn(layout, row(bucket)["folders"])
 

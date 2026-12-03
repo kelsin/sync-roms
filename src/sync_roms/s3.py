@@ -277,13 +277,20 @@ def list_litter():
         tick.done()
 
 
-def list_folders():
-    """Names of the top-level folders in storage (one listing, however many files they hold)."""
+def list_folders(prefix=""):
+    """Names of the top-level folders in storage, or of those right under prefix (a folder, ending in /; none when it
+    is missing): one listing, however many files they hold."""
     if runtime.ROOT:
-        with os.scandir(runtime.ROOT) as entries:
-            return {e.name for e in entries if e.is_dir()}
-    pages = s3_client().get_paginator("list_objects_v2").paginate(Bucket=runtime.BUCKET, Delimiter="/")
-    return {p["Prefix"].rstrip("/") for page in pages for p in page.get("CommonPrefixes", [])}
+        try:
+            with os.scandir(safe_join(runtime.ROOT, prefix.rstrip("/")) if prefix else runtime.ROOT) as entries:
+                return {e.name for e in entries if e.is_dir()}
+        except FileNotFoundError:
+            if not prefix:
+                raise
+            return set()
+    pages = s3_client().get_paginator("list_objects_v2").paginate(
+        Bucket=runtime.BUCKET, Delimiter="/", **({"Prefix": prefix} if prefix else {}))
+    return {p["Prefix"][len(prefix):].rstrip("/") for page in pages for p in page.get("CommonPrefixes", [])}
 
 
 def stat_sizes(keys):

@@ -1648,18 +1648,18 @@ def play_cmd(args):
 
 
 def exo_import_cmd(args):
-    from . import exo_import
-    return exo_import.import_command(args)
-
-
-def exo_archive_cmd(args):
-    from . import exo_archive
-    return exo_archive.archive_command(args)
+    from . import exo_torrent_import
+    return exo_torrent_import.import_command(args)
 
 
 def exo_gaps_cmd(args):
     from . import exo_gaps
     return exo_gaps.gaps_command(args)
+
+
+def exo_update_cmd(args):
+    from . import exo_update
+    return exo_update.update_command(args)
 
 
 def exo_tags_cmd(args):
@@ -2011,10 +2011,10 @@ def build_parser():
     p = sub.add_parser("play", allow_abbrev=False); common(p, card=False); p.add_argument("words", nargs="*", metavar="WORD"); p.set_defaults(fn=play_cmd)
     exo = sub.add_parser("exo", add_help=False, allow_abbrev=False)
     esub = exo.add_subparsers(dest="action", required=True)
-    p = esub.add_parser("import", allow_abbrev=False); common(p, card=False); p.add_argument("path", metavar="PATH"); p.set_defaults(fn=exo_import_cmd)
-    p = esub.add_parser("archive", allow_abbrev=False); common(p, card=False); p.add_argument("path", metavar="PATH"); p.set_defaults(fn=exo_archive_cmd)
-    p = esub.add_parser("gaps", allow_abbrev=False); common(p, card=False); p.add_argument("path", metavar="PATH"); p.add_argument("-P", "--torrent", metavar="FILE"); p.set_defaults(fn=exo_gaps_cmd)
-    p = esub.add_parser("tags", allow_abbrev=False); common(p, card=False); p.add_argument("paths", nargs="+", metavar="PATH"); p.set_defaults(fn=exo_tags_cmd)
+    p = esub.add_parser("import", allow_abbrev=False); common(p, card=False); p.add_argument("torrent", nargs="?", metavar="TORRENT"); p.set_defaults(fn=exo_import_cmd)
+    p = esub.add_parser("gaps", allow_abbrev=False); common(p, card=False); p.add_argument("torrent", nargs="?", metavar="TORRENT"); p.set_defaults(fn=exo_gaps_cmd)
+    p = esub.add_parser("update", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=exo_update_cmd)
+    p = esub.add_parser("tags", allow_abbrev=False); common(p, card=False); p.add_argument("torrents", nargs="*", metavar="TORRENT"); p.set_defaults(fn=exo_tags_cmd)
 
     p = sub.add_parser("flash", add_help=False, allow_abbrev=False); common(p, card=False); p.set_defaults(fn=flash_cmd)
     p = sub.add_parser("format", add_help=False, allow_abbrev=False); common(p, card=False); p.set_defaults(fn=format_cmd)

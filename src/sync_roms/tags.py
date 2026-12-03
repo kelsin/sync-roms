@@ -397,6 +397,31 @@ def retarget_many(moves):
     return _write(change)
 
 
+def forget_many(keys):
+    """Games gone from storage (keys), in one write: each key's record goes, and the key leaves the other records' files,
+    variants (a variant's own files too) and declined entries."""
+    keys = set(keys)
+
+    def change(data):
+        for key in [k for k in data["games"] if k in keys]:
+            del data["games"][key]
+        for rec in data["games"].values():
+            if "files" in rec:
+                rec["files"] = [f for f in rec["files"] if f not in keys]
+                if not rec["files"]:
+                    del rec["files"]
+            if "variants" in rec:
+                rec["variants"] = [v for v in rec["variants"] if v["bucket"] not in keys]
+                for v in rec["variants"]:
+                    if "files" in v:
+                        v["files"] = [f for f in v["files"] if f not in keys]
+                if not rec["variants"]:
+                    del rec["variants"]
+        for key in [k for k in data["declined"] if k in keys]:
+            del data["declined"][key]
+    return _write(change)
+
+
 def decline(pairs):
     """Remember {key: [tag ids]} as suggestions the user turned down."""
     def change(data):

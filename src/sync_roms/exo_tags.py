@@ -1,33 +1,38 @@
 """`sync-roms exo tags`, the logic: eXoDOS's and eXoScummVM's LaunchBox XML (Series and Genre of each game) read from the
 pack's metadata zip, matched to the zips in storage, and turned into tag suggestions (through the repo's exo-tags.json)
-and picks for collections named like a series, reviewed in one list (tags_command) before they are saved."""
+and picks for collections named like a series, reviewed in one list (run) before they are saved."""
+import contextlib
 import json
 import os
 import re
 import xml.etree.ElementTree as ET
 import zipfile
 
-from . import collections as collections_mod, edit, exo_import, inventory, names, picker, s3, scrape_plan, \
-    scummvm_exo_meta, store, tags, ui
+from . import collections as collections_mod, edit, exo_torrent, inventory, names, picker, s3, scrape_plan, \
+    scummvm_exo_meta, scummvm_unpack, store, tags, ui
 
 DOS_XML = ("xml/all/MS-DOS.xml",)
 _SUFFIXES = ("series", "universe", "games", "licensees", "variants")
 _metadata = {}
 
 
-def xml_source(pack):
-    """(the zip holding the pack's LaunchBox XML, its member names): eXoDOS's Content/XODOSMetadata.zip, eXoScummVM's
-    pictures zip. Fails naming the zip when it isn't there."""
-    if pack.kind == "dos":
-        root = os.path.dirname(os.path.dirname(pack.games))
-        path, members = os.path.join(root, "Content", "XODOSMetadata.zip"), DOS_XML
+@contextlib.contextmanager
+def xml_source(torrent):
+    """(a readable path of the torrent's archived LaunchBox XML zip in storage, its member names): eXoDOS's
+    os/exo/<stem>/Content/XODOSMetadata.zip, eXoScummVM's Content/XOScummVMMetadata.zip. Fails naming the key when
+    it isn't in storage."""
+    if torrent.pack == "eXoDOS":
+        zip_name, members = "XODOSMetadata.zip", DOS_XML
+    elif torrent.pack == "eXoScummVM":
+        zip_name, members = "XOScummVMMetadata.zip", scummvm_exo_meta.XMLS
     else:
-        root = os.path.dirname(os.path.dirname(pack.games))
-        path = pack.images or os.path.join(root, "Content", "XOScummVMMetadata.zip")
-        members = scummvm_exo_meta.XMLS
-    if not os.path.isfile(path):
-        ui.fail(f"No eXo metadata zip at {path}", 2)
-    return path, members
+        ui.fail(f"{torrent.pack} has no eXo tags metadata (only eXoDOS and eXoScummVM)", 2)
+    key = f"os/exo/{torrent.stem}/Content/{zip_name}"
+    s3.check_root()
+    if key not in set(inventory.files(f"os/exo/{torrent.stem}/Content/", sizes=False)) and not inventory.uncached([key]):
+        ui.fail(f"No eXo metadata zip in storage at {key}", 2)
+    with scummvm_unpack.source(key) as path:
+        yield path, members
 
 
 def _split(text):
@@ -49,20 +54,20 @@ def read_games(xml_text):
     return found
 
 
-def pack_games(pack):
-    """({storage key: game}, how many of the pack's games have no zip in storage): every XML of the pack matched, case
-    ignored, to the top-level zips of the pack's storage folder (ignored ROMs aren't listed)."""
-    bucket = "dos" if pack.kind == "dos" else "scummvm"
-    path, members = xml_source(pack)
+def pack_games(torrent):
+    """({storage key: game}, how many of the torrent's games have no zip in storage): every XML of the pack matched,
+    case ignored, to the top-level zips of the pack's storage folder (ignored ROMs aren't listed)."""
+    bucket = "dos" if torrent.pack == "eXoDOS" else "scummvm"
     xml = {}
-    try:
-        with zipfile.ZipFile(path) as z:
-            names = set(z.namelist())
-            for member in members:
-                if member in names:
-                    xml.update(read_games(z.read(member).decode("utf-8-sig")))
-    except (zipfile.BadZipFile, ET.ParseError, UnicodeDecodeError, OSError) as e:
-        ui.fail(f"Couldn't read the eXo metadata zip {path}: {e}", 2)
+    with xml_source(torrent) as (path, members):
+        try:
+            with zipfile.ZipFile(path) as z:
+                names = set(z.namelist())
+                for member in members:
+                    if member in names:
+                        xml.update(read_games(z.read(member).decode("utf-8-sig")))
+        except (zipfile.BadZipFile, ET.ParseError, UnicodeDecodeError, OSError) as e:
+            ui.fail(f"Couldn't read the eXo metadata zip of {torrent.stem}: {e}", 2)
     zips = {}
     for key in inventory.files(f"{bucket}/", sizes=False):
         name = key[len(bucket) + 1:]
@@ -200,15 +205,19 @@ def _summary(found, mapping, cols):
 
 
 def tags_command(args):
-    """The suggestions for the packs at args.paths, as one list to toggle (all checked) after a summary; Enter (after
+    """exo tags [TORRENT ...]: run for the named torrents, or every stored eXoDOS and eXoScummVM one."""
+    return run(exo_torrent.resolve_many(args.torrents, ("eXoDOS", "eXoScummVM")), dry_run=args.dry_run)
+
+
+def run(torrents, dry_run=False):
+    """The suggestions for the packs of torrents, as one list to toggle (all checked) after a summary; Enter (after
     a yes) adds the checked ones and turns down the others. --yes takes them all, --dry-run stops after the summary."""
     try:
         s3.check_root()
         games = {}
-        for path in args.paths:
-            pack = exo_import.find_pack(path)
-            found, missing = pack_games(pack)
-            print(ui.bold(f"💾 {path}") + ui.dim(f"  {len(found) + missing} game(s) read, {len(found)} in storage, "
+        for torrent in torrents:
+            found, missing = pack_games(torrent)
+            print(ui.bold(f"💾 {torrent.stem}") + ui.dim(f"  {len(found) + missing} game(s) read, {len(found)} in storage, "
                                                 f"{missing} not in storage"))
             games.update(found)
         mapping = store.repo_json("exo-tags")
@@ -222,7 +231,7 @@ def tags_command(args):
     if not n_tags + n_picks:
         print("🏷️  No new eXo suggestions.")
         return 0
-    if args.dry_run:
+    if dry_run:
         print(ui.yellow("\n🧪 Dry run — nothing saved"))
         return 0
     if not ui.ASSUME_YES and not ui.has_terminal():

@@ -32,3 +32,13 @@ def update(changes):
         data.update(changes)
         return dict(sorted(data.items()))
     return shared.update(KEY, _parse, {}, change, _dump)
+
+
+def remove(names):
+    """Drop the entries of the zip names from the storage file (read fresh), in one write."""
+    names = set(names)
+
+    def change(data):
+        for name in names:
+            data.pop(name, None)
+    return shared.update(KEY, _parse, {}, change, _dump)

@@ -136,22 +136,23 @@ def version():
 
 # --- Reads --------------------------------------------------------------------------------------------------------
 
-def _unignored(listing, prefix=""):
-    """listing without the ignored ROMs and OS litter like .DS_Store (its keys are prefix + key)."""
+def _unignored(listing, prefix="", ignored=False):
+    """listing without the ignored ROMs (kept with ignored) and OS litter like .DS_Store (its keys are prefix + key)."""
     from . import ignore  # imported here: ignore checks its own file through this module
-    hidden = ignore.keys()
+    hidden = frozenset() if ignored else ignore.keys()
     return {k: v for k, v in listing.items() if prefix + k not in hidden and not s3.junk(k)}
 
 
-def files(prefix, sizes=True):
+def files(prefix, sizes=True, ignored=False):
     """{key: size} of the files whose key starts with prefix (a folder, ending in /). Without a cache it lists storage,
     and with sizes=False a storage folder's values are None (names list fast on a network share; each size is a stat).
-    Ignored ROMs are left out here and in every read below."""
+    Ignored ROMs are left out here (unless ignored: what owns storage's files, like `exo import`, sees them too) and in
+    every read below."""
     tree = current()
     if tree is None:
         s3.check_root()  # an unmounted share, not an empty one
-        return _unignored(s3.list_sizes(prefix, sizes))
-    return _unignored(tree.under(prefix))
+        return _unignored(s3.list_sizes(prefix, sizes), ignored=ignored)
+    return _unignored(tree.under(prefix), ignored=ignored)
 
 
 def newest(listing, prefix, pattern):
@@ -259,6 +260,13 @@ def folders():
     """Names of the top-level folders in storage."""
     tree = current()
     return s3.list_folders() if tree is None else set(tree.folders())
+
+
+def subfolders(prefix):
+    """Names of the folders right under prefix (a folder, ending in /), read from storage itself, never the cache: for
+    the few folders a caller must not miss when the cache is stale (each eXo torrent's archive folder)."""
+    s3.check_root()  # an unmounted share, not an empty folder
+    return s3.list_folders(prefix)
 
 
 # --- Patches from sync-roms's own writes ----------------------------------------------------------------------------

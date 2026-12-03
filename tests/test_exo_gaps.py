@@ -1,6 +1,7 @@
 import argparse
 import contextlib
 import io
+import json
 import os
 import sys
 import unittest
@@ -9,11 +10,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
 from unittest import mock  # noqa: E402
-from sync_roms import exo_gaps, ignore, inventory  # noqa: E402
-from test_exo_archive import make_pack  # noqa: E402
-from test_exo_import import snapshot  # noqa: E402
+from sync_roms import exo_gaps, inventory  # noqa: E402
+from test_exo_torrent import torrent  # noqa: E402
 
-TORRENT = (b"d8:announce3:url4:infod5:filesld6:lengthi5e4:pathl1:a5:b.txteed6:lengthi7e4:pathl5:c.zipeee4:name4:packee")
+ENTRIES = [("eXo/eXoDOS/A.zip", 3), ("eXo/eXoDOS/B.zip", 4), ("Content/Manual.pdf", 5), ("Content/Other.pdf", 6)]
 
 
 class GapsTest(helpers.StorageDir):
@@ -21,86 +21,111 @@ class GapsTest(helpers.StorageDir):
         super().setUp()
         inventory.reset()
         self.addCleanup(inventory.reset)
-        self.pack_root = os.path.join(self.tmp.name, "pack")
-        make_pack(self.pack_root)
+        self.put("os/exo/eXoDOS.torrent", torrent("eXoDOS", ENTRIES))
 
-    def run_gaps(self, torrent=None):
+    def fill(self, **skip):
+        for key, size in (("dos/A.zip", 3), ("dos/B.zip", 4), ("os/exo/eXoDOS/Content/Manual.pdf", 5),
+                          ("os/exo/eXoDOS/Content/Other.pdf", 6)):
+            if key not in skip.get("skip", ()):
+                self.put(key, b"x" * size)
+
+    def run_gaps(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = exo_gaps.gaps_command(argparse.Namespace(path=self.pack_root, torrent=torrent))
+            code = exo_gaps.gaps_command(argparse.Namespace(torrent="eXoDOS"))
         return code, out.getvalue()
 
-    def test_bdecode_and_torrent_files(self):
-        self.assertEqual(exo_gaps.bdecode(b"d1:ai1e1:bl1:xi-2eee"), {"a": 1, "b": [b"x", -2]})
-        self.assertEqual(exo_gaps.torrent_files(TORRENT), {"a/b.txt": 5, "c.zip": 7})
-        self.assertEqual(exo_gaps.torrent_files(b"d4:infod6:lengthi3e4:name1:xee"), {"x": 3})
-        for bad in (b"i1", b"d1:ae", b"5:ab", b"i1ejunk", b""):
-            with self.assertRaises(ValueError):
-                exo_gaps.bdecode(bad)
-
-    def test_bad_torrents_raise_value_error(self):
-        for bad in (b"de", b"d4:infoi1ee", b"d4:infod5:filesi1eee", b"d4:infod5:filesli1eeee",
-                    b"d4:infod5:filesld6:lengthi1eeeee", b"d4:infod5:filesld6:lengthi1e4:pathli1eeeeee",
-                    b"d4:infod5:filesld6:lengthi1e4:pathleeeee", b"l" * 5000 + b"e" * 5000, b"[]"):
-            with self.assertRaises(ValueError, msg=bad[:30]):
-                exo_gaps.torrent_files(bad)
-
-    def test_padding_skipped(self):
-        data = (b"d4:infod5:filesld6:lengthi5e4:pathl1:aeed4:attr1:p6:lengthi3e4:pathl4:.pad1:0eee4:name1:xee")
-        self.assertEqual(exo_gaps.torrent_files(data), {"a": 5})
-
-    def test_command_bad_torrent_exits_2(self):
-        bad = os.path.join(self.tmp.name, "bad.torrent")
-        with open(bad, "wb") as f:
-            f.write(b"junk")
-        for path in (bad, os.path.join(self.tmp.name, "missing.torrent")):
-            with self.assertRaises(SystemExit) as cm:
-                self.run_gaps(path)
-            self.assertEqual(cm.exception.code, 2)
-
-    def test_drive_gaps(self):
-        expected = {"Content/Manual.pdf": 6, "Content/IFBooks.zip": 99, "gone.txt": 1,
-                    "eXo/eXoWin3x/A.zip": 7, "eXo/eXoWin3x/run.bat": 1, "eXo/util/tool.exe": 5, "Content/LaunchBox.zip": 1,
-                    "Content/Dependencies/x.dll": 1}
-        g = exo_gaps.drive_gaps(expected, self.pack_root)
-        self.assertEqual(g, {"missing": ["gone.txt"], "short": ["Content/IFBooks.zip"], "extra": []})
-        os.remove(os.path.join(self.pack_root, "Content", "Manual.pdf"))
-        self.assertEqual(exo_gaps.drive_gaps({"Content/IFBooks.zip": 5}, self.pack_root)["extra"],
-                         sorted(r for r in ("Content/LaunchBox.zip", "Content/Dependencies/x.dll", "eXo/eXoWin3x/A.zip",
-                                            "eXo/eXoWin3x/run.bat", "eXo/util/tool.exe")))
-
-    def test_storage_gaps_skips_rules(self):
-        listing = {"Content/Manual.pdf": 6, "Content/IFBooks.zip": 1}
-        got = exo_gaps.storage_gaps("eXoWin3x", self.pack_root, listing, {})
-        self.assertEqual(got, ["Content/IFBooks.zip", "eXo/util/tool.exe", "windows3x/A.zip"])
-        self.assertNotIn("Content/LaunchBox.zip", got)
-        got = exo_gaps.storage_gaps("eXoWin3x", self.pack_root, listing, {"windows3x/A.zip": 7})
-        self.assertNotIn("windows3x/A.zip", got)
-
-    def test_storage_gaps_skips_ignored_zips(self):
-        self.enterContext(mock.patch.object(ignore, "_keys", frozenset({"windows3x/A.zip"})))
-        got = exo_gaps.storage_gaps("eXoWin3x", self.pack_root, {}, {})
-        self.assertNotIn("windows3x/A.zip", got)
-
-    def test_command_exit_codes(self):
-        for key, data in (("os/exo/eXoWin3x/Content/Manual.pdf", b"manual"), ("os/exo/eXoWin3x/Content/IFBooks.zip", b"books"),
-                          ("os/exo/eXoWin3x/eXo/util/tool.exe", b"tool!")):
-            self.put(key, data)
-        code, _ = self.run_gaps()
-        self.assertEqual(code, 1)  # the game zip isn't in windows3x/
-        self.put("windows3x/A.zip", b"zipdata")
-        inventory.reset()
-        before = snapshot(self.root)
+    def test_no_gaps_exits_0(self):
+        self.fill()
         code, out = self.run_gaps()
-        self.assertEqual((code, snapshot(self.root)), (0, before))
+        self.assertEqual(code, 0)
         self.assertIn("No gaps", out)
-        torrent = os.path.join(self.tmp.name, "p.torrent")
-        with open(torrent, "wb") as f:
-            f.write(TORRENT)
-        code, out = self.run_gaps(torrent)
+
+    def test_lists_each_section_exits_1(self):
+        self.fill(skip=("dos/B.zip", "os/exo/eXoDOS/Content/Other.pdf"))
+        self.put("dos/A.zip", b"xx")
+        self.put("os/exo/eXoDOS/Content/Manual.pdf", b"x")
+        self.put("os/exo/eXoDOS/old.txt", b"x")
+        self.put("os/exo/eXoDOS/manifest.json", json.dumps({"files": {"old.txt": 1}, "games": {}}).encode())
+        code, out = self.run_gaps()
         self.assertEqual(code, 1)
-        self.assertIn("a/b.txt", out)
-        self.assertEqual(snapshot(self.root), before)
+        for heading in ("Missing games: 1", "Different size: 2", "Missing files: 1", "Would be deleted: 1"):
+            self.assertIn(heading, out)
+        for item in ("dos/B.zip", "dos/A.zip", "os/exo/eXoDOS/Content/Other.pdf", "os/exo/eXoDOS/old.txt"):
+            self.assertIn(item, out)
+
+    def test_storage_error_exits_3(self):
+        real = inventory.files
+
+        def files(prefix, sizes=True, **kwargs):
+            if prefix == "dos/":
+                raise OSError("down")
+            return real(prefix, sizes, **kwargs)
+        with mock.patch.object(inventory, "files", side_effect=files):
+            with self.assertRaises(SystemExit) as cm:
+                self.run_gaps()
+        self.assertEqual(cm.exception.code, 3)
+
+    def test_other_torrents_manifest_protects_a_dropped_key(self):
+        self.fill()
+        self.put("dos/X.zip", b"xx")
+        self.put("os/exo/eXoDOS/manifest.json", json.dumps({"files": {}, "games": {"eXo/eXoDOS/X.zip": 2}}).encode())
+        self.put("os/exo/eXoDOS2.torrent", torrent("eXoDOS", [("eXo/eXoDOS/X.zip", 2)]))
+        self.put("os/exo/eXoDOS2/manifest.json", json.dumps({"files": {}, "games": {"eXo/eXoDOS/X.zip": 2}}).encode())
+        code, out = self.run_gaps()
+        self.assertEqual((code, "Would be deleted: 0" in out, "dos/X.zip" in out), (0, True, False))
+        os.remove(os.path.join(self.root, "os/exo/eXoDOS2/manifest.json"))
+        inventory.reset()
+        code, out = self.run_gaps()
+        self.assertEqual((code, "Would be deleted: 1" in out), (1, True))
+
+    def test_a_manifest_the_stale_cache_lacks_protects_a_moved_game(self):
+        win9x = [("eXo/eXoWin9x/1995/A.zip", 3)]
+        self.put("os/exo/eXoWin9x 95-97.torrent", torrent("95-97", win9x))
+        self.put("windows9x/A.zip", b"xxx")
+        self.put("windows9x/Moved.zip", b"xx")
+        self.put("os/exo/eXoWin9x 95-97/manifest.json", json.dumps(
+            {"files": {}, "games": {"eXo/eXoWin9x/1995/A.zip": 3, "eXo/eXoWin9x/1996/Moved.zip": 2}}).encode())
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(True)
+        # another volume imported elsewhere since the cache was built, from a local .torrent never stored
+        self.put("os/exo/eXoWin9x 98/manifest.json", json.dumps(
+            {"files": {}, "games": {"eXo/eXoWin9x/1998/Moved.zip": 2}}).encode())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = exo_gaps.gaps_command(argparse.Namespace(torrent="eXoWin9x 95-97"))
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("Would be deleted: 0", out.getvalue())
+
+    def test_a_game_the_stale_cache_lacks_is_no_gap(self):
+        self.fill(skip=("dos/B.zip",))
+        self.put("os/exo/eXoDOS/manifest.json", json.dumps(
+            {"files": {"Content/Manual.pdf": 5, "Content/Other.pdf": 6}, "games": {"eXo/eXoDOS/A.zip": 3, "eXo/eXoDOS/B.zip": 4}}).encode())
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(True)
+        self.put("dos/B.zip", b"x" * 4)  # uploaded by another machine since the cache was built
+        code, out = self.run_gaps()
+        self.assertEqual(code, 0, out)
+        self.assertIn("No gaps", out)
+
+    def test_name_collisions_listed(self):
+        self.put("os/exo/eXoWin9x 95-97.torrent", torrent("95-97", [("eXo/eXoWin9x/1995/S.zip", 3),
+                                                                     ("eXo/eXoWin9x/1996/S.zip", 4)]))
+        self.put("windows9x/S.zip", b"xxx")
+        inventory.reset()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = exo_gaps.gaps_command(argparse.Namespace(torrent="eXoWin9x 95-97"))
+        self.assertEqual(code, 1)
+        self.assertIn("Name collisions, only the first imported: 1", out.getvalue())
+        self.assertIn("eXo/eXoWin9x/1995/S.zip and eXo/eXoWin9x/1996/S.zip", out.getvalue())
+
+    def test_malformed_manifest_lists_no_deletions(self):
+        self.fill()
+        for data in (b"{not json", b"[1, 2]", b'{"files": [], "games": {}}'):
+            self.put("os/exo/eXoDOS/manifest.json", data)
+            code, out = self.run_gaps()
+            self.assertEqual((code, "Would be deleted: 0" in out), (0, True))
 
 
 if __name__ == "__main__":

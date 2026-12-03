@@ -1,4 +1,3 @@
-import argparse
 import contextlib
 import io
 import os
@@ -11,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import dosbox_conf, exo_conf, exo_import, ignore, inventory, upload  # noqa: E402
+from sync_roms import dosbox_conf, exo_conf, exo_import, ignore, inventory  # noqa: E402
 
 CONFS = {
     "a": "[cpu]\r\ncycles=max\r\n[autoexec]\r\nmount c .\\eXoDOS\\a\\\r\nc:\r\ncall run\r\n",
@@ -47,15 +46,14 @@ class ImportTest(helpers.StorageDir):
         self.addCleanup(inventory.reset)
         self.pack_dir = os.path.join(self.tmp.name, "pack")
         make_pack(self.pack_dir)
-        self.pack = exo_import.find_pack(self.pack_dir)
-        self.scrape = self.enterContext(mock.patch.object(upload, "scrape_uploaded"))
+        self.pack = exo_import.pack_at("eXoDOS", self.pack_dir, os.path.join(self.pack_dir, "Content", "!DOSmetadata.zip"), None)
 
-    def run_import(self, dry_run=False):
-        args = argparse.Namespace(path=self.pack_dir, dry_run=dry_run, yes=True)
+    def run_import(self):
+        """Every zip of the pack and every config, as one batch."""
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), mock.patch.object(exo_import.ui, "ASSUME_YES", True):
-            code = exo_import.import_command(args)
-        return code, out.getvalue()
+        with contextlib.redirect_stdout(out):
+            result = exo_import.import_batch(self.pack, None, None)
+        return result, out.getvalue()
 
     def plan(self):
         inventory.reset()
@@ -71,38 +69,24 @@ class ImportTest(helpers.StorageDir):
     def test_pairs_by_bat_name(self):
         self.assertEqual(exo_import.pairs(self.pack), {"A (1990).zip": "a", "B (1991).zip": "b", "C (1992).zip": None})
 
-    def test_missing_metadata_fails_naming_it(self):
-        os.remove(os.path.join(self.pack_dir, "Content", "!DOSmetadata.zip"))
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
-            exo_import.find_pack(self.pack_dir)
-        self.assertIn("Content/!DOSmetadata.zip", err.getvalue())
+    def batch(self, zips, confs):
+        pack = exo_import.pack_at("eXoDOS", self.pack_dir, self.pack.metadata, None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            return exo_import.import_batch(pack, zips, confs)
 
-    def test_missing_games_folder_fails_naming_it(self):
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
-            exo_import.find_pack(self.tmp.name)
-        self.assertIn("eXo/eXoDOS", err.getvalue())
+    def test_import_batch_only_named_zips(self):
+        result = self.batch(["A (1990).zip"], [])
+        self.assertEqual((result.uploaded, result.failed), (["dos/A (1990).zip"], 0))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "dos", "B (1991).zip")))
 
-    def test_dry_run_reports_and_writes_nothing(self):
-        code, out = self.run_import(dry_run=True)
-        self.assertEqual(code, 0)
+    def test_conf_names_independent_of_zips(self):
+        result = self.batch([], ["A (1990).zip", "B (1991).zip"])
+        self.assertEqual(sorted(result.uploaded), sorted(dosbox_conf.conf_key(f"dos/{n}.zip") for n in ("A (1990)", "B (1991)")))
         self.assertFalse(os.path.exists(os.path.join(self.root, "dos")))
-        self.assertFalse(os.path.exists(os.path.join(self.root, "os")))
-        self.assertIn("no conf: C (1992).zip", out)
-        self.scrape.assert_not_called()
-
-    def test_dry_run_checks_storage_first(self):
-        with mock.patch.object(exo_import.s3, "check_root", side_effect=FileNotFoundError("/x is missing")), \
-                mock.patch.object(exo_import, "plan", side_effect=AssertionError("planned before checking storage")), \
-                contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as cm:
-            self.run_import(dry_run=True)
-        self.assertEqual(cm.exception.code, 3)
-        self.assertIn("/x is missing", err.getvalue())
 
     def test_import_uploads_zips_byte_for_byte_and_confs(self):
-        code, _ = self.run_import()
-        self.assertEqual(code, 0)
+        result, _ = self.run_import()
+        self.assertEqual(result.failed, 0)
         for name in ("A (1990).zip", "B (1991).zip", "C (1992).zip"):
             with open(os.path.join(self.pack_dir, "eXo", "eXoDOS", name), "rb") as f:
                 self.assertEqual(self.stored(f"dos/{name}"), f.read())
@@ -110,17 +94,14 @@ class ImportTest(helpers.StorageDir):
             want = exo_conf.convert(short, CONFS[short]).text
             self.assertEqual(self.stored(dosbox_conf.conf_key(f"dos/{name}.zip")), want.encode())
         self.assertFalse(os.path.exists(os.path.join(self.root, dosbox_conf.conf_key("dos/C (1992).zip"))))
-        self.scrape.assert_called_once_with("dos")
 
     def test_rerun_uploads_nothing(self):
         self.run_import()
         plan = self.plan()
         self.assertEqual((plan["zips_new"], plan["zips_changed"], plan["confs"]), ([], [], []))
         self.assertEqual(len(plan["zips_same"]), 3)
-        with mock.patch.object(upload, "run_uploads") as ran:
-            code, out = self.run_import()
-        self.assertEqual(code, 0)
-        ran.assert_not_called()
+        result, _ = self.run_import()
+        self.assertEqual((result.uploaded, result.failed), ([], 0))
 
     def test_changed_conf_is_rewritten_only(self):
         self.run_import()
