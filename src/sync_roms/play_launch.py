@@ -1,4 +1,5 @@
 """Build each emulator's command line for `play` and run it."""
+import contextlib
 import os
 import re
 import shutil
@@ -95,16 +96,19 @@ def _bios(roms: str):
     can't be read."""
     key = "BIOS/apple2gs.zip"
     dest = os.path.join(roms, "apple2gs.zip")
-    try:
-        with scummvm_unpack.source(key) as path:
-            if os.path.isfile(dest) and os.path.getsize(dest) == os.path.getsize(path):
+    with contextlib.ExitStack() as stack:
+        try:
+            path = stack.enter_context(scummvm_unpack.source(key))
+            size = os.path.getsize(path)
+        except s3.ERRORS:
+            if os.path.isfile(dest):
                 return
-            os.makedirs(roms, exist_ok=True)
-            shutil.copyfile(path, dest + ".part")
-            os.replace(dest + ".part", dest)
-    except s3.ERRORS:
-        if not os.path.isfile(dest):
             raise
+        if os.path.isfile(dest) and os.path.getsize(dest) == size:
+            return
+        os.makedirs(roms, exist_ok=True)
+        shutil.copyfile(path, dest + ".part")
+        os.replace(dest + ".part", dest)
 
 
 def write_files(game: play_games.Game) -> None:

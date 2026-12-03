@@ -159,6 +159,15 @@ class PrepareTest(helpers.StorageDir):
         with mock.patch("sync_roms.scummvm_unpack.source", side_effect=FileNotFoundError("offline")):
             self.assertEqual(play_launch.prepare(self.game("apple2gs", "G")), first)
 
+    def test_apple2gs_bios_local_write_failure_raises(self):
+        self.put("BIOS/apple2gs.zip", b"biosbytes")
+        self.tree("apple2gs", "G", "A.po")
+        play_launch.prepare(self.game("apple2gs", "G"))
+        self.put("BIOS/apple2gs.zip", b"newer biosbytes")
+        with mock.patch("shutil.copyfile", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                play_launch.prepare(self.game("apple2gs", "G"))
+
     def test_apple2gs_single(self):
         self.put("BIOS/apple2gs.zip", b"b")
         d = self.tree("apple2gs", "H", "Game.2mg")
