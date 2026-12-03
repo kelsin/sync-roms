@@ -34,7 +34,7 @@ def match_renames(deleted, new):
         old_by.setdefault(title(k), []).append(k)
     for k in new:
         new_by.setdefault(title(k), []).append(k)
-    return [(o[0], new_by[t][0]) for t, o in old_by.items() if len(o) == 1 and len(new_by.get(t, ())) == 1]
+    return [(o[0], new_by[t][0]) for t, o in old_by.items() if t and len(o) == 1 and len(new_by.get(t, ())) == 1]
 
 
 def plan(torrent, listing, manifest, others, ignored):
@@ -52,13 +52,14 @@ def plan(torrent, listing, manifest, others, ignored):
             changed.add(key)
         (games if is_game else files).append((index, rel, size, key))
     in_torrent = {rel for _, rel, _ in torrent.files}
+    mapped = {exo_torrent.storage_key(torrent, rel) for rel in in_torrent}
     deletions = []
     for section, is_game in (("games", True), ("files", False)):
         for rel in (manifest or {}).get(section, {}):
             if rel in in_torrent:
                 continue
             key = _key(torrent, rel, is_game)
-            if key in listing and key not in others and key not in deletions:
+            if key in listing and key not in others and key not in mapped and key not in deletions:
                 deletions.append(key)
     renames = []
     bucket = exo_torrent.GAME_BUCKETS.get(torrent.pack)
@@ -71,15 +72,18 @@ def plan(torrent, listing, manifest, others, ignored):
 def manifest_after(torrent, listing, old, deleted):
     out = {"files": {}, "games": {}}
     in_torrent = set()
+    mapped = set()
     for _, rel, size in torrent.files:
         key = exo_torrent.storage_key(torrent, rel)
         if key is None:
             continue
         in_torrent.add(rel)
+        mapped.add(key)
         if listing.get(key) == size:
             out["games" if exo_torrent.game_zip(torrent.pack, rel) else "files"][rel] = size
     for section in out:
         for rel, size in (old or {}).get(section, {}).items():
-            if rel not in in_torrent and _key(torrent, rel, section == "games") not in deleted:
+            key = _key(torrent, rel, section == "games")
+            if rel not in in_torrent and key not in mapped and key not in deleted:
                 out[section][rel] = size
     return {s: dict(sorted(v.items())) for s, v in out.items()}

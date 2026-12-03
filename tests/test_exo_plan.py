@@ -48,7 +48,17 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(exo_plan.match_renames(["dos/Foo (1990).zip", "dos/Bar (1990).zip"],
                                                 ["dos/Foo (1991).zip", "dos/Bar (1991).zip", "dos/Bar (1992).zip"]),
                          [("dos/Foo (1990).zip", "dos/Foo (1991).zip")])
+        self.assertEqual(exo_plan.match_renames(["dos/(1).zip"], ["dos/(2).zip"]), [])
         self.assertEqual(exo_plan.title_key("Foo, The (1990) [v2].zip"), "foo, the")
+
+    def test_moved_game_not_deleted(self):
+        t = exo_torrent.parse(torrent("95-97", [("eXo/eXoWin9x/1997/X.zip", 10)]), "eXoWin9x")
+        man = {"files": {}, "games": {"eXo/eXoWin9x/1996/X.zip": 10}}
+        listing = {"windows9x/X.zip": 10}
+        p = exo_plan.plan(t, listing, man, set(), set())
+        self.assertEqual((p.deletions, p.games, p.renames), ([], [], []))
+        m = exo_plan.manifest_after(t, listing, man, set())
+        self.assertEqual(m["games"], {"eXo/eXoWin9x/1997/X.zip": 10})
 
     def test_manifest_after_adopts_and_keeps(self):
         t = dos()
