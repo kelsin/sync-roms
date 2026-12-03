@@ -1,0 +1,64 @@
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(__file__))
+import isolate  # noqa: E402,F401
+from sync_roms import exo_plan, exo_torrent  # noqa: E402
+from test_exo_torrent import torrent  # noqa: E402
+
+
+def dos():
+    return exo_torrent.parse(torrent("eXoDOS", [
+        ("eXo/eXoDOS/Foo (1990).zip", 10),
+        ("eXo/eXoDOS/Bar (1990).zip", 11),
+        ("eXo/eXoDOS/Ign (1990).zip", 12),
+        ("Content/new.pdf", 5),
+        ("Content/same.pdf", 6),
+        ("Setup.bat", 1),
+    ]), "eXoDOS")
+
+
+class PlanTests(unittest.TestCase):
+    def test_gaps(self):
+        listing = {"dos/Bar (1990).zip": 99, "os/exo/eXoDOS/Content/same.pdf": 6}
+        p = exo_plan.plan(dos(), listing, None, set(), {"dos/Ign (1990).zip"})
+        self.assertEqual([g[3] for g in p.games], ["dos/Foo (1990).zip", "dos/Bar (1990).zip"])
+        self.assertEqual(p.games[0][:3], (1, "eXo/eXoDOS/Foo (1990).zip", 10))
+        self.assertEqual([f[3] for f in p.files], ["os/exo/eXoDOS/Content/new.pdf"])
+        self.assertEqual(p.changed, {"dos/Bar (1990).zip"})
+        self.assertEqual(p.manifest, {"files": {}, "games": {}})
+
+    def test_deletions_need_manifest(self):
+        t = dos()
+        listing = {"dos/Old (1990).zip": 1, "os/exo/eXoDOS/Content/old.pdf": 2}
+        self.assertEqual(exo_plan.plan(t, listing, None, set(), set()).deletions, [])
+        man = {"files": {"Content/old.pdf": 2}, "games": {"eXo/eXoDOS/Old (1990).zip": 1}}
+        self.assertEqual(exo_plan.plan(t, listing, man, set(), set()).deletions,
+                         ["dos/Old (1990).zip", "os/exo/eXoDOS/Content/old.pdf"])
+        self.assertEqual(exo_plan.plan(t, listing, man, {"dos/Old (1990).zip"}, set()).deletions,
+                         ["os/exo/eXoDOS/Content/old.pdf"])
+
+    def test_plan_renames(self):
+        man = {"files": {}, "games": {"eXo/eXoDOS/Foo (1989).zip": 1}}
+        p = exo_plan.plan(dos(), {"dos/Foo (1989).zip": 1}, man, set(), set())
+        self.assertEqual(p.renames, [("dos/Foo (1989).zip", "dos/Foo (1990).zip")])
+
+    def test_match_renames(self):
+        self.assertEqual(exo_plan.match_renames(["dos/Foo (1990).zip", "dos/Bar (1990).zip"],
+                                                ["dos/Foo (1991).zip", "dos/Bar (1991).zip", "dos/Bar (1992).zip"]),
+                         [("dos/Foo (1990).zip", "dos/Foo (1991).zip")])
+        self.assertEqual(exo_plan.title_key("Foo, The (1990) [v2].zip"), "foo, the")
+
+    def test_manifest_after_adopts_and_keeps(self):
+        t = dos()
+        listing = {"dos/Foo (1990).zip": 10, "dos/Bar (1990).zip": 99}
+        old = {"files": {"Content/gone.pdf": 3}, "games": {}}
+        m = exo_plan.manifest_after(t, listing, old, set())
+        self.assertEqual(m, {"files": {"Content/gone.pdf": 3}, "games": {"eXo/eXoDOS/Foo (1990).zip": 10}})
+        m = exo_plan.manifest_after(t, listing, old, {"os/exo/eXoDOS/Content/gone.pdf"})
+        self.assertEqual(m["files"], {})
+
+
+if __name__ == "__main__":
+    unittest.main()

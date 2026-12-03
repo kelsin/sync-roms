@@ -1,0 +1,85 @@
+"""What a stored eXo torrent says storage lacks, no longer has a file for, or renamed (pure: storage is passed in)."""
+import re
+from typing import NamedTuple
+
+from . import exo_torrent
+
+
+class Plan(NamedTuple):
+    games: list  # (index, rel, size, key): game zips storage lacks or holds at another size
+    files: list  # the same for archive files
+    changed: set  # keys present at another size
+    deletions: list  # storage keys the torrent dropped since the manifest
+    renames: list  # (old game key, new game key) candidates
+    manifest: dict  # the old manifest
+
+
+def _key(torrent, rel, is_game):
+    if is_game:
+        return f"{exo_torrent.GAME_BUCKETS[torrent.pack]}/{rel.rsplit('/', 1)[-1]}"
+    return exo_torrent.archive_prefix(torrent) + rel
+
+
+def title_key(file_name):
+    stem = file_name.rsplit(".", 1)[0] if "." in file_name else file_name
+    stem = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", stem)
+    return " ".join(stem.split()).casefold()
+
+
+def match_renames(deleted, new):
+    def title(key):
+        return title_key(key.rsplit("/", 1)[-1])
+    old_by, new_by = {}, {}
+    for k in deleted:
+        old_by.setdefault(title(k), []).append(k)
+    for k in new:
+        new_by.setdefault(title(k), []).append(k)
+    return [(o[0], new_by[t][0]) for t, o in old_by.items() if len(o) == 1 and len(new_by.get(t, ())) == 1]
+
+
+def plan(torrent, listing, manifest, others, ignored):
+    games, files, changed = [], [], set()
+    for index, rel, size in torrent.files:
+        key = exo_torrent.storage_key(torrent, rel)
+        if key is None:
+            continue
+        is_game = exo_torrent.game_zip(torrent.pack, rel)
+        if is_game and key in ignored:
+            continue
+        if listing.get(key) == size:
+            continue
+        if key in listing:
+            changed.add(key)
+        (games if is_game else files).append((index, rel, size, key))
+    in_torrent = {rel for _, rel, _ in torrent.files}
+    deletions = []
+    for section, is_game in (("games", True), ("files", False)):
+        for rel in (manifest or {}).get(section, {}):
+            if rel in in_torrent:
+                continue
+            key = _key(torrent, rel, is_game)
+            if key in listing and key not in others and key not in deletions:
+                deletions.append(key)
+    renames = []
+    bucket = exo_torrent.GAME_BUCKETS.get(torrent.pack)
+    if bucket:
+        gone = [k for k in deletions if k.startswith(bucket + "/")]
+        renames = match_renames(gone, [g[3] for g in games if g[3] not in listing])
+    return Plan(games, files, changed, deletions, renames, manifest or {"files": {}, "games": {}})
+
+
+def manifest_after(torrent, listing, old, deleted):
+    out = {"files": {}, "games": {}}
+    in_torrent = set()
+    for _, rel, size in torrent.files:
+        key = exo_torrent.storage_key(torrent, rel)
+        if key is None:
+            continue
+        in_torrent.add(rel)
+        if listing.get(key) == size:
+            out["games" if exo_torrent.game_zip(torrent.pack, rel) else "files"][rel] = size
+    for section in out:
+        for rel, size in (old or {}).get(section, {}).items():
+            if rel not in in_torrent and _key(torrent, rel, section == "games") not in deleted:
+                out[section][rel] = size
+    return {s: dict(sorted(v.items())) for s, v in out.items()}
