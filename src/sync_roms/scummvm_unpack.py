@@ -111,6 +111,19 @@ def _write(zf: zipfile.ZipFile, info: zipfile.ZipInfo, target: str):
             os.remove(tmp)
 
 
+def extract(zf: zipfile.ZipFile, names: list[str], version: str, folder: str) -> int:
+    """Write the members `names` (under the version folder) into folder file by file; returns the failure count."""
+    infos = {i.filename: i for i in zf.infolist()}
+    failures = 0
+    for name in names:
+        try:
+            _write(zf, infos[name], _on_card(folder, _rel(name, version)))
+        except (OSError, zipfile.BadZipFile) as e:
+            failures += 1
+            print(f"  could not write {name}: {e}")
+    return failures
+
+
 def unpack(source, entry: dict, layout_name: str, dest: str, stem: str, dry_run: bool) -> int:
     """Unpack the entry's version into the game's folder; returns the failure count (a dry run writes nothing)."""
     version, game_id = entry["version"], entry["id"]
@@ -124,12 +137,7 @@ def unpack(source, entry: dict, layout_name: str, dest: str, stem: str, dry_run:
             for name in _members(zf, version, folder)[1]:
                 failures += 1
                 print(f"  skipped unsafe path {name!r}")
-            for info in todo:
-                try:
-                    _write(zf, info, _on_card(folder, _rel(info.filename, version)))
-                except (OSError, zipfile.BadZipFile) as e:
-                    failures += 1
-                    print(f"  could not write {info.filename}: {e}")
+            failures += extract(zf, [i.filename for i in todo], version, folder)
             for path in stale:
                 try:
                     os.remove(path)
