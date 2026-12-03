@@ -23,7 +23,7 @@
   "folder": {"ignore_permissions": true, "max_conflicts": 0, "versioning": {"type": "simple", "keep": 5}},
   "spruce": {"settings": {"Emulator Settings": {"raAutoSave": "True", "raAutoLoad": "True", "keepSavesBetweenCores": "Always"},
                           "Network Settings": {"enableSyncthing": "True"}},
-            "folders": {"saves": {"path": "Saves/saves", "label": "RetroArch saves"},
-                        "states": {"path": "Saves/states", "label": "RetroArch states"}}},
-  "android": {"folders": {"ps2": {"path": "PS2/memcards", "label": "PS2 memory cards"}}}
+            "folders": {"saves": {"path": "Saves/saves", "label": "ra-saves"},
+                        "states": {"path": "Saves/states", "label": "ra-states"}}},
+  "android": {"folders": {"ps2": {"path": "PS2/memcards", "label": "ps2-memcards"}}}
 }

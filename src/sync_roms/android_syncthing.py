@@ -112,21 +112,24 @@ def plan(config, srv, defaults_device, defaults_folder, paths=None, where=WHERE,
             else:
                 shared = any(d["deviceID"].upper() == server for d in found.get("devices", []))
                 entries.append(applied.Entry(where, f"folder {folder_id}", want if shared else f"{path}, not shared with the server", want, False))
+                entries.append(applied.Entry(where, f"folder {folder_id} label", found.get("label"), label, False))
                 entries += _settings_entries(folder_id, found, where)
                 window = mod_time_window is not None and found.get("modTimeWindowS") != mod_time_window
                 if mod_time_window is not None:
                     entries.append(applied.Entry(where, f"folder {folder_id} modTimeWindowS", None if found.get("modTimeWindowS") is None else str(found["modTimeWindowS"]),
                                                  str(mod_time_window), False))
-                if not shared or window or _settings_differ(found):
+                if not shared or window or found.get("label") != label or _settings_differ(found):
                     devices = found.get("devices", []) + ([] if shared else [{"deviceID": server}])
                     extra = {} if mod_time_window is None else {"modTimeWindowS": mod_time_window}
-                    calls.append(("PUT", f"/rest/config/folders/{folder_id}", {**found, **_wanted_folder(), **extra, "devices": devices}))
+                    calls.append(("PUT", f"/rest/config/folders/{folder_id}",
+                                  {**found, **_wanted_folder(), **extra, "label": label, "devices": devices}))
             continue
         other = next((f for f in folders if f["path"].rstrip("/") == path), None)
         if other is not None:
             warnings.append(f"{where} folder {other['id']} is already at {path}, so {folder_id} isn't added there; left as it is")
             continue
         entries.append(applied.Entry(where, f"folder {folder_id}", None, want, False))
+        entries.append(applied.Entry(where, f"folder {folder_id} label", None, label, False))
         entries += _settings_entries(folder_id, None, where)
         if mod_time_window is not None:
             entries.append(applied.Entry(where, f"folder {folder_id} modTimeWindowS", None, str(mod_time_window), False))
