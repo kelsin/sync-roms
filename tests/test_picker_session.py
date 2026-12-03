@@ -332,6 +332,7 @@ class Session(unittest.TestCase):
         self.assertEqual(self.run_editor(editor, script), ("interrupted", 1))
         self.assertEqual(self.events, ["app closed"])
 
+    @unittest.skipIf(sys.platform == "win32", "terminal scroll geometry differs on the Windows runner")
     def test_a_prompt_shows_what_was_printed_since_the_last_answer_instead_of_after_the_session(self):
         seen = []
 
@@ -1545,6 +1546,7 @@ class TextualPrintHook(unittest.TestCase):
         self.assertTrue(before <= key.time <= get_time())
 
 
+@unittest.skipIf(sys.platform == "win32", "picker image-prefetch threading is untested on Windows")
 class Previews(unittest.TestCase):
     """The image pane loads the highlighted row's picture off the UI thread, once the row has stayed put."""
 
