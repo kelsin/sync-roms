@@ -4,11 +4,12 @@ import os
 import sys
 import unittest
 import zipfile
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import inventory, play_games  # noqa: E402
+from sync_roms import inventory, play_games, runtime  # noqa: E402
 
 IF = "os/exo/eXoIF/eXo/eXoIF/"
 DREAMM = "os/exo/eXoDREAMM/eXo/eXoDREAMM/"
@@ -29,7 +30,7 @@ class PlayGamesTest(helpers.StorageDir):
         self.addCleanup(inventory.reset)
 
     def by_key(self):
-        return {g.key: g for g in play_games.listing()}
+        return {g.key: play_games.probe(g) for g in play_games.listing()}
 
     def test_dos_conf(self):
         self.put("dos/A (1990).zip")
@@ -118,6 +119,45 @@ class PlayGamesTest(helpers.StorageDir):
     def test_scummvm_without_games_json(self):
         self.put("scummvm/Missing.zip")
         self.assertEqual(self.by_key()["scummvm/Missing.zip"].blocked, "no games.json entry")
+
+    def test_listing_opens_no_zip(self):
+        self.put("apple2gs/One.zip", zip_bytes({"a.2mg": b"x"}))
+        self.put(IF + "G.zip", zip_bytes({"G/Lectrote/launch.file": b"x.z8"}))
+        self.put("windows3x/W.zip", zip_bytes({"W/WINDOWS/win.com": b"x"}))
+        self.put("os/dosbox/conf/windows3x/W.conf")
+        with mock.patch("zipfile.ZipFile", side_effect=AssertionError("opened")):
+            games = play_games.listing()
+            play_games.find("one")
+        self.assertEqual(len(games), 3)
+        self.assertTrue(all(g.blocked is None for g in games))
+
+    def test_probe_cache(self):
+        self.put("apple2gs/Three.zip", zip_bytes({"a.po": b"x", "b.po": b"x", "c.po": b"x"}))
+        game = play_games.listing()[0]
+        self.assertEqual(play_games.probe(game).blocked, "needs disk swapping")
+        with mock.patch("zipfile.ZipFile", side_effect=AssertionError("opened")):
+            self.assertEqual(play_games.probe(game).blocked, "needs disk swapping")
+
+    def test_probe_bucket_unchanged(self):
+        self.put("apple2gs/Three.zip", zip_bytes({"a.po": b"x", "b.po": b"x", "c.po": b"x"}))
+        game = play_games.listing()[0]
+        with mock.patch.object(runtime, "ROOT", None):
+            self.assertIs(play_games.probe(game), game)
+
+    def test_probe_bad_zip(self):
+        self.put("apple2gs/Bad.zip", b"not a zip")
+        self.assertEqual(play_games.probe(play_games.listing()[0]).blocked, "can't read the zip")
+
+    def test_story_file_edge_cases(self):
+        with zipfile.ZipFile(io.BytesIO(zip_bytes({"G/Lectrote/launch.file": b"gone.z8\r\n"}))) as zf:
+            self.assertIsNone(play_games.story_file(zf))
+        with zipfile.ZipFile(io.BytesIO(zip_bytes({"G/Lectrote/launch.file": b"x.z8\r\n", "G/Lectrote/x.z8": b"x"}))) as zf:
+            self.assertEqual(play_games.story_file(zf), "G/Lectrote/x.z8")
+
+    def test_windows3x_several_tops(self):
+        self.put("windows3x/M.zip", zip_bytes({"A/WINDOWS/w.com": b"x", "B/x": b"x"}))
+        self.put("os/dosbox/conf/windows3x/M.conf")
+        self.assertEqual(self.by_key()["windows3x/M.zip"].blocked, "no WINDOWS folder")
 
 
 if __name__ == "__main__":

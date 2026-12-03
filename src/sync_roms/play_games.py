@@ -5,7 +5,7 @@ import posixpath
 import zipfile
 from typing import NamedTuple
 
-from . import inventory, names, s3, scummvm_compat, scummvm_unpack, shared
+from . import inventory, names, runtime, s3, scummvm_compat, scummvm_unpack, shared, store
 
 CONF = "os/dosbox/conf/"
 IF_DIR = "os/exo/eXoIF/eXo/eXoIF/"
@@ -55,12 +55,8 @@ def story_file(zf: zipfile.ZipFile) -> str | None:
     return best[1] if best else None
 
 
-def _apple2gs_block(key):
-    try:
-        with scummvm_unpack.source(key) as path, zipfile.ZipFile(path) as zf:
-            sizes = [i.file_size for i in zf.infolist() if i.filename.lower().endswith(DISK_EXTS)]
-    except (zipfile.BadZipFile, *s3.ERRORS):
-        return "can't read the zip"
+def _apple2gs_block(zf):
+    sizes = [i.file_size for i in zf.infolist() if i.filename.lower().endswith(DISK_EXTS)]
     if not sizes:
         return "no disk image"
     if any(s > FLOPPY_MAX for s in sizes):
@@ -70,27 +66,62 @@ def _apple2gs_block(key):
     return None
 
 
-def _windows3x_block(key):
-    try:
-        with scummvm_unpack.source(key) as path, zipfile.ZipFile(path) as zf:
-            tops = {n.split("/")[0] for n in zf.namelist()}
-            if len(tops) == 1:
-                top = next(iter(tops))
-                if any(n.upper().startswith(f"{top.upper()}/WINDOWS/") for n in zf.namelist()):
-                    return None
-    except (zipfile.BadZipFile, *s3.ERRORS):
-        return "can't read the zip"
+def _windows3x_block(zf):
+    names = zf.namelist()
+    tops = {n.split("/")[0] for n in names}
+    if len(tops) == 1 and any(n.upper().startswith(f"{next(iter(tops)).upper()}/WINDOWS/") for n in names):
+        return None
     return "no WINDOWS folder"
 
 
-def _if_block(key):
+def _if_block(zf):
+    return None if story_file(zf) else "needs a retro-computer emulator"
+
+
+CHECKS = {"windows3x": _windows3x_block, "apple2gs": _apple2gs_block, "if": _if_block}
+
+
+def _check(game):
+    with scummvm_unpack.source(game.key) as path:
+        try:
+            with zipfile.ZipFile(path) as zf:
+                return CHECKS[game.system](zf)
+        except zipfile.BadZipFile:
+            return "can't read the zip"
+
+
+def probe(game: Game) -> Game:
+    """game with `blocked` set when its zip's contents can't be played (windows3x, apple2gs, if). Reads the zip, so
+    it is for the one game about to be picked; results are cached by the zip's tag. Unchanged in a bucket (the
+    launcher checks at launch time) and for the other systems."""
+    if game.blocked is not None or game.system not in CHECKS or not runtime.ROOT:
+        return game
+    path = os.path.join(store.cache_dir(), "play-probe.json")
+    cache = {}
     try:
-        with scummvm_unpack.source(key) as path, zipfile.ZipFile(path) as zf:
-            if story_file(zf):
-                return None
-    except (zipfile.BadZipFile, *s3.ERRORS):
-        return "can't read the zip"
-    return "needs a retro-computer emulator"
+        with open(path, encoding="utf-8") as f:
+            cache = json.load(f)
+    except (OSError, ValueError):
+        pass
+    if not isinstance(cache, dict):
+        cache = {}
+    try:
+        tag = inventory.tag(game.key)
+    except s3.ERRORS:
+        tag = None
+    hit = cache.get(game.key)
+    if tag is not None and isinstance(hit, list) and len(hit) == 2 and hit[0] == tag:
+        reason = hit[1]
+    else:
+        reason = _check(game)
+        if tag is not None:
+            cache[game.key] = [tag, reason]
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                store.write_json(path, cache)
+            except OSError:
+                pass
+    return game._replace(blocked=reason) if reason else game
 
 
 def _games_json():
@@ -110,7 +141,7 @@ def _newest_release():
     def num(v):
         return tuple(int(p) if p.isdigit() else 0 for p in v.split("."))
     releases = [k for k in scummvm_compat.data() if k != "note"]
-    return max(releases, key=num)
+    return max(releases, key=num) if releases else None
 
 
 def listing() -> list[Game]:
@@ -121,7 +152,7 @@ def listing() -> list[Game]:
     for system, prefix in FOLDERS.items():
         for key in inventory.files(prefix, sizes=False):
             rest = key[len(prefix):]
-            if "/" in rest or not rest.lower().endswith(".zip"):
+            if not rest.lower().endswith(".zip") or "/" in rest:
                 continue
             stem = rest[:-4]
             conf = None
@@ -130,20 +161,14 @@ def listing() -> list[Game]:
                 conf = CONF + ("windows3x/" if system == "windows3x" else "") + stem + ".conf"
                 if conf not in confs:
                     conf, blocked = None, "no DOSBox config"
-                elif system == "windows3x":
-                    blocked = _windows3x_block(key)
             elif system == "scummvm":
                 if entries is None:
                     entries, release = _games_json(), _newest_release()
                 entry = entries.get(rest)
                 if not isinstance(entry, dict):
                     blocked = "no games.json entry"
-                elif scummvm_compat.data().get(release, {}).get(entry.get("id")) == "Broken":
+                elif release and scummvm_compat.data().get(release, {}).get(entry.get("id")) == "Broken":
                     blocked = f"broken in ScummVM {release}"
-            elif system == "apple2gs":
-                blocked = _apple2gs_block(key)
-            elif system == "if":
-                blocked = _if_block(key)
             games.append(Game(system, key, stem, names.title(key), conf, blocked))
     return sorted(games, key=lambda g: (g.system, g.title.lower(), g.key))
 
