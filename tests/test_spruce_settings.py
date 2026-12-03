@@ -453,8 +453,7 @@ class Import(helpers.Cmd):
 
     def test_by_name_finds_the_mounted_folder(self):
         from unittest import mock
-        real = os.path.join
-        with mock.patch("sync_roms.commands.os.path.join", lambda a, *r: real(self.tmp.name, *r) if a == "/Volumes" else real(a, *r)), \
+        with mock.patch("sync_roms.store.card_folder", lambda name: os.path.join(self.tmp.name, name)), \
                 mock.patch("builtins.input", side_effect=["y"]):
             code, out, _ = self.run_cmd("config", "import", "RGSP")
         self.assertEqual(code, 0)
@@ -462,8 +461,8 @@ class Import(helpers.Cmd):
 
     def test_name_with_no_mounted_folder(self):
         from unittest import mock
-        real = os.path.join  # /Volumes/RGSP can be a real mounted card on a dev machine
-        with mock.patch("sync_roms.commands.os.path.join", lambda a, *r: real(self.tmp.name, "none", *r) if a == "/Volumes" else real(a, *r)):
+        # /Volumes/RGSP can be a real mounted card on a dev machine
+        with mock.patch("sync_roms.store.card_folder", lambda name: os.path.join(self.tmp.name, "none", name)):
             code, _, err = self.run_cmd("config", "import", "RGSP")
         self.assertEqual(code, 2)
         self.assertIn("No folder", err)
