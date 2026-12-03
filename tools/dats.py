@@ -8,6 +8,7 @@
 No-Intro's terms must be accepted by hand, so its pack (datomatic's daily download) is never fetched here.
 """
 import argparse
+import http.client
 import io
 import json
 import os
@@ -19,6 +20,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
@@ -30,6 +32,9 @@ from sync_roms import __version__, runtime, s3, ui, usersettings  # noqa: E402
 REDUMP_URL = "http://redump.org/datfile/{id}/"
 MAX_BYTES = 512 << 20
 INDEX = "os/dats/index.json"
+# what a failed or corrupt download or zip raises
+BAD_DOWNLOAD = (ValueError, zipfile.BadZipFile, urllib.error.URLError, http.client.HTTPException, zlib.error, EOFError,
+                RuntimeError, NotImplementedError)
 
 REDUMP = {  # system id -> redump.org datfile id
     "psx": "psx", "ps2": "ps2", "psp": "psp", "ps3": "ps3", "saturn": "ss", "segacd": "mcd", "dreamcast": "dc",
@@ -64,7 +69,7 @@ NO_INTRO = {
     "ngp": r"SNK - Neo ?Geo Pocket", "ngpc": r"SNK - Neo ?Geo Pocket Color",
     "wonderswan": r"Bandai - WonderSwan", "wonderswancolor": r"Bandai - WonderSwan Color",
     "msx": r"Microsoft - MSX", "msx2": r"Microsoft - MSX2", "c64": r"Commodore - (Commodore )?64.*",
-    "psvita": r"Sony - PlayStation Vita.*", "psp": r"Sony - PlayStation Portable \(PSN\).*",
+    "psvita": r"Sony - PlayStation Vita.*", "psp": r"Sony - PlayStation Portable \(PSN\) \(Decrypted\)",
 }
 
 
@@ -89,16 +94,26 @@ def no_intro_name(file_name):
 
 
 def dat_version(data):
-    """The version in a DAT's header (XML or clrmamepro), else ''. Reads only the header of an XML DAT."""
+    """The version in a DAT's header (XML or clrmamepro), else a MAME DAT's `build`, else ''. Reads only the start of an
+    XML DAT."""
     head = data[:65536].lstrip(b"\xef\xbb\xbf").lstrip()
     if head.startswith(b"<"):
         try:
-            for _, el in ET.iterparse(io.BytesIO(data), events=("end",)):
-                if el.tag == "header":
-                    return (el.findtext("version") or "").strip()
+            depth, build = 0, ""
+            for event, el in ET.iterparse(io.BytesIO(data), events=("start", "end")):
+                if event == "start":
+                    depth += 1
+                    if depth == 1:
+                        build = (el.get("build") or "").strip()  # a MAME -listxml DAT has no header
+                    elif depth == 2 and el.tag != "header":
+                        return build
+                else:
+                    depth -= 1
+                    if el.tag == "header" and depth == 1:
+                        return (el.findtext("version") or "").strip()
+            return build
         except ET.ParseError:
-            pass
-        return ""
+            return ""
     block = re.search(r"clrmamepro\s*\((.*?)\n\s*\)", head.decode("utf-8", "replace"), re.S)
     m = re.search(r'^\s*version\s+"?([^"\n]+?)"?\s*$', block.group(1), re.M) if block else None
     return m.group(1).strip() if m else ""
@@ -221,7 +236,7 @@ def fetch(systems, refresh=False, dry_run=False):
             systems_of = {*index.get(key, {}).get("systems", ()), system}
             written = save(index, touched, key, data, source, systems_of, fallback)
             print(f"{system}: {'wrote' if written else 'unchanged'} {key}")
-        except (*s3.ERRORS, ValueError, zipfile.BadZipFile, urllib.error.URLError) as e:
+        except (*s3.ERRORS, *BAD_DOWNLOAD) as e:
             ui.warn(f"{system}: {e}")
             failed = True
     if touched:
@@ -245,7 +260,7 @@ def import_pack(pack, dry_run=False):
                     continue
             try:
                 best[name] = (date, member, read_member(z, member))
-            except ValueError as e:
+            except BAD_DOWNLOAD as e:
                 ui.warn(f"{name}: {e}")
     index, touched = read_index(), {}
     written = unchanged = 0
@@ -294,7 +309,10 @@ def main(argv=None):
     usersettings.apply_settings()
     if not (runtime.ROOT or runtime.BUCKET):
         parser.error("no storage set (the root or bucket setting)")
-    s3.check_root()
+    problem = s3.root_problem()
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
     if args.command == "fetch":
         return fetch(args.systems, args.refresh, args.dry_run)
     if args.command == "import":

@@ -1,4 +1,5 @@
 import contextlib
+import http.client
 import io
 import json
 import os
@@ -45,6 +46,9 @@ class Names(unittest.TestCase):
         self.assertEqual(dats.dat_version(CMP), "2026-02-02")
         self.assertEqual(dats.dat_version(b"<datafile><header><name>X</name></header></datafile>"), "")
         self.assertEqual(dats.dat_version(b"nothing"), "")
+        self.assertEqual(dats.dat_version(b'<mame build="0.139 (mame0139)"><game name="a"/><game name="b"/></mame>'),
+                         "0.139 (mame0139)")
+        self.assertEqual(dats.dat_version(b'<mame><game name="a"/></mame>'), "")
 
 
 class Storage(helpers.StorageFolder):
@@ -156,6 +160,17 @@ class Fetch(Storage):
         with mock.patch.object(dats, "download", download):
             self.fetch("psx")
         self.assertIn("os/dats/redump/Other.dat", self.index())
+        self.assertIn("os/dats/redump/Sony - PlayStation.dat", self.index())
+
+    def test_interrupted_download_warns_and_goes_on(self):
+        def download(url):
+            if url.endswith("/ps2/"):
+                raise http.client.IncompleteRead(b"x")
+            return self.fake(url)
+        with mock.patch.object(dats, "download", download), mock.patch.object(dats.ui, "warn") as warn:
+            self.assertEqual(self.fetch("ps2", "psx"), 1)
+        self.assertTrue(warn.called)
+        self.assertEqual(self.stored("os/dats/redump/Sony - PlayStation.dat"), XML)
         self.assertIn("os/dats/redump/Sony - PlayStation.dat", self.index())
 
     def test_raw_download_needs_a_dat_name(self):
