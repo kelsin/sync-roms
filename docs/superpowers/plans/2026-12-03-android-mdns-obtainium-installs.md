@@ -93,13 +93,30 @@ spruceOS's development branch (not 4.6.0) names the device over mDNS from `menuO
 2. With the same conditions, the Syncthing config step (`_config_plan` and its callers, used by sync and `config apply`) also writes `Saves/syncthing/config/https-cert.pem` and `https-key.pem` from `local_ca.ensure_device_cert(card_host(card))` when the card's files differ from them (a missing file counts as different), and sets `tls="true"` on `<gui>` (a new config gets `tls="true"`; an existing one is changed only when it isn't already true). Syncthing picks the files up at its next start. A dry run lists `config.xml: GUI certificate <host>.local` and makes nothing (no CA, no cert). Print `local_ca.made_ca_hint()` when the CA was made. Guest cards get none of this (they skip the Syncthing step already: check).
 3. Tests: forced settings include the two network keys (and not when Syncthing is off or the device has no WiFi); the cert files are written when missing or different and left alone when equal; `tls` becomes true; a dry run writes nothing; a 4.6.0-style spruce-config.json without the network keys warns once.
 
-## Task 6: Docs
+## Task 6: Directions to trust the CA on this computer
+
+Files: `src/sync_roms/local_ca.py`, `tests/test_local_ca.py`.
+
+Whenever the CA is made (`config ca`, `config cert`, and implicitly by `config apply` or a spruce sync through `ensure_device_cert`), the user gets directions to trust it on the computer running sync-roms, for that computer's OS.
+
+1. `local_ca.trust_directions()`: the lines (list of str) saying how to trust `<data dir>/local-ca.crt` here, by `sys.platform`:
+   - `darwin`: `sync-roms config ca` offers to add it to your login keychain; by hand: `security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db <crt>`. Safari and Chrome use the keychain.
+   - `linux`: the system store: `sudo trust anchor --store <crt>` (Arch, SteamOS, Fedora: p11-kit), or on Debian/Ubuntu `sudo cp <crt> /usr/local/share/ca-certificates/sync-roms-local-ca.crt && sudo update-ca-certificates`; Chrome/Chromium read their own store: `certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n "sync-roms local CA" -i <crt>` (from libnss3-tools / nss).
+   - `win32`: `certutil -user -addstore Root <crt>`.
+   - Every platform also: Firefox keeps its own list (Settings > Privacy & Security > Certificates > View Certificates > Authorities > Import, trust for websites); other devices you browse from: install `local-ca.crt` as a CA certificate.
+   Paths are printed in full; `<crt>` is quoted with `shlex.quote` in the commands.
+2. `made_ca_hint()` becomes the made-CA message: a yellow `Made the local CA: <crt path>` line followed by the `trust_directions()` lines (indented), so every place that already prints it (config cert, the Android and spruce certificate steps) gives the directions. Keep its name and that callers print its return value (check the callers: if it returns one string today, return one multi-line string).
+3. `config ca`: when the CA isn't trusted on macOS and the user declines (or on any other platform, or without a terminal), print `trust_directions()` instead of the current by-hand line(s) and Firefox hint (one place, no duplicated strings).
+4. Tests: `trust_directions()` per platform (patch `sys.platform`) names the right commands with the quoted path and the Firefox line; `made_ca_hint()` includes them; `config ca` prints them on decline and on Linux. No real `security` or `certutil` calls.
+
+## Task 7: Docs
 
 Files: `CLAUDE.md`, `wiki/Commands.md` (and any wiki table `tests/test_wiki.py` requires for new `config` actions).
 
 - `CLAUDE.md`:
   - "Personal data": add `local-ca.crt` / `local-ca.key` (mode 600), the local CA (`local_ca.py`; name constraints: DNS `.local` only, no IPs), made by `config ca`, `config cert`, or the first `config apply`/sync that needs a device certificate; never in storage; copied by `config push`. And `certs/<host>.local.crt|key`, the device certificates (`local_ca.card_host`: spruce's normalization on spruce cards, `android_mdns.host` otherwise), renewed within 30 days of expiry or when the CA changes.
   - The `config push` sentence: it also copies the local CA.
+  - That whenever the CA is made, `local_ca.made_ca_hint()` prints `trust_directions()` for the computer's OS.
   - The long `config apply [CARD]` bullet: after the Obtainium list sentence (ending with the `obtainium.cleanup` offer): `obtainium.wait_installed` waits for the list's imported, non-track-only apps that aren't installed (listing them on a dry run, warning with those still missing when skipped); `android_mdns.py` waits for android-mdns (`io.github.kelsin.mdns`), then sets the global `device_name` to the lowercase card name and starts its `MainActivity` every run so the device answers as `<host>.local`; in the Syncthing-Fork part, it compares the web UI's served certificate with the device's and, when it differs, pushes the pair to `Download/`, waits for it to be picked in Fork's Custom certificate screen, and removes the files.
   - The `spruce_syncthing.py` bullet: the GUI certificate files and `tls="true"`; `forced_settings` adds `Network Settings` `hostnameSource` `custom` and `hostname` (`card_host`).
 - `wiki/Commands.md`: `config ca` and `config cert CARD` (what they make, no-ops when done, the key stays on this machine and goes only through `config push`, trusting it on the Mac, Firefox's own list); in `config apply`'s Android part, in plain words: it waits until the apps imported from the Obtainium list are installed (Enter checks again, `s` skips); it names the device after the card (lowercase) and starts android-mdns (https://github.com/kelsin/android-mdns, from Obtainium) so the device answers as `<card name>.local`; it gives Syncthing-Fork's web UI a certificate for that name (pick the two files in Fork's Custom certificate screen when asked); on spruce cards, sync and `config apply` set the device name and the Syncthing certificate themselves (the device name needs a spruceOS newer than 4.6.0). Once the CA is trusted on the Mac, `https://<card name>.local:8384` opens without a warning. `config push` also copies the local CA.
