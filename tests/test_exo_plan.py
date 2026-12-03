@@ -92,6 +92,14 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(p.deletions, ["dos/Gone (1990).zip"])
         self.assertIn("eXo/eXoDOS/Ign (1990).zip", exo_plan.manifest_after(t, listing, man, set())["games"])
 
+    def test_games_in_a_manifest_of_a_pack_without_games_are_ignored(self):
+        t = exo_torrent.parse(torrent("eXoDREAMM", [("eXo/eXoDREAMM/a.zip", 3), ("Content/x.pdf", 1)]), "eXoDREAMM")
+        man = {"files": {"Content/old.pdf": 2}, "games": {"eXo/eXoDREAMM/gone.zip": 3}}
+        listing = {"os/exo/eXoDREAMM/Content/old.pdf": 2}
+        p = exo_plan.plan(t, listing, man, set(), set())
+        self.assertEqual(p.deletions, ["os/exo/eXoDREAMM/Content/old.pdf"])
+        self.assertEqual(exo_plan.manifest_after(t, listing, man, set())["games"], {})
+
     def test_manifest_after_adopts_and_keeps(self):
         t = dos()
         listing = {"dos/Foo (1990).zip": 10, "dos/Bar (1990).zip": 99}

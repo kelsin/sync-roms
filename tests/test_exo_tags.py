@@ -113,6 +113,14 @@ class Read(Base):
             self.assertEqual(path, os.path.join(self.root, "os/exo/eXoScummVM/Content/XOScummVMMetadata.zip"))
             self.assertEqual(members, scummvm_exo_meta.XMLS)
 
+    def test_xml_source_reads_a_zip_the_stale_cache_lacks(self):
+        dos = self.put_torrent(xml=None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(True)  # a cache without the metadata zip
+        zipped(os.path.join(self.root, "os/exo/eXoDOS/Content/XODOSMetadata.zip"), {"xml/all/MS-DOS.xml": XML})
+        with exo_tags.xml_source(dos) as (path, _):
+            self.assertEqual(path, os.path.join(self.root, "os/exo/eXoDOS/Content/XODOSMetadata.zip"))
+
     def test_pack_games_bad_zip_fails_naming_it(self):
         t = self.put_torrent(xml=None)
         path = os.path.join(self.root, "os/exo/eXoDOS/Content/XODOSMetadata.zip")

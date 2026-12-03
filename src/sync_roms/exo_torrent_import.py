@@ -51,7 +51,7 @@ def _save_manifest(torrent, old, deleted=frozenset()):
     """Write os/exo/<stem>/manifest.json from a fresh listing; False (after a warning) when storage refused."""
     key = exo_torrent.archive_prefix(torrent) + "manifest.json"
     try:
-        new = exo_plan.manifest_after(torrent, exo_plan.storage(torrent), old, deleted)
+        new = exo_plan.manifest_after(torrent, exo_plan.storage(torrent, old), old, deleted)
         shared.update(key, _lenient, {}, lambda _: new, _dump)
     except s3.ERRORS as e:
         ui.warn(f"Couldn't write {key}: {e}")
@@ -73,8 +73,8 @@ class _Paths:
             return os.path.join(self.root, *rel.split("/"))
         key = exo_torrent.archive_prefix(self.torrent) + rel
         if key not in self.cache:
-            if key not in inventory.files(key.rsplit("/", 1)[0] + "/"):
-                return None  # not cached: a later batch may upload it
+            if key not in inventory.files(key.rsplit("/", 1)[0] + "/") and not inventory.uncached([key]):
+                return None  # not in storage: a later batch may upload it
             self.cache[key] = self.stack.enter_context(scummvm_unpack.source(key))
         return self.cache[key]
 
@@ -291,7 +291,7 @@ def _finish(torrent, p, renames):
     """Carry the confirmed renames, delete what the torrent dropped and drop the dropped games' references; failures."""
     bucket = _bucket(torrent)
     name = lambda k: k.rsplit("/", 1)[-1]  # noqa: E731
-    size_of = exo_plan.held(exo_plan.storage(torrent))
+    size_of = exo_plan.held(exo_plan.storage(torrent, p.manifest))
     planned = {g[3] for g in p.games}
     lost = [r for r in renames if r[1] in planned and size_of(r[1]) is None]  # e.g. an eXoScummVM zip that can't be read
     for old, new in lost:

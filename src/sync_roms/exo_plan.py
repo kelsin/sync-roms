@@ -16,8 +16,10 @@ class Plan(NamedTuple):
 
 
 def _key(torrent, rel, is_game):
+    """The storage key of a manifest entry; None for a game of a pack whose games aren't imported (eXoDREAMM, eXoIF)."""
     if is_game:
-        return f"{exo_torrent.GAME_BUCKETS[torrent.pack]}/{rel.rsplit('/', 1)[-1]}"
+        bucket = exo_torrent.GAME_BUCKETS.get(torrent.pack)
+        return f"{bucket}/{rel.rsplit('/', 1)[-1]}" if bucket else None
     return exo_torrent.archive_prefix(torrent) + rel
 
 
@@ -91,6 +93,8 @@ def plan(torrent, listing, manifest, others, ignored):
             if rel in in_torrent:
                 continue
             key = _key(torrent, rel, is_game)
+            if key is None:
+                continue
             folded = key.casefold()  # a key the torrent still maps in another case is the same file, never deleted
             if key in listing and folded not in others and folded not in mapped and key not in deletions:
                 deletions.append(key)
@@ -119,15 +123,19 @@ def manifest_after(torrent, listing, old, deleted):
     for section in out:
         for rel, size in (old or {}).get(section, {}).items():
             key = _key(torrent, rel, section == "games")
-            if rel not in in_torrent and key.casefold() not in mapped and key not in deleted:
+            if key is not None and rel not in in_torrent and key.casefold() not in mapped and key not in deleted:
                 out[section][rel] = size
     return {s: dict(sorted(v.items())) for s, v in out.items()}
 
 
 def _manifest(torrent):
     """The stored os/exo/<stem>/manifest.json, None when missing or not a manifest."""
+    return _read_manifest(exo_torrent.archive_prefix(torrent) + "manifest.json")
+
+
+def _read_manifest(key):
     try:
-        data = json.loads(shared.read(exo_torrent.archive_prefix(torrent) + "manifest.json"))
+        data = json.loads(shared.read(key))
     except s3.ERRORS as e:
         if s3.missing(e):
             return None
@@ -139,35 +147,55 @@ def _manifest(torrent):
     return data
 
 
-def storage(torrent):
+def storage(torrent, manifest=None):
     """{key: size} of storage's game folder and archive folder for the torrent, ignored ROMs included: the torrent
-    owns those files too (an ignored game is never a gap, but it is recorded, and deleted when the torrent drops it)."""
+    owns those files too (an ignored game is never a gap, but it is recorded, and deleted when the torrent drops it).
+    The manifest's files the storage cache lacks are checked in storage itself and added at their recorded size, so a
+    stale cache can't make held files look like gaps."""
     listing = {}
     bucket = exo_torrent.GAME_BUCKETS.get(torrent.pack)
     if bucket:
         listing.update(inventory.files(bucket + "/", ignored=True))
     listing.update(inventory.files(exo_torrent.archive_prefix(torrent), ignored=True))
+    if manifest:
+        size_of = held(listing)
+        recorded = {}
+        for section in ("games", "files"):
+            for rel, size in manifest[section].items():
+                key = _key(torrent, rel, section == "games")
+                if key is not None and size_of(key) is None:
+                    recorded[key] = size
+        for key in inventory.uncached(recorded):
+            listing[key] = recorded[key]
     return listing
 
 
-def load_state(torrent):
-    """(listing, manifest, others): {key: size} of storage's bucket and archive folder for the torrent, its stored
-    manifest (None when missing or invalid) and the storage keys of every other stored torrent's manifest entries."""
-    s3.check_root()
-    listing = storage(torrent)
-    others = set()
-    for stem in exo_torrent.stored():
+def _game_key(rel):
+    """The storage key of a manifest's game entry, from the pack named in its own path (eXo/<pack>/...); None for a
+    pack whose games aren't imported."""
+    parts = rel.split("/")
+    bucket = exo_torrent.GAME_BUCKETS.get(parts[1]) if len(parts) > 2 and parts[0] == "eXo" else None
+    return f"{bucket}/{parts[-1]}" if bucket else None
+
+
+def others(torrent):
+    """The storage keys every other manifest in os/exo/<stem>/ lists: never deleted for this torrent. The folders and
+    manifests are read from storage itself, so a manifest the storage cache doesn't know about still protects its files."""
+    out = set()
+    for stem in sorted(inventory.subfolders("os/exo/")):
         if stem == torrent.stem:
             continue
-        try:
-            other = exo_torrent.read_stored(stem)
-        except ValueError:
-            continue
-        manifest = _manifest(other)
+        manifest = _read_manifest(f"os/exo/{stem}/manifest.json")
         if not manifest:
             continue
-        for section, is_game in (("games", True), ("files", False)):
-            if is_game and other.pack not in exo_torrent.GAME_BUCKETS:
-                continue
-            others.update(_key(other, rel, is_game) for rel in manifest[section])
-    return listing, _manifest(torrent), others
+        out.update(k for rel in manifest["games"] if (k := _game_key(rel)))
+        out.update(f"os/exo/{stem}/{rel}" for rel in manifest["files"])
+    return out
+
+
+def load_state(torrent):
+    """(listing, manifest, others): {key: size} of storage's bucket and archive folder for the torrent (see storage),
+    its stored manifest (None when missing or invalid) and the storage keys of every other manifest's entries."""
+    s3.check_root()
+    manifest = _manifest(torrent)
+    return storage(torrent, manifest), manifest, others(torrent)

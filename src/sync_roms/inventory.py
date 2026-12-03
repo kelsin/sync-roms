@@ -262,6 +262,13 @@ def folders():
     return s3.list_folders() if tree is None else set(tree.folders())
 
 
+def subfolders(prefix):
+    """Names of the folders right under prefix (a folder, ending in /), read from storage itself, never the cache: for
+    the few folders a caller must not miss when the cache is stale (each eXo torrent's archive folder)."""
+    s3.check_root()  # an unmounted share, not an empty folder
+    return s3.list_folders(prefix)
+
+
 # --- Patches from sync-roms's own writes ----------------------------------------------------------------------------
 
 def _spellings(folder):

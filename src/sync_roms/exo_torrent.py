@@ -76,7 +76,6 @@ def _torrent_files(meta):
     return out
 
 
-
 class Torrent(NamedTuple):
     stem: str  # the archive folder name under os/exo/
     name: str  # info.name, the torrent's top folder
@@ -92,6 +91,7 @@ def parse(data, stem):
     try:
         info = meta["info"]
         name = info["name"].decode("utf-8")
+        _safe(name)
         entries = info["files"]
         files = []
         for i, f in enumerate(entries, 1):
@@ -99,7 +99,10 @@ def parse(data, stem):
                 continue
             if not isinstance(f["length"], int) or not f["path"]:
                 raise ValueError("a files entry lacks a path or length")
-            files.append((i, "/".join(p.decode("utf-8") for p in f["path"]), f["length"]))
+            parts = [p.decode("utf-8") for p in f["path"]]
+            for part in parts:
+                _safe(part)
+            files.append((i, "/".join(parts), f["length"]))
     except (KeyError, TypeError, AttributeError, UnicodeDecodeError) as e:
         raise ValueError(f"not an eXo pack torrent: bad {e.__class__.__name__}") from None
     found = sorted({n for _, rel, _ in files if (parts := rel.split("/"))[0] == "eXo" and len(parts) > 2
@@ -108,6 +111,12 @@ def parse(data, stem):
         raise ValueError(f"the torrent should hold exactly one of {', '.join(PACK_NAMES)} under eXo/, found "
                          + (", ".join(found) or "none"))
     return Torrent(stem, name, found[0], files, data)
+
+
+def _safe(part):
+    """Raise ValueError unless part is one plain path part: a torrent from the web must not write outside staging."""
+    if part in ("", ".", "..") or "/" in part:
+        raise ValueError(f"not an eXo pack torrent: unsafe path part {part!r}")
 
 
 def game_zip(pack, rel):
@@ -142,7 +151,8 @@ def storage_key(torrent, rel):
 
 
 def stored():
-    """{stem: storage key} of the torrents at the top of os/exo/."""
+    """{stem: storage key} of the torrents at the top of os/exo/, from the storage cache (a torrent put there since the
+    last `sync-roms cache update` isn't listed; read_stored reads one by name from storage itself)."""
     out = {}
     for key in inventory.files("os/exo/", sizes=False):
         rest = key[len("os/exo/"):]
@@ -151,25 +161,43 @@ def stored():
     return out
 
 
+def stored_bytes(stem):
+    """The bytes of os/exo/<stem>.torrent, read from storage itself; None when storage has no such file."""
+    s3.check_root()  # an unmounted share, not a missing torrent
+    try:
+        return s3.get_bytes(f"os/exo/{stem}.torrent")
+    except s3.ERRORS as e:
+        if s3.missing(e):
+            return None
+        raise
+
+
 def read_stored(stem):
-    """The stored torrent os/exo/<stem>.torrent, parsed."""
-    return parse(s3.get_bytes(stored()[stem]), stem)
+    """The stored torrent os/exo/<stem>.torrent, parsed (ValueError when it isn't one), or None when storage lacks it."""
+    data = stored_bytes(stem)
+    return None if data is None else parse(data, stem)
 
 
 def _stored_parsed():
-    """[Torrent] of every stored torrent that parses (a bad one is skipped)."""
+    """[Torrent] of every stored torrent the cache lists that parses (a bad one is warned about and skipped)."""
     out = []
     for stem in sorted(stored()):
         try:
-            out.append(read_stored(stem))
-        except ValueError:
-            pass
+            t = read_stored(stem)
+        except ValueError as e:
+            ui.warn(f"Skipped os/exo/{stem}.torrent: {e}")
+            continue
+        if t is not None:
+            out.append(t)
     return out
+
+
+CACHE_HINT = "a torrent put there since the last `sync-roms cache update` shows after one"
 
 
 def resolve(arg, *, packs=None):
     """The Torrent arg names: a local .torrent file, a stored name (os/exo/<arg> or <arg>.torrent), or, with no arg,
-    one picked from the stored torrents (of packs when given)."""
+    one picked from the stored torrents that parse (of packs when given)."""
     try:
         return _resolve(arg, packs)
     except s3.ERRORS as e:
@@ -179,14 +207,10 @@ def resolve(arg, *, packs=None):
 
 
 def _resolve(arg, packs):
-    found = stored()
-    listing = ", ".join(sorted(found)) or "none"
     if arg is None:
-        stems = sorted(found)
-        if packs is not None:
-            stems = [t.stem for t in _stored_parsed() if t.pack in packs]
+        stems = [t.stem for t in _stored_parsed() if packs is None or t.pack in packs]
         if not stems:
-            ui.fail(f"no eXo torrents in storage's os/exo/ ({listing})", 2)
+            ui.fail(f"no eXo torrents in storage's os/exo/ ({CACHE_HINT})", 2)
         if not ui.has_terminal():
             ui.fail(f"name a torrent: {', '.join(stems)}", 2)
         i = picker.filter_list("eXo torrent", stems)
@@ -194,8 +218,11 @@ def _resolve(arg, packs):
             raise SystemExit(0)
         return read_stored(stems[i])
     if os.path.isfile(arg):
-        with open(arg, "rb") as f:
-            data = f.read()
+        try:
+            with open(arg, "rb") as f:
+                data = f.read()
+        except OSError as e:
+            ui.fail(f"couldn't read {arg}: {e}", 2)
         own = os.path.basename(arg)
         own = own[:-len(".torrent")] if own.endswith(".torrent") else own
         t = parse(data, own)
@@ -204,9 +231,11 @@ def _resolve(arg, packs):
                 return t._replace(stem=other.stem)
         return t
     base = arg[:-len(".torrent")] if arg.endswith(".torrent") else arg
-    if base in found:
-        return read_stored(base)
-    ui.fail(f"no torrent {arg}: stored ones are {listing}", 2)
+    t = read_stored(base)
+    if t is None:
+        listing = ", ".join(sorted(stored())) or "none"
+        ui.fail(f"no torrent os/exo/{base}.torrent in storage (the cache lists {listing}; {CACHE_HINT})", 2)
+    return t
 
 
 def resolve_many(args, packs):

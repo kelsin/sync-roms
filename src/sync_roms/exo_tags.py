@@ -29,7 +29,7 @@ def xml_source(torrent):
         ui.fail(f"{torrent.pack} has no eXo tags metadata (only eXoDOS and eXoScummVM)", 2)
     key = f"os/exo/{torrent.stem}/Content/{zip_name}"
     s3.check_root()
-    if key not in set(inventory.files(f"os/exo/{torrent.stem}/Content/", sizes=False)):
+    if key not in set(inventory.files(f"os/exo/{torrent.stem}/Content/", sizes=False)) and not inventory.uncached([key]):
         ui.fail(f"No eXo metadata zip in storage at {key}", 2)
     with scummvm_unpack.source(key) as path:
         yield path, members

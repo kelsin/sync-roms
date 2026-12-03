@@ -79,6 +79,35 @@ class GapsTest(helpers.StorageDir):
         code, out = self.run_gaps()
         self.assertEqual((code, "Would be deleted: 1" in out), (1, True))
 
+    def test_a_manifest_the_stale_cache_lacks_protects_a_moved_game(self):
+        win9x = [("eXo/eXoWin9x/1995/A.zip", 3)]
+        self.put("os/exo/eXoWin9x 95-97.torrent", torrent("95-97", win9x))
+        self.put("windows9x/A.zip", b"xxx")
+        self.put("windows9x/Moved.zip", b"xx")
+        self.put("os/exo/eXoWin9x 95-97/manifest.json", json.dumps(
+            {"files": {}, "games": {"eXo/eXoWin9x/1995/A.zip": 3, "eXo/eXoWin9x/1996/Moved.zip": 2}}).encode())
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(True)
+        # another volume imported elsewhere since the cache was built, from a local .torrent never stored
+        self.put("os/exo/eXoWin9x 98/manifest.json", json.dumps(
+            {"files": {}, "games": {"eXo/eXoWin9x/1998/Moved.zip": 2}}).encode())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = exo_gaps.gaps_command(argparse.Namespace(torrent="eXoWin9x 95-97"))
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("Would be deleted: 0", out.getvalue())
+
+    def test_a_game_the_stale_cache_lacks_is_no_gap(self):
+        self.fill(skip=("dos/B.zip",))
+        self.put("os/exo/eXoDOS/manifest.json", json.dumps(
+            {"files": {"Content/Manual.pdf": 5, "Content/Other.pdf": 6}, "games": {"eXo/eXoDOS/A.zip": 3, "eXo/eXoDOS/B.zip": 4}}).encode())
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(True)
+        self.put("dos/B.zip", b"x" * 4)  # uploaded by another machine since the cache was built
+        code, out = self.run_gaps()
+        self.assertEqual(code, 0, out)
+        self.assertIn("No gaps", out)
+
     def test_malformed_manifest_lists_no_deletions(self):
         self.fill()
         for data in (b"{not json", b"[1, 2]", b'{"files": [], "games": {}}'):

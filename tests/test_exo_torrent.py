@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -96,6 +98,16 @@ class TorrentTest(unittest.TestCase):
         self.assertFalse(s("eXoDOS", "eXo/eXoDOS/sub/X.zip"))
         self.assertTrue(s("eXoDOS", "eXo/eXoDOS/._X.zip"))
 
+    def test_unsafe_path_parts_fail(self):
+        for name, path in (("..", "eXo/eXoDOS/a.zip"), ("p", "eXo/eXoDOS/../a.zip"), ("p", "eXo/./eXoDOS/a.zip"),
+                           ("p", "eXo//eXoDOS/a.zip"), ("", "eXo/eXoDOS/a.zip")):
+            with self.assertRaises(ValueError, msg=(name, path)):
+                exo_torrent.parse(torrent(name, [(path, 1), ("eXo/eXoDOS/b.zip", 1)]), "p")
+        data = bencode({"info": {"name": "p", "files": [{"length": 1, "path": ["/etc", "eXoDOS", "a.zip"]},
+                                                        {"length": 1, "path": ["eXo", "eXoDOS", "b.zip"]}]}})
+        with self.assertRaises(ValueError):
+            exo_torrent.parse(data, "p")
+
     def test_unknown_pack_fails(self):
         with self.assertRaises(ValueError):
             exo_torrent.parse(torrent("p", [("eXo/other/a.zip", 1)]), "p")
@@ -165,6 +177,35 @@ class ResolveTest(helpers.StorageDir):
             with self.assertRaises(SystemExit) as cm:
                 exo_torrent.resolve(None)
         self.assertEqual(cm.exception.code, 0)
+
+    def test_resolve_a_torrent_the_stale_cache_lacks(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(True)
+        self.put("os/exo/eXoIF.torrent", pack_torrent("eXoIF"))  # put there by hand since the cache was built
+        self.assertEqual(exo_torrent.resolve("eXoIF").pack, "eXoIF")
+        with self.assertRaises(SystemExit) as cm, mock.patch.object(ui, "fail", side_effect=SystemExit(2)) as fail:
+            exo_torrent.resolve("nope")
+        self.assertIn("cache update", fail.call_args[0][0])
+
+    def test_picker_offers_only_torrents_that_parse_and_hints_cache_update(self):
+        self.put("os/exo/bad.torrent", b"junk")
+        inventory.reset()
+        with mock.patch.object(ui, "has_terminal", return_value=True), contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(picker, "filter_list", return_value=0) as fl:
+            self.assertEqual(exo_torrent.resolve(None).stem, "eXoDOS")
+        self.assertEqual(fl.call_args[0][1], ["eXoDOS"])
+        with self.assertRaises(SystemExit), mock.patch.object(ui, "fail", side_effect=SystemExit(2)) as fail, \
+                contextlib.redirect_stderr(io.StringIO()):
+            exo_torrent.resolve(None, packs=("eXoScummVM",))
+        self.assertIn("cache update", fail.call_args[0][0])
+
+    def test_resolve_unreadable_local_file_exits_2(self):
+        path = self.local("x.torrent", pack_torrent("eXoDOS"))
+        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()) as err, \
+                mock.patch("sync_roms.exo_torrent.open", create=True, side_effect=PermissionError("denied")):
+            exo_torrent.resolve(path)
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn("denied", err.getvalue())
 
     def test_resolve_bad_torrent_exits_2(self):
         bad = self.local("bad.torrent", b"junk")
