@@ -63,6 +63,15 @@ def digest(entry):
     return hashlib.sha256(json.dumps(kept(entry), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def track_only(entry):
+    """Whether Obtainium only tracks the entry's releases and never installs it (a malformed setting counts as not)."""
+    try:
+        settings = json.loads(entry.get("additionalSettings") or "{}")
+    except (TypeError, ValueError):
+        return False
+    return isinstance(settings, dict) and settings.get("trackOnly") is True
+
+
 def plan(apps, reason, sent):
     """(entries to send, [(name, reason)] skipped, sorted ids sent before that no longer fit)."""
     send, skipped, fitting = [], [], set()
@@ -107,7 +116,7 @@ def send(serial, url):
 
 def apply(serial, card_name, play_store, dry_run):
     """Send the list's new and changed entries that fit the device; an adb error warns and returns. Returns the ids of
-    the entries that fit and that Obtainium is recorded as having received (none when the list can't be read), or None when Obtainium isn't installed or adb failed."""
+    the entries that fit (track-only ones left out) and that Obtainium is recorded as having received (none when the list can't be read), or None when Obtainium isn't installed or adb failed."""
     from . import android_settings
     try:
         if adb.installed_version(serial, PACKAGE) is None:
@@ -119,7 +128,7 @@ def apply(serial, card_name, play_store, dry_run):
         sent = store.saved_card(card_name).get("obtainium_sent")
         sent = sent if isinstance(sent, dict) else {}
         entries, skipped, removed = plan(apps, reason, sent)
-        fitting = [a["id"] for a in apps if not reason("", package=a["id"])]
+        fitting = [a["id"] for a in apps if not reason("", package=a["id"]) and not track_only(a)]
         imported = lambda: [i for i in fitting if i in sent]
         for name, why in skipped:
             print(ui.dim(f"Obtainium: skipped {name} ({why})"))
@@ -188,3 +197,20 @@ def cleanup(serial, ids, dry_run):
                 adb.shell(serial, "pm", "uninstall", old)
     except adb.AdbError as e:
         ui.warn(f"Couldn't clear old installs: {e}")
+
+
+def wait_installed(serial, ids, dry_run):
+    """Wait for the ids still missing from the device to be installed from Obtainium; a skipped wait warns with what is missing."""
+    def missing():
+        have = {w[len("package:"):] for w in adb.shell(serial, "pm", "list", "packages").split()}
+        return [i for i in ids if i not in have]
+    try:
+        todo = missing()
+        if not todo:
+            return
+        if dry_run:
+            print(ui.dim(f"🧪 Dry run: not installed yet: {', '.join(todo)}"))
+        elif not android.wait_for(f"install {', '.join(todo)} from Obtainium", lambda: not missing()):
+            ui.warn(f"Not installed from the Obtainium list: {', '.join(missing())}")
+    except adb.AdbError as e:
+        ui.warn(f"Couldn't check the Obtainium list's installs: {e}")
