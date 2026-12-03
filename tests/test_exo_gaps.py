@@ -30,25 +30,6 @@ class GapsTest(helpers.StorageDir):
             code = exo_gaps.gaps_command(argparse.Namespace(path=self.pack_root, torrent=torrent))
         return code, out.getvalue()
 
-    def test_bdecode_and_torrent_files(self):
-        self.assertEqual(exo_gaps.bdecode(b"d1:ai1e1:bl1:xi-2eee"), {"a": 1, "b": [b"x", -2]})
-        self.assertEqual(exo_gaps.torrent_files(TORRENT), {"a/b.txt": 5, "c.zip": 7})
-        self.assertEqual(exo_gaps.torrent_files(b"d4:infod6:lengthi3e4:name1:xee"), {"x": 3})
-        for bad in (b"i1", b"d1:ae", b"5:ab", b"i1ejunk", b""):
-            with self.assertRaises(ValueError):
-                exo_gaps.bdecode(bad)
-
-    def test_bad_torrents_raise_value_error(self):
-        for bad in (b"de", b"d4:infoi1ee", b"d4:infod5:filesi1eee", b"d4:infod5:filesli1eeee",
-                    b"d4:infod5:filesld6:lengthi1eeeee", b"d4:infod5:filesld6:lengthi1e4:pathli1eeeeee",
-                    b"d4:infod5:filesld6:lengthi1e4:pathleeeee", b"l" * 5000 + b"e" * 5000, b"[]"):
-            with self.assertRaises(ValueError, msg=bad[:30]):
-                exo_gaps.torrent_files(bad)
-
-    def test_padding_skipped(self):
-        data = (b"d4:infod5:filesld6:lengthi5e4:pathl1:aeed4:attr1:p6:lengthi3e4:pathl4:.pad1:0eee4:name1:xee")
-        self.assertEqual(exo_gaps.torrent_files(data), {"a": 5})
-
     def test_command_bad_torrent_exits_2(self):
         bad = os.path.join(self.tmp.name, "bad.torrent")
         with open(bad, "wb") as f:

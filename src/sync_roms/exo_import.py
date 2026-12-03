@@ -32,6 +32,7 @@ PACKS = {
     "eXoDOS": PackKind("dos", "dos", "eXo/eXoDOS", "Content/!DOSmetadata.zip", DOS, dosbox_conf.PREFIXES["dos"]),
     "eXoWin3x": PackKind("windows3x", "windows3x", "eXo/eXoWin3x", "Content/!Win3Xmetadata.zip", "eXo/eXoWin3x/!win3x/",
                          dosbox_conf.PREFIXES["windows3x"]),
+    "eXoWin9x": PackKind("windows9x", "windows9x", "eXo/eXoWin9x", "Content/!Win9Xmetadata.zip", "", None),
     "eXoAppleIIGS": PackKind("apple2gs", "apple2gs", "eXo/eXoAppleIIGS", "Content/!AppleIIGSmetadata.zip", "", None),
 }
 
@@ -45,6 +46,8 @@ class ExoMeta(NamedTuple):
 EXO_META = {  # what `scummvm_exo_meta.fill` reads, per pack kind (names as in the real zips)
     "windows3x": ExoMeta(("Content", "XOWin3xMetadata.zip"), ("xml/Windows 3x.xml",),
                          ("Images/Windows 3x/Box - Front/", "Images/Windows 3x/Screenshot - Game Title/")),
+    "windows9x": ExoMeta(("Content", "XOWin9xMetadata.zip"), ("xml/Windows 9x.xml",),
+                         ("Images/Windows 9x/Box - Front/", "Images/Windows 9x/Screenshot - Game Title/")),
     "apple2gs": ExoMeta(("Content", "XOAppleIIGSMetadata.zip"), ("xml/all/Apple IIGS.xml",),
                         ("Images/Apple IIGS/Box - Front/", "Images/Apple IIGS/Screenshot - Game Title/")),
 }

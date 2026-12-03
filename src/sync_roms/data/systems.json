@@ -4122,5 +4122,29 @@
         "dosbox_pure"
       ]
     }
+  },
+  {
+    "name": "Microsoft Windows 9x",
+    "short": "Windows 9x",
+    "company": "Microsoft",
+    "bucket": "windows9x",
+    "media": "other",
+    "kind": "computer",
+    "ratio": "4:3",
+    "screenscraper": 137,
+    "folders": {
+      "esde": "windows9x",
+      "knulli": null,
+      "onion": null,
+      "allium": null,
+      "spruce": null,
+      "muos": null,
+      "emudeck": "windows9x",
+      "rocknix": null,
+      "nextui": null
+    },
+    "bios": {
+      "files": []
+    }
   }
 ]
