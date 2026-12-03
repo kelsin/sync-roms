@@ -102,12 +102,15 @@ class SettingsPermissionsTest(RealDataDirGuard):
         self.assertEqual(usersettings.load_settings(), {"bucket": "old"})
         self.assertEqual(sorted(os.listdir(self.tmp.name)), ["settings.json", "settings.json.bak"])
 
-    @unittest.skipIf(sys.platform == "win32", "needs POSIX modes: settings.json is never chmod-ed on Windows")
     def test_save_settings_writes_many_keys_once(self):
         with mock.patch.object(usersettings.os, "replace", wraps=os.replace) as rep:
             usersettings.save_settings({"bucket": "b", "root": "/r"})
         self.assertEqual(rep.call_count, 1)
         self.assertEqual(usersettings.load_settings(), {"bucket": "b", "root": "/r"})
+
+    @unittest.skipIf(sys.platform == "win32", "needs POSIX modes: settings.json is never chmod-ed on Windows")
+    def test_save_settings_many_keys_mode_600(self):
+        usersettings.save_settings({"bucket": "b", "root": "/r"})
         self.assertEqual(self.mode(), 0o600)
 
     def test_valid_json_not_an_object_fails(self):
