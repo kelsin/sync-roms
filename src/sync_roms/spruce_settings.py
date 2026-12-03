@@ -142,6 +142,15 @@ def _selected(options, section, key):
     return entry if isinstance(entry, dict) else None
 
 
+def _warn_missing(shown, options, section, key):
+    """Warn that a forced key is missing; the device name's two keys make one line (a card without hostnameSource has neither)."""
+    from . import spruce_syncthing
+    if (section, key) == spruce_syncthing.HOSTNAME_KEYS[1] and not _selected(options, *spruce_syncthing.HOSTNAME_KEYS[0]):
+        return
+    why = "the device name Syncthing's certificate needs" if (section, key) in spruce_syncthing.HOSTNAME_KEYS else "Syncthing saves to work"
+    ui.warn(f"{shown} has no {section} / {key}; update spruceOS for {why}")
+
+
 def entries(card, base):
     """[Entry] for every saved spruce setting that applies to the card's spruce-config.json, changed or not; [] when it can't be used."""
     from . import spruce_syncthing
@@ -169,7 +178,7 @@ def entries(card, base):
         if entry:
             result.append(applied.Entry(shown, f"{section} / {key} (Syncthing)", entry.get("selected"), value, False))
         else:
-            ui.warn(f"{shown} has no {section} / {key}; update spruceOS for Syncthing saves to work")
+            _warn_missing(shown, options, section, key)
     return result + keys
 
 
@@ -211,7 +220,7 @@ def install(card, layout_name, base, dry_run):
     for section, key, value in forced:
         entry = _selected(options, section, key)
         if not isinstance(entry, dict):
-            ui.warn(f"{shown} has no {section} / {key}; update spruceOS for Syncthing saves to work")
+            _warn_missing(shown, options, section, key)
         elif entry.get("selected") != value:
             entry["selected"] = value
             lines.append(f"   {section} / {key} = {value} (Syncthing)")

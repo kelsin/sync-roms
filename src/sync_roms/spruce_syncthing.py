@@ -5,12 +5,14 @@ import os
 import re
 import xml.etree.ElementTree as ET
 
-from . import applied, cardfs, spruce_emu, store, ui, usersettings
+from . import applied, cardfs, local_ca, spruce_emu, store, ui, usersettings
 
 NO_WIFI_SKIPS = ("Network Settings", "enableSyncthing")
 CARD_ROOT = "/mnt/SDCARD/"
 DEVICE_ID = re.compile(r"[A-Z2-7]{7}(-[A-Z2-7]{7}){7}")
 CONFIG = ("Saves", "syncthing", "config", "config.xml")
+CERT_FILES = ("https-cert.pem", "https-key.pem")
+HOSTNAME_KEYS = (("Network Settings", "hostnameSource"), ("Network Settings", "hostname"))
 PASSWORD_HASH = re.compile(r"\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}")
 GUI_PASSWORD = "$2a$10$Eycxnvj3BtN8fq7suC4.W.ZrDRyH6fgN/pFY.LrOJCG6xIBeDSxdO"  # bcrypt of spruce's public default
 
@@ -45,16 +47,19 @@ def set_enabled(entry, on):
 
 def forced_keys():
     """Every (section, key) the Syncthing data sets on a spruce card."""
-    return {(section, key) for section, keys in data()["spruce"]["settings"].items() for key in keys}
+    return {(section, key) for section, keys in data()["spruce"]["settings"].items() for key in keys} | set(HOSTNAME_KEYS)
 
 
 def forced_settings(card):
-    """[(section, key, value)] sync sets on the card's spruce-config.json: [] when off, and without enableSyncthing on a device with no WiFi."""
+    """[(section, key, value)] sync sets on the card's spruce-config.json: [] when off; on a device with no WiFi, without enableSyncthing and the device name."""
     if not enabled(card):
         return []
     no_wifi = _no_wifi(card)
-    return [(section, key, value) for section, keys in data()["spruce"]["settings"].items()
-            for key, value in keys.items() if not (no_wifi and (section, key) == NO_WIFI_SKIPS)]
+    result = [(section, key, value) for section, keys in data()["spruce"]["settings"].items()
+              for key, value in keys.items() if not (no_wifi and (section, key) == NO_WIFI_SKIPS)]
+    if no_wifi:
+        return result
+    return result + [(*HOSTNAME_KEYS[0], "custom"), (*HOSTNAME_KEYS[1], local_ca.card_host(card))]
 
 
 def _no_wifi(card):
@@ -185,9 +190,9 @@ def _new_folder(srv, folder_id, label, path):
     return folder
 
 
-def _fresh_root(login=None):
+def _fresh_root(login=None, tls=False):
     root = ET.Element("configuration", {"version": "37"})
-    gui = ET.SubElement(root, "gui", {"enabled": "true", "tls": "false"})
+    gui = ET.SubElement(root, "gui", {"enabled": "true", "tls": str(tls).lower()})
     ET.SubElement(gui, "address").text = "0.0.0.0:8384"
     ET.SubElement(gui, "user").text = login[0] if login else "spruce"
     ET.SubElement(gui, "password").text = login[1] if login else GUI_PASSWORD
@@ -195,14 +200,14 @@ def _fresh_root(login=None):
     return root
 
 
-def merge_config(old, srv, login=None):
-    """(new text or None when unchanged, lines, warnings): the server device and shared folders (`srv` None: neither)
-    and the GUI login (`login` None: `<gui>` as it is) merged into a Syncthing config.xml text.
+def merge_config(old, srv, login=None, tls=False):
+    """(new text or None when unchanged, lines, warnings): the server device and shared folders (`srv` None: neither),
+    the GUI login (`login` None: `<gui>` as it is) and `tls` (the GUI served over TLS) merged into a Syncthing config.xml text.
 
     `old` None builds a fresh config. Anything else in the config is kept."""
     lines, warnings = [], []
     if old is None:
-        root = _fresh_root(login)
+        root = _fresh_root(login, tls)
         lines.append("   config.xml: new config")
         if login:
             lines.append("   config.xml: GUI login")
@@ -224,6 +229,11 @@ def merge_config(old, srv, login=None):
                 element = ET.SubElement(gui, tag)
             element.text = value
         lines.append("   config.xml: GUI login")
+    if tls and old is not None and (gui is None or gui.get("tls") != "true"):
+        if gui is None:
+            gui = ET.SubElement(root, "gui", {"enabled": "true"})
+        gui.set("tls", "true")
+        lines.append("   config.xml: GUI tls = true")
     if srv is not None and not any(d.get("id") == srv["id"] for d in root.findall("device")):
         _insert(root, _server_device(srv), "device" if root.find("device") is not None else "folder")
         lines.append("   config.xml: server device")
@@ -260,21 +270,37 @@ def merge_config(old, srv, login=None):
     return ET.tostring(root, encoding="unicode") + "\n", lines, warnings
 
 
-def _config_plan(card, base, srv, login):
-    """(writes, lines, warnings) for config.xml given the validated server and GUI login (both None: nothing to do)."""
-    if srv is None and login is None or _no_wifi(card):
+def _config_plan(card, base, srv, login, tls=False):
+    """(writes, lines, warnings) for config.xml given the validated server, GUI login and tls (all unset: nothing to do)."""
+    if srv is None and login is None and not tls or _no_wifi(card):
         return [], [], []
     path = os.path.join(base, *CONFIG)
     old = cardfs.text(path) or None
     if old is None and not cardfs.is_dir(os.path.join(base, "Saves")):
         return [], [], ["Saves/ is missing (spruceOS isn't installed?); Syncthing's config not written"]
-    new, lines, warnings = merge_config(old, srv, login)
+    new, lines, warnings = merge_config(old, srv, login, tls)
     return ([(path, new)] if new is not None else []), lines, warnings
 
 
 def config_writes(card, base):
     """(writes, lines, warnings): Saves/syncthing/config/config.xml with the server device, shared folders and GUI login."""
     return _config_plan(card, base, server(), gui_login())
+
+
+def cert_writes(card, base, dry_run):
+    """(writes, lines, ca_made): https-cert.pem and https-key.pem of `<host>.local` from the local CA where the card's differ.
+
+    A dry run makes no CA or certificate: it compares the saved certificate, and lists one that isn't saved."""
+    host = local_ca.card_host(card)
+    paths = [os.path.join(base, *CONFIG[:-1], name) for name in CERT_FILES]
+    if dry_run:
+        pem = local_ca.saved_device_cert(host)
+        same = pem is not None and cardfs.text(paths[0]) == pem.decode()
+        return [], ([] if same else [f"   config.xml: GUI certificate {host}.local"]), False
+    pem, key, _, ca_made = local_ca.ensure_device_cert(host)
+    wanted = [pem.decode(), key.decode()]
+    writes = [(path, text) for path, text in zip(paths, wanted) if cardfs.text(path) != text]
+    return writes, ([f"   config.xml: GUI certificate {host}.local"] if writes else []), ca_made
 
 
 def _cores(base, warnings):
@@ -436,7 +462,13 @@ def run(card, layout_name, base, dry_run):
         return 0
     writes, lines, warnings = [], [], []
     srv = server()
-    for part in (core_writes(base), retroarch_writes(base), _config_plan(card, base, srv, gui_login())):
+    parts = [core_writes(base), retroarch_writes(base), _config_plan(card, base, srv, gui_login(), tls=not _no_wifi(card))]
+    ca_made = False
+    if not _no_wifi(card) and cardfs.is_dir(os.path.join(base, "Saves")):
+        certs = cert_writes(card, base, dry_run)
+        parts.append((certs[0], certs[1], []))
+        ca_made = certs[2]
+    for part in parts:
         writes += part[0]
         lines += part[1]
         warnings += part[2]
@@ -455,8 +487,10 @@ def run(card, layout_name, base, dry_run):
         for _, _, _, path in srv["folders"]:
             os.makedirs(os.path.join(base, path[len(CARD_ROOT):], ".stfolder"), exist_ok=True)
     counted = [line for line in lines if not line.endswith(": new config")]
-    reason = "" if all(line.endswith(": GUI login") for line in counted) else " so saves and states sync"
+    reason = "" if all(": GUI" in line for line in counted) else " so saves and states sync"
     print(ui.green(f"🔄 Syncthing: set {len(counted)} setting(s){reason}"))
     for line in lines:
         print(line)
+    if ca_made:
+        print(local_ca.made_ca_hint())
     return 0

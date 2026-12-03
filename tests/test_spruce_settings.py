@@ -368,6 +368,21 @@ class Forced(InstallBase):
                       self.err.getvalue())
         self.assertEqual(self.selected("Emulator Settings", "raAutoSave"), "True")
 
+    def test_old_card_without_the_device_name_keys_warns_once(self):
+        self.run_install()
+        err = self.err.getvalue()
+        self.assertEqual(err.count("Network Settings / hostname"), 1)
+        self.assertIn("has no Network Settings / hostnameSource", err)
+
+    def test_device_name_set_when_the_card_has_the_keys(self):
+        cfg = json.loads(json.dumps(FORCED))
+        cfg["menuOptions"]["Network Settings"].update(hostnameSource={"selected": "device"}, hostname={"selected": ""})
+        self.put_config(cfg)
+        out = self.run_install()
+        self.assertEqual(self.selected("Network Settings", "hostnameSource"), "custom")
+        self.assertEqual(self.selected("Network Settings", "hostname"), "c")
+        self.assertIn("hostname = c (Syncthing)", out)
+
     def test_allowlist_drops_forced_keys_only_while_on(self):
         keys = {k for ks in spruce_settings.allowed().values() for k in ks}
         self.assertFalse(keys & {"raAutoSave", "raAutoLoad", "keepSavesBetweenCores", "enableSyncthing"})
