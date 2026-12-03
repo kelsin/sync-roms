@@ -23,7 +23,7 @@ class ScanTest(unittest.TestCase):
         self.base = self.enterContext(tempfile.TemporaryDirectory())
 
     def p(self, *a):
-        return os.path.join(self.base, "MUOS", "pickles", *a)
+        return os.path.join(self.base, "MUOS", "pickles", *"/".join(a).split("/"))
 
     def scan(self):
         return muos_saves.scan(self.base, LAYOUT, SYSTEMS)
@@ -102,7 +102,7 @@ class PlanApplyTest(unittest.TestCase):
                                  "pickles_rel": "snes/Hacks", "core": "snes9x"} for n in files]}
 
     def pk(self, *a):
-        return os.path.join(self.card, "MUOS", "pickles", *a)
+        return os.path.join(self.card, "MUOS", "pickles", *"/".join(a).split("/"))
 
     def test_plan_apply_writes_the_same_relative_paths(self):
         plan = muos_saves.plan_apply(self.stash, self.card, LAYOUT)
@@ -140,7 +140,7 @@ class StoragePlanApplyTest(helpers.StorageDir):
         card = os.path.join(self.tmp.name, "card")
         plan = muos_saves.plan_apply(dict(stash, dir=os.path.join(local, "pickles")), card, LAYOUT)
         pk = os.path.join(card, "MUOS", "pickles")
-        self.assertEqual([(os.path.relpath(d, pk), s) for _, d, s in plan],
+        self.assertEqual([(os.path.relpath(d, pk).replace(os.sep, "/"), s) for _, d, s in plan],
                          [("sram/mGBA/GBA/Game.srm", "new"), ("sram/mGBA/GBA/Hacks/Game.srm", "new"),
                           ("state/mGBA/GBA/Hacks/Game/slot_1.state", "new")])
         got = []

@@ -78,9 +78,12 @@ def tearDownModule():
 
 
 class CleanDirsTest(unittest.TestCase):
-    def run_clean(self, delete, tty=False, yes=True, spotlight=True):
+    def run_clean(self, delete, tty=False, yes=True, spotlight=True, patches=()):
+        """patches: more (target, name, value) patches, undone before the card folder is removed."""
         calls = []
         with tempfile.TemporaryDirectory() as root, contextlib.ExitStack() as st:
+            for target, name, value in patches:
+                st.enter_context(mock.patch.object(target, name, value))
             st.enter_context(mock.patch.object(clean, "_clean_root", root))
             st.enter_context(mock.patch.object(clean.sys, "platform", "darwin"))
             st.enter_context(mock.patch.object(clean.shutil, "which", lambda n: "/usr/bin/mdutil"))
@@ -124,8 +127,8 @@ class CleanDirsTest(unittest.TestCase):
             for name in ("._a", os.path.join("ROMs", "._b")):
                 open(os.path.join(root, name), "w").close()
             return real_delete(root)
-        with mock.patch.object(clean.os, "scandir", scandir), mock.patch.object(clean.os, "remove", remove):
-            _, out = self.run_clean(with_files, spotlight=False)
+        # undone before the folder is removed: Windows's rmtree lists it with scandir too
+        _, out = self.run_clean(with_files, spotlight=False, patches=((clean.os, "scandir", scandir), (clean.os, "remove", remove)))
         return walks, removed, out
 
     def test_the_walk_deletes_nested_files_and_skips_the_folders_macos_keeps(self):
@@ -1375,7 +1378,7 @@ class SyncFlowTest(unittest.TestCase):
             for folder, _, names in os.walk(os.path.join(card_dir, "MUOS")):
                 for name in names:
                     path = os.path.join(folder, name)
-                    found[os.path.relpath(path, card_dir)] = read_from(path)
+                    found[os.path.relpath(path, card_dir).replace(os.sep, "/")] = read_from(path)
             return found
         result = self.run_sync(cards=cards, colls=[FAVS], manifest=manifest, setup=(None, "muos"), dry_run=dry_run,
                                files=["ROMS/GBA/Game.zip"], after=tree, extra=[(ui, "warn", warned.append)])

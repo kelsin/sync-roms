@@ -230,7 +230,8 @@ class SetCredentials(RealDataDirGuard):
         self.assertEqual(saved, {"screenscraper_user": "scraper-user", "screenscraper_password": "s3cret-pw"})
         for value in saved.values():
             self.assertNotIn(value, out)
-        self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o600)
+        if sys.platform != "win32":  # Windows has no POSIX modes
+            self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o600)
 
     def test_checks_the_saved_login_and_reports_the_quota(self):
         code, out = self.run_it(["scraper-user"], ["s3cret-pw"])

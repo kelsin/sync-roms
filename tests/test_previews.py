@@ -48,7 +48,7 @@ class PreviewsTests(unittest.TestCase):
 
     def test_game_prefers_covers_then_mix_title_screenshot(self):
         with self.files("scrapes/gba/screenshots/G.png", "scrapes/gba/miximages/G.png"), self.root("/r"), self.isfile():
-            self.assertTrue(previews.game("gba/G.zip").endswith("scrapes/gba/miximages/G.png"))
+            self.assertTrue(previews.game("gba/G.zip").endswith(os.path.join("scrapes", "gba", "miximages", "G.png")))
 
     def test_game_with_subfolder_and_dots(self):
         with self.files("scrapes/ps2/covers/USA/Dr. Mario.jpg"), self.root("/r"), self.isfile():
@@ -127,12 +127,12 @@ class GameThumbTests(unittest.TestCase):
         from PIL import Image
         path = self.thumb()
         size = os.path.getsize(self.source)
-        self.assertEqual(path, os.path.join(store.cache_dir(), "preview-cache", "scrapes/gba/covers", f"G.s{size}.webp"))
+        self.assertEqual(path, os.path.join(store.cache_dir(), "preview-cache", "scrapes", "gba", "covers", f"G.s{size}.webp"))
         with Image.open(path) as image:
             self.assertEqual((image.format, image.size, image.mode), ("WEBP", (300, 450), "RGBA"))
 
     def test_etag_names_the_thumbnail_when_known(self):
-        self.assertTrue(self.thumb(etag='"abc-2"').endswith("/G.abc-2.webp"))
+        self.assertTrue(self.thumb(etag='"abc-2"').endswith(os.sep + "G.abc-2.webp"))
 
     def test_a_cached_thumbnail_never_touches_the_source(self):
         size = os.path.getsize(self.source)
@@ -160,7 +160,7 @@ class GameThumbTests(unittest.TestCase):
         self.assertTrue(os.path.exists(other))
 
     def test_old_versions_files_go_and_the_folder_is_listed_once(self):
-        folder = os.path.join(store.cache_dir(), "preview-cache", "scrapes/gba/covers")
+        folder = os.path.join(store.cache_dir(), "preview-cache", "scrapes", "gba", "covers")
         old = self.thumb()
         old_finished = old[:-len(".webp")] + ".pg-s96q80.webp"
         other = os.path.join(folder, "H.s1.webp")

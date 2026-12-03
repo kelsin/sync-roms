@@ -200,12 +200,12 @@ class FindExtrasTest(unittest.TestCase):
         renames = []
         with self.walk("Pok\u0065\u0301mon.zip"):
             self.assertEqual(downloads.find_extras("/card", ["gb/Pok\u00e9mon.zip"], renames=renames), [])
-        self.assertEqual(renames, [("/card/Pok\u0065\u0301mon.zip", "/card/Pok\u00e9mon.zip")])
+        self.assertEqual(renames, [(os.path.join("/card", "Pok\u0065\u0301mon.zip"), os.path.join("/card", "Pok\u00e9mon.zip"))])
 
     def test_a_second_spelling_beside_the_expected_file_is_an_extra(self):
         renames = []
         with self.walk("Game.zip", "GAME.zip"):
-            self.assertEqual(downloads.find_extras("/card", ["gba/Game.zip"], renames=renames), ["/card/GAME.zip"])
+            self.assertEqual(downloads.find_extras("/card", ["gba/Game.zip"], renames=renames), [os.path.join("/card", "GAME.zip")])
         self.assertEqual(renames, [])
 
     def test_a_file_matching_two_spellings_is_kept_and_not_renamed(self):

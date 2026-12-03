@@ -421,7 +421,7 @@ class SafeJoinTest(unittest.TestCase):
                 s3.safe_join("/base", rel)
 
     def test_joins_normal_keys(self):
-        self.assertEqual(s3.safe_join("/base", "a/b.zip"), os.path.join("/base", "a/b.zip"))
+        self.assertEqual(s3.safe_join("/base", "a/b.zip"), os.path.join("/base", "a", "b.zip"))
 
 
 COMPOSED = unicodedata.normalize("NFC", "psvita/Vacances d'été.zip")
@@ -463,7 +463,7 @@ class AccentedNameTest(unittest.TestCase):
     def test_safe_join_finds_the_decomposed_name_for_a_composed_key(self):
         open(os.path.join(self.root, DECOMPOSED), "wb").close()
         with decomposing_share():
-            self.assertEqual(s3.safe_join(self.root, COMPOSED), os.path.join(self.root, DECOMPOSED))
+            self.assertEqual(s3.safe_join(self.root, COMPOSED), os.path.join(self.root, *DECOMPOSED.split("/")))
 
     def test_write_file_replaces_the_part_file_the_share_renamed(self):
         with mock.patch.object(runtime, "ROOT", self.root), mock.patch("sync_roms.inventory.wrote") as wrote, \

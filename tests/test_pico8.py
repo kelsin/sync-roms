@@ -11,6 +11,8 @@ import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
 from sync_roms import inventory, pico8, store  # noqa: E402
 
+NO_EXEC_BITS = sys.platform == "win32"  # Windows files have no execute bits to check
+
 NEW = "pico-8_0.2.10_raspi.zip"
 OLD = "pico-8_0.2.9_raspi.zip"
 
@@ -110,7 +112,7 @@ class Pico8(helpers.CardDir):
             self.run_setup("muos")
         folder = self.card_path("MUOS", "bios", "pico8")
         self.assertEqual(sorted(os.listdir(folder)), ["pico8.dat", "pico8_64"])
-        self.assertTrue(os.stat(os.path.join(folder, "pico8_64")).st_mode & 0o111)
+        self.assertTrue(NO_EXEC_BITS or os.stat(os.path.join(folder, "pico8_64")).st_mode & 0o111)
         self.assertEqual(self.recorded(), NEW)
         self.assertEqual(err.getvalue(), "")
 
@@ -119,7 +121,7 @@ class Pico8(helpers.CardDir):
         self.run_setup("onion")
         folder = self.card_path("RApp", "PICO-8", "bin")
         self.assertEqual(sorted(os.listdir(folder)), ["pico8.dat", "pico8_dyn"])
-        self.assertTrue(os.stat(os.path.join(folder, "pico8_dyn")).st_mode & 0o111)
+        self.assertTrue(NO_EXEC_BITS or os.stat(os.path.join(folder, "pico8_dyn")).st_mode & 0o111)
         self.assertEqual(self.recorded(), NEW)
 
     def test_wrote_lists_what_was_put_on_the_card(self):
@@ -142,14 +144,14 @@ class Pico8(helpers.CardDir):
         self.run_setup("spruce")
         folder = self.card_path("BIOS")
         self.assertEqual(sorted(os.listdir(folder)), ["pico8.dat", "pico8_64", "pico8_dyn"])
-        self.assertTrue(os.stat(os.path.join(folder, "pico8_64")).st_mode & 0o111)
+        self.assertTrue(NO_EXEC_BITS or os.stat(os.path.join(folder, "pico8_64")).st_mode & 0o111)
 
     def test_rocknix_extracts_into_pico_8_with_the_64_bit_binary(self):
         self.put(f"os/pico8/{NEW}", zip_bytes())
         self.run_setup("rocknix")
         folder = self.card_path("roms", "pico-8")
         self.assertEqual(sorted(os.listdir(folder)), ["pico8.dat", "pico8_64", "pico8_dyn"])
-        self.assertTrue(os.stat(os.path.join(folder, "pico8_64")).st_mode & 0o111)
+        self.assertTrue(NO_EXEC_BITS or os.stat(os.path.join(folder, "pico8_64")).st_mode & 0o111)
 
     def test_onion_reextracts_missing_file(self):
         self.put(f"os/pico8/{NEW}", zip_bytes())

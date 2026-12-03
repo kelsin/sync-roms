@@ -18,7 +18,7 @@ class GuestTest(RealDataDirGuard):
         self.enterContext(mock.patch.object(store, "data_dir", lambda: data))
 
     def card(self, name, data=b"x" * 5):
-        path = os.path.join(self.dest, name)
+        path = os.path.join(self.dest, *name.split("/"))
         helpers.touch(path, data)
         return path
 

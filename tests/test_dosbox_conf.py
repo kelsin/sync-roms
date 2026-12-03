@@ -46,7 +46,7 @@ class JobsTest(unittest.TestCase):
     def test_jobs_only_for_dos_on_conf_layouts(self):
         confs = {"os/dosbox/conf/A (1990).conf": 400}
         self.assertEqual(dosbox_conf.jobs("spruce", DOS, ["dos/A (1990).zip", "dos/B (1991).zip"], confs, "/c/Roms/DOS"),
-                         [("os/dosbox/conf/A (1990).conf", "/c/Roms/DOS/A (1990).conf", 400)])
+                         [("os/dosbox/conf/A (1990).conf", os.path.join("/c/Roms/DOS", "A (1990).conf"), 400)])
         self.assertEqual(dosbox_conf.jobs("muos", DOS, ["dos/A (1990).zip"], confs, "/c/x"), [])
         self.assertEqual(dosbox_conf.jobs("spruce", GBA, ["gba/A (1990).zip"], confs, "/c/x"), [])
 
@@ -54,7 +54,7 @@ class JobsTest(unittest.TestCase):
         key = "os/dosbox/conf/windows3x/Clue (1996).conf"
         confs = {key: 10, "os/dosbox/conf/Clue (1996).conf": 99}
         self.assertEqual(dosbox_conf.jobs("esde", {"bucket": "windows3x"}, ["windows3x/Clue (1996).zip"], confs, "/c/W"),
-                         [(key, "/c/W/Clue (1996).conf", 10)])
+                         [(key, os.path.join("/c/W", "Clue (1996).conf"), 10)])
         self.assertEqual(dosbox_conf.jobs("onion", {"bucket": "windows3x"}, ["windows3x/Clue (1996).zip"], confs, "/c/W"), [])
 
     def test_conf_beside_its_zip_is_card_only(self):

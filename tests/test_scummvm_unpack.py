@@ -36,11 +36,13 @@ class UnpackTests(unittest.TestCase):
         return U.unpack(self.zip, entry, layout, self.dest, "G", dry)
 
     def test_shapes(self):
-        self.assertEqual(U.paths("spruce", "/c/Roms/SCUMMVM", "G", "e:g"), ("/c/Roms/SCUMMVM/G", "/c/Roms/SCUMMVM/G.scummvm"))
-        self.assertEqual(U.paths("muos", "/c/s", "G", "e:g"), ("/c/s/G", "/c/s/G.scummvm"))
-        self.assertEqual(U.paths("esde", "/c/scummvm", "G", "e:g"), ("/c/scummvm/G.scummvm", "/c/scummvm/G.scummvm/G.scummvm"))
-        self.assertEqual(U.paths("emudeck", "/c/scummvm", "G", "e:g"), ("/c/scummvm/G.scummvm", "/c/scummvm/G.scummvm/G.scummvm"))
-        self.assertEqual(U.paths("knulli", "/c/roms/scummvm", "G", "e:g"), ("/c/roms/scummvm/G", "/c/roms/scummvm/G/G.scummvm"))
+        def shape(*a):  # the paths '/'-separated, whatever the local separator
+            return tuple(p.replace(os.sep, "/") for p in U.paths(*a))
+        self.assertEqual(shape("spruce", "/c/Roms/SCUMMVM", "G", "e:g"), ("/c/Roms/SCUMMVM/G", "/c/Roms/SCUMMVM/G.scummvm"))
+        self.assertEqual(shape("muos", "/c/s", "G", "e:g"), ("/c/s/G", "/c/s/G.scummvm"))
+        self.assertEqual(shape("esde", "/c/scummvm", "G", "e:g"), ("/c/scummvm/G.scummvm", "/c/scummvm/G.scummvm/G.scummvm"))
+        self.assertEqual(shape("emudeck", "/c/scummvm", "G", "e:g"), ("/c/scummvm/G.scummvm", "/c/scummvm/G.scummvm/G.scummvm"))
+        self.assertEqual(shape("knulli", "/c/roms/scummvm", "G", "e:g"), ("/c/roms/scummvm/G", "/c/roms/scummvm/G/G.scummvm"))
 
     def test_first_unpack_writes_files_list_and_id(self):
         self.assertEqual(self.run_unpack(), 0)

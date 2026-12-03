@@ -37,7 +37,7 @@ class GamelistTest(unittest.TestCase):
     def test_presence_is_checked_on_the_listed_file(self):
         for layout, listed in (("esde", "G.scummvm"), ("knulli", os.path.join("G", "G.scummvm")), ("muos", "G.scummvm"),
                                ("spruce", "G.scummvm")):
-            plan, _ = self.plan(layout, lambda path, listed=listed: path.endswith(os.sep + listed))
+            plan, _ = self.plan(layout, lambda path, listed=listed: os.path.normpath(path).endswith(os.sep + listed))
             self.assertTrue(plan["jobs"], layout)
             plan, _ = self.plan(layout, lambda path: path.endswith("G.zip"))
             self.assertFalse(plan["jobs"], layout)

@@ -136,7 +136,8 @@ class SettingsPermissionsTest(RealDataDirGuard):
         self.assertIn(f"{self.path} isn't valid JSON (line ", self.fails(usersettings.load_settings))
         with open(self.path, "rb") as f:
             self.assertEqual(f.read(), before)
-        self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o644)
+        if sys.platform != "win32":  # Windows has no POSIX modes
+            self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o644)
 
     def test_doctor_reports_invalid_file(self):
         self.broken()

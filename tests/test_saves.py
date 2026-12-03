@@ -57,7 +57,7 @@ class ScanTest(unittest.TestCase):
         self.base = self.enterContext(tempfile.TemporaryDirectory())
 
     def p(self, *a):
-        return os.path.join(self.base, *a)
+        return os.path.join(self.base, *"/".join(a).split("/"))
 
     def test_onion(self):
         helpers.touch(self.p("Roms", "GBA", "Game.zip"), "r")
@@ -267,9 +267,9 @@ class TargetTest(unittest.TestCase):
     def test_tag_template(self):
         layout = {"retroarch": {"dir": "", "saves": "Saves/{tag}", "states": ".userdata/shared/{tag}-{core}"}}
         system = {"folders": {"nextui": "Game Boy (GB)"}}
-        self.assertEqual(saves.target_dir("/c", "nextui", layout, system, "save", None), "/c/Saves/GB")
+        self.assertEqual(saves.target_dir("/c", "nextui", layout, system, "save", None), os.path.join("/c", "Saves", "GB"))
         self.assertEqual(saves.target_dir("/c", "nextui", layout, system, "state", "gambatte"),
-                         "/c/.userdata/shared/GB-gambatte")
+                         os.path.join("/c", ".userdata", "shared", "GB-gambatte"))
         with self.assertRaises(ValueError):
             saves.target_dir("/c", "nextui", layout, {"folders": {"nextui": None}}, "save", None)
         with self.assertRaises(ValueError):
@@ -280,7 +280,7 @@ class TargetTest(unittest.TestCase):
                    {"bucket": "gbc", "folders": {"nextui": "Game Boy Color (GBC)"}},
                    {"bucket": "x", "folders": {"nextui": None}}]
         got = saves._folders("/c", "Saves/{tag}", systems, "nextui")
-        self.assertEqual(got, [("/c/Saves/GB", "gb", None), ("/c/Saves/GBC", "gbc", None)])
+        self.assertEqual(got, [(os.path.join("/c", "Saves", "GB"), "gb", None), (os.path.join("/c", "Saves", "GBC"), "gbc", None)])
 
     def test_empty_core_is_the_parent(self):
         got = saves.target_dir("/c", "onion", LAYOUTS["onion"], SYSTEMS[0], "save", "")
@@ -310,8 +310,8 @@ class PlanApplyTest(unittest.TestCase):
             stash = {"dir": src, "system": "gba", "game": "G",
                      "files": [{"rel": n, "kind": saves.classify(n)[1], "core": "mGBA"} for n in files]}
             card = os.path.join(b, "card")
-            sd = os.path.join(card, "Saves/CurrentProfile/saves/mGBA")
-            td = os.path.join(card, "Saves/CurrentProfile/states/mGBA")
+            sd = os.path.join(card, "Saves", "CurrentProfile", "saves", "mGBA")
+            td = os.path.join(card, "Saves", "CurrentProfile", "states", "mGBA")
             helpers.touch(os.path.join(sd, "G.srm"), "a")
             helpers.touch(os.path.join(td, "G.state"), "zzz")
             plan = saves.plan_apply(stash, card, "onion", LAYOUTS["onion"], SYSTEMS[0], None)
@@ -492,7 +492,7 @@ class NamingTest(unittest.TestCase):
             helpers.touch(os.path.join(b, ".userdata/shared/GBC-x/Other.state"), "s")
             systems = [{"bucket": "gba", "folders": {"nextui": "Game Boy Advance (GBA)"}}]
             got = saves._folders(b, ".userdata/shared/{tag}-{core}", systems, "nextui")
-            self.assertEqual(got, [(os.path.join(b, ".userdata/shared/GBA-mgba"), "gba", "mgba")])
+            self.assertEqual(got, [(os.path.join(b, ".userdata", "shared", "GBA-mgba"), "gba", "mgba")])
             self.assertEqual(saves.core_folders(b, LAYOUTS["nextui"]), [])
 
 
@@ -1415,7 +1415,7 @@ class AndroidCommandTest(CommandTest):
         self.lists([True])
         code, out, err = self.run_cmd("saves", "apply", "POCKETNOVA")
         self.assertEqual(code, 0, err)
-        dst = os.path.join(self.base, "RetroArch/saves/Gambatte/Game.srm")
+        dst = os.path.join(self.base, "RetroArch", "saves", "Gambatte", "Game.srm")
         self.assertEqual(self.read_file(dst), "save")
         self.session.push.assert_called_once_with([dst])
         self.assertEqual(self.order, ["wait", "push"])
@@ -1425,7 +1425,7 @@ class AndroidCommandTest(CommandTest):
 
     def test_apply_differs_shows_device_paths(self):
         self.gambatte_stash()
-        helpers.touch(os.path.join(self.base, "RetroArch/saves/Gambatte/Game.srm"), "old")
+        helpers.touch(os.path.join(self.base, "RetroArch", "saves", "Gambatte", "Game.srm"), "old")
         self.lists([True])
         with mock.patch.object(ui, "confirm", return_value=False):
             code, out, err = self.run_cmd("saves", "apply", "POCKETNOVA")
@@ -1489,8 +1489,8 @@ class AndroidCommandTest(CommandTest):
         code, out, err = self.run_cmd("saves", "apply", "POCKETNOVA")
         self.assertEqual(code, 1)
         self.assertIn("Skipped /storage/", err)
-        self.assertIn(f"Card A/{GCI}: Not a directory", err)
-        ra = os.path.join(self.base, "RetroArch/saves/Gambatte/Game.srm")
+        self.assertIn(f"Card A/{GCI}: ", err)  # "Not a directory", in the OS's own words
+        ra = os.path.join(self.base, "RetroArch", "saves", "Gambatte", "Game.srm")
         self.assertEqual(self.read_file(ra), "save")
         self.session.push.assert_called_once_with([ra])
         self.assertIn("Applied 1 file(s) of 1 game(s) to POCKETNOVA", out)

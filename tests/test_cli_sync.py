@@ -499,7 +499,7 @@ class SyncSmokeTest(DataDir):
             patches = ((cli, {"free_space": lambda path: 10**9}),
                        (store, {"load_manifest": lambda names=(): {**MANIFEST, "systems": [{**SYSTEM, "folders": {"esde": "gba", "onion": "GBA"}}], "layouts": layouts}}),
                        (cli.picker, {"saved_setup": lambda *a: ({"id": device_id, "name": device_id, "systems": ["gba"], "note": ""}, layout)}),
-                       (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: (got.extend(os.path.relpath(j[1], base + "/..") for j in todo) if label == "Bezels" else None) or 0}),
+                       (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: (got.extend(os.path.relpath(j[1], base + "/..").replace(os.sep, "/") for j in todo) if label == "Bezels" else None) or 0}),
                        (cli.s3, {"list_sizes": lambda prefix, sizes=True: {k: v for k, v in listing.items() if k.startswith(prefix)} if prefix.startswith("os/bezels/") else list_sizes(prefix)}),
                        (cli.ui, {"choose": lambda q, *a, **k: "n"}))
             with self.subTest(layout=layout, device=device_id, args=args):
@@ -1234,7 +1234,7 @@ class SyncSmokeTest(DataDir):
     def test_a_dry_run_lists_each_card_folder_once_and_stats_no_card_file(self):
         scans, stats, files = self.scrape_sync_io(True)
         for folder in ("ROMs/gba", "ES-DE/downloaded_media/gba/covers"):
-            self.assertEqual(scans.get(folder), 1, folder)
+            self.assertEqual(scans.get(os.path.join(*folder.split("/"))), 1, folder)
         self.assertEqual(set(scans.values()), {1})
         self.assertEqual(stats, [])
         self.assertNotIn(os.path.join("ROMs", "gba", "New.zip"), files)
@@ -1681,7 +1681,7 @@ class SyncSmokeTest(DataDir):
             for rel, text in (("G/save.sav", "s"), ("Mine/x.dat", "x"), ("Mine.scummvm", "e:m\n")):
                 touch(os.path.join(folder, rel), text.encode())
             self.assertEqual(self.unpack_sync(card, ["H.zip"]), 0, self.out.getvalue() + self.err.getvalue())
-            left = sorted(os.path.relpath(os.path.join(r, n), folder) for r, _, files in os.walk(folder) for n in files)
+            left = sorted(os.path.relpath(os.path.join(r, n), folder).replace(os.sep, "/") for r, _, files in os.walk(folder) for n in files)
             self.assertEqual(left, sorted(["G/save.sav", "H/.sync-roms-files", "H/h.dat", "H.scummvm", "Mine/x.dat", "Mine.scummvm"]))
             self.assertNotIn("scummvm/G.zip", store.load_cards()[os.path.basename(card)]["scummvm"])
 

@@ -952,6 +952,7 @@ class DownloadsTest(unittest.TestCase):
         with mock.patch.object(clean.sys, "platform", platform), \
                 mock.patch.object(clean.shutil, "which", return_value=diskutil), \
                 mock.patch.object(clean.os.path, "ismount", side_effect=lambda p: p == "/Volumes/SD"), \
+                mock.patch.object(clean.os.path, "realpath", lambda p: p), \
                 mock.patch.object(clean.subprocess, "run", return_value=info) as run, \
                 contextlib.redirect_stderr(io.StringIO()) as out:
             cli.report_failures(failures)
