@@ -6,9 +6,9 @@ import time
 
 from . import flash
 
-DISKS = ("Get-Disk | Where-Object { $_.BusType -in 'USB','SD','MMC' -and -not $_.IsSystem -and -not $_.IsBoot } | "
+DISKS = ("$ErrorActionPreference='SilentlyContinue'; Get-Disk | Where-Object { $_.BusType -in 'USB','SD','MMC' -and -not $_.IsSystem -and -not $_.IsBoot } | "
          "ForEach-Object { $d=$_; [pscustomobject]@{Number=$d.Number;Size=$d.Size;Name=$d.FriendlyName;"
-         "Volumes=@(Get-Partition -DiskNumber $d.Number | Where-Object DriveLetter | ForEach-Object { "
+         "Volumes=@(Get-Partition -DiskNumber $d.Number | Where-Object { $_.DriveLetter -match '^[A-Za-z]$' } | ForEach-Object { "
          "$v=Get-Volume -DriveLetter $_.DriveLetter; [pscustomobject]@{Letter=[string]$_.DriveLetter;"
          "Label=$v.FileSystemLabel} })} } | ConvertTo-Json -Depth 4 -Compress")
 
@@ -35,18 +35,29 @@ def _as_list(value):
     return value if isinstance(value, list) else [value]
 
 
+def _is_letter(value):
+    return isinstance(value, str) and len(value) == 1 and value.isalpha()
+
+
 def _disks():
     """Removable physical disks with at least one lettered volume."""
     disks = []
     for disk in _as_list(_powershell(DISKS)):
-        vols = _as_list(disk.get("Volumes"))
+        vols = [v for v in _as_list(disk.get("Volumes")) if _is_letter(v.get("Letter"))]
         if vols:
             disks.append({**disk, "Volumes": vols})
     return disks
 
 
-def _letter(path):
+def drive_of(path):
+    """The upper-case drive letter of a path like E:\\x, else None."""
     return path[0].upper() if len(path) > 1 and path[1] == ":" and path[0].isalpha() else None
+
+
+def label(letter):
+    """The volume label of drive LETTER, None when it has none or can't be read."""
+    value = _powershell(f"Get-Volume -DriveLetter '{_quote(letter)}' | Select-Object -ExpandProperty FileSystemLabel | ConvertTo-Json -Compress")
+    return value if isinstance(value, str) and value else None
 
 
 def volumes(exclude_drives=()):
@@ -69,14 +80,14 @@ def folder_for_label(label):
 
 
 def is_removable(path):
-    letter = _letter(path)
+    letter = drive_of(path)
     if letter is None:
         return False
     return any(v["Letter"].upper() == letter for disk in _disks() for v in disk["Volumes"])
 
 
 def eject(path):
-    letter = _letter(path)
+    letter = drive_of(path)
     if letter is None:
         return False
     letters = [letter]

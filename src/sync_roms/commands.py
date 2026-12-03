@@ -742,7 +742,7 @@ def import_settings(card):
         base, name = store.card_folder(card), card
     else:
         base = os.path.abspath(os.path.expanduser(card or os.getcwd()))
-        name = os.path.basename(base)
+        name = store.card_name(base)
     saved = store.saved_card(name)
     if not saved:
         ui.fail(f"No card named {name!r}. Set it up with `sync-roms cards new {name} --device ID|full --layout NAME`", 2)
@@ -752,7 +752,7 @@ def import_settings(card):
     if layout not in IMPORTERS:
         ui.fail(f"importing settings from {layout} cards isn't supported yet (supported: {', '.join(IMPORTERS)})", 2)
     if not os.path.isdir(base):
-        ui.fail(f"No folder {base}: give the card's mounted folder, e.g. `sync-roms config import {store.card_folder(name)}`", 2)
+        ui.fail(store.no_folder_message(base, name, "`sync-roms config import ") + "`", 2)
     return IMPORTERS[layout](base)
 
 

@@ -440,6 +440,23 @@ def card_folder(name):
     return next((c for c in candidates if os.path.isdir(c)), candidates[0])
 
 
+def no_folder_message(base, name, prefix=""):
+    """The "No folder" error for the card NAME whose folder BASE doesn't exist; on Windows asks for the drive rather than echoing the name."""
+    if sys.platform == "win32":
+        return f"No folder {base}: no drive labelled '{name}' is mounted: give the card's drive, e.g. {prefix}E:\\"
+    return f"No folder {base}: give the card's mounted folder, e.g. {prefix}{card_folder(name)}"
+
+
+def card_name(base):
+    """The card name of the folder BASE: its basename; for a Windows drive root (no basename) the drive's volume label, else BASE."""
+    name = os.path.basename(base)
+    if name or sys.platform != "win32":
+        return name or base
+    from . import winvol
+    drive = winvol.drive_of(base)
+    return (winvol.label(drive) if drive else None) or base
+
+
 def is_card_name(card):
     """True when CARD is a bare card name: not an existing folder and with no path separator."""
     seps = [s for s in (os.sep, os.altsep) if s]

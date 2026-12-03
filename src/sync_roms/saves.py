@@ -287,14 +287,14 @@ def card_setup(args):
         base, name = store.card_folder(args.card), args.card  # a drive root has no basename
     else:
         base = os.path.abspath(os.path.expanduser(args.card or os.getcwd()))
-        name = os.path.basename(base)
+        name = store.card_name(base)
     cards = store.load_cards()
     if name not in cards:
         ui.fail(f"No card named {name!r}. Set it up with `sync-roms cards new {name} --device ID|full --layout NAME`", 2)
     catalog = store.load_catalog()
     setup = _saved_setup(cards, name, catalog)
     if not os.path.isdir(base):
-        ui.fail(f"No folder {base}: give the card's mounted folder, e.g. `{store.card_folder(name)}`", 2)
+        ui.fail(store.no_folder_message(base, name, "`") + "`", 2)
     return base, name, setup, catalog
 
 

@@ -6,7 +6,7 @@ from . import clean, flash, picker, runtime, ui
 
 def _run_windows(args):
     from . import winvol
-    drive = runtime.ROOT[:2] if runtime.ROOT and runtime.ROOT[1:2] == ":" else None
+    drive = winvol.drive_of(runtime.ROOT) if runtime.ROOT else None
     cards = winvol.volumes({drive} if drive else ())
     if not cards:
         ui.failure(ui.red("❌ no SD card found"))
