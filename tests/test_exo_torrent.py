@@ -4,7 +4,9 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import exo_torrent  # noqa: E402
+import helpers  # noqa: E402
+from unittest import mock  # noqa: E402
+from sync_roms import exo_torrent, inventory, picker, ui  # noqa: E402
 
 TORRENT = (b"d8:announce3:url4:infod5:filesld6:lengthi5e4:pathl1:a5:b.txteed6:lengthi7e4:pathl5:c.zipeee4:name4:packee")
 
@@ -95,3 +97,75 @@ class TorrentTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def pack_torrent(pack, name=None):
+    return torrent(name or pack, [(f"eXo/{pack}/Games/A.zip", 10), ("Content/LaunchBox.zip", 5)])
+
+
+class ResolveTest(helpers.StorageDir):
+    def setUp(self):
+        super().setUp()
+        inventory.reset()
+        self.addCleanup(inventory.reset)
+        self.put("os/exo/eXoDOS.torrent", pack_torrent("eXoDOS"))
+
+    def local(self, name, data):
+        path = os.path.join(self.tmp.name, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        return path
+
+    def test_resolve_by_name(self):
+        for arg in ("eXoDOS", "eXoDOS.torrent"):
+            self.assertEqual(exo_torrent.resolve(arg).stem, "eXoDOS")
+
+    def test_resolve_local_file_uses_stored_stem(self):
+        same = self.local("eXoDOS (1).torrent", pack_torrent("eXoDOS"))
+        self.assertEqual(exo_torrent.resolve(same).stem, "eXoDOS")
+        other = self.local("eXoDOS (1).torrent", pack_torrent("eXoDOS", "other"))
+        self.assertEqual(exo_torrent.resolve(other).stem, "eXoDOS (1)")
+
+    def test_resolve_skips_bad_stored_torrent(self):
+        self.put("os/exo/bad.torrent", b"junk")
+        inventory.reset()
+        same = self.local("x.torrent", pack_torrent("eXoDOS"))
+        self.assertEqual(exo_torrent.resolve(same).stem, "eXoDOS")
+
+    def test_resolve_unknown_exits_2(self):
+        with self.assertRaises(SystemExit) as cm, mock.patch.object(ui, "fail", side_effect=SystemExit(2)) as fail:
+            exo_torrent.resolve("nope")
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn("eXoDOS", fail.call_args[0][0])
+
+    def test_resolve_no_arg_without_terminal_exits_2(self):
+        with self.assertRaises(SystemExit) as cm, mock.patch.object(ui, "has_terminal", return_value=False):
+            exo_torrent.resolve(None)
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_resolve_picker(self):
+        self.put("os/exo/eXoIF.torrent", pack_torrent("eXoIF"))
+        inventory.reset()
+        with mock.patch.object(ui, "has_terminal", return_value=True), \
+                mock.patch.object(picker, "filter_list", return_value=0) as fl:
+            self.assertEqual(exo_torrent.resolve(None, packs=("eXoDOS",)).stem, "eXoDOS")
+        self.assertEqual(fl.call_args[0][1], ["eXoDOS"])
+        with mock.patch.object(ui, "has_terminal", return_value=True), \
+                mock.patch.object(picker, "filter_list", return_value=None):
+            with self.assertRaises(SystemExit) as cm:
+                exo_torrent.resolve(None)
+        self.assertEqual(cm.exception.code, 0)
+
+    def test_resolve_bad_torrent_exits_2(self):
+        bad = self.local("bad.torrent", b"junk")
+        with self.assertRaises(SystemExit) as cm:
+            exo_torrent.resolve(bad)
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_resolve_many_defaults(self):
+        self.put("os/exo/eXoScummVM.torrent", pack_torrent("eXoScummVM"))
+        self.put("os/exo/eXoIF.torrent", pack_torrent("eXoIF"))
+        inventory.reset()
+        got = exo_torrent.resolve_many([], ("eXoDOS", "eXoScummVM"))
+        self.assertEqual([t.stem for t in got], ["eXoDOS", "eXoScummVM"])
+        self.assertEqual([t.stem for t in exo_torrent.resolve_many(["eXoIF"], ("eXoDOS",))], ["eXoIF"])

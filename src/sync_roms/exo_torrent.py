@@ -1,7 +1,9 @@
 """An eXo pack's torrent: bencode decoding, its file list with aria2c indices, and where each file goes in storage."""
 from typing import NamedTuple
 
-from . import s3
+import os
+
+from . import inventory, picker, s3, ui
 
 PACK_NAMES = ("eXoDOS", "eXoScummVM", "eXoAppleIIGS", "eXoWin3x", "eXoWin9x", "eXoDREAMM", "eXoIF")
 GAME_BUCKETS = {"eXoDOS": "dos", "eXoScummVM": "scummvm", "eXoAppleIIGS": "apple2gs", "eXoWin3x": "windows3x",
@@ -144,3 +146,81 @@ def storage_key(torrent, rel):
     if skipped(torrent.pack, rel):
         return None
     return archive_prefix(torrent) + rel
+
+
+def stored():
+    """{stem: storage key} of the torrents at the top of os/exo/."""
+    out = {}
+    for key in inventory.files("os/exo/", sizes=False):
+        rest = key[len("os/exo/"):]
+        if "/" not in rest and rest.endswith(".torrent"):
+            out[rest[:-len(".torrent")]] = key
+    return out
+
+
+def read_stored(stem):
+    """The stored torrent os/exo/<stem>.torrent, parsed."""
+    return parse(s3.get_bytes(stored()[stem]), stem)
+
+
+def _stored_parsed():
+    """[Torrent] of every stored torrent that parses (a bad one is skipped)."""
+    out = []
+    for stem in sorted(stored()):
+        try:
+            out.append(read_stored(stem))
+        except ValueError:
+            pass
+    return out
+
+
+def resolve(arg, *, packs=None):
+    """The Torrent arg names: a local .torrent file, a stored name (os/exo/<arg> or <arg>.torrent), or, with no arg,
+    one picked from the stored torrents (of packs when given)."""
+    try:
+        return _resolve(arg, packs)
+    except s3.ERRORS as e:
+        ui.fail(f"couldn't read storage: {e}", 3)
+    except ValueError as e:
+        ui.fail(f"{arg}: {e}", 2)
+
+
+def _resolve(arg, packs):
+    found = stored()
+    listing = ", ".join(sorted(found)) or "none"
+    if arg is None:
+        stems = sorted(found)
+        if packs is not None:
+            stems = [t.stem for t in _stored_parsed() if t.pack in packs]
+        if not stems:
+            ui.fail(f"no eXo torrents in storage's os/exo/ ({listing})", 2)
+        if not ui.has_terminal():
+            ui.fail(f"name a torrent: {', '.join(stems)}", 2)
+        i = picker.filter_list("eXo torrent", stems)
+        if i is None:
+            raise SystemExit(0)
+        return read_stored(stems[i])
+    if os.path.isfile(arg):
+        with open(arg, "rb") as f:
+            data = f.read()
+        own = os.path.basename(arg)
+        own = own[:-len(".torrent")] if own.endswith(".torrent") else own
+        t = parse(data, own)
+        for other in _stored_parsed():
+            if other.name == t.name and other.pack == t.pack:
+                return t._replace(stem=other.stem)
+        return t
+    base = arg[:-len(".torrent")] if arg.endswith(".torrent") else arg
+    if base in found:
+        return read_stored(base)
+    ui.fail(f"no torrent {arg}: stored ones are {listing}", 2)
+
+
+def resolve_many(args, packs):
+    """Torrents for args, or with none every stored torrent of packs."""
+    if args:
+        return [resolve(a) for a in args]
+    try:
+        return [t for t in _stored_parsed() if t.pack in packs]
+    except s3.ERRORS as e:
+        ui.fail(f"couldn't read storage: {e}", 3)
