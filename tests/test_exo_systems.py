@@ -26,7 +26,7 @@ class ExoSystems(unittest.TestCase):
 
     def test_windows9x_row(self):
         r = row("windows9x")
-        self.assertEqual(r["screenscraper"], 137)
+        self.assertEqual(r["screenscraper"], 138)
         self.assertEqual(r["folders"]["esde"], r["folders"]["emudeck"])
         self.assertEqual(r["folders"]["esde"], "windows9x")
         for layout, folder in r["folders"].items():
