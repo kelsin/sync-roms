@@ -61,6 +61,14 @@ class ScrapeStateTest(StorageDir):
         self.assertEqual(scrape_state.cached_hashes("gb", "b.zip", 3, 5), {"crc": "a.zip"})
         self.assertEqual(scrape_state.nomedia(), {"gb/a.zip": ["manuals"], "gb/b.zip": ["videos"]})
 
+    def test_move_roms_with_same_bytes_leaves_new_as_old_was(self):
+        scrape_state.save_hashes("gb", "b.zip", 3, 5, {"crc": "stale"})
+        scrape_state.mark_nomedia("gb", "b.zip", ["videos"])
+        scrape_state.flush()
+        scrape_state.move_roms("gb", [("a.zip", "b.zip")], same_bytes=True)
+        self.assertIsNone(scrape_state.cached_hashes("gb", "b.zip", 3, 5))
+        self.assertEqual(scrape_state.nomedia(), {})
+
     def test_move_roms_by_default_forgets_hashes_and_nomedia(self):
         self.hashed("a.zip")
         scrape_state.move_roms("gb", [("a.zip", "b.zip")])

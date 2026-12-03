@@ -247,10 +247,8 @@ def move_roms(system, moves, same_bytes=False):
                 _mark(HASHES, system, old, _GONE)
                 _mark(NOMEDIA, system, old, _GONE)
             for new, hashes, nomedia in carried:
-                if hashes is not None:
-                    _mark(HASHES, system, new, hashes)
-                if nomedia is not None:
-                    _mark(NOMEDIA, system, new, nomedia)
+                _mark(HASHES, system, new, _GONE if hashes is None else hashes)
+                _mark(NOMEDIA, system, new, _GONE if nomedia is None else nomedia)
     else:
         for old, _ in moves:
             mark_nomedia(system, old, ())
