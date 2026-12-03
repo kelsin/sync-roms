@@ -1,8 +1,9 @@
 """What a stored eXo torrent says storage lacks, no longer has a file for, or renamed (pure: storage is passed in)."""
+import json
 import re
 from typing import NamedTuple
 
-from . import exo_torrent
+from . import exo_torrent, inventory, s3, shared
 
 
 class Plan(NamedTuple):
@@ -87,3 +88,42 @@ def manifest_after(torrent, listing, old, deleted):
             if rel not in in_torrent and key not in mapped and key not in deleted:
                 out[section][rel] = size
     return {s: dict(sorted(v.items())) for s, v in out.items()}
+
+
+def _manifest(torrent):
+    """The stored os/exo/<stem>/manifest.json, None when missing or not a manifest."""
+    try:
+        data = json.loads(shared.read(exo_torrent.archive_prefix(torrent) + "manifest.json"))
+    except s3.ERRORS as e:
+        if s3.missing(e):
+            return None
+        raise
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("files"), dict) or not isinstance(data.get("games"), dict):
+        return None
+    return data
+
+
+def load_state(torrent):
+    """(listing, manifest, others): {key: size} of storage's bucket and archive folder for the torrent, its stored
+    manifest (None when missing or invalid) and the storage keys of every other stored torrent's manifest entries."""
+    s3.check_root()
+    listing = {}
+    bucket = exo_torrent.GAME_BUCKETS.get(torrent.pack)
+    if bucket:
+        listing.update(inventory.files(bucket + "/"))
+    listing.update(inventory.files(exo_torrent.archive_prefix(torrent)))
+    others = set()
+    for stem in exo_torrent.stored():
+        if stem == torrent.stem:
+            continue
+        try:
+            other = exo_torrent.read_stored(stem)
+        except ValueError:
+            continue
+        manifest = _manifest(other)
+        for section, is_game in (("games", True), ("files", False)):
+            if manifest and not (is_game and other.pack not in exo_torrent.GAME_BUCKETS):
+                others.update(_key(other, rel, is_game) for rel in manifest[section])
+    return listing, _manifest(torrent), others

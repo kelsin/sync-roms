@@ -34,7 +34,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
-    "exo": ("import|tags PATH|archive PATH|gaps PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/, an eXoWin3x's in windows3x/, an eXoAppleIIGS's in apple2gs/; archive a pack's other files; list what storage lacks; suggest tags and collection picks from the packs' metadata"),
+    "exo": ("import|tags PATH|archive PATH|gaps [NAME|FILE]", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/, an eXoWin3x's in windows3x/, an eXoAppleIIGS's in apple2gs/; archive a pack's other files; list what storage lacks; suggest tags and collection picks from the packs' metadata"),
     "play": ("[check|reset] [SYSTEM] [GAME]", "pick a DOS, Windows 3.x, ScummVM, Apple IIGS, interactive fiction or DREAMM game from storage, unpack it into a local library and run it in an emulator on this computer"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
@@ -348,14 +348,16 @@ TOPICS = {
   of the files storage holds and of the skipped game zips). It asks once (--yes answers it;
   without a terminal and --yes it exits 2); --dry-run stops after the report.
 
-  sync-roms exo gaps PATH [-P FILE]
-      list what storage lacks of a pack, and what the pack's torrent lists that the drive lacks
+  sync-roms exo gaps [NAME|FILE]
+      list what a stored eXo torrent has that storage lacks
 
-  PATH is as for `archive`. With --torrent FILE (-P, the pack's .torrent), it lists the files the
-  torrent has that the drive lacks or holds at another size, and the drive's files it doesn't
-  list. Then it lists the files `archive` would upload (storage lacks them, or holds another size)
-  and, for eXoDOS, eXoScummVM, eXoAppleIIGS and eXoWin3x, the game zips missing from the system's
-  folder in storage. Writes nothing; exits 0 when nothing is listed, 1 otherwise.
+  NAME is a torrent stored in os/exo/ (with or without .torrent), FILE a local .torrent; with
+  neither, pick one from the stored torrents. It compares the torrent's files with storage only,
+  no unpacked drive, and lists four sections: Missing games (zips absent from the system's
+  folder), Different size (games and files held at another size), Missing files (archive files
+  absent from os/exo/<name>/) and Would be deleted (files the torrent dropped since the stored
+  manifest). Writes nothing; exits 0 when nothing is listed, 1 otherwise, 3 when storage can't
+  be read.
 
   sync-roms exo tags PATH [PATH ...] [--dry-run] [--yes]
       suggest tags and collection picks from eXo's metadata
