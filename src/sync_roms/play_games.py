@@ -5,7 +5,7 @@ import posixpath
 import zipfile
 from typing import Callable, NamedTuple
 
-from . import inventory, names, runtime, s3, scummvm_compat, scummvm_unpack, shared, store, ui
+from . import inventory, names, play_library, runtime, s3, scummvm_compat, scummvm_unpack, shared, store, ui
 
 CONF = "os/dosbox/conf/"
 IF_DIR = "os/exo/eXoIF/eXo/eXoIF/"
@@ -29,6 +29,7 @@ class Game(NamedTuple):
     title: str
     conf: str | None
     blocked: str | None
+    size: int | None = None
 
 
 def pick_story(names: list[str], read: Callable[[str], str]) -> str | None:
@@ -155,13 +156,42 @@ def _newest_release():
     return max(releases, key=num) if releases else None
 
 
+def reachable() -> bool:
+    """Whether storage can be read now: a folder must be mounted; a bucket failure surfaces from listing()."""
+    return not runtime.ROOT or s3.root_problem() is None
+
+
+def key_for(system: str, stem: str) -> str:
+    return FOLDERS[system] + stem + ".zip"
+
+
+def _sort(games):
+    return sorted(games, key=lambda g: (g.system, g.title.lower(), g.key))
+
+
+def local_games(storage: list[Game] | None) -> list[Game]:
+    """Rows for the games in the local library that storage doesn't list (all of them when storage is None)."""
+    have = {(g.system, g.stem) for g in storage or ()}
+    rows = []
+    for system, stem, _ in play_library.local():
+        if (system, stem) in have or system not in FOLDERS:
+            continue
+        conf = None
+        if system in ("dos", "windows3x"):
+            conf = CONF + ("windows3x/" if system == "windows3x" else "") + stem + ".conf"
+        title = (play_library.played(system, stem) or {}).get("title")
+        rows.append(Game(system, key_for(system, stem), stem, title if isinstance(title, str) and title else stem,
+                         conf, None))
+    return _sort(rows)
+
+
 def listing() -> list[Game]:
-    confs = set(inventory.files(CONF, sizes=False))
+    confs = inventory.files(CONF)
     games = []
     entries = None
     release = None
     for system, prefix in FOLDERS.items():
-        for key in inventory.files(prefix, sizes=False):
+        for key, size in inventory.files(prefix).items():
             rest = key[len(prefix):]
             if not rest.lower().endswith(".zip") or "/" in rest:
                 continue
@@ -172,6 +202,10 @@ def listing() -> list[Game]:
                 conf = CONF + ("windows3x/" if system == "windows3x" else "") + stem + ".conf"
                 if conf not in confs:
                     conf, blocked = None, "no DOSBox config"
+                elif size is not None and confs[conf] is not None:
+                    size += confs[conf]
+                else:
+                    size = None
             elif system == "scummvm":
                 if entries is None:
                     entries, release = _games_json(), _newest_release()
@@ -181,8 +215,8 @@ def listing() -> list[Game]:
                 elif release and scummvm_compat.data().get(release, {}).get(entry.get("id")) == "Broken":
                     blocked = f"broken in ScummVM {release}"
             title = stem if system in ("if", "dreamm") else names.title(key)
-            games.append(Game(system, key, stem, title, conf, blocked))
-    return sorted(games, key=lambda g: (g.system, g.title.lower(), g.key))
+            games.append(Game(system, key, stem, title, conf, blocked, size))
+    return _sort(games)
 
 
 def find(query: str, system: str | None = None) -> list[Game]:
