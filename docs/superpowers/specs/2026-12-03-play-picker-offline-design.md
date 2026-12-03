@@ -16,8 +16,7 @@ game, and the picker falls back to the local library when storage can't be reach
 - `s` opens a filter menu (decided) with three entries: **System** (pick one system, or all), **Tags** (the shared
   tag filter's own picker, `tagui.FILTER.pick`) and **Local only** (on/off). The filter line shows what is on.
 - `R` resets the highlighted game after a confirmation (default No); the list stays open and its row updates.
-- Size columns: **Size**, the zip's size in storage (the download); **Disk**, the space the game takes or would take
-  unpacked (see Sizes).
+- A Size column: 📦 the storage size of a game not copied yet, 💾 the installed size of one that is (see Columns).
 - Local only: show only the games unpacked in `<data dir>/play/`. When storage can't be read the picker opens with
   only those, Local only on, and a note that storage can't be reached.
 - After the first copy a game launches with storage unreachable.
@@ -84,20 +83,14 @@ and back-filled by a launch with storage reachable.
 
 ### Columns
 
-Name · System · Year (`gamecols`) · Size · Disk · status (✓ played and unchanged, ⟳ zip changed since, or the
+Name · System · Year (`gamecols`) · Size · status (✓ played and unchanged, ⟳ zip changed since, or the
 blocked reason in red, as today) · Tags.
 
-- **Size**: the zip's size, sortable, descending first. With a storage cache it comes from the cache at no cost;
-  without one the listing stays `sizes=False` (each size is a stat on the share) and the sizes are filled in by the
-  same background worker as Disk. Blank offline.
-- **Disk**: for an unpacked game, its folder's size on disk (`play_library.local()`), in green. Otherwise the unpacked
-  size: for scummvm the `games.json` entry's `size`; for `dos`, `windows3x`, `apple2gs` and `if` in folder storage,
-  the sum of the zip's member sizes, filled in while the list is open through `filter_list`'s `poll` by a background
-  worker that reads each zip's central directory, in the list's current order (so the rows on screen come first).
-  The first open of a large library reads every zip once over the share; results are cached in a new
-  `cache/play-sizes.json`, `{key: [zip size, unpacked size]}`, valid while the zip's size in the listing is
-  unchanged (no live stat per zip on later opens). In a bucket these show `—` (no ranged reads; `probe` already
-  skips buckets). Unknown shows `—`. Sortable, descending first. (Builder's-check calls.)
+- **Size** (one column, decided by the user): a game not copied to this computer shows 📦 and its storage size, the
+  zip plus the other files a copy takes from storage (the DOSBox conf for `dos`/`windows3x`), read from the listing;
+  an unpacked game shows 💾 and its folder's size on disk (`play_library.local()`), the uncompressed installed size.
+  Nothing opens a zip for this and there is no background worker. The listing is read with sizes (free from the
+  storage cache; a stat per file without one). Unknown shows `—`. Sortable, descending first.
 - Sizes use the same formatting as the card editor's Size column.
 
 ### Keys
@@ -113,7 +106,7 @@ blocked reason in red, as today) · Tags.
   (Builder's-check call.)
 - `R` resets the highlighted game: only on a row that has a local copy (else a note "not copied to this computer");
   asks `Delete the local copy and saves of <title>?` (default No), then `play_library.reset`. The list stays open,
-  the row loses ✓ and its Disk falls back to the unpacked size; with Local only on, the row leaves the list.
+  the row loses ✓ and its Size goes back to 📦 storage size; with Local only on, the row leaves the list.
 - `?` lists these keys; the hint line names them: `Enter play · s filter · R reset · t tags · c clear · / search`.
 
 ### Unchanged
@@ -125,7 +118,6 @@ storage can't be read.
 ## Left to the builder
 
 - How the `s` menu is drawn (a small `filter_list` of three rows is fine).
-- The background worker for Disk sizes (a thread feeding `poll`, as `gamecols` does for years).
 - Test layout: extend `tests/test_play_picker.py`, `test_play_launch.py`, `test_play_unpack.py`,
   `test_play_library.py`; the help text in `cli.TOPICS` and `wiki/` pages mentioning the picker are updated to
   match (`tests/test_play_docs.py`).
