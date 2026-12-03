@@ -373,11 +373,11 @@ class Card(helpers.CardDir):
         with open(self.cp(*rel.split("/")), encoding="utf-8", newline="") as f:
             return f.read()
 
-    def run_sync(self, layout="spruce", dry_run=False):
+    def run_sync(self, layout="spruce", dry_run=False, failures=0, card="c"):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            code = spruce_syncthing.run("c", layout, self.card, dry_run)
-        self.assertEqual(code, 0)
+            code = spruce_syncthing.run(card, layout, self.card, dry_run)
+        self.assertEqual(code, failures)
         return out.getvalue()
 
     def emu(self, **extra):
@@ -592,11 +592,46 @@ class Card(helpers.CardDir):
     def test_certificate_dry_run_makes_nothing(self):
         os.makedirs(self.cp("Saves"))
         out = self.run_sync(dry_run=True)
-        self.assertIn("config.xml: GUI certificate c.local", out)
+        self.assertIn("   Syncthing: GUI certificate c.local (https-cert.pem, https-key.pem)", out)
         self.assertFalse(os.path.exists(self.cp(*self.CONF.split("/"))))
         self.assertFalse(os.path.exists(self.cp(*self.CERT.split("/"))))
         self.assertFalse(os.path.exists(local_ca.cert_paths("c")[0]))
         self.assertFalse(os.path.exists(local_ca._paths()[0]))
+
+    def damage_ca(self, half):
+        local_ca.ensure_ca()
+        if half:
+            os.remove(local_ca._paths()[1])
+        else:
+            with open(local_ca._paths()[0], "w") as f:
+                f.write("garbage")
+
+    def test_damaged_or_half_ca_warns_counts_and_skips_tls(self):
+        for half in (False, True):
+            with self.subTest(half=half):
+                for path in local_ca._paths():
+                    if os.path.exists(path):
+                        os.remove(path)
+                self.damage_ca(half)
+                self.put(self.CONF, '<configuration><gui enabled="true" tls="false"><user>u</user></gui></configuration>')
+                self.put("Saves/ra-configs/retroarch-A.cfg", self.CFG)
+                out = self.run_sync(failures=1)
+                self.assertIn("Syncthing's GUI certificate isn't set", out)
+                self.assertIn(store.data_dir(), out)
+                self.assertFalse(os.path.exists(self.cp(*self.CERT.split("/"))))
+                self.assertEqual(ET.fromstring(self.read(self.CONF)).find("gui").get("tls"), "false")
+                self.assertIn('autosave_interval = "10"', self.read("Saves/ra-configs/retroarch-A.cfg"))
+
+    def test_card_name_with_no_host_skips_the_certificate(self):
+        store.write_cards({"日本": {"device": "anbernic-rg-sp", "layout": "spruce"}})
+        self.put(self.CONF, '<configuration><gui enabled="true" tls="false"/></configuration>')
+        with mock.patch.object(local_ca, "_NO_HOST", set()):
+            out = self.run_sync(card="日本")
+            self.assertEqual(out.count("no letter or digit"), 1)
+            self.assertFalse(os.path.exists(self.cp(*self.CERT.split("/"))))
+            self.assertEqual(ET.fromstring(self.read(self.CONF)).find("gui").get("tls"), "false")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertFalse([e for e in spruce_syncthing.entries("日本", self.card) if e.key in ("certificate", "gui tls")])
 
     def test_no_certificate_without_wifi_or_when_off(self):
         os.makedirs(self.cp("Saves"))

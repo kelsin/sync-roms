@@ -296,19 +296,23 @@ def config_writes(card, base):
 
 
 def cert_writes(card, base, dry_run):
-    """(writes, lines, ca_made): https-cert.pem and https-key.pem of `<host>.local` from the local CA where the card's differ.
+    """(writes, lines, ca_made): https-cert.pem and https-key.pem of `<host>.local` from the local CA where the card's differ;
+    None when the card's name leaves no host (warned). Raises RuntimeError, ValueError or OSError when the CA can't be used.
 
     A dry run makes no CA or certificate: it compares the saved certificate, and lists one that isn't saved."""
-    host = local_ca.card_host(card)
+    host = local_ca.usable_host(card)
+    if host is None:
+        return None
     paths = [os.path.join(base, *CONFIG[:-1], name) for name in CERT_FILES]
+    line = f"   Syncthing: GUI certificate {host}.local ({', '.join(CERT_FILES)})"
     if dry_run:
         pem = local_ca.saved_device_cert(host)
         same = pem is not None and cardfs.text(paths[0]) == pem.decode()
-        return [], ([] if same else [f"   config.xml: GUI certificate {host}.local"]), False
+        return [], ([] if same else [line]), False
     pem, key, _, ca_made = local_ca.ensure_device_cert(host)
     wanted = [pem.decode(), key.decode()]
     writes = [(path, text) for path, text in zip(paths, wanted) if cardfs.text(path) != text]
-    return writes, ([f"   config.xml: GUI certificate {host}.local"] if writes else []), ca_made
+    return writes, ([line] if writes else []), ca_made
 
 
 def _cores(base, warnings):
@@ -436,9 +440,9 @@ def _config_entries(base, srv, login):
 
 def _cert_entries(card, base, srv, login):
     """[Entry] for the GUI certificate files and `tls`; none for a card with no Saves/. Makes no CA or certificate."""
-    if not cardfs.is_dir(os.path.join(base, "Saves")):
+    host = local_ca.usable_host(card)
+    if not cardfs.is_dir(os.path.join(base, "Saves")) or host is None:
         return []
-    host = local_ca.card_host(card)
     fqdn = f"{host}.local"
     cert = os.path.join(base, *CONFIG[:-1], CERT_FILES[0])
     saved = local_ca.saved_device_cert(host)
@@ -487,16 +491,28 @@ def entries(card, base):
     return result
 
 
+def _certs(card, base, dry_run):
+    """(cert_writes' answer or None, failures): None, and 1 failure with a warning, when the local CA can't be used."""
+    try:
+        return cert_writes(card, base, dry_run), 0
+    except (RuntimeError, ValueError, OSError) as e:
+        ui.warn(f"Syncthing's GUI certificate isn't set: the local CA or certificate in {store.data_dir()} can't be used ({e})")
+        return None, 1
+
+
 def run(card, layout_name, base, dry_run):
-    """Set the Syncthing cores and RetroArch save settings on a spruce card. 0: a problem is a warning."""
+    """Set the Syncthing cores and RetroArch save settings on a spruce card. The failure count: 1 when the local CA can't
+    be used (the certificate and tls are skipped), other problems are warnings."""
     if layout_name != "spruce" or not enabled(card):
         return 0
     writes, lines, warnings = [], [], []
     srv = server()
-    parts = [core_writes(base), retroarch_writes(base), _config_plan(card, base, srv, gui_login(), tls=not _no_wifi(card))]
-    ca_made = False
+    certs, failed = None, 0
     if not _no_wifi(card) and cardfs.is_dir(os.path.join(base, "Saves")):
-        certs = cert_writes(card, base, dry_run)
+        certs, failed = _certs(card, base, dry_run)
+    parts = [core_writes(base), retroarch_writes(base), _config_plan(card, base, srv, gui_login(), tls=certs is not None)]
+    ca_made = False
+    if certs is not None:
         parts.append((certs[0], certs[1], []))
         ca_made = certs[2]
     for part in parts:
@@ -506,12 +522,12 @@ def run(card, layout_name, base, dry_run):
     for warning in warnings:
         ui.warn(warning)
     if not writes and not (dry_run and lines):
-        return 0
+        return failed
     if dry_run:
         print(ui.dim("🧪 Dry run: would set for Syncthing:"))
         for line in lines:
             print(ui.dim(line))
-        return 0
+        return failed
     for path, text in writes:
         cardfs.write_text(path, text)
     if srv is not None and any(path == os.path.join(base, *CONFIG) for path, _ in writes):
@@ -524,4 +540,4 @@ def run(card, layout_name, base, dry_run):
         print(line)
     if ca_made:
         print(local_ca.made_ca_hint())
-    return 0
+    return failed
