@@ -45,8 +45,9 @@ class Ca(helpers.DataDir):
         self.assertEqual(cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value, "sync-roms local CA")
         self.assertEqual((cert.not_valid_after_utc - cert.not_valid_before_utc).days, 3650)
         self.assertIsInstance(key.curve, ec.SECP256R1)
-        self.assertEqual(mode(self.path(local_ca.CA_KEY)), 0o600)
-        self.assertEqual(mode(self.path(local_ca.CA_CERT)), 0o644)
+        if sys.platform != "win32":  # Windows has no POSIX modes
+            self.assertEqual(mode(self.path(local_ca.CA_KEY)), 0o600)
+            self.assertEqual(mode(self.path(local_ca.CA_CERT)), 0o644)
 
     def test_second_call_is_a_noop(self):
         cert, _, _ = local_ca.ensure_ca()
@@ -96,8 +97,9 @@ class DeviceCert(helpers.DataDir):
         cert.extensions.get_extension_for_class(x509.AuthorityKeyIdentifier)
         self.assertIn(b"PRIVATE KEY", key)
         base = self.path("certs/pocketnova.local")
-        self.assertEqual(mode(base + ".key"), 0o600)
-        self.assertEqual(mode(base + ".crt"), 0o644)
+        if sys.platform != "win32":  # Windows has no POSIX modes
+            self.assertEqual(mode(base + ".key"), 0o600)
+            self.assertEqual(mode(base + ".crt"), 0o644)
 
     def test_reuses_valid_cert(self):
         first = local_ca.ensure_device_cert("pocketnova")

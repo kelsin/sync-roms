@@ -97,6 +97,11 @@ def write_text(path, text, *, backup=False, mode=None):
     _write_atomic(path, text, text=True, encoding="utf-8", newline=None, mode=mode, fsync=True)
 
 
+def write_bytes(path, data, *, mode=None):
+    """Write bytes to path in one atomic step, synced to disk, like write_text but never translating line ends."""
+    _write_atomic(path, data, text=False, encoding=None, newline=None, mode=mode, fsync=True)
+
+
 def replace_file(path, data, *, encoding="utf-8", newline="\n"):
     """Write data (str, or bytes) to path in one atomic step (temp file in the same folder, then a rename), so a
     stopped run never leaves a half-written file. Not synced to disk: for files on a card that is ejected afterwards.

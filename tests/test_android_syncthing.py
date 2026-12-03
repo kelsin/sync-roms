@@ -404,7 +404,7 @@ class Apply(unittest.TestCase):
             if os.path.exists(path):
                 os.remove(path)
         self.cert_apply(None, wait=lambda check: False)
-        self.assertIn("sync-roms config ca", self.out.getvalue())
+        self.assertIn("Made the local CA", self.out.getvalue())
 
     def test_cert_fork_down_warns_and_skips(self):
         self.health = False

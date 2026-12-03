@@ -43,7 +43,7 @@ def _pem_key(key):
 def _write(path, data, mode):
     """Write PEM bytes atomically with these permission bits."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    store.write_text(path, data.decode(), mode=mode)
+    store.write_bytes(path, data, mode=mode)
 
 
 def _read(path):
