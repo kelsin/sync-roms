@@ -85,6 +85,16 @@ class ScummvmImportTest(helpers.StorageDir):
         fill.assert_not_called()
         self.assertIn("XOScummVMMetadata.zip", out)
 
+    def test_scummvm_batch_detects_only_named(self):
+        pack = exo_import.pack_at("eXoScummVM", self.pack_dir, self.pack.metadata, None)
+        self.assertEqual(pack, self.pack)
+        helpers.touch(os.path.join(self.root, "scummvm", "C (IF).zip"), b"stored")
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = exo_import.scummvm_batch(pack, ["A (DOS).zip"])
+        self.assertEqual((result.uploaded, result.failed), (["scummvm/A (DOS).zip"], 0))
+        self.assertEqual(list(scummvm_games.load()), ["A (DOS).zip"])
+        self.assertEqual(len(self.calls), 1)
+
     def test_find_pack_kinds(self):
         self.assertEqual(self.pack.kind, "scummvm")
         self.assertIsNone(self.pack.images)

@@ -71,6 +71,24 @@ class ImportTest(helpers.StorageDir):
     def test_pairs_by_bat_name(self):
         self.assertEqual(exo_import.pairs(self.pack), {"A (1990).zip": "a", "B (1991).zip": "b", "C (1992).zip": None})
 
+    def batch(self, zips, confs):
+        pack = exo_import.pack_at("eXoDOS", self.pack_dir, self.pack.metadata, None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            return exo_import.import_batch(pack, zips, confs)
+
+    def test_import_batch_only_named_zips(self):
+        result = self.batch(["A (1990).zip"], [])
+        self.assertEqual((result.uploaded, result.failed), (["dos/A (1990).zip"], 0))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "dos", "B (1991).zip")))
+
+    def test_conf_names_independent_of_zips(self):
+        result = self.batch([], ["A (1990).zip", "B (1991).zip"])
+        self.assertEqual(sorted(result.uploaded), sorted(dosbox_conf.conf_key(f"dos/{n}.zip") for n in ("A (1990)", "B (1991)")))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "dos")))
+
+    def test_pack_at_matches_find_pack(self):
+        self.assertEqual(exo_import.pack_at("eXoDOS", self.pack_dir, self.pack.metadata, None), self.pack)
+
     def test_missing_metadata_fails_naming_it(self):
         os.remove(os.path.join(self.pack_dir, "Content", "!DOSmetadata.zip"))
         err = io.StringIO()

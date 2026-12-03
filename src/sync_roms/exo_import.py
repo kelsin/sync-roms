@@ -63,6 +63,23 @@ class Pack(NamedTuple):
     conf_prefix: str | None = dosbox_conf.PREFIX
 
 
+class BatchResult(NamedTuple):
+    uploaded: list[str]  # storage keys (zips and configs) now in storage
+    failed: int
+    report: dict
+
+
+def pack_at(pack_name, root, metadata, images):
+    """The Pack of a game pack (a `GAME_BUCKETS` key) over a staged root: its games folder under root, its metadata and
+    images at the given paths (a staged copy or storage's; None when the pack needs none)."""
+    if pack_name == "eXoScummVM":
+        return Pack("scummvm", os.path.join(root, *SCUMMVM_GAMES), metadata, images)
+    if pack_name not in PACKS:
+        raise ValueError(f"{pack_name} isn't a game pack")
+    k = PACKS[pack_name]
+    return Pack(k.kind, os.path.join(root, *k.games_dir.split("/")), metadata, images, k.bucket, k.meta_dir, k.conf_prefix)
+
+
 def find_pack(path):
     """The Pack at an eXoDOS, eXoWin3x, eXoAppleIIGS or eXoScummVM root, or a failure naming what isn't there."""
     root = os.path.abspath(os.path.expanduser(path))
@@ -93,18 +110,20 @@ def _dos_files(pack):
     return folders
 
 
-def pairs(pack):
+def pairs(pack, names=None):
     """{zip file name: its !dos folder, or None}: a folder holding `<zip stem>.bat` is the zip's. Only the zips at the
     top of eXo/eXoDOS/ (not eXoDOS's own installed games or folders), and not those in ignored.json. A pack with no
-    configs pairs nothing."""
+    configs pairs nothing. names: pair exactly those zip names instead of scanning pack.games (ignored ones still
+    left out)."""
     by_bat = {}
-    for short, names in sorted(_dos_files(pack).items() if pack.conf_prefix else ()):
-        for name in names:
+    for short, files in sorted(_dos_files(pack).items() if pack.conf_prefix else ()):
+        for name in files:
             if name.lower().endswith(".bat"):
                 by_bat.setdefault(name[:-4], short)
-    with os.scandir(pack.games) as entries:
-        zips = sorted(e.name for e in entries if e.is_file() and e.name.lower().endswith(".zip")
-                      and not ignore.is_ignored(f"{pack.bucket}/{e.name}"))
+    if names is None:
+        with os.scandir(pack.games) as entries:
+            names = [e.name for e in entries if e.is_file() and e.name.lower().endswith(".zip")]
+    zips = sorted(n for n in names if not ignore.is_ignored(f"{pack.bucket}/{n}"))
     return {name: by_bat.get(os.path.splitext(name)[0]) for name in zips}
 
 
@@ -143,7 +162,7 @@ def conf_bytes(text):
 def plan(pack, pairs, confs):
     """The paired zips as upload plans them (new, changed by size, same) and the conf keys whose storage bytes are
     missing or differ. Only the zips of pairs are planned, never the other files under eXo/eXoDOS/."""
-    planned = upload.plan_rom_upload(pack.games, pack.bucket, inventory.files(pack.bucket + "/"))
+    planned = upload.plan_rom_upload(pack.games, pack.bucket, inventory.files(pack.bucket + "/")) if pairs else ([], [], [])
     zips = {os.path.join(pack.games, name) for name in pairs}  # by local path: the key may be storage's own spelling
     new, changed, same = ([job for job in jobs if job[1] in zips] for jobs in planned)
     listed = inventory.files(pack.conf_prefix) if confs else {}
@@ -249,6 +268,66 @@ def _exo_fill(pack, zips):
     print(f"📝 Filled {count} game(s) from eXo's metadata" if count else ui.dim("No game needed eXo's metadata"))
 
 
+def _scummvm_commit(pack, jobs, changed, entries):
+    """Upload the zip jobs, then write the games.json entries of the zips storage really holds."""
+    bucket = scummvm_games.BUCKET
+    by_name = {os.path.basename(job[1]): job for job in jobs}
+    failed = upload.run_uploads(jobs, quiet=False) if jobs else 0
+    ok = dict(entries)
+    listed = inventory.files(bucket + "/") if failed else {}
+    if failed:  # only the zips storage really holds are written
+        ok = {n: e for n, e in entries.items() if n not in by_name or listed.get(by_name[n][0]) == by_name[n][2]}
+    if ok:
+        try:
+            scummvm_games.update(ok)
+        except s3.ERRORS as e:
+            ui.fail(f"Couldn't write {scummvm_games.KEY}: {e}", 3)
+    uploaded = [j[0] for j in jobs if not failed or listed.get(j[0]) == j[2]]
+    return BatchResult(uploaded, failed, {"entries": ok})
+
+
+def _scummvm_plan(pack, names):
+    """(new, changed, same) upload jobs of the named zips."""
+    planned = upload.plan_rom_upload(pack.games, scummvm_games.BUCKET, inventory.files(scummvm_games.BUCKET + "/"))
+    local = {os.path.join(pack.games, name) for name in names}
+    return tuple([job for job in jobs if job[1] in local] for jobs in planned)
+
+
+def scummvm_batch(pack, zip_names):
+    """Detect only the named (staged) zips, upload them and write their games.json entries; no prompts."""
+    exe = scummvm_detect.binary()
+    if exe is None:
+        ui.fail(NO_SCUMMVM, 2)
+    try:
+        s3.check_root()
+        new, changed, _ = _scummvm_plan(pack, zip_names)
+    except s3.ERRORS as e:
+        ui.fail(f"{e}", 3)
+    entries, report = scummvm_entries(pack, list(zip_names), exe)
+    by_name = {os.path.basename(job[1]): job for job in new + changed}
+    jobs = [by_name[n] for n in zip_names if n in by_name and n not in report["bad zip"]]
+    result = _scummvm_commit(pack, jobs, changed, entries)
+    return BatchResult(result.uploaded, result.failed, {**result.report, "kinds": report})
+
+
+def offer_scrape(pack, keys):
+    """Today's scrape question for the new games (storage keys), then eXo's own metadata for them (the pack's images
+    may be a storage copy)."""
+    bucket = pack.bucket
+    names = [k.rsplit("/", 1)[-1] for k in keys]
+    if pack.kind == "scummvm":
+        question = "Scrape the new ScummVM games now? It looks each one up on ScreenScraper"
+    else:
+        system = next(x for x in store.repo_json("systems") if x["bucket"] == bucket)
+        question = f"Scrape the new {store.short_name(system)} games now? It looks each one up on ScreenScraper, which takes hours for a whole pack"
+    if ui.confirm(question, default=True):
+        upload.scrape_uploaded(bucket)
+        if pack.kind == "scummvm" or pack.kind in EXO_META:
+            _exo_fill(pack, names)
+    elif pack.kind == "scummvm":
+        print(ui.dim("No scrape, so eXo's own metadata isn't filled in either"))
+
+
 def scummvm_import(args, pack):
     bucket = scummvm_games.BUCKET
     print(ui.bold("💾 eXoScummVM import") + ui.dim(f"  {os.path.dirname(os.path.dirname(pack.games))} → {s3.location()}/{bucket}/"))
@@ -256,12 +335,10 @@ def scummvm_import(args, pack):
     try:
         s3.check_root()
         print("☁️  Listing what's already there...")
-        planned = upload.plan_rom_upload(pack.games, bucket, inventory.files(bucket + "/"))
+        new, changed, same = _scummvm_plan(pack, zips)
         known = scummvm_games.load()
     except s3.ERRORS as e:
         ui.fail(f"{e}", 3)
-    local = {os.path.join(pack.games, name) for name in zips}
-    new, changed, same = ([job for job in jobs if job[1] in local] for jobs in planned)
     by_name = {os.path.basename(job[1]): job for job in new + changed}
     detect = [n for n in zips if n in by_name or n not in known]
     print(f"\n💿 New zips: {ui.bold(str(len(new)))} ({ui.human_size(sum(f[2] for f in new))})")
@@ -306,23 +383,53 @@ def scummvm_import(args, pack):
         if not ui.confirm(question):
             print(ui.yellow("👋 Cancelled."))
             return 0
-    failed = upload.run_uploads(jobs, quiet=False) if jobs else 0
-    ok = dict(entries)
-    if failed:  # only the zips storage really holds are written
-        listed = inventory.files(bucket + "/")
-        ok = {n: e for n, e in entries.items() if n not in by_name or listed.get(by_name[n][0]) == by_name[n][2]}
-    if ok:
-        try:
-            scummvm_games.update(ok)
-        except s3.ERRORS as e:
-            ui.fail(f"Couldn't write {scummvm_games.KEY}: {e}", 3)
+    result = _scummvm_commit(pack, jobs, changed, entries)
+    failed = result.failed
     print(ui.green("\n🎉 Done!") if not failed else ui.red(f"\n⚠️  Done with {failed} failure(s)"))
-    if jobs and ui.confirm("Scrape the new ScummVM games now? It looks each one up on ScreenScraper", default=True):
-        upload.scrape_uploaded(bucket)
-        _exo_fill(pack, zips)
-    elif jobs:
-        print(ui.dim("No scrape, so eXo's own metadata isn't filled in either"))
+    if jobs:
+        offer_scrape(pack, [j[0] for j in jobs])
     return 1 if failed else 0
+
+
+def _prepare(pack, zip_names, conf_names):
+    """Convert the configs of conf_names and plan the zips of zip_names (None: every zip of the pack): the paired zips,
+    the converted configs, the conversion report and the upload plan."""
+    conf_pairs = pairs(pack, conf_names)
+    zip_pairs = conf_pairs if zip_names == conf_names else pairs(pack, zip_names)
+    confs, report = convert_all(pack, conf_pairs)
+    s3.check_root()
+    p = plan(pack, zip_pairs, confs)
+    return {"paired": zip_pairs, "confs": confs, "convert": report, "plan": p}
+
+
+def _commit(pack, prepared):
+    """Upload the planned zips and the configs whose bytes differ; no prompts."""
+    p, confs = prepared["plan"], prepared["confs"]
+    with tempfile.TemporaryDirectory() as tmp:
+        jobs = list(p["zips_new"] + p["zips_changed"])
+        for n, key in enumerate(p["confs"]):
+            path = os.path.join(tmp, f"{n}.conf")
+            data = conf_bytes(confs[key])
+            with open(path, "wb") as f:
+                f.write(data)
+            jobs.append((key, path, len(data)))
+        failed = upload.run_uploads(jobs)
+    listed = {}
+    if failed:
+        listed = {**inventory.files(pack.bucket + "/"), **(inventory.files(pack.conf_prefix) if pack.conf_prefix else {})}
+    uploaded = [j[0] for j in jobs if not failed or listed.get(j[0]) == j[2]]
+    return BatchResult(uploaded, failed, {
+        "zips_new": len(p["zips_new"]), "zips_changed": len(p["zips_changed"]), "zips_same": len(p["zips_same"]),
+        "confs": len(p["confs"]), "convert": prepared["convert"]})
+
+
+def import_batch(pack, zip_names, conf_names):
+    """Convert the configs of conf_names (none when the pack has no configs), plan and upload the staged zips of
+    zip_names and the configs whose bytes differ; no prompts."""
+    try:
+        return _commit(pack, _prepare(pack, zip_names, conf_names if pack.conf_prefix else []))
+    except s3.ERRORS as e:
+        ui.fail(f"{e}", 3)
 
 
 def import_command(args):
@@ -332,14 +439,12 @@ def import_command(args):
     bucket = pack.bucket
     system = next(x for x in store.repo_json("systems") if x["bucket"] == bucket)
     print(ui.bold(f"💾 {os.path.basename(pack.games)} import") + ui.dim(f"  {os.path.dirname(os.path.dirname(pack.games))} → {s3.location()}/{bucket}/"))
-    paired = pairs(pack)
-    confs, report = convert_all(pack, paired)
     try:
-        s3.check_root()
         print("☁️  Listing what's already there...")
-        p = plan(pack, paired, confs)
+        prepared = _prepare(pack, None, None)
     except s3.ERRORS as e:
         ui.fail(f"{e}", 3)
+    paired, confs, report, p = prepared["paired"], prepared["confs"], prepared["convert"], prepared["plan"]
     new, changed = p["zips_new"], p["zips_changed"]
     if pack.conf_prefix:
         print(f"\n⚙️  Configs converted: {ui.bold(str(len(confs)))} of {len(paired)}"
@@ -378,18 +483,8 @@ def import_command(args):
         if not ui.confirm(question):
             print(ui.yellow("👋 Cancelled."))
             return 0
-    with tempfile.TemporaryDirectory() as tmp:
-        jobs = list(new + changed)
-        for n, key in enumerate(p["confs"]):
-            path = os.path.join(tmp, f"{n}.conf")
-            data = conf_bytes(confs[key])
-            with open(path, "wb") as f:
-                f.write(data)
-            jobs.append((key, path, len(data)))
-        failed = upload.run_uploads(jobs)
+    failed = _commit(pack, prepared).failed
     print(ui.green("\n🎉 Done!") if not failed else ui.red(f"\n⚠️  Done with {failed} failure(s)"))
-    if new + changed and ui.confirm(f"Scrape the new {store.short_name(system)} games now? It looks each one up on ScreenScraper, which takes hours for a whole pack", default=True):
-        upload.scrape_uploaded(bucket)
-        if pack.kind in EXO_META:
-            _exo_fill(pack, [e[0].rsplit("/", 1)[-1] for e in new + changed])
+    if new + changed:
+        offer_scrape(pack, [j[0] for j in new + changed])
     return 1 if failed else 0
