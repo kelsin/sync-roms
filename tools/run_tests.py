@@ -89,6 +89,7 @@ def main():
     ap.add_argument("--timeout", type=int, default=300, help="seconds a test process may run before it is killed")
     ap.add_argument("--child", nargs="+", help=argparse.SUPPRESS)
     args = ap.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a failing batch's output may hold emoji (cp1252 console)
     if args.child:
         return child(args.child)
     names = modules()

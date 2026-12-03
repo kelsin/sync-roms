@@ -973,7 +973,19 @@ def prepare_dirs(base, layout, dry_run, ask=True, extra=()):
     return roms, bios
 
 
+def tolerate_encoding():
+    """Windows: a redirected stdout/stderr is the ANSI code page (cp1252), which can't print the emoji sync-roms uses;
+    keep the encoding but print '?' for a character it lacks instead of crashing."""
+    if sys.platform != "win32":
+        return
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure:
+            reconfigure(errors="replace")
+
+
 def main():
+    tolerate_encoding()
     os.environ["COPYFILE_DISABLE"] = "1"  # macOS: no ._ AppleDouble files on non-HFS volumes, also for child tools
     if not sys.stdout.isatty():  # logs and pipes get plain text
         sys.stdout = ui.PlainOut(sys.stdout)
