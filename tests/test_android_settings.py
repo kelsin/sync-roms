@@ -8,7 +8,7 @@ from unittest import mock
 
 import helpers
 from test_apk import manifest_bytes
-from sync_roms import adb, android, android_access, android_handheld, android_settings, android_syncthing, applied, bezels, dosbox_conf, inventory, raofflineproxy, runtime, s3, store, ui, usersettings
+from sync_roms import adb, android, android_access, android_handheld, android_mdns, android_settings, android_syncthing, applied, bezels, dosbox_conf, inventory, raofflineproxy, runtime, s3, store, ui, usersettings
 
 E = applied.Entry
 
@@ -369,6 +369,17 @@ class Apply(helpers.DataDir):
                 self.assertEqual(self.run_apply(dry_run), 0)
             self.assertEqual(order, ["apks", ("obtainium", "card", True, dry_run), "proxy"])
 
+    def test_apply_starts_android_mdns_after_the_obtainium_import(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        for dry_run in (True, False):
+            order = []
+            with mock.patch.object(android_settings, "_apk_part", lambda *a: None), \
+                    mock.patch.object(android_settings, "_obtainium_import", lambda *a: order.append("import")), \
+                    mock.patch.object(android_settings.android_mdns, "apply", lambda *a: order.append(("mdns",) + a[1:3])), \
+                    mock.patch.object(android_settings, "_proxy_part", lambda *a: order.append("proxy")):
+                self.assertEqual(self.run_apply(dry_run), 0)
+            self.assertEqual(order, ["import", ("mdns", "card", dry_run), "proxy"])
+
     def test_apply_clears_old_installs_after_the_import(self):
         self.files[self.cfg_path] = RIGHT_CFG
         self.packages.update({"com.android.vending": 1, "dev.imranr.obtainium": 1})
@@ -443,6 +454,8 @@ class Apply(helpers.DataDir):
     def test_proxy_access_waits_for_the_install(self):
         self.proxy_setup(installed=False)
         def installed(what, check):
+            if "android-mdns" in what:
+                return False
             self.assertIn("install RAOfflineProxy", what)
             self.packages[raofflineproxy.ANDROID_PACKAGE] = 1
             return check()
