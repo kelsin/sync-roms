@@ -32,6 +32,11 @@ def _paths():
     return os.path.join(base, CA_CERT), os.path.join(base, CA_KEY)
 
 
+def ca_cert_path():
+    """The local CA certificate's path."""
+    return _paths()[0]
+
+
 def _pem_cert(cert):
     return cert.public_bytes(serialization.Encoding.PEM)
 

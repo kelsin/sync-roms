@@ -1,8 +1,10 @@
 """Sets up Syncthing-Fork on an Android device over adb: its access, battery exemption, and the server and folders through its REST API."""
 import io
 import json
+import os
 import re
 import ssl
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -294,14 +296,25 @@ def _serves(port, ours):
 
 
 def _hand_over(serial, host, port, ours):
-    """Push the certificate pair to Download/, wait while the user picks it in Fork, and remove the pair again."""
+    """Push the certificate with its chain, its key and the local CA to Download/, wait while the user installs the CA and
+    picks the pair in Fork, and remove the three files again."""
     crt, key = local_ca.cert_paths(host)
-    remote = [f"/storage/emulated/0/Download/{host}.local.crt", f"/storage/emulated/0/Download/{host}.local.key"]
+    ca = local_ca.ca_cert_path()
+    download = "/storage/emulated/0/Download/"
+    remote = [f"{download}{host}.local.crt", f"{download}{host}.local.key", f"{download}sync-roms-local-ca.crt"]
     try:
-        adb.push(serial, crt, remote[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            chain = os.path.join(tmp, f"{host}.local.crt")
+            with open(crt, "rb") as leaf, open(ca, "rb") as root, open(chain, "wb") as out:
+                out.write(leaf.read() + root.read())
+            adb.push(serial, chain, remote[0])
         adb.push(serial, key, remote[1])
-        if not android.wait_for(f"in Syncthing-Fork's settings, open Custom certificate, pick Download/{host}.local.crt "
-                                f"and Download/{host}.local.key, and apply", lambda: _serves(port, ours)):
+        adb.push(serial, ca, remote[2])
+        if not android.wait_for("install Download/sync-roms-local-ca.crt as a CA certificate (Settings > Security > "
+                                "Encryption & credentials > Install a certificate > CA certificate; only once per device, "
+                                "skip if already done), then in Syncthing-Fork's settings open Custom certificate, pick "
+                                f"Download/{host}.local.crt and Download/{host}.local.key, and apply",
+                                lambda: _serves(port, ours)):
             ui.warn(f"Syncthing-Fork's web UI keeps its old certificate (not {host}.local's)")
     finally:
         adb.shell(serial, "rm", "-f", *remote, check=False)
