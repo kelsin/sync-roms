@@ -3,7 +3,7 @@ import json
 import os
 import posixpath
 import zipfile
-from typing import NamedTuple
+from typing import Callable, NamedTuple
 
 from . import inventory, names, runtime, s3, scummvm_compat, scummvm_unpack, shared, store
 
@@ -31,17 +31,18 @@ class Game(NamedTuple):
     blocked: str | None
 
 
-def story_file(zf: zipfile.ZipFile) -> str | None:
-    """The member to launch in Gargoyle: the target of the best-ranked folder's launch.file that Gargoyle can play."""
-    lower = {n.lower(): n for n in zf.namelist()}
+def pick_story(names: list[str], read: Callable[[str], str]) -> str | None:
+    """The member to launch in Gargoyle: the target of the best-ranked folder's launch.file that Gargoyle can play.
+    names are '/'-separated paths; read(name) is a member's text."""
+    lower = {n.lower(): n for n in names}
     best = None
-    for name in zf.namelist():
+    for name in names:
         parts = name.split("/")
         if len(parts) < 3 or parts[-1].lower() != "launch.file" or parts[1] not in IF_FOLDERS:
             continue
         try:
-            line = zf.read(name).decode("utf-8", "replace").strip().splitlines()[0].strip()
-        except (IndexError, KeyError, RuntimeError, zipfile.BadZipFile):
+            line = read(name).strip().splitlines()[0].strip()
+        except (IndexError, OSError, KeyError, RuntimeError, zipfile.BadZipFile):
             continue
         target = line.replace("\\", "/")
         if target.rsplit(".", 1)[-1].lower() not in GARGOYLE_EXTS or "." not in target:
@@ -53,6 +54,10 @@ def story_file(zf: zipfile.ZipFile) -> str | None:
         if best is None or rank < best[0]:
             best = (rank, member)
     return best[1] if best else None
+
+
+def story_file(zf: zipfile.ZipFile) -> str | None:
+    return pick_story(zf.namelist(), lambda n: zf.read(n).decode("utf-8", "replace"))
 
 
 def _apple2gs_block(zf):
