@@ -17,7 +17,7 @@ from . import bezels, budget, cardedit, cardshare, collection_import, collection
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
-COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "games", "tags", "collections", "site", "themes", "download", "ports", "exo", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "storage", "config", "doctor", "guide", "check", "estimate", "scrape", "refresh", "completion"}
+COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "games", "tags", "collections", "site", "themes", "download", "ports", "exo", "play", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "storage", "config", "doctor", "guide", "check", "estimate", "scrape", "refresh", "completion"}
 SCRAPE_ACTIONS = ("match", "review", "missing", "art", "clean")
 LITERAL = frozenset()  # the values after `scrape match` that start with a dash: values, never options
 
@@ -1637,6 +1637,13 @@ def ports_needed(args):
     return portmaster_needed.needed_command()
 
 
+def play_cmd(args):
+    import argparse
+    from . import play
+    action, system, query = play.parse_words(args.words)
+    return play.play_command(argparse.Namespace(action=action, system=system, query=query, yes=args.yes))
+
+
 def exo_import_cmd(args):
     from . import exo_import
     return exo_import.import_command(args)
@@ -1805,6 +1812,7 @@ def second_words():
         for action in parser._actions:
             if action.dest in ("action", "shell") and action.choices:
                 words[command] = [w for w in action.choices if w != "list"]  # `completion list` is internal
+    words["play"] = ["check", "reset"]  # plain words after `play`, not subparsers: `play dos GAME` has none
     return words
 
 
@@ -1997,6 +2005,7 @@ def build_parser():
     p.add_argument("ports", nargs="+", metavar="PORT"); p.add_argument("-x", "--undo", action="store_true"); p.set_defaults(fn=ports_done)
     p = psub.add_parser("needed", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=ports_needed)
 
+    p = sub.add_parser("play", allow_abbrev=False); common(p, card=False); p.add_argument("words", nargs="*", metavar="WORD"); p.set_defaults(fn=play_cmd)
     exo = sub.add_parser("exo", add_help=False, allow_abbrev=False)
     esub = exo.add_subparsers(dest="action", required=True)
     p = esub.add_parser("import", allow_abbrev=False); common(p, card=False); p.add_argument("path", metavar="PATH"); p.set_defaults(fn=exo_import_cmd)

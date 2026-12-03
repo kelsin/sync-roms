@@ -13,6 +13,7 @@
 - [Saves](Saves)
 - [Emulator saves](Emulator-saves)
 - [Publishing to GitHub Pages](Publishing-to-GitHub-Pages)
+- [Playing on a computer](Playing-on-a-computer)
 
 **Reference**
 - [Layouts](Layouts)

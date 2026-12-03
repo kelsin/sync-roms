@@ -112,6 +112,14 @@ def _play(args) -> int:
     return code if code else 0
 
 
+def parse_words(words):
+    """(action, system, query) from the words after `play`: `check` or `reset` first, then a system id, then the query."""
+    words = list(words)
+    action = words.pop(0) if words and words[0] in ("check", "reset") else None
+    system = words.pop(0) if words and words[0] in play_tools.SYSTEMS else None
+    return action, system, " ".join(words) or None
+
+
 def play_command(args) -> int:
     if args.action == "check":
         return _check(args)

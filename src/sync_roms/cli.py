@@ -35,6 +35,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
     "exo": ("import|tags PATH|archive PATH|gaps PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/, an eXoWin3x's in windows3x/, an eXoAppleIIGS's in apple2gs/; archive a pack's other files; list what storage lacks; suggest tags and collection picks from the packs' metadata"),
+    "play": ("[check|reset] [SYSTEM] [GAME]", "pick a DOS, Windows 3.x, ScummVM, Apple IIGS, interactive fiction or DREAMM game from storage, unpack it into a local library and run it in an emulator on this computer"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
     "unmount": ("", "tidy an SD card, then unmount it (macOS) or eject it (Windows)"),
@@ -369,6 +370,22 @@ TOPICS = {
   down (tags.json's declined, and ~/.sync-roms/exo-declined.json for collection picks), so a
   rerun only suggests what is new. --yes takes every suggestion without the list (without a
   terminal and --yes it exits 2); --dry-run stops after the counts.
+""",
+    "play": """
+  sync-roms play [SYSTEM] [GAME ...] [--yes]
+      pick a game from storage and run it on this computer
+
+  SYSTEM is dos, windows3x, scummvm, apple2gs, if or dreamm. With a game name that matches one
+  game it starts it; otherwise a picker (a terminal is needed) or, without one, the list of
+  matches. The game is unpacked once into the local library, <data folder>/play/<system>/<game>/,
+  and saves stay there. Reads storage only.
+
+  sync-roms play check
+      show which emulators are installed (with the install command for the missing ones) and the
+      local library
+
+  sync-roms play reset SYSTEM GAME [--yes]
+      delete a game's unpacked copy (and its saves); with no match lists the unpacked games
 """,
     "flash": """
   sync-roms flash [--dry-run]                 write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image
