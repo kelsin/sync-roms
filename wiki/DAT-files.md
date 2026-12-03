@@ -28,6 +28,6 @@ uv run python tools/dats.py list
 ## Updating the DATs
 
 1. Run `fetch --refresh` for Redump and arcade.
-2. For No-Intro, open [datomatic's daily download](https://datomatic.no-intro.org) (Download > Daily). Check only **No-Intro** under Set, then prepare and download the pack. No-Intro's terms have to be accepted by you, so the tool never downloads it.
+2. For No-Intro, open [datomatic's daily download](https://datomatic.no-intro.org) (Download > Daily). Set Type to **P/C** (Parent/Clone), check only **No-Intro** under Set, then prepare and download the pack. No-Intro's terms have to be accepted by you, so the tool never downloads it.
 3. Run `import` on the downloaded zip, with `--dry-run` first to see which DAT each system gets.
 4. Run `list` to check that no system is missing a DAT.
