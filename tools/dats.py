@@ -47,31 +47,31 @@ REDUMP = {  # system id -> redump.org datfile id
 REDUMP_BIOS = {"psx": "psx-bios", "ps2": "ps2-bios", "gc": "gc-bios", "xbox": "xbox-bios"}  # fetched with their system
 ARCADE = ("mame", "fbneo", "arcade")  # URLs from arcade_sets.ITEMS[system]["dat"]
 NO_INTRO = {
-    "atari2600": r"Atari - (Atari )?2600.*", "atari5200": r"Atari - (Atari )?5200.*",
-    "atari7800": r"Atari - (Atari )?7800.*", "atari800": r"Atari - (Atari )?8-?bit.*",
-    "atarilynx": r"Atari - (Atari )?Lynx.*", "atarijaguar": r"Atari - (Atari )?Jaguar(?! CD).*",
-    "atarist": r"Atari - (Atari )?ST\b.*", "colecovision": r"Coleco - ColecoVision.*",
-    "intellivision": r"Mattel - Intellivision.*", "channelf": r"Fairchild - Channel F.*",
-    "odyssey2": r"Magnavox - Odyssey ?2.*", "vectrex": r"GCE - Vectrex.*",
-    "arcadia": r"Emerson - Arcadia 2001.*", "gamate": r"Bit Corporation - Gamate.*",
-    "gamecom": r"Tiger - Game\.com.*", "supervision": r"Watara - Supervision.*",
-    "megaduck": r".* - Mega Duck.*", "arduboy": r"Arduboy Inc - Arduboy.*",
+    "atari2600": r"Atari - Atari 2600", "atari5200": r"Atari - Atari 5200",
+    "atari7800": r"Atari - Atari 7800 \(BIN\)", "atari800": r"Atari - 8-bit Family",
+    "atarilynx": r"Atari - Atari Lynx \(LYX\)", "atarijaguar": r"Atari - Atari Jaguar \(J64\)",
+    "atarist": r"Atari - Atari ST", "colecovision": r"Coleco - ColecoVision",
+    "intellivision": r"Mattel - Intellivision", "channelf": r"Fairchild - Channel F",
+    "odyssey2": r"Magnavox - Odyssey 2", "vectrex": r"GCE - Vectrex",
+    "arcadia": r"Emerson - Arcadia 2001", "gamate": r"Bit Corporation - Gamate",
+    "gamecom": r"Tiger - Game\.com", "supervision": r"Watara - Supervision",
+    "megaduck": r"Welback - Mega Duck", "arduboy": r"Arduboy Inc - Arduboy",
     "gb": r"Nintendo - Game Boy", "sgb": r"Nintendo - Game Boy", "gbc": r"Nintendo - Game Boy Color",
     "gba": r"Nintendo - Game Boy Advance", "nes": r"Nintendo - Nintendo Entertainment System \(Headered\)",
-    "fds": r"Nintendo - Family Computer Disk System.*", "snes": r"Nintendo - Super Nintendo Entertainment System",
-    "satellaview": r"Nintendo - Satellaview.*", "sufami": r"Nintendo - Sufami Turbo.*",
-    "n64": r"Nintendo - Nintendo 64 \(BigEndian\)", "n64dd": r"Nintendo - Nintendo 64DD.*",
+    "fds": r"Nintendo - Family Computer Disk System \(FDS\)", "snes": r"Nintendo - Super Nintendo Entertainment System",
+    "satellaview": r"Nintendo - Satellaview", "sufami": r"Nintendo - Sufami Turbo",
+    "n64": r"Nintendo - Nintendo 64 \(BigEndian\)", "n64dd": r"Nintendo - Nintendo 64DD",
     "nds": r"Nintendo - Nintendo DS \(Decrypted\)", "3ds": r"Nintendo - Nintendo 3DS \(Decrypted\)",
-    "n3ds": r"Nintendo - New Nintendo 3DS \(Decrypted\)", "virtualboy": r"Nintendo - Virtual Boy.*",
-    "pokemini": r"Nintendo - Pok[eé]mon Mini.*", "amiibo": r"Nintendo - Amiibo.*",
+    "n3ds": r"Nintendo - New Nintendo 3DS \(Decrypted\)", "virtualboy": r"Nintendo - Virtual Boy",
+    "pokemini": r"Nintendo - Pokemon Mini", "amiibo": r"Nintendo - amiibo",
     "genesis": r"Sega - Mega Drive - Genesis", "sega32x": r"Sega - 32X",
     "mastersystem": r"Sega - Master System - Mark III", "mark3": r"Sega - Master System - Mark III",
-    "sg1000": r"Sega - SG-1000( - SC-3000)?", "gamegear": r"Sega - Game Gear",
+    "sg1000": r"Sega - SG-1000 - SC-3000", "gamegear": r"Sega - Game Gear",
     "tg16": r"NEC - PC Engine - TurboGrafx[- ]16", "supergrafx": r"NEC - PC Engine SuperGrafx",
     "ngp": r"SNK - Neo ?Geo Pocket", "ngpc": r"SNK - Neo ?Geo Pocket Color",
     "wonderswan": r"Bandai - WonderSwan", "wonderswancolor": r"Bandai - WonderSwan Color",
-    "msx": r"Microsoft - MSX", "msx2": r"Microsoft - MSX2", "c64": r"Commodore - (Commodore )?64.*",
-    "psvita": r"Sony - PlayStation Vita.*", "psp": r"Sony - PlayStation Portable \(PSN\) \(Decrypted\)",
+    "msx": r"Microsoft - MSX", "msx2": r"Microsoft - MSX2", "c64": r"Commodore - Commodore 64",
+    "psvita": r"Sony - PlayStation Vita \(NoNpDrm\)",
 }
 
 
@@ -282,8 +282,18 @@ def import_pack(pack, dry_run=False):
     index, touched = read_index(), {}
     written = unchanged = 0
     matched = set()
+    names = {}  # system -> the stripped names matching it
+    for name in best:
+        for s, p in NO_INTRO.items():
+            if re.fullmatch(p, name, re.I):
+                names.setdefault(s, []).append(name)
+    clash = {s for s, n in names.items() if len(n) > 1}
+    for s in sorted(clash):
+        ui.warn(f"{s}: more than one DAT matches ({', '.join(sorted(names[s]))}), storing none for it")
     for name, (date, _, data) in sorted(best.items()):
-        systems = [s for s, p in NO_INTRO.items() if re.fullmatch(p, name, re.I)]
+        systems = [s for s, p in NO_INTRO.items() if re.fullmatch(p, name, re.I) and s not in clash]
+        if not systems:
+            continue
         matched.update(systems)
         key = f"os/dats/no-intro/{name}.dat"
         if dry_run:

@@ -109,6 +109,21 @@ class Import(Storage):
         self.assertEqual(self.stored("os/dats/no-intro/Nintendo - Game Boy.dat"), b"new")
 
 
+class ImportClash(Import):
+
+    def test_two_names_for_one_system_store_none(self):
+        path = os.path.join(self.root.name, "..", f"clash-{os.getpid()}.zip")
+        with open(path, "wb") as f:
+            f.write(zipped({"Atari - Atari 2600 (20261201-000000).dat": XML,
+                            "ATARI - Atari 2600 (20261201-000000).dat": CMP,
+                            "Nintendo - Game Boy (20261201-000000).dat": XML}))
+        self.addCleanup(os.remove, path)
+        with mock.patch.object(dats.ui, "warn") as warn:
+            self.run_import(path)
+        self.assertIn("atari2600", warn.call_args[0][0])
+        self.assertEqual(self.index().keys(), {"os/dats/no-intro/Nintendo - Game Boy.dat"})
+
+
 class Fetch(Storage):
     PSX = "Sony - PlayStation - Datfile (1) (2026-06-15 11-55-46).dat"
     BIOS = "Sony - PlayStation - BIOS Datfile (24) (2016-10-21).dat"
