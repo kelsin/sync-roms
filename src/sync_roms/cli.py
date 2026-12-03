@@ -34,7 +34,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
-    "exo": ("import|gaps [TORRENT]|tags [TORRENT ...]", "bring storage in line with a stored eXo torrent: download what storage lacks, put the games in dos/, scummvm/, windows3x/, windows9x/ or apple2gs/ (DOSBox Pure configs, ScummVM ids) and the other files in os/exo/, delete what the torrent dropped; list what storage lacks; suggest tags and collection picks from the packs' metadata"),
+    "exo": ("import|gaps [TORRENT]|tags [TORRENT ...]|update", "bring storage in line with a stored eXo torrent: download what storage lacks, put the games in dos/, scummvm/, windows3x/, windows9x/ or apple2gs/ (DOSBox Pure configs, ScummVM ids) and the other files in os/exo/, delete what the torrent dropped; list what storage lacks; suggest tags and collection picks from the packs' metadata"),
     "play": ("[check|reset] [SYSTEM] [GAME]", "pick a DOS, Windows 3.x, ScummVM, Apple IIGS, interactive fiction or DREAMM game from storage, unpack it into a local library and run it in an emulator on this computer"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
@@ -356,6 +356,17 @@ TOPICS = {
   absent from os/exo/<name>/) and Would be deleted (files the torrent dropped since the stored
   manifest). Writes nothing; exits 0 when nothing is listed, 1 otherwise, 3 when storage can't
   be read.
+
+  sync-roms exo update [--dry-run] [--yes]
+      refresh the eXo torrents in storage from retro-exo.com
+
+  Downloads the seven eXo torrents (eXoDOS, eXoWin3x, eXoWin9x 95-97, eXoIF, eXoScummVM,
+  eXoDREAMM, eXoAppleIIGS) from retro-exo.com and writes the ones that are new or differ from
+  os/exo/<name>.torrent, saying updated, new or unchanged for each. Then asks, for each written
+  torrent, whether to run `exo import` on it (--yes answers yes; without a terminal and --yes it
+  lists the commands to run instead). --dry-run downloads and compares but writes and imports
+  nothing. Exits 1 when a download, a torrent or a write failed, 3 when storage can't be read or
+  written.
 
   sync-roms exo tags [TORRENT ...] [--dry-run] [--yes]
       suggest tags and collection picks from eXo's metadata
