@@ -33,7 +33,7 @@ ITEMS = {
                "dat": "https://raw.githubusercontent.com/libretro/mame2010-libretro/master/metadata/mame2010.xml"},
 }
 # not a real game: the description or manufacturer says so (a clone that says so counts too)
-NOT_REAL = re.compile(r"bootleg|hack|pirate|unlicensed|homebrew|prototype|\bdemo\b|\(.*\bbl\b.*\)|conversion|not working"
+NOT_REAL = re.compile(r"bootleg|hack|pirate|unlicensed|homebrew|prototype|\bdemo\b|(?-i:\(.*\bbl\b.*\))|conversion|not working"
                       r"|playchoice|\bmega[- ]?play|\bmegatech|\bnintendo super system|\bsample\b", re.I)
 PARTIAL = (".aria2", ".part")
 
