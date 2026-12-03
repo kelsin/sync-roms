@@ -81,7 +81,7 @@ class Commands(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(self.cleaned, ["E:\\"])
         self.assertEqual(self.roots, ["E:\\"])
-        self.assertEqual(self.vols.call_args.args[0], {"D:"})
+        self.assertEqual(self.vols.call_args.args[0], {"D"})
         self.assertIsNone(clean._eject_root)
 
     def test_unmount_no_disks(self):

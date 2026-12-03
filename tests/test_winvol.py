@@ -36,6 +36,33 @@ class Volumes(unittest.TestCase):
             self.assertEqual(winvol.volumes(exclude_drives={"e:"}), [])
 
 
+class Unlettered(unittest.TestCase):
+    def test_unlettered_partition_is_dropped(self):
+        disk = {**SD, "Volumes": [{"Letter": "\u0000", "Label": ""}, {"Letter": "", "Label": ""}, SD["Volumes"][0]]}
+        with ps([disk]):
+            self.assertEqual(winvol.volumes()[0].mounts, ("E:\\",))
+        with ps([{**SD, "Volumes": [{"Letter": "\u0000", "Label": ""}]}]):
+            self.assertEqual(winvol.volumes(), [])
+
+    def test_script_filters_letters_and_silences_errors(self):
+        self.assertIn("'^[A-Za-z]$'", winvol.DISKS)
+        self.assertTrue(winvol.DISKS.startswith("$ErrorActionPreference='SilentlyContinue'"))
+
+
+class Label(unittest.TestCase):
+    def test_label(self):
+        with ps("SPRUCE") as p:
+            self.assertEqual(winvol.label("E"), "SPRUCE")
+            self.assertIn("'E'", p.call_args.args[0])
+        for value in ("", None, ["x"]):
+            with ps(value):
+                self.assertIsNone(winvol.label("E"))
+
+    def test_drive_of(self):
+        self.assertEqual(winvol.drive_of("e:\\x"), "E")
+        self.assertIsNone(winvol.drive_of("\\\\nas\\roms"))
+
+
 class Labels(unittest.TestCase):
     def test_folder_for_label_case_insensitive_unicode(self):
         disks = [{**SD, "Volumes": [{"Letter": "E", "Label": "Spruce"}, {"Letter": "F", "Label": "Café"},
