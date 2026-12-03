@@ -16,6 +16,9 @@ game, and the picker falls back to the local library when storage can't be reach
 - `s` opens a filter menu (decided) with three entries: **System** (pick one system, or all), **Tags** (the shared
   tag filter's own picker, `tagui.FILTER.pick`) and **Local only** (on/off). The filter line shows what is on.
 - `R` resets the highlighted game after a confirmation (default No); the list stays open and its row updates.
+- `i` installs the highlighted game (copies and unpacks it and writes its launch files) without launching it
+  (added by the user).
+- `e` opens an installed `dos`/`windows3x` game's local `play.conf` in an editor (added by the user).
 - A Size column: 📦 the storage size of a game not copied yet, 💾 the installed size of one that is (see Columns).
 - Local only: show only the games unpacked in `<data dir>/play/`. When storage can't be read the picker opens with
   only those, Local only on, and a note that storage can't be reached.
@@ -51,8 +54,8 @@ What a launch reads from storage today, and where it moves:
 
 | System | Read at launch today | After |
 |---|---|---|
-| `dos`, `windows3x` | `shared.read(game.conf)` (the eXo DOSBox conf), turned into `play.conf` on every launch | `play.conf` is written once, when the game is unpacked (or, for a game unpacked before this change, on its first launch with storage reachable); a launch uses it when it exists and never reads the conf from storage |
-| `scummvm` | `games.json` for the game's `engine:gameid` | the id is stored in `play.json` (`"scummvm_id"`) at unpack (or first launch, as above); a launch reads it from there |
+| `dos`, `windows3x` | `shared.read(game.conf)` (the eXo DOSBox conf), turned into `play.conf` on every launch | `play.conf` is written once, when the game is installed (by `i` or by a launch; for a game unpacked before this change, on its first launch or `i` with storage reachable) and never rewritten, so hand edits (`e`) stay until a reset; a launch uses it when it exists and never reads the conf from storage |
+| `scummvm` | `games.json` for the game's `engine:gameid` | the id is stored in `play.json` (`"scummvm_id"`) at install (as above); a launch reads it from there |
 | `apple2gs` | `BIOS/apple2gs.zip` size compared with `play/mame-roms/apple2gs.zip` on every launch | still compared (and recopied when it differs) while storage is reachable; when it isn't, the local copy is used as it is (builder's-check call: otherwise a fixed BIOS in storage would never arrive, since reset never touches the shared `mame-roms/`) |
 | `if`, `dreamm` | nothing | unchanged |
 
@@ -107,7 +110,16 @@ blocked reason in red, as today) · Tags.
 - `R` resets the highlighted game: only on a row that has a local copy (else a note "not copied to this computer");
   asks `Delete the local copy and saves of <title>?` (default No), then `play_library.reset`. The list stays open,
   the row loses ✓ and its Size goes back to 📦 storage size; with Local only on, the row leaves the list.
-- `?` lists these keys; the hint line names them: `Enter play · s filter · R reset · t tags · c clear · / search`.
+- `i` installs: a blocked row gets its reason; an installed one gets any missing launch files written (a game
+  unpacked before this change gets its `play.conf`) and a note that it is installed; otherwise the game is probed, unpacked
+  (`play_unpack.ensure`, with its space check and messages) and its launch files written, exactly what a launch
+  does before running the emulator, which isn't needed. Offline it says installing needs storage. The list reopens
+  on the row, now 💾.
+- `e` edits the config: only on an installed `dos`/`windows3x` row with a `play.conf` (else a note: "no config to
+  edit" for other systems, "install it first (i)" when not installed). Opens `play.conf` in `$VISUAL`, else
+  `$EDITOR` (split with `shlex`, run in the terminal, the list suspended until it exits), else the system's text
+  editor (`open -t` on macOS, `notepad` on Windows, `xdg-open` elsewhere). Storage's conf is never edited.
+- `?` lists these keys; the hint line names them: `Enter play · i install · e edit config · s filter · R reset · t tags · c clear · / search`.
 
 ### Unchanged
 
