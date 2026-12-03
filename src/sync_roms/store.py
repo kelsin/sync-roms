@@ -97,10 +97,11 @@ def write_text(path, text, *, backup=False, mode=None):
     _write_atomic(path, text, text=True, encoding="utf-8", newline=None, mode=mode, fsync=True)
 
 
-def replace_file(path, data, *, encoding="utf-8", newline=None):
+def replace_file(path, data, *, encoding="utf-8", newline="\n"):
     """Write data (str, or bytes) to path in one atomic step (temp file in the same folder, then a rename), so a
     stopped run never leaves a half-written file. Not synced to disk: for files on a card that is ejected afterwards.
-    encoding and newline are those of open() and apply to str only. Raises OSError on failure."""
+    encoding and newline are those of open() and apply to str only: by default a str's line ends are written as they
+    are, never turned into CRLF on Windows (the card's devices read LF). Raises OSError on failure."""
     _write_atomic(path, data, text=isinstance(data, str), encoding=encoding, newline=newline, mode=None, fsync=False)
 
 

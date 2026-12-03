@@ -12,7 +12,7 @@ from sync_roms import cli  # noqa: E402
 
 
 def stream():
-    return io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+    return io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict", newline="\n")  # "\n" never becomes CRLF
 
 
 class TolerateEncoding(unittest.TestCase):

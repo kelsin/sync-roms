@@ -203,7 +203,7 @@ class ApiKeyFile(InstallBase):
     def test_same_key_is_not_rewritten(self):
         self.put_config(BASE)
         os.makedirs(os.path.dirname(self.key_path))
-        with open(self.key_path, "w", encoding="utf-8") as f:
+        with open(self.key_path, "w", encoding="utf-8", newline="") as f:
             f.write("\n" + KEY + "  \r\n")
         out = self.run_install(ra_api_key=KEY)
         self.assertEqual(self.key_file(), "\n" + KEY + "  \n")

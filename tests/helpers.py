@@ -38,7 +38,7 @@ def write_json(path, data):
 def touch(path, data=b"x"):
     """Write data (bytes, or text for a str) to path, making its folders."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "wb" if isinstance(data, bytes) else "w") as f:
+    with open(path, "wb") if isinstance(data, bytes) else open(path, "w", encoding="utf-8", newline="") as f:
         f.write(data)
 
 
