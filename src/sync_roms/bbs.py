@@ -202,6 +202,52 @@ def move_references(moves):
             collections.save_collection(collection, backup=True)
 
 
+def _named_by(game, keys):
+    return isinstance(game, dict) and bool(_named(game, dict.fromkeys(keys)))
+
+
+def _drop_games(games, keys):
+    """Remove from games (a list, in place) the entries naming a key of keys; True when one went."""
+    kept = [g for g in games if not _named_by(g, keys)]
+    if len(kept) == len(games):
+        return False
+    games[:] = kept
+    return True
+
+
+def drop_references(keys):
+    """Remove the personal references to each key of keys (games gone from storage): games naming one in cards' games
+    (a full system's kept list too), exclusions and surprises, the surprise history and collections, each file saved
+    only when it changed."""
+    keys = set(keys)
+    cards = store.load_cards()
+    changed = False
+    for card in cards.values():
+        if not isinstance(card, dict):
+            continue
+        games = card.get("games")
+        for entries in games.values() if isinstance(games, dict) else ():
+            if isinstance(entries, dict):
+                entries = entries.get("games")
+            if isinstance(entries, list):
+                changed |= _drop_games(entries, keys)
+        excluded = card.get("excluded")
+        for listed in excluded.values() if isinstance(excluded, dict) else ():
+            if isinstance(listed, list) and any(k in keys for k in listed if isinstance(k, str)):
+                listed[:] = [k for k in listed if not (isinstance(k, str) and k in keys)]
+                changed = True
+        if isinstance(card.get("surprises"), list):
+            changed |= _drop_games(card["surprises"], keys)
+    if changed:
+        store.write_cards(cards)
+    history = surprise.load_history()
+    if _drop_games(history, keys):
+        surprise.save_history(history, datetime.date.today())
+    for collection in collections.load_collections():
+        if _drop_games(collection["games"], keys):
+            collections.save_collection(collection, backup=True)
+
+
 # --- sync-roms download pico8 ---------------------------------------------------------------------------------------
 
 def _read_listing(keys, ignored, count):
