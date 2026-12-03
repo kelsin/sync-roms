@@ -32,7 +32,7 @@ def release(tag, *assets):
 def apk_body(manifest=True):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("AndroidManifest.xml" if manifest else "other.txt", "x")
+        z.writestr(zipfile.ZipInfo("AndroidManifest.xml" if manifest else "other.txt", (2024, 1, 1, 0, 0, 0)), "x")
     return buf.getvalue()
 
 
