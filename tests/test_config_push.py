@@ -46,7 +46,7 @@ class Ssh:
         elif input is None:
             out = tar_of(self.device)
         else:
-            self.sent = untar(input)
+            self.input, self.sent = input, untar(input)
             out = b""
         return subprocess.CompletedProcess(argv, 0, out, b"")
 
@@ -178,6 +178,45 @@ class Push(helpers.DataDir):
         self.assertIn("$XDG_DATA_HOME", script)
         self.assertIn("/sync-roms", script)
         self.assertIn("/.sync-roms", script)
+
+
+class PushCa(Push):
+    def test_sends_the_ca(self):
+        from sync_roms import local_ca
+        self.mac({"ra_mode": "Casual"})
+        local_ca.ensure_ca()
+        ssh = Ssh()
+        code, out = self.push(ssh)
+        self.assertEqual(code, 0)
+        self.assertIn("added local CA", out)
+        self.assertNotIn("PRIVATE", out)
+        self.assertEqual(ssh.sent["local-ca.crt"], open(self.path("local-ca.crt"), "rb").read())
+        self.assertEqual(ssh.sent["local-ca.key"], open(self.path("local-ca.key"), "rb").read())
+        self.assertFalse(any(n.startswith("certs/") for n in ssh.sent))
+        with tarfile.open(fileobj=io.BytesIO(ssh.input), mode="r:") as tar:
+            self.assertEqual(tar.getmember("local-ca.key").mode, 0o600)
+            self.assertEqual(tar.getmember("local-ca.crt").mode, 0o644)
+
+    def test_changed_and_same_ca(self):
+        from sync_roms import local_ca
+        self.mac({"ra_mode": "Casual"})
+        local_ca.ensure_ca()
+        mine = open(self.path("local-ca.crt"), "rb").read()
+        code, out = self.push(Ssh({"settings.json": b'{"ra_mode": "Casual"}', "local-ca.crt": b"other"}))
+        self.assertIn("changed local CA", out)
+        ssh = Ssh({"settings.json": b'{"ra_mode": "Casual"}', "local-ca.crt": mine})
+        code, out = self.push(ssh)
+        self.assertIn("Nothing to change", out)
+        self.assertIsNone(ssh.sent)
+
+    def test_no_ca_here_sends_none(self):
+        self.mac({"ra_mode": "Casual"})
+        ssh = Ssh({"local-ca.crt": b"theirs"})
+        code, out = self.push(ssh)
+        self.assertNotIn("local CA", out)
+        self.assertNotIn("local-ca.crt", ssh.sent)
+        self.assertNotIn("local-ca.key", ssh.sent)
+        self.assertNotIn("local-ca", " ".join(ssh.sent))
 
 
 class PushCommand(helpers.Cmd):

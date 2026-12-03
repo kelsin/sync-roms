@@ -1,0 +1,217 @@
+"""A private CA that may only sign `.local` names, and the certificates it signs for the devices' Syncthing web UIs.
+Kept in the data folder, never in storage: the CA's certificate is trusted on the machines that browse to the devices."""
+import datetime
+import ipaddress
+import os
+import re
+import subprocess
+import sys
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+from . import android_mdns, store, ui
+
+CA_CERT = "local-ca.crt"
+CA_KEY = "local-ca.key"
+CA_NAME = "sync-roms local CA"
+CA_DAYS = 3650
+CERT_DAYS = 825
+RENEW_DAYS = 30
+
+
+def _now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def _paths():
+    base = store.data_dir()
+    return os.path.join(base, CA_CERT), os.path.join(base, CA_KEY)
+
+
+def _pem_cert(cert):
+    return cert.public_bytes(serialization.Encoding.PEM)
+
+
+def _pem_key(key):
+    return key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+
+
+def _write(path, data, mode):
+    """Write PEM bytes atomically with these permission bits."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    store.write_text(path, data.decode(), mode=mode)
+
+
+def _read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def load():
+    """(certificate, private key) of the CA, or None when its files aren't there."""
+    crt, key = _paths()
+    if not (os.path.exists(crt) and os.path.exists(key)):
+        return None
+    return x509.load_pem_x509_certificate(_read(crt)), serialization.load_pem_private_key(_read(key), None)
+
+
+def ensure_ca():
+    """(certificate, key, made): the CA, made when there is none. Raises when only one of its two files exists."""
+    crt, key_path = _paths()
+    have = [os.path.exists(crt), os.path.exists(key_path)]
+    if any(have) and not all(have):
+        raise RuntimeError(f"Only one of {crt} and {key_path} exists: restore the other, or move this one away to make a new CA")
+    loaded = load()
+    if loaded:
+        return (*loaded, False)
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, CA_NAME)])
+    now = _now()
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(minutes=5))
+            .not_valid_after(now + datetime.timedelta(days=CA_DAYS))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), True)
+            .add_extension(x509.KeyUsage(False, False, False, False, False, True, True, False, False), True)
+            .add_extension(x509.NameConstraints([x509.DNSName("local")], [
+                x509.IPAddress(ipaddress.ip_network("0.0.0.0/0")), x509.IPAddress(ipaddress.ip_network("::/0"))]), True)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False)
+            .sign(key, hashes.SHA256()))
+    _write(key_path, _pem_key(key), 0o600)
+    _write(crt, _pem_cert(cert), 0o644)
+    return cert, key, True
+
+
+def card_host(card_name):
+    """The mDNS name (without `.local`) a card's device answers to: spruceOS's own normalization on a spruce card."""
+    if store.saved_card(card_name).get("layout") != "spruce":
+        return android_mdns.host(card_name)
+    name = re.sub(r"[^a-z0-9-]", "", card_name.lower().replace(" ", "-")).strip("-")
+    return name[:63].rstrip("-")
+
+
+def cert_paths(host):
+    """(certificate path, key path) of a device's certificate."""
+    base = os.path.join(store.data_dir(), "certs", f"{host}.local")
+    return base + ".crt", base + ".key"
+
+
+def _issued_by(cert, ca):
+    """Whether the CA signed cert."""
+    try:
+        cert.verify_directly_issued_by(ca)
+    except Exception:
+        return False
+    return cert.issuer == ca.subject
+
+
+def _saved(host, ca):
+    """(cert PEM, key PEM) saved for host when the CA issued it and it has more than RENEW_DAYS left, else None."""
+    crt, key = cert_paths(host)
+    if not (os.path.exists(crt) and os.path.exists(key)):
+        return None
+    pem = _read(crt)
+    cert = x509.load_pem_x509_certificate(pem)
+    if _issued_by(cert, ca) and cert.not_valid_after_utc - _now() > datetime.timedelta(days=RENEW_DAYS):
+        return pem, _read(key)
+    return None
+
+
+def ensure_device_cert(host):
+    """(certificate PEM, key PEM, made) for `<host>.local`, signed by the CA (made first when there is none)."""
+    ca, ca_key, ca_made = ensure_ca()
+    saved = _saved(host, ca)
+    if saved:
+        return (*saved, ca_made)
+    key = ec.generate_private_key(ec.SECP256R1())
+    fqdn = f"{host}.local"
+    now = _now()
+    cert = (x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, fqdn)]))
+            .issuer_name(ca.subject).public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(minutes=5)).not_valid_after(now + datetime.timedelta(days=CERT_DAYS))
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(fqdn)]), False)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), False)
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), True)
+            .add_extension(x509.KeyUsage(True, False, False, False, False, False, False, False, False), True)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca.public_key()), False)
+            .sign(ca_key, hashes.SHA256()))
+    crt_path, key_path = cert_paths(host)
+    pem_cert, pem_key = _pem_cert(cert), _pem_key(key)
+    _write(key_path, pem_key, 0o600)
+    _write(crt_path, pem_cert, 0o644)
+    return pem_cert, pem_key, True
+
+
+def made_ca_hint():
+    """The line printed when a command made the CA without being asked to."""
+    return ui.yellow("Made the local CA: run `sync-roms config ca` to trust it on this Mac")
+
+
+KEYCHAIN = "~/Library/Keychains/login.keychain-db"
+
+
+def _fingerprint(cert):
+    digest = cert.fingerprint(hashes.SHA256()).hex().upper()
+    return ":".join(digest[i:i + 2] for i in range(0, len(digest), 2))
+
+
+def _trust_command(crt):
+    return f"security add-trusted-cert -r trustRoot -p ssl -k {KEYCHAIN} {crt}"
+
+
+def _trust_by_hand(crt):
+    if sys.platform == "darwin":
+        print(f"To trust it on this Mac: {_trust_command(crt)}")
+    else:
+        print(f"To trust it on another device, install {crt} as a CA certificate.")
+    print(ui.dim("Firefox keeps its own list: import it there too (Settings, Privacy & Security, Certificates)."))
+
+
+def _trust_on_mac(crt):
+    """Offer to add the CA to the login keychain unless macOS already trusts it."""
+    if subprocess.run(["security", "verify-cert", "-c", crt, "-p", "ssl"], capture_output=True).returncode == 0:
+        print(ui.dim("Already trusted on this Mac."))
+        print(ui.dim("Firefox keeps its own list: import it there too."))
+        return
+    if not sys.stdin.isatty() or ui.ASSUME_YES or not ui.confirm(
+            "Trust it on this Mac (adds it to your login keychain; macOS asks for your password)?", default=True):
+        return _trust_by_hand(crt)
+    result = subprocess.run(["security", "add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k", os.path.expanduser(KEYCHAIN), crt],
+                            capture_output=True)
+    if result.returncode:
+        ui.warn(f"Couldn't trust it: {result.stderr.decode(errors='replace').strip() or 'security failed'}")
+        return _trust_by_hand(crt)
+    print(ui.green("✅ Trusted on this Mac"))
+    print(ui.dim("Firefox keeps its own list: import it there too."))
+
+
+def run_ca():
+    """`config ca`: make the CA when there is none, then help trust it on this Mac."""
+    cert, _, made = ensure_ca()
+    crt = _paths()[0]
+    print(ui.green(f"✅ Made the local CA: {crt}") if made else f"Local CA: {crt}")
+    print(f"SHA-256 {_fingerprint(cert)}")
+    print(ui.dim("The key never leaves this machine except through `sync-roms config push`."))
+    if sys.platform == "darwin":
+        _trust_on_mac(crt)
+    else:
+        _trust_by_hand(crt)
+    return 0
+
+
+def run_cert(card):
+    """`config cert CARD`: make (or reuse) the card's device certificate."""
+    host = card_host(card)
+    had_ca = load() is not None
+    pem, _, made = ensure_device_cert(host)
+    crt = cert_paths(host)[0]
+    if made:
+        print(ui.green(f"✅ Made a certificate for {host}.local: {crt}"))
+    else:
+        until = x509.load_pem_x509_certificate(pem).not_valid_after_utc.date().isoformat()
+        print(f"Certificate for {host}.local: {crt} (valid until {until})")
+    if not had_ca:
+        print(made_ca_hint())
+    return 0

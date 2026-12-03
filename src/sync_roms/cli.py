@@ -53,7 +53,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "install": ("", "brew install the 7z, unar, chdman and aria2c that `prepare` and big downloads use"),
     "cache": ("[update [--full]]", "show the storage cache every command reads file lists and sizes from, or update it"),
     "storage": ("clean", "delete macOS's ._ and .DS_Store files from storage"),
-    "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST|syncthing-login", "show the effective settings and where each comes from, or change one"),
+    "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST|syncthing-login|ca|cert CARD", "show the effective settings and where each comes from, or change one"),
     "guide": ("", "open the device setup guide (steps to finish a device by hand) in a browser"),
     "doctor": ("", "check the AWS profile, storage access, tools and your data files"),
     "check": ("", "validate cards.json, surprises.json, the device overlay, tags.json and your collections"),
@@ -732,6 +732,8 @@ TOPICS = {
                                                 SteamOS device over SSH
   sync-roms config syncthing-login      ask for the Syncthing web UI user and password and save
                                         the login's bcrypt hash as syncthing_gui (needs htpasswd)
+  sync-roms config ca                   make the local CA (`.local` names only) and trust it here
+  sync-roms config cert CARD            make the certificate for CARD's `<name>.local`
 
   NAME is bucket, root, endpoint, profile, write_profile, screenscraper_user or
   screenscraper_password (text), eject, storage_cache_declined or syncthing (true or false),
