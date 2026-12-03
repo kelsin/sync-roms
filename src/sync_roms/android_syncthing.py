@@ -9,7 +9,7 @@ import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 
-from . import adb, android, android_access, applied, spruce_syncthing, ui
+from . import adb, android, android_access, applied, local_ca, spruce_syncthing, ui
 
 PACKAGE = "com.github.catfriend1.syncthingfork"
 EXPORT = "/storage/emulated/0/backups/syncthing/config.zip"
@@ -212,32 +212,49 @@ def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_t
     return entries
 
 
-def _folder_part(serial, srv, dry_run, ps2=None, login=None):
-    """entries for the server and folders and the GUI `login` (their REST calls sent unless a dry run), or [] with a warning
-    when they can't be reached. A missing export is waited for (android.wait_for) unless a dry run."""
+def _export(serial, dry_run, skipped_what, not_set_text):
+    """(API key, GUI port) of Syncthing-Fork's config export, or None with a warning. A missing export is waited for
+    (android.wait_for) unless a dry run."""
     def exported():
         return adb.is_file(serial, EXPORT)
     if not (exported() if dry_run else android.wait_for(
             "export Syncthing-Fork's settings (Settings > Import and Export > Export, no backup password)", exported)):
-        ui.warn(NO_EXPORT.format(what=skipped(srv, login)))
-        return []
+        ui.warn(NO_EXPORT.format(what=skipped_what))
+        return None
     found = read_export(adb.exec_out(serial, "cat", EXPORT))
     if isinstance(found, str):
-        ui.warn(f"Syncthing-Fork's export {found}; {not_set(srv, login)}")
+        ui.warn(f"Syncthing-Fork's export {found}; {not_set_text}")
+        return None
+    return found
+
+
+def _reachable(serial, port, key, dry_run, not_set_text):
+    """Whether Fork's web UI answers on the forwarded port, launching Fork once unless a dry run; warns when it doesn't."""
+    if _up(port, key):
+        return True
+    if not dry_run:
+        adb.shell(serial, "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
+    if dry_run or not _up(port, key):
+        down = DOWN.format(not_set=not_set_text)
+        if dry_run:
+            print(ui.dim(down))
+        else:
+            ui.warn(down)
+        return False
+    return True
+
+
+def _folder_part(serial, srv, dry_run, ps2=None, login=None):
+    """entries for the server and folders and the GUI `login` (their REST calls sent unless a dry run), or [] with a warning
+    when they can't be reached. A missing export is waited for (android.wait_for) unless a dry run."""
+    found = _export(serial, dry_run, skipped(srv, login), not_set(srv, login))
+    if not found:
         return []
     key, remote = found
     port = adb.forward(serial, remote)
     try:
-        if not _up(port, key):
-            if not dry_run:
-                adb.shell(serial, "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
-            if dry_run or not _up(port, key):
-                down = DOWN.format(not_set=not_set(srv, login))
-                if dry_run:
-                    print(ui.dim(down))
-                else:
-                    ui.warn(down)
-                return []
+        if not _reachable(serial, port, key, dry_run, not_set(srv, login)):
+            return []
         paths = None
         if srv and ps2 and srv.get("ps2"):
             label = spruce_syncthing.data()["android"]["folders"]["ps2"]["label"]
@@ -248,8 +265,72 @@ def _folder_part(serial, srv, dry_run, ps2=None, login=None):
         adb.forward_remove(serial, port)
 
 
-def apply(serial, dry_run, failed, ps2=None):
-    """Give Syncthing-Fork its access and, from its config export, the server and folders; trouble is warned about, adb and REST errors counted in `failed`."""
+def _served(port):
+    """DER of the certificate Fork's web UI serves, None when it can't be read as TLS."""
+    try:
+        return ssl.PEM_cert_to_DER_cert(ssl.get_server_certificate(("127.0.0.1", port), timeout=10))
+    except ssl.SSLError:
+        return None
+
+
+def _serves(port, ours):
+    """Whether Fork serves `ours` now (it restarts while applying, so an error counts as not yet)."""
+    try:
+        return _served(port) == ours
+    except OSError:
+        return False
+
+
+def _hand_over(serial, host, port, ours):
+    """Push the certificate pair to Download/, wait while the user picks it in Fork, and remove the pair again."""
+    crt, key = local_ca.cert_paths(host)
+    remote = [f"/storage/emulated/0/Download/{host}.local.crt", f"/storage/emulated/0/Download/{host}.local.key"]
+    try:
+        adb.push(serial, crt, remote[0])
+        adb.push(serial, key, remote[1])
+        if not android.wait_for(f"in Syncthing-Fork's settings, open Custom certificate, pick Download/{host}.local.crt "
+                                f"and Download/{host}.local.key, and apply", lambda: _serves(port, ours)):
+            ui.warn(f"Syncthing-Fork's web UI keeps its old certificate (not {host}.local's)")
+    finally:
+        adb.shell(serial, "rm", "-f", *remote, check=False)
+
+
+def _cert_part(serial, card_name, dry_run):
+    """entries for Fork's web UI certificate: `<host>.local` from the local CA, handed over by hand when Fork serves another."""
+    host = local_ca.card_host(card_name)
+    fqdn = f"{host}.local"
+    not_set_text = "the GUI certificate isn't set"
+    if dry_run:
+        pem = local_ca.saved_device_cert(host)
+        if pem is None:
+            print(f"🧪 Dry run: would make a certificate for {fqdn}")
+            return []
+    else:
+        pem, _, _, ca_made = local_ca.ensure_device_cert(host)
+        if ca_made:
+            print(local_ca.made_ca_hint())
+    ours = ssl.PEM_cert_to_DER_cert(pem.decode())
+    found = _export(serial, dry_run, "the GUI certificate", not_set_text)
+    if not found:
+        return []
+    key, remote = found
+    port = adb.forward(serial, remote)
+    try:
+        if not _reachable(serial, port, key, dry_run, not_set_text):
+            return []
+        same = _served(port) == ours
+        entry = applied.Entry(WHERE, "gui certificate", fqdn if same else "another certificate", fqdn, False)
+        if not (same or dry_run):
+            _hand_over(serial, host, port, ours)
+        return [entry]
+    finally:
+        adb.forward_remove(serial, port)
+
+
+def apply(serial, dry_run, failed, ps2=None, card_name=None):
+    """Give Syncthing-Fork its access and, from its config export, the server and folders; trouble is warned about, adb and REST errors counted in `failed`.
+
+    With `card_name`, also the web UI's certificate from the local CA."""
     if not spruce_syncthing.enabled():
         return
     try:
@@ -265,8 +346,10 @@ def apply(serial, dry_run, failed, ps2=None):
             applied.show([e for e, _ in access], False)
         srv, login = spruce_syncthing.server(), spruce_syncthing.gui_login()
         entries = _folder_part(serial, srv, dry_run, ps2, login) if srv or login else []
+        if card_name:
+            entries += _cert_part(serial, card_name, dry_run)
         applied.show(([e for e, _ in access] if dry_run else []) + entries, dry_run)
-        if not dry_run and any(e.key.startswith("gui ") and applied.changed(e) for e in entries):
+        if not dry_run and any(e.key in ("gui user", "gui password") and applied.changed(e) for e in entries):
             print(ui.yellow("Syncthing-Fork's Web GUI screen now asks for your syncthing_gui login"))
     except (adb.AdbError, OSError, ValueError) as e:
         ui.warn(f"Syncthing-Fork: {e}")

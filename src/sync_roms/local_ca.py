@@ -125,6 +125,12 @@ def _saved(host, ca):
     return None
 
 
+def saved_device_cert(host):
+    """The saved certificate PEM of `<host>.local`, None when there is none."""
+    crt = cert_paths(host)[0]
+    return _read(crt) if os.path.exists(crt) else None
+
+
 def ensure_device_cert(host):
     """(certificate PEM, key PEM, made, ca_made) for `<host>.local`, signed by the CA (made first when there is none): made when a new certificate was written, ca_made when this call made the CA."""
     ca, ca_key, ca_made = ensure_ca()

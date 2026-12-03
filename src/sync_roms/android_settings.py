@@ -569,7 +569,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
             _proxy_part(serial, target, True, failed)
             ps2 = android_ps2.apply(serial, target, True, failed)
             android_emulators.apply(serial, target, True, failed, device_id)
-            android_syncthing.apply(serial, True, failed, ps2)
+            android_syncthing.apply(serial, True, failed, ps2, target.card)
             _obtainium_part(serial, True)
             return 1 if failed else 0
         if any(applied.changed(e) for e in ra_entries):
@@ -585,7 +585,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
         _proxy_part(serial, target, False, failed)
         ps2 = android_ps2.apply(serial, target, False, failed)
         android_emulators.apply(serial, target, False, failed, device_id)
-        android_syncthing.apply(serial, False, failed, ps2)
+        android_syncthing.apply(serial, False, failed, ps2, target.card)
         _obtainium_part(serial, False)
         return 1 if failed else 0
     finally:
