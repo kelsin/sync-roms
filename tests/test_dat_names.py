@@ -1,0 +1,129 @@
+import helpers  # noqa: F401  (isolate first)
+import os
+import unittest
+import zipfile
+import zlib
+from unittest import mock
+
+from sync_roms import inventory, usersettings
+
+dn = helpers.load_script(os.path.join(os.path.dirname(__file__), "..", "tools", "dat_names.py"))
+
+DAT = '<?xml version="1.0"?>\n<datafile><header><name>GB</name></header>\n{games}</datafile>\n'
+
+
+def game(name, data, upper=False, size=None):
+    crc = "%08x" % zlib.crc32(data)
+    crc = crc.upper() if upper else crc
+    return f'<game name="{name}"><rom name="{name}.gb" size="{size or len(data)}" crc="{crc}"/></game>\n'
+
+
+class Pure(unittest.TestCase):
+    def test_split_name(self):
+        self.assertEqual(dn.split_name("Astro Robo Sasa (Japan) (Rev 1)"), ("Astro Robo Sasa", ["Japan", "Rev 1"]))
+        self.assertEqual(dn.split_name("Deadeus"), ("Deadeus", []))
+
+    def test_qualifies(self):
+        self.assertTrue(dn.qualifies("Deadeus", "Deadeus (World) (v1.3.8) (Aftermarket) (Unl)"))
+        self.assertTrue(dn.qualifies("Astro Robo Sasa (Japan)", "Astro Robo Sasa (Japan) (En)"))
+        for stem, dat in (("Deadeus", "Deadeus"),
+                          ("Megaman Zero (USA, Europe)", "Mega Man Zero (USA, Europe)"),
+                          ("Crates 3D (World) (v1.0)", "Crates 3D (World)"),
+                          ("Dancing Plate (USA)", "Dancing Plate (Europe) (Puzzy)"),
+                          ("Bedlam (USA, Europe)", "Bedlam (World)"),
+                          ("Zelda (China) [T-En by X]", "Zelda (China) (En)")):
+            self.assertFalse(dn.qualifies(stem, dat), (stem, dat))
+
+
+class Dats(helpers.StorageDir):
+    def setUp(self):
+        super().setUp()
+        inventory.reset()
+        self.addCleanup(inventory.reset)
+        self.enterContext(mock.patch.object(usersettings, "apply_settings"))
+        self.put("os/dats/index.json", b'{"os/dats/no-intro/GB.dat": {"source": "no-intro", "systems": ["gb"], '
+                 b'"version": "1"}, "os/dats/no-intro/V.dat": {"source": "no-intro", "systems": ["psvita"], '
+                 b'"version": "1"}}')
+
+    def zip(self, key, files):
+        path = self.put(key, b"")
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, data in files.items():
+                z.writestr(name, data)
+
+    def dat(self, *games):
+        self.put("os/dats/no-intro/GB.dat", DAT.format(games="".join(games)).encode())
+        return dn.load_dat("os/dats/no-intro/GB.dat")
+
+    def plan(self, *games):
+        inventory.reset()
+        return dn.plan("gb", self.dat(*games))
+
+    def test_no_intro_dats_leaves_out_psvita(self):
+        self.assertEqual(dn.no_intro_dats(), {"gb": "os/dats/no-intro/GB.dat"})
+
+    def test_load_dat_and_members_agree(self):
+        self.zip("gb/a.zip", {"a.gb": b"rom"})
+        dat = self.dat(game("Game (World)", b"rom", upper=True))
+        size = os.path.getsize(os.path.join(self.root, "gb/a.zip"))
+        (member,) = dn.members("gb/a.zip", size)
+        self.assertEqual(dat[member], {"Game (World)"})
+
+    def test_plan_renames_bare_and_missing_tags(self):
+        self.zip("gb/Deadeus.zip", {"d.gb": b"d"})
+        self.zip("gb/Astro (Japan).zip", {"a.gb": b"a"})
+        renames, skipped = self.plan(game("Deadeus (World) (Aftermarket)", b"d"), game("Astro (Japan) (En)", b"a"))
+        self.assertEqual(renames, [("Astro (Japan).zip", "Astro (Japan) (En).zip"),
+                                   ("Deadeus.zip", "Deadeus (World) (Aftermarket).zip")])
+        self.assertEqual(skipped, [])
+
+    def test_plan_leaves_exact_retitled_and_translated_names_alone(self):
+        self.zip("gb/Exact (World).zip", {"a.gb": b"a"})
+        self.zip("gb/Megaman (USA).zip", {"b.gb": b"b"})
+        self.zip("gb/Zelda (China) [T-En by X].zip", {"c.gb": b"c"})
+        self.assertEqual(self.plan(game("Exact (World)", b"a"), game("Mega Man (USA)", b"b"),
+                                   game("Zelda (China) (En)", b"c")), ([], []))
+
+    def test_plan_needs_every_member_to_match(self):
+        self.zip("gb/Deadeus.zip", {"d.gb": b"d", "extra.gb": b"other"})
+        self.assertEqual(self.plan(game("Deadeus (World)", b"d")), ([], []))
+
+    def test_plan_skips_ambiguous(self):
+        self.zip("gb/X (USA).zip", {"x.gb": b"x"})
+        renames, skipped = self.plan(game("X (USA) (En)", b"x"), game("X (USA) (Rev 1)", b"x"))
+        self.assertEqual(renames, [])
+        self.assertEqual(skipped[0][0], "X (USA).zip")
+        self.assertIn("X (USA) (En)", skipped[0][1])
+        self.assertIn("X (USA) (Rev 1)", skipped[0][1])
+        renames, skipped = self.plan(game("X (USA) (En)", b"x"), game("X (Europe) (Rev 1)", b"x"))
+        self.assertEqual(renames, [("X (USA).zip", "X (USA) (En).zip")])
+
+    def test_plan_skips_a_taken_target(self):
+        self.zip("gb/x (world) (en).zip", {"other.gb": b"unrelated"})
+        self.zip("gb/X (World).zip", {"x.gb": b"x"})
+        renames, skipped = self.plan(game("X (World) (En)", b"x"))
+        self.assertEqual(renames, [])
+        self.assertTrue(skipped[0][1].startswith("already in storage"))
+        self.zip("gb/A.zip", {"a.gb": b"a"})
+        self.zip("gb/A (World).zip", {"a.gb": b"a"})
+        renames, skipped = self.plan(game("A (World) (En)", b"a"))
+        self.assertEqual(renames, [("A (World).zip", "A (World) (En).zip")])
+        self.assertEqual(skipped[0][0], "A.zip")
+        self.assertTrue(skipped[0][1].startswith("already in storage"))
+
+    def test_plan_lists_unreadable_zips(self):
+        self.put("gb/Bad.zip", b"not a zip")
+        self.zip("gb/Deadeus.zip", {"d.gb": b"d"})
+        renames, skipped = self.plan(game("Deadeus (World)", b"d"))
+        self.assertEqual(renames, [("Deadeus.zip", "Deadeus (World).zip")])
+        self.assertEqual(skipped[0][0], "Bad.zip")
+        self.assertTrue(skipped[0][1].startswith("can't read"))
+
+    def test_plan_ignores_non_zips_and_subfolders(self):
+        self.zip("gb/sub/Deadeus.zip", {"d.gb": b"d"})
+        self.put("gb/Deadeus.gb", b"d")
+        self.assertEqual(self.plan(game("Deadeus (World)", b"d")), ([], []))
+
+
+if __name__ == "__main__":
+    unittest.main()
