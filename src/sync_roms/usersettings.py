@@ -118,7 +118,9 @@ def ensure_bucket():
             name = ui._input("🪣 Which S3 bucket holds your ROMs? (or a folder path, e.g. /Volumes/roms or D:\\roms) ").strip()
         except EOFError:
             ui.fail("No storage given: set ROMS_BUCKET or ROMS_ROOT, or pass --bucket or --root", 3)
-        if not name.startswith("s3://") and ("/" in name or name.startswith((".", "~")) or os.path.isdir(name)):  # a bucket name has no "/"
+        # a bucket name has no "/", "\" or drive: C:\roms is a folder on Windows
+        if not name.startswith("s3://") and ("/" in name or os.sep in name or os.path.splitdrive(name)[0]
+                                             or name.startswith((".", "~")) or os.path.isdir(name)):
             root = os.path.expanduser(name)
             if not os.path.isabs(root):
                 ui.failure(ui.red(f"❌ {name} is not an absolute path: give the whole folder path, e.g. /Volumes/roms or D:\\roms"))

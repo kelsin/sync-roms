@@ -228,7 +228,7 @@ class FirstRunAnswerTest(unittest.TestCase):
         self.assertIn("roms is not an absolute path", err)
 
     def test_home_folder_answer_is_expanded(self):
-        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):  # Windows reads USERPROFILE
             os.makedirs(os.path.join(home, "roms"))
             saved, _, _, _ = self.first_run(["~/roms"])
         self.assertEqual(saved, {"root": os.path.join(home, "roms")})
