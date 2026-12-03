@@ -10,9 +10,9 @@ No-Intro's terms must be accepted by hand, so its pack (datomatic's daily downlo
 To update the DATs:
 
     1. Redump and arcade: `fetch --refresh` downloads every DAT again and replaces only those whose bytes changed.
-    2. No-Intro: on https://datomatic.no-intro.org (Download > Daily), check only "No-Intro" under Set, prepare and
-       download the pack, then `import` the zip (`--dry-run` first shows which DAT each system gets). It keeps one
-       DAT per system and replaces the older one.
+    2. No-Intro: on https://datomatic.no-intro.org (Download > Daily), set Type to "P/C" (Parent/Clone), check only
+       "No-Intro" under Set, prepare and download the pack, then `import` the zip (`--dry-run` first shows which
+       DAT each system gets). It keeps one DAT per system and replaces the older one.
     3. `list` shows each system's DAT and version, and the systems still missing one.
 """
 import argparse
@@ -345,7 +345,9 @@ def main(argv=None):
     p.add_argument("systems", nargs="*", metavar="SYSTEM")
     p.add_argument("--refresh", action="store_true", help="download again, replacing a DAT whose bytes changed")
     p.add_argument("--dry-run", action="store_true")
-    p = sub.add_parser("import", help="store the DATs of a No-Intro daily pack zip")
+    p = sub.add_parser("import", help="store the DATs of a No-Intro daily pack zip",
+                       description='Store the DATs of a No-Intro daily pack zip, downloaded from datomatic with Type set '
+                                   'to "P/C" (Parent/Clone) and only "No-Intro" checked under Set.')
     p.add_argument("pack", metavar="PACK.zip")
     p.add_argument("--dry-run", action="store_true")
     sub.add_parser("list", help="the stored DATs per system")
