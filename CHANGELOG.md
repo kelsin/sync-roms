@@ -1,5 +1,30 @@
 # Changelog
 
+## [6.3.0](https://github.com/kelsin/sync-roms/compare/v6.2.0...v6.3.0) (2026-12-03)
+
+
+### :video_game: Features
+
+* **android:** make an N64 folder on android cards ([#807](https://github.com/kelsin/sync-roms/issues/807)) ([ebc50df](https://github.com/kelsin/sync-roms/commit/ebc50df60ef09beae0aa6d9d95e628ca84a5574b))
+* **arcade:** show which core and set each arcade folder needs ([#806](https://github.com/kelsin/sync-roms/issues/806)) ([2095de2](https://github.com/kelsin/sync-roms/commit/2095de218ab53b6af6d0d84c13026af86a663f06))
+* **exo:** import apple2gs and windows3x, archive packs, report gaps ([#802](https://github.com/kelsin/sync-roms/issues/802)) ([3b7b447](https://github.com/kelsin/sync-roms/commit/3b7b44745c4e5ad53302513cd2fb5b4ea13eb6fe))
+* **play:** play dos, scummvm, apple2gs, windows3x and eXo games on a computer ([#805](https://github.com/kelsin/sync-roms/issues/805)) ([1f77d51](https://github.com/kelsin/sync-roms/commit/1f77d5175206cda8ae8fc9e4cb3ef15e584ecdc8))
+* **spruce:** read boot logos from storage ([#810](https://github.com/kelsin/sync-roms/issues/810)) ([7d8b99f](https://github.com/kelsin/sync-roms/commit/7d8b99f4704d6b2ba98ca50c1ead7f841a9df06c))
+* **tools:** keep redump, no-intro and arcade dats in storage ([#812](https://github.com/kelsin/sync-roms/issues/812)) ([7008a28](https://github.com/kelsin/sync-roms/commit/7008a280c6c0aeb54741e3f31667fc8399627e11))
+* **windows:** find, eject and unmount SD cards on Windows ([#804](https://github.com/kelsin/sync-roms/issues/804)) ([00e7aef](https://github.com/kelsin/sync-roms/commit/00e7aefc818666b80180f709b5c543f0c5d3fd61))
+
+
+### :bug: Bug Fixes
+
+* **arcade:** stop treating black label sets as bootlegs ([#809](https://github.com/kelsin/sync-roms/issues/809)) ([66d23be](https://github.com/kelsin/sync-roms/commit/66d23be78f116df3ceb4eaf33d5dc3dd6b7829d5))
+* **syncthing:** label folders like the server and relabel existing ones ([#811](https://github.com/kelsin/sync-roms/issues/811)) ([f033ee9](https://github.com/kelsin/sync-roms/commit/f033ee947832404f8f462ab3ad07833c714280e2))
+
+
+### :book: Documentation
+
+* add guide for syncing PPSSPP, Azahar and WatermelonDS saves over Syncthing ([#808](https://github.com/kelsin/sync-roms/issues/808)) ([d4cf5d7](https://github.com/kelsin/sync-roms/commit/d4cf5d7add173a60e81e30e04d2b08f5ad327e2f))
+* **dats:** say to set the no-intro pack type to p/c ([#813](https://github.com/kelsin/sync-roms/issues/813)) ([24cdf9f](https://github.com/kelsin/sync-roms/commit/24cdf9fc3fe0b7724d16bfb4a4c6d5898ec128a9))
+
 ## [6.2.0](https://github.com/kelsin/sync-roms/compare/v6.1.0...v6.2.0) (2026-12-02)
 
 
