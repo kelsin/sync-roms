@@ -423,6 +423,29 @@ def data_dir():
     return os.path.join(xdg, "sync-roms") if xdg else os.path.expanduser("~/.sync-roms")
 
 
+def card_folder(name):
+    """The mounted folder of the card called NAME: /Volumes/NAME on macOS, its drive root on Windows (NAME unchanged when
+    none is found), the first existing of /media/$USER, /run/media/$USER and /mnt elsewhere."""
+    if sys.platform == "darwin":
+        return os.path.join("/Volumes", name)
+    if sys.platform == "win32":
+        from . import winvol
+        roots = winvol.folder_for_label(name)
+        if len(roots) > 1:
+            ui.fail(f"More than one volume is called {name!r}: {', '.join(roots)}. Give the card's folder instead", 2)
+        return roots[0] if roots else name
+    import getpass
+    user = getpass.getuser()
+    candidates = [os.path.join("/media", user, name), os.path.join("/run/media", user, name), os.path.join("/mnt", name)]
+    return next((c for c in candidates if os.path.isdir(c)), candidates[0])
+
+
+def is_card_name(card):
+    """True when CARD is a bare card name: not an existing folder and with no path separator."""
+    seps = [s for s in (os.sep, os.altsep) if s]
+    return bool(card) and not os.path.isdir(os.path.expanduser(card)) and not any(s in card for s in seps)
+
+
 def cache_dir():
     """Per-user folder for caches that can be rebuilt from storage."""
     return os.path.join(data_dir(), "cache")

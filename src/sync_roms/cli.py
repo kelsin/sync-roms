@@ -707,11 +707,12 @@ TOPICS = {
   settings.json is kept as settings.json.bak). It lists the settings and collections it adds,
   changes or removes, by name only; --dry-run stops there.
 
-  config import takes CARD (a card name from cards.json, found at /Volumes/<name>, or the card's
-  folder; default the current folder) and picks what to import from the card's saved layout (spruce
-  or Knulli). For a spruce card it copies the current values of the spruceOS settings that are
-  your preferences (emulator, in-game menu, button, boot and network options; not hardware, LED,
-  battery, audio or proxy ones) from Saves/spruce/spruce-config.json into settings.json's
+  config import takes CARD (a card name from cards.json, found at /Volumes/<name> or, on
+  Windows, by its drive label; or the card's folder; default the current folder) and picks what
+  to import from the card's saved layout (spruce or Knulli). For a spruce card it copies the
+  current values of the spruceOS settings that are your preferences (emulator, in-game menu,
+  button, boot and network options; not hardware, LED, battery, audio or proxy ones) from
+  Saves/spruce/spruce-config.json into settings.json's
   spruce_settings, merged with what is there. It lists the settings identical to the saved ones and
   those that differ or are new, then asks Yes (all of them), No or Pick (one by one); no answer is
   assumed, and with no terminal input nothing is saved. Every sync of a spruce card then sets those
@@ -914,7 +915,7 @@ def help_text(topic=None):
   3 setup problem (credentials, bucket, tools, bad data file)   130 interrupted
 
 {ui.bold('EXAMPLES')}
-  sync-roms /Volumes/SD                          sync the card
+  sync-roms /Volumes/SD                          sync the card (Windows: sync-roms D:\\)
   sync-roms sync /Volumes/SD --device anbernic-rg-35xxsp --layout knulli --yes --dry-run
   sync-roms games add gba 'Metroid*' --card SD   add games to a card
   sync-roms upload ~/roms/gba                    upload ROMs to storage
