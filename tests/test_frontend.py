@@ -379,6 +379,7 @@ class NextUI(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.base, "Collections")))
 
 
+@unittest.skipIf(sys.platform == "win32", "runs a bash install script (POSIX only)")
 class Rocknix(unittest.TestCase):
     """ROCKNIX's EmulationStation reads custom collections from internal storage only: sync stages them in the card's
     ROM folder, and an install script in Ports copies them there."""

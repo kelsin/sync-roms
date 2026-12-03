@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unittest
 import urllib.parse
 from unittest import mock
 
@@ -93,6 +94,7 @@ class SiteCase(helpers.Cmd):
 
 
 
+@unittest.skipIf(sys.platform == "win32", "site publish (git, POSIX tooling) is not used on Windows")
 class Site(SiteCase):
     def test_nav_bar_on_every_public_page(self):
         site = self.tmpdir()
@@ -418,6 +420,7 @@ class Site(SiteCase):
             self.assertIsNone(pages_site.github_repo(repo), repo)
 
 
+@unittest.skipIf(sys.platform == "win32", "site publish (git, POSIX tooling) is not used on Windows")
 class PruneArt(SiteCase):
     def setUp(self):
         super().setUp()
@@ -526,6 +529,7 @@ def completed(returncode=0, stdout=""):
     return subprocess.CompletedProcess([], returncode, stdout, "")
 
 
+@unittest.skipIf(sys.platform == "win32", "site publish (git, POSIX tooling) is not used on Windows")
 class WaitLive(SiteCase):
     def setUp(self):
         super().setUp()
