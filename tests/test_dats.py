@@ -244,12 +244,30 @@ class GithubDate(Storage):
         warn.assert_called_once()
         self.assertEqual(self.index()["os/dats/arcade/mame.dat"]["version"], "")
 
-    def test_refresh_fills_an_empty_version(self):
+    def seed(self, version):
         self.put("os/dats/arcade/mame.dat", 0)
         with open(os.path.join(self.root.name, "os/dats/arcade/mame.dat"), "wb") as f:
             f.write(self.BARE)
         with open(os.path.join(self.root.name, "os/dats/index.json"), "w") as f:
-            json.dump({"os/dats/arcade/mame.dat": {"source": "arcade", "systems": ["mame"], "version": ""}}, f)
+            json.dump({"os/dats/arcade/mame.dat": {"source": "arcade", "systems": ["mame"], "version": version}}, f)
+
+    def test_refresh_keeps_a_version_when_the_lookup_fails(self):
+        self.seed("2026-11-11")
+        calls = []
+
+        def download(url, **kw):
+            calls.append(url)
+            if url.startswith("https://api.github.com/"):
+                raise OSError("rate limited")
+            return self.BARE, ""
+        with mock.patch.object(dats.ui, "warn") as warn:
+            self.assertEqual(self.fetch(download, refresh=True), 0)
+        self.assertEqual(self.index()["os/dats/arcade/mame.dat"]["version"], "2026-11-11")
+        self.assertFalse(warn.called)
+        self.assertEqual(calls, [self.URL])  # unchanged bytes and a version: no API call
+
+    def test_refresh_fills_an_empty_version(self):
+        self.seed("")
         self.assertEqual(self.fetch(self.good, refresh=True), 0)
         self.assertEqual(self.index()["os/dats/arcade/mame.dat"]["version"], "2021-03-20")
 

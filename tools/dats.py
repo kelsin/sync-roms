@@ -128,7 +128,8 @@ def download(url, max_bytes=MAX_BYTES):
         data = r.read(max_bytes + 1)
         disposition = r.headers.get("Content-Disposition") or ""
     if len(data) > max_bytes:
-        raise ValueError(f"the download is larger than {max_bytes} bytes")
+        size = f"{max_bytes >> 20} MiB" if max_bytes % (1 << 20) == 0 else f"{max_bytes} bytes"
+        raise ValueError(f"the download is larger than {size}")
     m = re.search(r'filename="?([^";]+)"?', disposition)
     return data, m.group(1) if m else ""
 
@@ -248,7 +249,15 @@ def fetch(systems, refresh=False, dry_run=False):
                     m = REDUMP_SUFFIX.search(re.sub(r"\.dat$", "", posixpath.basename(member), flags=re.I))
                     done[url] = (key, data, m.group(1) if m else "")
                 else:
-                    done[url] = (f"os/dats/arcade/{system}.dat", raw, "" if dat_version(raw) else github_date(url))
+                    key = f"os/dats/arcade/{system}.dat"
+                    kept = index.get(key, {}).get("version", "")
+                    if dat_version(raw):
+                        fallback = ""
+                    elif kept and stored(key) == raw:
+                        fallback = kept  # unchanged bytes: no lookup
+                    else:
+                        fallback = github_date(url) or kept
+                    done[url] = (key, raw, fallback)
             key, data, fallback = done[url]
             systems_of = {*index.get(key, {}).get("systems", ()), system}
             written = save(index, touched, key, data, source, systems_of, fallback)
