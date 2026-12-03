@@ -60,6 +60,17 @@ class PlanTests(unittest.TestCase):
         m = exo_plan.manifest_after(t, listing, man, set())
         self.assertEqual(m["games"], {"eXo/eXoWin9x/1997/X.zip": 10})
 
+    def test_win9x_name_collision_plans_the_first_only(self):
+        t = exo_torrent.parse(torrent("95-97", [("eXo/eXoWin9x/1995/Same.zip", 10), ("eXo/eXoWin9x/1996/Same.zip", 20)]),
+                              "eXoWin9x")
+        self.assertEqual(exo_plan.collisions(t), [("eXo/eXoWin9x/1995/Same.zip", "eXo/eXoWin9x/1996/Same.zip")])
+        p = exo_plan.plan(t, {}, None, set(), set())
+        self.assertEqual([g[1] for g in p.games], ["eXo/eXoWin9x/1995/Same.zip"])
+        p = exo_plan.plan(t, {"windows9x/Same.zip": 10}, None, set(), set())
+        self.assertEqual((p.games, p.changed), ([], set()))
+        m = exo_plan.manifest_after(t, {"windows9x/Same.zip": 20}, None, set())
+        self.assertEqual(m["games"], {})
+
     def test_manifest_after_adopts_and_keeps(self):
         t = dos()
         listing = {"dos/Foo (1990).zip": 10, "dos/Bar (1990).zip": 99}

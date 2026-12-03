@@ -81,10 +81,20 @@ class TorrentTest(unittest.TestCase):
         d = exo_torrent.parse(torrent("eXoDREAMM", [("eXo/eXoDREAMM/x.zip", 5)]), "eXoDREAMM")
         self.assertEqual(exo_torrent.storage_key(d, "eXo/eXoDREAMM/x.zip"), "os/exo/eXoDREAMM/eXo/eXoDREAMM/x.zip")
 
-    def test_duplicate_game_names_fail(self):
+    def test_duplicate_game_names_parse(self):
         data = torrent("95-97", [("eXo/eXoWin9x/1995/Same.zip", 1), ("eXo/eXoWin9x/1996/Same.zip", 2)])
-        with self.assertRaisesRegex(ValueError, "Same.zip"):
-            exo_torrent.parse(data, "x")
+        self.assertEqual(len(exo_torrent.parse(data, "x").files), 2)  # exo_plan.collisions reports them
+
+    def test_skipped_rules(self):
+        s = exo_torrent.skipped
+        for rel in (".DS_Store", "x/._a", "a.part", "Content/LaunchBox.zip", "Content/Dependencies/a/b.dll", "x/run.bat",
+                    "eXo/eXoDOS/X.zip"):
+            self.assertTrue(s("eXoDOS", rel), rel)
+        for rel in ("Content/IFBooks.zip", "eXo/eXoIF/Pawn.zip", "Content/Manual.pdf"):
+            self.assertFalse(s("eXoIF", rel), rel)
+        self.assertFalse(s("eXoDREAMM", "eXo/eXoDREAMM/X.zip"))
+        self.assertFalse(s("eXoDOS", "eXo/eXoDOS/sub/X.zip"))
+        self.assertTrue(s("eXoDOS", "eXo/eXoDOS/._X.zip"))
 
     def test_unknown_pack_fails(self):
         with self.assertRaises(ValueError):

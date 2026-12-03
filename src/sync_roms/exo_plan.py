@@ -38,11 +38,30 @@ def match_renames(deleted, new):
     return [(o[0], new_by[t][0]) for t, o in old_by.items() if t and len(o) == 1 and len(new_by.get(t, ())) == 1]
 
 
+def collisions(torrent):
+    """[(first rel, later rel)] of game zips mapping to one storage key (the same file name in two year folders of a
+    NESTED pack): only the first, in torrent order, is planned or recorded."""
+    first, out = {}, []
+    for _, rel, _ in torrent.files:
+        if exo_torrent.game_zip(torrent.pack, rel):
+            key = exo_torrent.storage_key(torrent, rel)
+            if key in first:
+                out.append((first[key], rel))
+            else:
+                first[key] = rel
+    return out
+
+
+def _shadowed(torrent):
+    return {later for _, later in collisions(torrent)}
+
+
 def plan(torrent, listing, manifest, others, ignored):
     games, files, changed = [], [], set()
+    shadowed = _shadowed(torrent)
     for index, rel, size in torrent.files:
         key = exo_torrent.storage_key(torrent, rel)
-        if key is None:
+        if key is None or rel in shadowed:
             continue
         is_game = exo_torrent.game_zip(torrent.pack, rel)
         if is_game and key in ignored:
@@ -74,13 +93,14 @@ def manifest_after(torrent, listing, old, deleted):
     out = {"files": {}, "games": {}}
     in_torrent = set()
     mapped = set()
+    shadowed = _shadowed(torrent)
     for _, rel, size in torrent.files:
         key = exo_torrent.storage_key(torrent, rel)
         if key is None:
             continue
         in_torrent.add(rel)
         mapped.add(key)
-        if listing.get(key) == size:
+        if rel not in shadowed and listing.get(key) == size:
             out["games" if exo_torrent.game_zip(torrent.pack, rel) else "files"][rel] = size
     for section in out:
         for rel, size in (old or {}).get(section, {}).items():

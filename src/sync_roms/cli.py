@@ -34,7 +34,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
-    "exo": ("import|tags [TORRENT]|archive PATH|gaps [NAME|FILE]", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/, an eXoWin3x's in windows3x/, an eXoAppleIIGS's in apple2gs/; archive a pack's other files; list what storage lacks; suggest tags and collection picks from the packs' metadata"),
+    "exo": ("import|gaps [TORRENT]|tags [TORRENT ...]", "bring storage in line with a stored eXo torrent: download what storage lacks, put the games in dos/, scummvm/, windows3x/, windows9x/ or apple2gs/ (DOSBox Pure configs, ScummVM ids) and the other files in os/exo/, delete what the torrent dropped; list what storage lacks; suggest tags and collection picks from the packs' metadata"),
     "play": ("[check|reset] [SYSTEM] [GAME]", "pick a DOS, Windows 3.x, ScummVM, Apple IIGS, interactive fiction or DREAMM game from storage, unpack it into a local library and run it in an emulator on this computer"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
@@ -318,35 +318,33 @@ TOPICS = {
   files, the cards), and drops the ones storage now has data for. Neither takes --dry-run.
 """,
     "exo": """
-  sync-roms exo import PATH [--dry-run] [--yes]
-      put an eXoDOS or eXoScummVM pack's games in storage
+  sync-roms exo import [TORRENT] [--dry-run] [--yes]
+      bring storage in line with a stored eXo torrent
 
-  An eXoScummVM pack (eXo/eXoScummVM/ and eXo/util/utilSVM.zip) puts each zip in scummvm/
-  unchanged and, in os/scummvm/games.json, the version folder a card gets, the ScummVM id (the
-  Mac's ScummVM, `brew install --cask scummvm-app`, detects it; eXo's own id when it can't) and
-  its unpacked size. A zip with no id or no game files is uploaded and listed, with no entry
-  (sync skips it); a zip storage already has is looked up again when its size differs or
-  games.json lacks it.
+  TORRENT is a torrent stored in os/exo/ (with or without .torrent) or a local .torrent file; with
+  neither, pick one from the stored torrents. It compares the torrent with storage (as `exo gaps`)
+  and downloads only the files storage lacks or holds at another size, with aria2c, into a staging
+  folder in the data folder's cache, in batches that leave 10 GiB of the disk free. Each batch is
+  imported, then its staged files deleted: game zips go to the system's folder unchanged (eXoDOS
+  dos/, eXoScummVM scummvm/, eXoWin3x windows3x/, eXoWin9x windows9x/ flat from its year folders,
+  eXoAppleIIGS apple2gs/), every other file to os/exo/<torrent name>/<its path in the torrent>
+  (.bat files, Content/LaunchBox.zip and Content/Dependencies/ left out; eXoDREAMM's and eXoIF's
+  games too), and manifest.json there, the record of what the torrent put in storage, is written
+  after each batch. eXoDOS and eXoWin3x games get their DOSBox config converted for DOSBox Pure
+  in os/dosbox/conf/ (every game's when the metadata zip changed; only configs whose text
+  differs are written). eXoScummVM games get their version and ScummVM id in
+  os/scummvm/games.json (the Mac's ScummVM detects it: `brew install --cask scummvm-app`). Two
+  eXoWin9x games with the same file name are warned about and only the first is imported.
 
-  For eXoDOS, PATH is the pack's root, the folder holding eXo/eXoDOS/ (the game zips) and
-  Content/!DOSmetadata.zip (each game's DOSBox config); the pack is only read. Each zip goes to
-  dos/ unchanged, and its config, converted for DOSBox Pure, to os/dosbox/conf/<zip name>.conf. A
-  zip with no config, or one that can't be converted, still goes up without one; the report lists
-  them, and the approximate conversions. Zips storage already has at the same size and configs with
-  the same text are skipped, so a rerun picks up where an interrupted one stopped. It asks once
-  before uploading (--yes answers it; without a terminal and --yes it exits 2), then offers to
-  scrape the new games (`scrape dos --all` and `scrape art`). --dry-run stops after the report.
-
-  sync-roms exo archive PATH [--dry-run] [--yes]
-      copy a pack's non-game files into storage's os/exo/<pack>/
-
-  PATH is the folder holding eXo/ and Content/ of one eXoDOS, eXoScummVM, eXoAppleIIGS, eXoWin3x,
-  eXoDREAMM or eXoIF pack. Every file goes to os/exo/<pack>/<its path in the pack> except .bat
-  files, Content/LaunchBox.zip, Content/Dependencies/ and, for the four packs `exo import` takes,
-  the game zips in eXo/<pack>/ (DREAMM's and IF's games are archived). Files storage already has at
-  the same size are skipped, so a rerun resumes. Last it writes os/exo/<pack>/manifest.json (sizes
-  of the files storage holds and of the skipped game zips). It asks once (--yes answers it;
-  without a terminal and --yes it exits 2); --dry-run stops after the report.
+  Files the manifest lists that the torrent no longer does are deleted, with their configs and
+  games.json entries, once every batch went well. A deleted game matched to a new one of the same
+  title (the parts in brackets aside) is a rename: the list of renames, all checked, carries the
+  kept ones' tags, collections, card picks and scrapes to the new zip; the other deleted games'
+  references are removed. After a report it asks once (--yes answers it and takes every rename;
+  without a terminal and --yes it exits 2); --dry-run stops after the report. Then it offers to
+  scrape the new games and, for eXoDOS and eXoScummVM, `exo tags`. A rerun right after says
+  Nothing to do. Exits 1 when a download or upload failed, 2 without aria2c
+  (`sync-roms install`), 3 when storage can't be read or written or a file doesn't fit on the disk.
 
   sync-roms exo gaps [NAME|FILE]
       list what a stored eXo torrent has that storage lacks

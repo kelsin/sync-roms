@@ -86,7 +86,8 @@ class Torrent(NamedTuple):
 
 
 def parse(data, stem):
-    """Torrent of data (stored under os/exo/<stem>/). Raises ValueError when it isn't one eXo pack's torrent."""
+    """Torrent of data (stored under os/exo/<stem>/). Raises ValueError when it isn't one eXo pack's torrent. Two game
+    zips of the same name (in two year folders of a NESTED pack) are allowed: `exo_plan.collisions` lists them."""
     meta = bdecode(data)
     try:
         info = meta["info"]
@@ -106,15 +107,7 @@ def parse(data, stem):
     if len(found) != 1:
         raise ValueError(f"the torrent should hold exactly one of {', '.join(PACK_NAMES)} under eXo/, found "
                          + (", ".join(found) or "none"))
-    torrent = Torrent(stem, name, found[0], files, data)
-    seen = {}
-    for _, rel, _ in files:
-        key = storage_key(torrent, rel)
-        if key and not key.startswith("os/exo/"):
-            if key in seen:
-                raise ValueError(f"two game zips are named {key.rsplit('/', 1)[1]}: {seen[key]} and {rel}")
-            seen[key] = rel
-    return torrent
+    return Torrent(stem, name, found[0], files, data)
 
 
 def game_zip(pack, rel):
