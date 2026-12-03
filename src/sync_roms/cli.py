@@ -34,7 +34,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "themes": ("update|pick|build|publish|palettes", "copy the latest Art Book Next for ES-DE and the PyUI themes for spruce from GitHub into storage; build and publish custom spruce themes"),
     "download": ("pico8", "add the PICO-8 BBS Featured carts storage doesn't have, and newer revisions of those it has"),
     "ports": ("search|download|done|needed", "put PortMaster ports and the runtimes they need in storage, from PortMaster's catalogue"),
-    "exo": ("import|tags PATH|archive PATH|gaps [NAME|FILE]", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/, an eXoWin3x's in windows3x/, an eXoAppleIIGS's in apple2gs/; archive a pack's other files; list what storage lacks; suggest tags and collection picks from the packs' metadata"),
+    "exo": ("import|tags [TORRENT]|archive PATH|gaps [NAME|FILE]", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/, an eXoWin3x's in windows3x/, an eXoAppleIIGS's in apple2gs/; archive a pack's other files; list what storage lacks; suggest tags and collection picks from the packs' metadata"),
     "play": ("[check|reset] [SYSTEM] [GAME]", "pick a DOS, Windows 3.x, ScummVM, Apple IIGS, interactive fiction or DREAMM game from storage, unpack it into a local library and run it in an emulator on this computer"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
@@ -359,19 +359,20 @@ TOPICS = {
   manifest). Writes nothing; exits 0 when nothing is listed, 1 otherwise, 3 when storage can't
   be read.
 
-  sync-roms exo tags PATH [PATH ...] [--dry-run] [--yes]
+  sync-roms exo tags [TORRENT ...] [--dry-run] [--yes]
       suggest tags and collection picks from eXo's metadata
 
-  Reads each pack's LaunchBox XML (eXoDOS's Content/XODOSMetadata.zip, eXoScummVM's
-  Content/XOScummVMMetadata.zip) and matches its games to the zips in storage's dos/ and
-  scummvm/. Each game's series and genres suggest tags through the repo's exo-tags.json (genres
-  only for a game ScreenScraper gave no genre), creating a new tag the first time one is kept; a
-  series also suggests the game for a collection of that name. Tags a game has or turned down
-  aren't suggested, and the eXo values exo-tags.json doesn't list are reported. After the counts,
-  one list of every suggestion, all checked: the checked ones are added and the others turned
-  down (tags.json's declined, and ~/.sync-roms/exo-declined.json for collection picks), so a
-  rerun only suggests what is new. --yes takes every suggestion without the list (without a
-  terminal and --yes it exits 2); --dry-run stops after the counts.
+  TORRENT is a stored name or a .torrent file; with none, every stored eXoDOS and eXoScummVM
+  torrent. Reads each pack's LaunchBox XML from the archive copy in storage
+  (os/exo/<name>/Content/XODOSMetadata.zip or XOScummVMMetadata.zip) and matches its games to
+  the zips in storage's dos/ and scummvm/. Each game's series and genres suggest tags through
+  the repo's exo-tags.json (genres only for a game ScreenScraper gave no genre), creating a new
+  tag the first time one is kept; a series also suggests the game for a collection of that name.
+  Tags a game has or turned down aren't suggested, and the eXo values exo-tags.json doesn't list
+  are reported. After the counts, one list of every suggestion, all checked: the checked ones
+  are added and the others turned down (tags.json's declined, and ~/.sync-roms/exo-declined.json
+  for collection picks), so a rerun only suggests what is new. --yes takes every suggestion
+  without the list (without a terminal and --yes it exits 2); --dry-run stops after the counts.
 """,
     "play": """
   sync-roms play [SYSTEM] [GAME ...] [--yes]

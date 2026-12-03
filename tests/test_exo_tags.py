@@ -10,7 +10,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
-from sync_roms import collections, commands, edit, exo_import, exo_tags, ignore, inventory, s3, store, tags, ui  # noqa: E402
+from test_exo_torrent import torrent  # noqa: E402
+from sync_roms import scummvm_exo_meta  # noqa: E402
+from sync_roms import collections, commands, edit, exo_tags, exo_torrent, ignore, inventory, s3, store, tags, ui  # noqa: E402
 
 MAPPING = {
     "tags": {"quest": {"name": "Quest", "emoji": "🗡️", "description": "Quests"}},
@@ -66,6 +68,17 @@ class Base(unittest.TestCase):
         self.enterContext(mock.patch.object(
             store, "repo_json", lambda name: MAPPING if name == "exo-tags" else []))
 
+    def put_torrent(self, pack="eXoDOS", xml=XML):
+        """Store os/exo/<pack>.torrent and the pack's metadata zip (xml None: no zip); the Torrent."""
+        helpers.touch(os.path.join(self.root, f"os/exo/{pack}.torrent"),
+                      torrent(pack, [(f"eXo/{pack}/A.zip", 1)]))
+        if xml is not None:
+            name, member = (("XODOSMetadata.zip", "xml/all/MS-DOS.xml") if pack == "eXoDOS"
+                            else ("XOScummVMMetadata.zip", scummvm_exo_meta.XMLS[0]))
+            zipped(os.path.join(self.root, f"os/exo/{pack}/Content/{name}"), {member: xml})
+        inventory.reset()
+        return exo_torrent.read_stored(pack)
+
 
 class Read(Base):
     def test_read_games_splits_and_drops_playlists(self):
@@ -79,11 +92,7 @@ class Read(Base):
     def test_pack_games_matches_case_and_keeps_storage_spelling(self):
         xml = XML.replace("</LaunchBox>", game(r"a\Beta Run (1992).bat", "x") + game(r"a\Ignored (1995).bat", "i")
                           + "</LaunchBox>")
-        top = tempfile.mkdtemp()
-        self.addCleanup(__import__("shutil").rmtree, top)
-        pack = exo_import.Pack("dos", os.path.join(top, "eXo", "eXoDOS"), "m")
-        zipped(os.path.join(top, "Content", "XODOSMetadata.zip"), {"xml/all/MS-DOS.xml": xml})
-        found, missing = exo_tags.pack_games(pack)
+        found, missing = exo_tags.pack_games(self.put_torrent(xml=xml))
         self.assertIn("dos/BETA RUN (1992).zip", found)
         self.assertNotIn("dos/Ignored (1995).zip", found)
         self.assertEqual(missing, 3)  # No Zip, Mystery, Ignored (ignored zips aren't in storage's listing)
@@ -91,41 +100,34 @@ class Read(Base):
                                       "dos/Declined (1991).zip"})
 
     def test_xml_source_dos_and_scummvm(self):
-        top = tempfile.mkdtemp()
-        self.addCleanup(__import__("shutil").rmtree, top)
-        dos = exo_import.Pack("dos", os.path.join(top, "eXo", "eXoDOS"), "m")
-        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()):
-            exo_tags.xml_source(dos)
+        dos = self.put_torrent(xml=None)
+        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()), exo_tags.xml_source(dos):
+            pass
         self.assertEqual(cm.exception.code, 2)
-        zipped(os.path.join(top, "Content", "XODOSMetadata.zip"), {})
-        self.assertEqual(exo_tags.xml_source(dos), (os.path.join(top, "Content", "XODOSMetadata.zip"),
-                                                    ("xml/all/MS-DOS.xml",)))
-        zipped(os.path.join(top, "i.zip"), {})
-        svm = exo_import.Pack("scummvm", os.path.join(top, "eXo", "eXoScummVM"), "m", os.path.join(top, "i.zip"))
-        self.assertEqual(exo_tags.xml_source(svm)[0], os.path.join(top, "i.zip"))
-        self.assertEqual(exo_tags.xml_source(svm)[1], exo_tags.scummvm_exo_meta.XMLS)
-        err = io.StringIO()
-        with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err):
-            exo_tags.xml_source(svm._replace(images=None))
-        self.assertEqual(cm.exception.code, 2)
-        self.assertIn(os.path.join(top, "Content", "XOScummVMMetadata.zip"), err.getvalue())
+        dos = self.put_torrent(xml="<LaunchBox/>")
+        with exo_tags.xml_source(dos) as (path, members):
+            self.assertEqual(path, os.path.join(self.root, "os/exo/eXoDOS/Content/XODOSMetadata.zip"))
+            self.assertEqual(members, ("xml/all/MS-DOS.xml",))
+        svm = self.put_torrent("eXoScummVM", SVM_XML)
+        with exo_tags.xml_source(svm) as (path, members):
+            self.assertEqual(path, os.path.join(self.root, "os/exo/eXoScummVM/Content/XOScummVMMetadata.zip"))
+            self.assertEqual(members, scummvm_exo_meta.XMLS)
 
     def test_pack_games_bad_zip_fails_naming_it(self):
-        top = tempfile.mkdtemp()
-        self.addCleanup(__import__("shutil").rmtree, top)
-        pack = exo_import.Pack("dos", os.path.join(top, "eXo", "eXoDOS"), "m")
-        path = os.path.join(top, "Content", "XODOSMetadata.zip")
+        t = self.put_torrent(xml=None)
+        path = os.path.join(self.root, "os/exo/eXoDOS/Content/XODOSMetadata.zip")
         os.makedirs(os.path.dirname(path))
         with open(path, "wb") as f:
             f.write(b"garbage")
+        inventory.reset()
         err = io.StringIO()
         with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(err):
-            exo_tags.pack_games(pack)
+            exo_tags.pack_games(t)
         self.assertEqual(cm.exception.code, 2)
-        self.assertIn(path, err.getvalue())
+        self.assertIn("eXoDOS", err.getvalue())
         zipped(path, {"xml/all/MS-DOS.xml": "<LaunchBox><Game>"})
         with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()):
-            exo_tags.pack_games(pack)
+            exo_tags.pack_games(t)
         self.assertEqual(cm.exception.code, 2)
 
     def test_declined_picks_wrong_shape_fails(self):
@@ -212,10 +214,8 @@ class Suggest(Base):
 class Command(Base):
     def setUp(self):
         super().setUp()
-        self.pack = self.enterContext(tempfile.TemporaryDirectory())
-        os.makedirs(os.path.join(self.pack, "eXo", "eXoDOS"))
-        zipped(os.path.join(self.pack, "Content", "!DOSmetadata.zip"), {})
-        zipped(os.path.join(self.pack, "Content", "XODOSMetadata.zip"), {"xml/all/MS-DOS.xml": XML})
+        self.pack = "eXoDOS"
+        self.put_torrent()
         self.col = {"id": "quest-col", "name": "Quest", "games": [{"system": "dos", "bucket": "dos/Owned (1990).zip"}]}
         collections.save_collection(self.col)
         self.enterContext(mock.patch.object(ui, "ASSUME_YES", False))
@@ -224,7 +224,7 @@ class Command(Base):
         helpers.touch(os.path.join(self.root, "dos/Mystery (1994).zip"))  # unknown series and genre, no suggestion
         inventory.reset()
 
-    def run_cmd(self, *flags, uncheck=(), confirm=True):
+    def run_cmd(self, *flags, uncheck=(), confirm=True, pack=...):
         """`exo tags PACK` with the rows whose Tag cell contains one of uncheck switched off: (code, stdout, stderr,
         the Tag cells shown)."""
         shown = []
@@ -237,7 +237,7 @@ class Command(Base):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(edit, "toggle_games", fake), mock.patch.object(ui, "confirm", return_value=confirm), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = commands.run(["exo", "tags", self.pack, *flags])
+            code = commands.run(["exo", "tags", *([self.pack] if pack is ... else []), *flags])
         tags.reset()
         return code, out.getvalue(), err.getvalue(), shown
 
@@ -301,6 +301,23 @@ class Command(Base):
         tags.reset()
         self.assertEqual(tags.all_tags()["quest"], {"name": "Mine", "emoji": "🐝"})
 
+    def test_no_args_reads_both_packs(self):
+        self.put_torrent("eXoScummVM", SVM_XML)
+        with mock.patch.object(ui, "has_terminal", return_value=False):
+            code, out, _, _ = self.run_cmd("--yes", pack=None)
+        self.assertEqual(code, 0)
+        self.assertIn("eXoDOS", out)
+        self.assertIn("eXoScummVM", out)
+        self.assertEqual(tags.tags_of("scummvm/Gamma.zip"), ["rpg"])
+        self.assertIn("dos/Alpha Quest (1990).zip", self.col_keys())
+
+    def test_missing_metadata_zip_exits_2(self):
+        os.remove(os.path.join(self.root, "os/exo/eXoDOS/Content/XODOSMetadata.zip"))
+        inventory.reset()
+        with self.assertRaises(SystemExit) as cm:
+            self.run_cmd("--dry-run")
+        self.assertEqual(cm.exception.code, 2)
+
     def test_not_confirmed_saves_nothing(self):
         before = self.state()
         self.run_cmd(confirm=False)
@@ -315,7 +332,7 @@ class Command(Base):
         with open(self.declined_path, encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"quest-col": ["dos/Alpha Quest (1990).zip"]})
         self.assertNotIn("dos/Alpha Quest (1990).zip", self.col_keys())
-        games, _ = exo_tags.pack_games(exo_import.find_pack(self.pack))
+        games, _ = exo_tags.pack_games(exo_torrent.read_stored(self.pack))
         again = exo_tags.suggest(games, MAPPING, collections.load_collections(), exo_tags.load_declined_picks())
         self.assertNotIn("dos/Alpha Quest (1990).zip", again["tags"])
         self.assertEqual(again["picks"], {})
