@@ -950,8 +950,8 @@ def prepare_dirs(base, layout, dry_run, ask=True, extra=()):
 
     Returns (roms, bios), or None if declined.
     """
-    roms = os.path.join(base, layout["roms_dir"])
-    bios = os.path.join(base, layout["bios_dir"])
+    roms = os.path.join(base, *layout["roms_dir"].split("/"))
+    bios = os.path.join(base, *layout["bios_dir"].split("/"))
     folders = [("💿", "ROMs", roms), ("🧠", "BIOS", bios)]
     ra = layout.get("retroarch") or {}
     if ra.get("create"):  # the folders above {core}, for RetroArch's Save Files / Save States directories
@@ -1797,7 +1797,8 @@ def sync_card(args):
     rom_todo, bios_todo = [j for j in rom_todo if j not in moved_jobs], [j for j in bios_todo if j not in moved_jobs]
     es_dir = frontend.esde_dir(layout_name, base)
     # EmuDeck's ES-DE is on this computer: the card's gamelists and collections go there only when it uses the card's ROMs
-    esde_problem = frontend.emudeck_problem(base, os.path.join(base, layout["roms_dir"])) if layout_name == "emudeck" else None
+    esde_problem = (frontend.emudeck_problem(base, os.path.join(base, *layout["roms_dir"].split("/")))
+                    if layout_name == "emudeck" else None)
     stale_es_dir = None if esde_problem else es_dir
     warned = []
 
