@@ -2,6 +2,7 @@
 
 `sync-roms upload [DIR]` uploads the ROMs in `DIR` (default: the current directory) and its subfolders to the storage folder of one system, keeping the relative paths (`DIR/Disc/a.chd` becomes `<system>/Disc/a.chd`). It asks which system, with the cursor already on a guess: the system whose storage folder or frontend folder name (`gba`, `megadrive`, `ARCADE`...) is the name of `DIR` (the top of the list when none is). Esc cancels.
 
+- Arcade ROMs go in the folder of their set (`mame`, `arcade` or `fbneo`): see [Arcade sets](Arcade-sets).
 - It first runs [`prepare`](#preparing-disc-images-prepare) on `DIR` (with `--dry-run` too), so archives are unzipped and disc images converted before they go up; it prints nothing when no folder there converts, and asks as `prepare` does (`--yes` goes ahead).
 - Files that already exist with the same size are skipped; a file with a different size overwrites the one in storage. Both counts are shown first, the overwrites are listed, and nothing uploads until you confirm (default yes; `--yes` uploads without asking, and without a terminal and `--yes` it exits 2). `--dry-run` shows the plan and uploads nothing.
 - `--replace` makes the storage folder match `DIR`. Renamed files are moved by content (big bucket files without an MD5 are compared on samples, and those renames are marked), taking their tags, card picks, collections, metadata, scraped media and manual match with them, and left-over storage files are listed so you tick which to delete (none are ticked at first).

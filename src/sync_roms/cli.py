@@ -841,6 +841,7 @@ TOPICS = {
 }
 
 
+ARCADE_SET_BUCKETS = {"mame", "arcade", "fbneo"}  # folders holding different romsets, each for its own core
 HELP_WIDTH = 100
 
 
@@ -1697,6 +1698,9 @@ def sync_card(args):
     bios_paths = {p for _, p, _ in bios_jobs}  # a BIOS file owns its card path over a same-named ROM in storage
     rom_jobs = [j for j in rom_jobs if j[1] not in bios_paths]
     ui.report_missing([k for k in bios_keys if k not in bios_have], "BIOS file(s)")
+    for s in chosen:  # the arcade folders hold different sets, each for its own core
+        if s["bucket"] in ARCADE_SET_BUCKETS and s.get("bios", {}).get("note"):
+            print(ui.dim(f"  ℹ️  {store.short_name(s)}: {s['bios']['note']}"))
     # Android cards also get storage's os/android/APKs/ files in an APKs/ folder to install from, and the Obtainium app list at the card's root
     apk_dir = os.path.join(base, "APKs")
     if layout_name == "esde" and not guest:

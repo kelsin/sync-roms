@@ -16,6 +16,7 @@
 
 **Reference**
 - [Layouts](Layouts)
+- [Arcade sets](Arcade-sets)
 - [How it works](How-it-works)
 - [Commands](Commands)
 - [Troubleshooting](Troubleshooting)

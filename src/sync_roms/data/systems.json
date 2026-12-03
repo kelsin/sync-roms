@@ -455,7 +455,8 @@
       ],
       "libretro_cores": [
         "fbneo"
-      ]
+      ],
+      "note": "FBNeo's own romsets (the libretro fbneo core): BIOS zips are kept in BIOS/fbneo/. They share names with the MAME 2003-Plus and MAME 0.139 ones but are a different version, so they stay apart."
     }
   },
   {

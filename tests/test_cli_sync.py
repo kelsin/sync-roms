@@ -447,6 +447,22 @@ class SyncSmokeTest(DataDir):
         self.run_sync(False, patches=patches)
         self.assertEqual(sorted(got), [("BIOS", "BIOS/gamate.zip"), ("ROMs", "gamate/Game.zip")])
 
+    def test_arcade_set_notes_are_printed_for_the_synced_arcade_systems(self):
+        """Each synced mame, arcade or fbneo system prints its bios note; other systems print none."""
+        def sysn(bucket, note):
+            return {"name": bucket.upper(), "bucket": bucket, "folders": {"esde": bucket}, "bios": {"files": [], "note": note},
+                    "games": [{"bucket": bucket + "/a.zip"}]}
+        manifest = {**MANIFEST, "systems": [sysn("mame", "NOTE-MAME"), sysn("fbneo", "NOTE-FBNEO"), sysn("gamate", "NOTE-OTHER")]}
+        listing = {"mame/": {"mame/a.zip": 1}, "fbneo/": {"fbneo/a.zip": 1}, "gamate/": {"gamate/a.zip": 1}}
+        patches = ((store, {"load_manifest": lambda names=(): manifest}),
+                   (cli, {"free_space": lambda path: 10**9}),
+                   (cli.s3, {"list_sizes": lambda prefix, sizes=True: listing.get(prefix, {})}),
+                   (cli.ui, {"choose": lambda q, *a, **k: "n"}))
+        self.run_sync(True, patches=patches)
+        self.assertIn("NOTE-MAME", self.out.getvalue())
+        self.assertIn("NOTE-FBNEO", self.out.getvalue())
+        self.assertNotIn("NOTE-OTHER", self.out.getvalue())
+
     def test_rom_files_alone_are_extras_and_do_not_count_as_roms(self):
         """With no games to sync, a system's ROM-folder BIOS file is removed and doesn't pull in its BIOS."""
         gamate = {"name": "Tiger Gamate", "bucket": "gamate", "folders": {"esde": "gamate"},
