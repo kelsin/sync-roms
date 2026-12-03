@@ -11,6 +11,8 @@
 | Interactive fiction | `if` | Gargoyle |
 | DREAMM games | `dreamm` | DREAMM |
 
+These games come from the [eXo packs](eXo-packs).
+
 ```
 sync-roms play                    # pick from every game
 sync-roms play dos                # pick from the DOS games
