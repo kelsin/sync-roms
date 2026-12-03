@@ -9,7 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import spruce_bootlogo, store  # noqa: E402
+from sync_roms import inventory, spruce_bootlogo, store  # noqa: E402
 
 DEVICES = {d["id"]: d for d in store.repo_json("devices")}
 DEVICE = DEVICES["miyoo-a30"]  # 640x480
@@ -20,12 +20,19 @@ class Install(helpers.CardDir):
 
     def setUp(self):
         super().setUp()
+        inventory.reset()
+        self.addCleanup(inventory.reset)
         store.update_card("c", layout="spruce")
         self.imgs = self.cp("App", "BootLogo", "Imgs")
         os.makedirs(self.imgs)
 
     def logo(self, name, data=b"x", res="640x480"):
-        helpers.touch(os.path.join(store.data_dir(), "bootlogos", res, name), data)
+        self.put(f"os/spruceos/bootlogos/{res}/{name}", data)
+        inventory.reset()
+
+    def rm_logos(self):
+        shutil.rmtree(os.path.join(self.root, "os", "spruceos", "bootlogos"))
+        inventory.reset()
 
     def img(self, name):
         return os.path.join(self.imgs, name)
@@ -104,7 +111,7 @@ class Install(helpers.CardDir):
         self.assertEqual(self.read("Spruce.png"), b"own")
         self.assertFalse(self.recorded())
         self.assertIn("spruce.png", self.err.getvalue())
-        shutil.rmtree(os.path.join(store.data_dir(), "bootlogos"))
+        self.rm_logos()
         self.run_install()
         self.assertTrue(os.path.isfile(self.img("Spruce.png")))
 
@@ -113,7 +120,7 @@ class Install(helpers.CardDir):
         self.run_install()
         helpers.touch(self.img("Yes, flash K.png"))
         helpers.touch(self.img("Other.png"))
-        shutil.rmtree(os.path.join(store.data_dir(), "bootlogos"))
+        self.rm_logos()
         self.run_install()
         self.assertEqual(os.listdir(self.imgs), ["Other.png"])
         self.assertFalse(self.recorded())
@@ -122,7 +129,7 @@ class Install(helpers.CardDir):
         self.logo("K.png")
         self.run_install()
         helpers.touch(self.img("Yes, flash K.png"))
-        shutil.rmtree(os.path.join(store.data_dir(), "bootlogos"))
+        self.rm_logos()
         self.run_install(keep=True)
         self.assertEqual(sorted(os.listdir(self.imgs)), ["K.png", "Yes, flash K.png"])
         self.assertEqual(self.recorded(), ["K.png"])
@@ -177,7 +184,7 @@ class Install(helpers.CardDir):
     def test_case_only_rename_replaces_the_old_logo_without_a_clash_warning(self):
         self.logo("K.png", b"old")
         self.run_install()
-        shutil.rmtree(os.path.join(store.data_dir(), "bootlogos"))
+        self.rm_logos()
         self.logo("k.png", b"new")
         self.run_install()
         self.assertEqual(self.err.getvalue(), "")
@@ -189,12 +196,73 @@ class Install(helpers.CardDir):
     def test_dry_run_writes_and_records_nothing(self):
         self.logo("Old.png")
         self.run_install()
-        shutil.rmtree(os.path.join(store.data_dir(), "bootlogos"))
+        self.rm_logos()
         self.logo("New.png")
         out = self.run_install(dry_run=True)
         self.assertIn("Dry run", out)
         self.assertEqual(os.listdir(self.imgs), ["Old.png"])
         self.assertEqual(self.recorded(), ["Old.png"])
+
+    def test_subfolders_and_scripts_are_ignored(self):
+        self.put("os/spruceos/bootlogos/640x480/old/K.png", b"k")
+        self.put("os/spruceos/bootlogos/src/draw.py", b"p")
+        self.run_install()
+        self.assertEqual(os.listdir(self.imgs), [])
+        self.assertIsNone(self.recorded())
+
+    def test_unreadable_storage_removes_nothing(self):
+        self.logo("K.png")
+        self.run_install()
+        with mock.patch("sync_roms.inventory.files", side_effect=FileNotFoundError("/Volumes/roms is missing")):
+            self.run_install()
+        self.assertEqual((os.listdir(self.imgs), self.recorded(), self.failures), (["K.png"], ["K.png"], 1))
+        self.assertIn("boot logo", self.err.getvalue().lower())
+
+    def test_logo_gone_from_storage_after_listing_keeps_card_copy(self):
+        self.logo("K.png", b"old")
+        self.run_install()
+        self.logo("K.png", b"new")
+        with mock.patch("sync_roms.s3.get_bytes", side_effect=FileNotFoundError("gone")):
+            self.run_install()
+        self.assertEqual((self.read("K.png"), self.recorded(), self.failures), (b"old", ["K.png"], 1))
+
+    def test_unchanged_logo_is_not_rewritten(self):
+        self.logo("K.png", b"k")
+        self.run_install()
+        wrote = []
+        with mock.patch("sync_roms.store.replace_file") as rep:
+            out = self.run_install(wrote=wrote)
+        rep.assert_not_called()
+        self.assertEqual((out, wrote), ("", []))
+
+    def test_dry_run_reads_no_contents(self):
+        self.logo("New.png")
+        with mock.patch("sync_roms.s3.get_bytes") as get:
+            out = self.run_install(dry_run=True)
+        get.assert_not_called()
+        self.assertIn("Dry run", out)
+
+    def test_recorded_logo_missing_from_the_storage_cache_is_kept(self):
+        self.logo("K.png", b"k")
+        self.run_install()
+        os.remove(os.path.join(self.root, "os", "spruceos", "bootlogos", "640x480", "K.png"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(True)
+        self.logo("K.png", b"k")  # added by hand after the cache was built
+        helpers.touch(self.img("Yes, flash K.png"))
+        self.run_install()
+        self.assertEqual((self.read("K.png"), self.recorded(), self.failures), (b"k", ["K.png"], 0))
+        self.assertTrue(os.path.isfile(self.img("Yes, flash K.png")))
+
+    def test_unmounted_storage_with_a_cache_removes_nothing(self):
+        self.logo("K.png")
+        self.run_install()
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(True)
+        with mock.patch("sync_roms.s3._root_checked", None), mock.patch("sync_roms.runtime.ROOT", os.path.join(self.tmp.name, "gone")):
+            self.run_install()
+        self.assertEqual((os.listdir(self.imgs), self.recorded(), self.failures), (["K.png"], ["K.png"], 1))
+        self.assertIn("boot logos from storage", self.err.getvalue())
 
 
 if __name__ == "__main__":

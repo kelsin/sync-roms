@@ -1417,8 +1417,10 @@ class SyncSmokeTest(DataDir):
         device = {**next(d for d in store.repo_json("devices") if d["id"] == "miyoo-a30"), "systems": [SYSTEM["bucket"]], "note": ""}
         manifest = {**MANIFEST, "layouts": layouts, "devices": [device],
                     "systems": [{**SYSTEM, "folders": {"spruce": "GBA"}}]}
-        touch(os.path.join(store.data_dir(), "bootlogos", "640x480", "K.png"), b"k")
+        key = "os/spruceos/bootlogos/640x480/K.png"
         patches = ((store, {"load_manifest": lambda names=(), m=manifest: m, "load_cards": REAL_LOAD_CARDS}),
+                   (cli.s3, {"list_sizes": lambda prefix, sizes=True: {key: 1} if key.startswith(prefix) else list_sizes(prefix),
+                             "get_bytes": lambda k: b"k"}),
                    (cli.picker, {"saved_setup": lambda *a: (device, "spruce")}))
         found = []
         code = self.run_sync(False, patches=patches,
