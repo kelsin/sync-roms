@@ -48,6 +48,8 @@ def variants(game_dir: str) -> list[str]:
 
 
 def _dosbox(game, exe, lib, gd):
+    if game.conf is None:
+        raise FileNotFoundError("no DOSBox config")
     top = None
     mount = gd
     if game.system == "windows3x":
@@ -129,7 +131,14 @@ BUILDERS = {"dos": _dosbox, "windows3x": _dosbox, "scummvm": _scummvm, "apple2gs
 
 
 def prepare(game: play_games.Game, variant: str | None = None) -> list[str]:
-    """Write the game's per-game files and return the command line, executable first."""
+    """Write the game's per-game files and return the command line, executable first.
+
+    Raises:
+        Missing: the emulator isn't installed.
+        FileNotFoundError: no top folder, no games.json entry, no disk image, no story file, no dreamm variant or
+            no DOSBox conf.
+        s3.ERRORS, OSError: from the storage reads (conf, games.json, BIOS) and the local writes.
+    """
     tool = play_tools.TOOL_OF[game.system]
     exe = play_tools.find(tool)
     if exe is None:

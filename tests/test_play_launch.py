@@ -76,6 +76,11 @@ class PrepareTest(helpers.StorageDir):
             text = f.read()
         self.assertIn(f'[autoexec]\nmount c "{d}"\n@echo off', text)
 
+    def test_dos_without_conf(self):
+        self.tree("dos", "A", "A/x.exe")
+        with self.assertRaisesRegex(FileNotFoundError, "no DOSBox config"):
+            play_launch.prepare(self.game("dos", "A"))
+
     def test_windows3x_mount_and_rewrite(self):
         conf = '[autoexec]\nimgmount d "C:\\Top\\cd\\a.iso" -t cdrom\nwin\n'
         self.put("os/dosbox/conf/windows3x/Top.conf", conf.encode())
