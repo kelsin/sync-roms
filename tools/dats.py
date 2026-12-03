@@ -69,11 +69,11 @@ NO_INTRO = {
 
 
 DATE = re.compile(r" \((\d{8}-\d{6})\)$")
-REDUMP_SUFFIX = re.compile(r" - Datfile \(\d+\) \((\d{4}-\d\d-\d\d)[^)]*\)$")
+REDUMP_SUFFIX = re.compile(r"(?: - | )Datfile \(\d+\) \((\d{4}-\d\d-\d\d)[^)]*\)$")
 
 
 def redump_name(file_name):
-    """A Redump DAT's name without ` - Datfile (<count>) (<date>)` and `.dat`."""
+    """A Redump DAT's name without ` - Datfile (<count>) (<date>)` (` Datfile ...` after `- BIOS`) and `.dat`."""
     name = re.sub(r"\.dat$", "", posixpath.basename(file_name), flags=re.I)
     return REDUMP_SUFFIX.sub("", name)
 
@@ -105,21 +105,36 @@ def dat_version(data):
 
 
 def download(url):
+    """(bytes, the file name in Content-Disposition or '') of a URL."""
     request = urllib.request.Request(url, headers={"User-Agent": f"sync-roms/{__version__}"})
     with urllib.request.urlopen(request, timeout=120) as r:
         data = r.read(MAX_BYTES + 1)
+        disposition = r.headers.get("Content-Disposition") or ""
     if len(data) > MAX_BYTES:
         raise ValueError(f"the download is larger than {MAX_BYTES >> 20} MiB")
-    return data
+    m = re.search(r'filename="?([^";]+)"?', disposition)
+    return data, m.group(1) if m else ""
 
 
-def dat_member(archive):
-    """(file name, bytes) of the one .dat in a zip; nothing is extracted to disk."""
+def read_member(z, name):
+    """A zip member's bytes, refusing one that unpacks past the size cap."""
+    if z.getinfo(name).file_size > MAX_BYTES:
+        raise ValueError(f"{name} is larger than {MAX_BYTES >> 20} MiB unpacked")
+    return z.read(name)
+
+
+def dat_member(archive, disposition=""):
+    """(file name, bytes) of the DAT in a Redump download: the one .dat in a zip (nothing is extracted to disk), or,
+    when it isn't a zip (the BIOS datfiles), the body itself named by Content-Disposition."""
+    if not archive.startswith(b"PK\x03\x04"):
+        if not disposition.lower().endswith(".dat"):
+            raise ValueError("the download is no zip and has no .dat file name")
+        return disposition, archive
     with zipfile.ZipFile(io.BytesIO(archive)) as z:
         names = [n for n in z.namelist() if n.lower().endswith(".dat")]
         if not names:
             raise ValueError("no .dat in the download")
-        return names[0], z.read(names[0])
+        return names[0], read_member(z, names[0])
 
 
 def read_index():
@@ -131,7 +146,10 @@ def read_index():
         raise
 
 
-def write_index(index):
+def write_index(touched):
+    """Read the index again and write it with only this run's entries changed, so other machines' entries stay."""
+    index = read_index()
+    index.update(touched)
     s3.put_text(INDEX, json.dumps(index, indent=1, sort_keys=True) + "\n")
 
 
@@ -153,12 +171,13 @@ def put_bytes(key, data):
         s3.put_file(key, path)
 
 
-def save(index, key, data, source, systems, fallback=""):
-    """Write the DAT unless storage holds these bytes, and record it. Returns whether it was written."""
+def save(index, touched, key, data, source, systems, fallback=""):
+    """Write the DAT unless storage holds these bytes, and record it in both dicts. Returns whether it was written."""
     changed = stored(key) != data
     if changed:
         put_bytes(key, data)
-    index[key] = {"source": source, "systems": sorted(set(systems)), "version": dat_version(data) or fallback}
+    index[key] = touched[key] = {"source": source, "systems": sorted(set(systems)),
+                                 "version": dat_version(data) or fallback}
     return changed
 
 
@@ -174,7 +193,7 @@ def fetch(systems, refresh=False, dry_run=False):
         ui.warn(f"{s}: no Redump or arcade DAT for it")
     index = read_index()
     failed = bool(unknown)
-    touched = False
+    touched = {}
     jobs = []  # (system, source, url, redump id or None)
     for system in wanted:
         if system in REDUMP:
@@ -190,9 +209,9 @@ def fetch(systems, refresh=False, dry_run=False):
             continue
         try:
             if url not in done:
-                raw = download(url)
+                raw, disposition = download(url)
                 if source == "redump":
-                    member, data = dat_member(raw)
+                    member, data = dat_member(raw, disposition)
                     key = f"os/dats/redump/{redump_name(member)}.dat"
                     m = REDUMP_SUFFIX.search(re.sub(r"\.dat$", "", posixpath.basename(member), flags=re.I))
                     done[url] = (key, data, m.group(1) if m else "")
@@ -200,14 +219,13 @@ def fetch(systems, refresh=False, dry_run=False):
                     done[url] = (f"os/dats/arcade/{system}.dat", raw, "")
             key, data, fallback = done[url]
             systems_of = {*index.get(key, {}).get("systems", ()), system}
-            written = save(index, key, data, source, systems_of, fallback)
-            touched = True
+            written = save(index, touched, key, data, source, systems_of, fallback)
             print(f"{system}: {'wrote' if written else 'unchanged'} {key}")
         except (*s3.ERRORS, ValueError, zipfile.BadZipFile, urllib.error.URLError) as e:
             ui.warn(f"{system}: {e}")
             failed = True
     if touched:
-        write_index(index)
+        write_index(touched)
     return 1 if failed else 0
 
 
@@ -225,8 +243,11 @@ def import_pack(pack, dry_run=False):
                 ui.warn(f"{name}: two DATs in the pack, keeping the later one")
                 if date <= best[name][0]:
                     continue
-            best[name] = (date, member, z.read(member))
-    index = read_index()
+            try:
+                best[name] = (date, member, read_member(z, member))
+            except ValueError as e:
+                ui.warn(f"{name}: {e}")
+    index, touched = read_index(), {}
     written = unchanged = 0
     matched = set()
     for name, (date, _, data) in sorted(best.items()):
@@ -235,12 +256,12 @@ def import_pack(pack, dry_run=False):
         key = f"os/dats/no-intro/{name}.dat"
         if dry_run:
             print(f"would write {key} ({', '.join(systems)})")
-        elif save(index, key, data, "no-intro", systems, date):
+        elif save(index, touched, key, data, "no-intro", systems, date):
             written += 1
         else:
             unchanged += 1
     if not dry_run:
-        write_index(index)
+        write_index(touched)
         print(f"{written} written, {unchanged} unchanged")
     missing = [s for s in NO_INTRO if s not in matched]
     if missing:

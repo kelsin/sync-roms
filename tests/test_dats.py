@@ -31,6 +31,8 @@ class Names(unittest.TestCase):
         self.assertEqual(dats.redump_name("Sony - PlayStation - Datfile (10914) (2026-06-15 11-55-46).dat"),
                          "Sony - PlayStation")
         self.assertEqual(dats.redump_name("Plain Name.dat"), "Plain Name")
+        self.assertEqual(dats.redump_name("Sony - PlayStation - BIOS Datfile (24) (2016-10-21).dat"),
+                         "Sony - PlayStation - BIOS")
 
     def test_no_intro_name(self):
         want = ("Nintendo - Game Boy", "20261201-063421")
@@ -103,14 +105,14 @@ class Import(Storage):
 
 class Fetch(Storage):
     PSX = "Sony - PlayStation - Datfile (1) (2026-06-15 11-55-46).dat"
-    BIOS = "Sony - PlayStation - BIOS - Datfile (2) (2026-06-15 11-55-46).dat"
+    BIOS = "Sony - PlayStation - BIOS Datfile (24) (2016-10-21).dat"
 
     def fake(self, url):
         self.calls.append(url)
         if url.endswith("/psx/"):
-            return zipped({self.PSX: XML})
+            return zipped({self.PSX: XML}), ""
         if url.endswith("/psx-bios/"):
-            return zipped({self.BIOS: CMP})
+            return CMP, self.BIOS  # the BIOS datfiles are served as a raw .dat
         raise OSError("no route")
 
     def setUp(self):
@@ -128,6 +130,7 @@ class Fetch(Storage):
         self.assertEqual(self.stored("os/dats/redump/Sony - PlayStation - BIOS.dat"), CMP)
         entry = self.index()["os/dats/redump/Sony - PlayStation.dat"]
         self.assertEqual(entry, {"source": "redump", "systems": ["psx"], "version": "20260101"})
+        self.assertEqual(self.index()["os/dats/redump/Sony - PlayStation - BIOS.dat"]["version"], "2026-02-02")
         self.assertEqual(len(self.calls), 2)
         self.assertEqual(self.fetch("psx"), 0)
         self.assertEqual(len(self.calls), 2)
@@ -139,6 +142,31 @@ class Fetch(Storage):
         self.fetch("psx", refresh=True)
         self.assertEqual(len(self.calls), 4)
         self.assertEqual(os.stat(path).st_mtime_ns, before)
+
+    def test_index_keeps_entries_added_meanwhile(self):
+        other = {"os/dats/redump/Other.dat": {"source": "redump", "systems": ["x"], "version": "1"}}
+        real = dats.download
+
+        def download(url):
+            if not self.calls:  # another machine writes the index during the first download
+                self.put("os/dats/index.json", 0)
+                with open(os.path.join(self.root.name, "os/dats/index.json"), "w") as f:
+                    json.dump(other, f)
+            return self.fake(url)
+        with mock.patch.object(dats, "download", download):
+            self.fetch("psx")
+        self.assertIn("os/dats/redump/Other.dat", self.index())
+        self.assertIn("os/dats/redump/Sony - PlayStation.dat", self.index())
+
+    def test_raw_download_needs_a_dat_name(self):
+        with self.assertRaises(ValueError):
+            dats.dat_member(b"not a zip", "")
+
+    def test_oversize_member_is_refused(self):
+        with mock.patch.object(dats, "MAX_BYTES", 5), mock.patch.object(dats.ui, "warn") as warn:
+            self.assertEqual(self.fetch("psx"), 1)
+        self.assertTrue(warn.called)
+        self.assertIsNone(self.stored("os/dats/redump/Sony - PlayStation.dat"))
 
     def test_dry_run_downloads_nothing(self):
         self.assertEqual(self.fetch("psx", dry_run=True), 0)
