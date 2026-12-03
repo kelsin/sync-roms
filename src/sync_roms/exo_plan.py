@@ -123,7 +123,10 @@ def load_state(torrent):
         except ValueError:
             continue
         manifest = _manifest(other)
+        if not manifest:
+            continue
         for section, is_game in (("games", True), ("files", False)):
-            if manifest and not (is_game and other.pack not in exo_torrent.GAME_BUCKETS):
-                others.update(_key(other, rel, is_game) for rel in manifest[section])
+            if is_game and other.pack not in exo_torrent.GAME_BUCKETS:
+                continue
+            others.update(_key(other, rel, is_game) for rel in manifest[section])
     return listing, _manifest(torrent), others

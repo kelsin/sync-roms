@@ -55,10 +55,36 @@ class GapsTest(helpers.StorageDir):
             self.assertIn(item, out)
 
     def test_storage_error_exits_3(self):
-        with mock.patch.object(inventory, "files", side_effect=OSError("down")):
+        real = inventory.files
+
+        def files(prefix, sizes=True):
+            if prefix == "dos/":
+                raise OSError("down")
+            return real(prefix, sizes)
+        with mock.patch.object(inventory, "files", side_effect=files):
             with self.assertRaises(SystemExit) as cm:
                 self.run_gaps()
         self.assertEqual(cm.exception.code, 3)
+
+    def test_other_torrents_manifest_protects_a_dropped_key(self):
+        self.fill()
+        self.put("dos/X.zip", b"xx")
+        self.put("os/exo/eXoDOS/manifest.json", json.dumps({"files": {}, "games": {"eXo/eXoDOS/X.zip": 2}}).encode())
+        self.put("os/exo/eXoDOS2.torrent", torrent("eXoDOS", [("eXo/eXoDOS/X.zip", 2)]))
+        self.put("os/exo/eXoDOS2/manifest.json", json.dumps({"files": {}, "games": {"eXo/eXoDOS/X.zip": 2}}).encode())
+        code, out = self.run_gaps()
+        self.assertEqual((code, "Would be deleted: 0" in out, "dos/X.zip" in out), (0, True, False))
+        os.remove(os.path.join(self.root, "os/exo/eXoDOS2/manifest.json"))
+        inventory.reset()
+        code, out = self.run_gaps()
+        self.assertEqual((code, "Would be deleted: 1" in out), (1, True))
+
+    def test_malformed_manifest_lists_no_deletions(self):
+        self.fill()
+        for data in (b"{not json", b"[1, 2]", b'{"files": [], "games": {}}'):
+            self.put("os/exo/eXoDOS/manifest.json", data)
+            code, out = self.run_gaps()
+            self.assertEqual((code, "Would be deleted: 0" in out), (0, True))
 
 
 if __name__ == "__main__":
