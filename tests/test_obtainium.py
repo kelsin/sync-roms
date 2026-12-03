@@ -143,6 +143,10 @@ class Device(helpers.DataDir):
         self.installed = None
         self.assertIsNone(obtainium.apply("S", "card", False, False))
 
+    def test_track_only_entries_left_out_of_ids(self):
+        self.text = json.dumps({"apps": [entry("a"), entry("1", additionalSettings='{"trackOnly": true}'), entry("c", additionalSettings="{bad")]})
+        self.assertEqual(obtainium.apply("S", "card", False, False), ["a", "c"])
+
     def test_non_string_name_author_settings_skipped(self):
         self.text = json.dumps({"apps": [entry("a"), entry("n", name=5), {**entry("m"), "author": 1},
                                          {**entry("s"), "additionalSettings": {}}, {**entry("ok"), "author": "me", "additionalSettings": "{}"}]})
@@ -358,3 +362,58 @@ class Cleanup(helpers.DataDir):
     def test_nothing_to_clear_is_quiet(self):
         obtainium.cleanup("S", ["good"], False)
         self.assertEqual(self.out.getvalue(), "")
+
+
+class WaitInstalled(helpers.DataDir):
+    def setUp(self):
+        super().setUp()
+        quiet = contextlib.ExitStack()
+        self.out, self.err = io.StringIO(), io.StringIO()
+        quiet.enter_context(contextlib.redirect_stdout(self.out))
+        quiet.enter_context(contextlib.redirect_stderr(self.err))
+        self.addCleanup(quiet.close)
+        self.have, self.waits, self.result, self.error = ["a"], [], False, None
+        self.enterContext(mock.patch.object(adb, "shell", self.shell))
+        self.enterContext(mock.patch.object(obtainium.android, "wait_for", self.wait))
+
+    def shell(self, serial, *words, check=True):
+        if self.error:
+            raise adb.AdbError(self.error)
+        return "".join(f"package:{p}\n" for p in self.have)
+
+    def wait(self, what, check):
+        self.waits.append((what, check))
+        return self.result
+
+    def test_all_installed_is_quiet(self):
+        obtainium.wait_installed("S", ["a"], False)
+        self.assertEqual((self.out.getvalue(), self.err.getvalue(), self.waits), ("", "", []))
+
+    def test_dry_run_lists_missing(self):
+        obtainium.wait_installed("S", ["a", "b", "c"], True)
+        self.assertIn("not installed yet: b, c", self.out.getvalue())
+        self.assertEqual(self.waits, [])
+
+    def test_waits_and_check_re_lists(self):
+        self.result = True
+        obtainium.wait_installed("S", ["b", "a", "c"], False)
+        self.assertEqual(self.waits[0][0], "install b, c from Obtainium")
+        self.assertFalse(self.waits[0][1]())
+        self.have = ["a", "b", "c"]
+        self.assertTrue(self.waits[0][1]())
+        self.assertEqual(self.err.getvalue(), "")
+
+    def test_skipped_warns_with_still_missing(self):
+        obtainium.wait_installed("S", ["a", "b", "c"], False)
+        self.assertIn("Not installed from the Obtainium list: b, c", self.err.getvalue())
+
+    def test_adb_error_warns(self):
+        self.error = "boom"
+        obtainium.wait_installed("S", ["a"], False)
+        self.assertIn("Couldn't check the Obtainium list's installs: boom", self.err.getvalue())
+
+    def test_track_only(self):
+        self.assertTrue(obtainium.track_only({"additionalSettings": '{"trackOnly": true}'}))
+        for settings in ('{"trackOnly": false}', "{bad", None, "[]", '{"x": 1}'):
+            self.assertFalse(obtainium.track_only({"additionalSettings": settings}))
+        self.assertFalse(obtainium.track_only({}))

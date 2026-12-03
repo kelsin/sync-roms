@@ -1,4 +1,5 @@
 import contextlib
+import ssl
 import io
 import itertools
 import os
@@ -12,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import adb, android, android_syncthing, applied, spruce_syncthing  # noqa: E402
+from sync_roms import adb, android, android_syncthing, applied, local_ca, spruce_syncthing  # noqa: E402
 
 SID = "-".join(["AAAAAAA"] * 8)
 USER_HASH = "$2y$10$" + "a1B2c3D4e5F6g7H8i9J0k." + "L" * 31
@@ -324,6 +325,144 @@ class Apply(unittest.TestCase):
         self.srv = {**SRV, "ps2": None}
         android_syncthing.apply("S", False, [], "/storage/V/PS2/memcards")
         self.assertFalse(any("ps2" in p for _, p, _ in self.written()))
+
+    def cert_apply(self, served, dry_run=False, wait=None, srv=None, card="Retro Handheld"):
+        """apply with the card's certificate step on: Fork serves `served` (PEM, None for an SSL error, or a callable)."""
+        self.srv = srv
+        self.pushed, self.waits, self.reads = [], [], []
+        self.enterContext(mock.patch.object(adb, "exec_out", lambda s, *w: self.reads.append(w) or self.exported))
+        def get(addr, timeout=None):
+            pem = served() if callable(served) else served
+            if pem is None:
+                raise ssl.SSLError("bad")
+            return pem
+        def wait_for(what, check):
+            if "Custom certificate" not in what:
+                return check()
+            self.waits.append(what)
+            return wait(check) if wait else check()
+        for target, name, value in ((android_syncthing.ssl, "get_server_certificate", get),
+                                    (adb, "push", lambda s, a, b: self.pushed.append((a, b))),
+                                    (android_syncthing.android, "wait_for", wait_for)):
+            self.enterContext(mock.patch.object(target, name, value))
+        failed = []
+        android_syncthing.apply("S", dry_run, failed, None, card)
+        return failed
+
+    def ours(self):
+        return local_ca.ensure_device_cert("retro-handheld")[0].decode()
+
+    def removes(self):
+        return [w for w in self.shells if w[:2] == ("rm", "-f")]
+
+    def test_cert_same_pushes_nothing(self):
+        local_ca.ensure_device_cert("retro-handheld")
+        self.assertEqual(self.cert_apply(self.ours()), [])
+        self.assertEqual((self.pushed, self.waits, self.removes()), ([], [], []))
+        self.assertNotIn("gui certificate", self.out.getvalue())
+        self.assertEqual(self.removed, [5555])
+
+    def test_cert_differs_pushes_waits_and_removes(self):
+        mine = self.ours()
+        state = {"pem": local_ca.ensure_device_cert("other-host")[0].decode()}
+        def wait(check):
+            state["pem"] = mine
+            return check()
+        self.assertEqual(self.cert_apply(lambda: state["pem"], wait=wait), [])
+        crt, key = local_ca.cert_paths("retro-handheld")
+        self.assertEqual(self.pushed, [(crt, "/storage/emulated/0/Download/retro-handheld.local.crt"),
+                                       (key, "/storage/emulated/0/Download/retro-handheld.local.key")])
+        self.assertIn("Download/retro-handheld.local.crt", self.waits[0])
+        self.assertEqual(self.removes(), [("rm", "-f", "/storage/emulated/0/Download/retro-handheld.local.crt",
+                                           "/storage/emulated/0/Download/retro-handheld.local.key")])
+        self.assertNotIn("old certificate", self.err.getvalue())
+        self.assertIn("gui certificate = retro-handheld.local", self.out.getvalue())
+        self.assertNotIn("Web GUI screen", self.out.getvalue())
+
+    def test_cert_ssl_error_counts_as_not_ours_and_skip_warns(self):
+        self.assertEqual(self.cert_apply(None, wait=lambda check: False), [])
+        self.assertEqual(len(self.pushed), 2)
+        self.assertEqual(len(self.removes()), 1)
+        self.assertIn("keeps its old certificate", self.err.getvalue())
+
+    def test_cert_dry_run_without_cert_makes_nothing(self):
+        os.remove(local_ca.cert_paths("retro-handheld")[0])
+        self.assertEqual(self.cert_apply(None, dry_run=True), [])
+        self.assertIn("🧪 Dry run: would make a certificate for retro-handheld.local", self.out.getvalue())
+        self.assertIsNone(local_ca.saved_device_cert("retro-handheld"))
+        self.assertEqual((self.pushed, self.removes(), self.waits), ([], [], []))
+
+    def test_cert_dry_run_with_cert_shows_entry_only(self):
+        self.ours()
+        other = local_ca.ensure_device_cert("other-host")[0].decode()
+        self.assertEqual(self.cert_apply(other, dry_run=True), [])
+        self.assertIn("another certificate", self.out.getvalue())
+        self.assertEqual((self.pushed, self.removes(), self.waits), ([], [], []))
+
+    def test_cert_made_ca_prints_hint(self):
+        for path in (*local_ca._paths(), *local_ca.cert_paths("retro-handheld")):
+            if os.path.exists(path):
+                os.remove(path)
+        self.cert_apply(None, wait=lambda check: False)
+        self.assertIn("Made the local CA", self.out.getvalue())
+
+    def test_cert_fork_down_warns_and_skips(self):
+        self.health = False
+        self.assertEqual(self.cert_apply(None), [])
+        self.assertIn("isn't running", self.err.getvalue())
+        self.assertEqual(self.pushed, [])
+
+    def test_cert_and_folders_read_the_export_once(self):
+        mine = self.ours()
+        state = {"pem": local_ca.ensure_device_cert("other-host")[0].decode()}
+        def wait(check):
+            state["pem"] = mine
+            return check()
+        self.assertEqual(self.cert_apply(lambda: state["pem"], wait=wait, srv=SRV), [])
+        self.assertEqual(len(self.reads), 1)
+        self.assertEqual(self.removed, [5555])
+        self.assertTrue(self.written())
+        self.assertIn("gui certificate = retro-handheld.local", self.out.getvalue())
+
+    def test_cert_missing_export_asked_once(self):
+        self.has_export = False
+        self.cert_apply(None, srv=SRV)
+        self.assertEqual(self.reads, [])
+        self.assertEqual(self.err.getvalue().count("has no export"), 1)
+        self.assertIn("so config apply can set the server, folders and GUI certificate", self.err.getvalue())
+
+    def test_damaged_ca_warns_counts_and_keeps_the_folders(self):
+        local_ca.ensure_ca()
+        with open(local_ca._paths()[0], "w") as f:
+            f.write("garbage")
+        try:
+            failed = self.cert_apply(None, srv=SRV)
+        finally:
+            for path in local_ca._paths():
+                os.remove(path)
+        self.assertEqual(failed, ["Syncthing-Fork"])
+        self.assertIn("GUI certificate isn't set", self.err.getvalue())
+        self.assertTrue(self.written())
+        self.assertIn("device server", self.out.getvalue())
+        self.assertEqual(self.pushed, [])
+
+    def test_cert_tls_error_on_first_look_counts_as_not_ours(self):
+        mine = self.ours()
+        state = {"calls": 0}
+        def served():
+            state["calls"] += 1
+            if state["calls"] == 1:
+                raise ConnectionResetError("restarting")
+            return mine
+        self.assertEqual(self.cert_apply(served), [])
+        self.assertEqual(len(self.pushed), 2)
+        self.assertEqual(self.err.getvalue(), "")
+
+    def test_cert_skipped_for_a_card_name_with_no_host(self):
+        with mock.patch.object(local_ca, "_NO_HOST", set()), mock.patch.object(local_ca, "card_host", lambda name: ""):
+            self.assertEqual(self.cert_apply(None, card="日本"), [])
+        self.assertEqual(self.err.getvalue().count("no letter or digit"), 1)
+        self.assertEqual((self.reads, self.pushed), ([], []))
 
     def written(self):
         return [c for c in self.api_calls if c[0] != "GET"]

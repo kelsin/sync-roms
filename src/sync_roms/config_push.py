@@ -1,5 +1,5 @@
-"""`config push USER@HOST`: copy settings.json (without the storage and Mac-only settings) and every collection to a SteamOS device
-over SSH. The device keeps its own values of NEVER_SENT; its collections are made to match this machine's exactly."""
+"""`config push USER@HOST`: copy settings.json (without the storage and Mac-only settings), every collection and the local CA
+(when this machine has one) to a SteamOS device over SSH. The device keeps its own values of NEVER_SENT; its collections are made to match this machine's exactly."""
 import io
 import json
 import os
@@ -7,7 +7,7 @@ import shlex
 import subprocess
 import tarfile
 
-from . import collections, ui, usersettings
+from . import collections, local_ca, ui, usersettings
 
 NEVER_SENT = ("bucket", "root", "endpoint", "profile", "write_profile", "eject", "storage_cache_declined",
               "cdn_bucket", "cdn_url", "cdn_endpoint", "cdn_profile")
@@ -40,34 +40,41 @@ def remote_dir(host):
 
 
 def fetch(host, data_dir):
-    """(settings.json's bytes or None, {collection file name: bytes}) in the device's data_dir."""
+    """(settings.json's bytes or None, {collection file name: bytes}, local-ca.crt's bytes or None) in the device's data_dir."""
     script = (f"cd {shlex.quote(data_dir)} 2>/dev/null || {{ tar -cf - -T /dev/null; exit; }}; set --; "
-              '[ -f settings.json ] && set -- settings.json; for f in collections/*.json; do [ -f "$f" ] && set -- "$@" "$f"; done; '
+              'for f in settings.json local-ca.crt; do [ -f "$f" ] && set -- "$@" "$f"; done; for f in collections/*.json; do [ -f "$f" ] && set -- "$@" "$f"; done; '
               'if [ $# -eq 0 ]; then tar -cf - -T /dev/null; else tar -cf - "$@"; fi')
-    settings, found = None, {}
+    settings, found, ca = None, {}, None
     with tarfile.open(fileobj=io.BytesIO(_ssh(host, script)), mode="r:") as tar:
         for member in tar.getmembers():
             if not member.isfile():
                 continue
             if member.name == "settings.json":
                 settings = tar.extractfile(member).read()
+            elif member.name == local_ca.CA_CERT:
+                ca = tar.extractfile(member).read()
             elif member.name.startswith("collections/") and member.name.count("/") == 1:
                 found[member.name.split("/", 1)[1]] = tar.extractfile(member).read()
-    return settings, found
+    return settings, found, ca
 
 
-def send(host, data_dir, settings, collections):
+def send(host, data_dir, settings, collections, ca=None):
     """Replace the device's settings.json (mode 600; the old one kept as settings.json.bak) and collections/ folder with
-    these, through a temp folder in data_dir."""
+    these, through a temp folder in data_dir. ca: (local-ca.crt's bytes, local-ca.key's bytes) to put there too (key mode 600)."""
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
-        for name, data in [("settings.json", settings)] + [(f"collections/{n}", d) for n, d in sorted(collections.items())]:
+        files = [("settings.json", settings, 0o600)] + [(f"collections/{n}", d, 0o600) for n, d in sorted(collections.items())]
+        if ca:
+            files += [(local_ca.CA_KEY, ca[1], 0o600), (local_ca.CA_CERT, ca[0], 0o644)]
+        for name, data, mode in files:
             info = tarfile.TarInfo(name)
-            info.size, info.mode = len(data), 0o600
+            info.size, info.mode = len(data), mode
             tar.addfile(info, io.BytesIO(data))
     folder = shlex.quote(data_dir)
     script = (f"set -e; mkdir -p {folder}; cd {folder}; tmp=$(mktemp -d .push.XXXXXX); trap 'rm -rf \"$tmp\"' EXIT; "
               'tar -xf - -C "$tmp"; chmod 600 "$tmp/settings.json"; '
+              'if [ -f "$tmp/local-ca.key" ]; then chmod 600 "$tmp/local-ca.key"; chmod 644 "$tmp/local-ca.crt"; '
+              'mv -f "$tmp/local-ca.key" local-ca.key; mv -f "$tmp/local-ca.crt" local-ca.crt; fi; '
               'if [ -f settings.json ]; then cp -p settings.json "$tmp/bak"; chmod 600 "$tmp/bak"; mv -f "$tmp/bak" settings.json.bak; fi; '
               'mv -f "$tmp/settings.json" settings.json; '
               'mkdir -p "$tmp/collections"; if [ -d collections ]; then mv collections "$tmp/old"; fi; mv "$tmp/collections" collections')
@@ -84,12 +91,22 @@ def _mac_collections():
     return found
 
 
+def _mac_ca():
+    """(local-ca.crt's bytes, local-ca.key's bytes) when this machine has the CA, else None."""
+    crt, key = local_ca._paths()
+    if not (os.path.exists(crt) and os.path.exists(key)):
+        return None
+    with open(crt, "rb") as f, open(key, "rb") as g:
+        return f.read(), g.read()
+
+
 def push(host, dry_run):
     mac = usersettings.load_settings()
     mine = _mac_collections()
+    ca = _mac_ca()
     try:
         data_dir = remote_dir(host)
-        raw, theirs = fetch(host, data_dir)
+        raw, theirs, their_ca = fetch(host, data_dir)
     except (subprocess.CalledProcessError, OSError, tarfile.TarError) as e:
         detail = (getattr(e, "stderr", None) or b"").decode(errors="replace").strip() or str(e)
         ui.fail(f"Can't reach {host} over SSH: {detail}", 1)
@@ -106,6 +123,10 @@ def push(host, dry_run):
         [f"added collection {n[:-5]}" for n in mine.keys() - theirs.keys()]
         + [f"removed collection {n[:-5]}" for n in theirs.keys() - mine.keys()]
         + [f"changed collection {n[:-5]}" for n in mine.keys() & theirs.keys() if mine[n] != theirs[n]])
+    if ca and their_ca is None:
+        lines.append("added local CA")
+    elif ca and their_ca != ca[0]:
+        lines.append("changed local CA")
     print(ui.bold(f"⚙️  {host}") + ui.dim(f"  {data_dir}"))
     if not lines:
         print(ui.dim("Nothing to change"))
@@ -115,7 +136,7 @@ def push(host, dry_run):
     if dry_run:
         return 0
     try:
-        send(host, data_dir, (json.dumps(settings, indent=2, sort_keys=True) + "\n").encode(), mine)
+        send(host, data_dir, (json.dumps(settings, indent=2, sort_keys=True) + "\n").encode(), mine, ca)
     except (subprocess.CalledProcessError, OSError) as e:
         detail = (getattr(e, "stderr", None) or b"").decode(errors="replace").strip() or str(e)
         ui.fail(f"Can't reach {host} over SSH: {detail}", 1)

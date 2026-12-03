@@ -3,10 +3,11 @@ import io
 import json
 import os
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 
 import helpers
-from sync_roms import commands, spruce_emu, spruce_syncthing, store, usersettings
+from sync_roms import commands, local_ca, spruce_emu, spruce_syncthing, store, usersettings
 
 
 class Data(unittest.TestCase):
@@ -49,6 +50,23 @@ class Setting(helpers.DataDir):
         self.assertIn(self.ENABLE, spruce_syncthing.forced_settings("c"))
         usersettings.save_settings({"syncthing": False})
         self.assertEqual(spruce_syncthing.forced_settings("c"), [])
+
+    def test_device_name_settings_with_syncthing_on_or_off(self):
+        names = [("Network Settings", "hostnameSource", "custom"), ("Network Settings", "hostname", "my-card")]
+        store.write_cards({"my card": {"device": "anbernic-rg-sp", "layout": "spruce"}})
+        self.assertEqual(spruce_syncthing.device_name_settings("my card"), names)
+        self.assertFalse([i for i in names if i in spruce_syncthing.forced_settings("my card")])
+        self.assertFalse({i[:2] for i in names} & spruce_syncthing.forced_keys())
+        usersettings.save_settings({"syncthing": False})
+        self.assertEqual(spruce_syncthing.device_name_settings("my card"), names)
+        store.write_cards({"my card": {"device": "anbernic-rg-28xx", "layout": "spruce"}})
+        self.assertEqual(spruce_syncthing.device_name_settings("my card"), [])
+
+    def test_device_name_settings_skip_a_name_with_no_host(self):
+        store.write_cards({"日本": {"device": "anbernic-rg-sp", "layout": "spruce"}})
+        with mock.patch.object(local_ca, "_NO_HOST", set()), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(spruce_syncthing.device_name_settings("日本"), [])
+        self.assertIn("no letter or digit", err.getvalue())
 
     def test_slow_device_starts_off_and_the_card_overrides(self):
         store.write_cards({"c": {"device": "miyoo-mini-flip", "layout": "spruce"}, "d": {"device": "anbernic-rg-sp", "layout": "spruce"}})
@@ -355,11 +373,11 @@ class Card(helpers.CardDir):
         with open(self.cp(*rel.split("/")), encoding="utf-8", newline="") as f:
             return f.read()
 
-    def run_sync(self, layout="spruce", dry_run=False):
+    def run_sync(self, layout="spruce", dry_run=False, failures=0, card="c"):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            code = spruce_syncthing.run("c", layout, self.card, dry_run)
-        self.assertEqual(code, 0)
+            code = spruce_syncthing.run(card, layout, self.card, dry_run)
+        self.assertEqual(code, failures)
         return out.getvalue()
 
     def emu(self, **extra):
@@ -411,7 +429,7 @@ class Card(helpers.CardDir):
         with open(path, "wb") as f:
             f.write(b"\xff\xfe = bad")
         found, err = self.entries_err()
-        self.assertEqual(found, [])
+        self.assertEqual([e.key for e in found], ["certificate"])
         self.assertIn("Emu/SFC/config.json can't be read; its core left as it is", err)
         self.assertIn("Saves/ra-configs/retroarch-A.cfg can't be read; its save settings left as they are", err)
 
@@ -420,7 +438,7 @@ class Card(helpers.CardDir):
 
     def test_reason_kept_without_server(self):
         self.put("Saves/ra-configs/retroarch-A.cfg", self.CFG)
-        self.assertIn("🔄 Syncthing: set 6 setting(s) so saves and states sync", self.run_sync())
+        self.assertIn("🔄 Syncthing: set 7 setting(s) so saves and states sync", self.run_sync())
 
     def test_missing_emu_config_is_skipped_quietly(self):
         self.put("Saves/ra-configs/retroarch-A.cfg", self.CFG)
@@ -512,7 +530,7 @@ class Card(helpers.CardDir):
         os.makedirs(self.cp("Saves"))
         out = self.run_sync()
         self.assertIn("config.xml: new config", out)
-        self.assertIn("🔄 Syncthing: set 3 setting(s) so saves and states sync", out)
+        self.assertIn("🔄 Syncthing: set 4 setting(s) so saves and states sync", out)
         root = ET.fromstring(self.read(self.CONF))
         self.assertEqual([f.get("id") for f in root.findall("folder")], ["jkx7j-mnlfo", "w5nqg-xmpq6"])
         self.assertTrue(os.path.isdir(self.cp("Saves", "saves", ".stfolder")))
@@ -540,8 +558,89 @@ class Card(helpers.CardDir):
 
     def test_unset_setting_skipped(self):
         os.makedirs(self.cp("Saves"))
-        self.assertNotIn("config.xml", self.run_sync())
+        self.assertNotIn("config.xml: new config", self.run_sync())
         self.assertFalse(os.path.exists(self.cp(*self.CONF.split("/"))))
+        self.assertTrue(os.path.exists(self.cp(*self.CERT.split("/"))))
+        self.assertTrue(os.path.exists(self.cp(*self.KEY.split("/"))))
+        self.assertEqual(sorted(os.listdir(self.cp("Saves", "syncthing", "config"))), ["https-cert.pem", "https-key.pem"])
+
+    CERT = "Saves/syncthing/config/https-cert.pem"
+    KEY = "Saves/syncthing/config/https-key.pem"
+
+    def test_certificate_written_and_tls_on(self):
+        self.set_server()
+        os.makedirs(self.cp("Saves"))
+        out = self.run_sync()
+        pem, key, _, _ = local_ca.ensure_device_cert("c")
+        self.assertEqual(self.read(self.CERT), pem.decode())
+        self.assertEqual(self.read(self.KEY), key.decode())
+        self.assertEqual(ET.fromstring(self.read(self.CONF)).find("gui").get("tls"), "true")
+        self.assertIn("GUI certificate c.local", out)
+        self.assertIn("local CA", out)  # made_ca_hint
+        self.assertNotIn("GUI certificate", self.run_sync())
+
+    def test_certificate_replaced_when_different_and_tls_fixed(self):
+        self.put(self.CONF, '<configuration><gui enabled="true" tls="false"><user>u</user></gui></configuration>')
+        self.put(self.CERT, "old")
+        self.put(self.KEY, "old")
+        out = self.run_sync()
+        self.assertEqual(self.read(self.CERT), local_ca.ensure_device_cert("c")[0].decode())
+        self.assertEqual(ET.fromstring(self.read(self.CONF)).find("gui").get("tls"), "true")
+        self.assertEqual(ET.fromstring(self.read(self.CONF)).findtext("gui/user"), "u")
+        self.assertIn("GUI certificate", out)
+
+    def test_certificate_dry_run_makes_nothing(self):
+        os.makedirs(self.cp("Saves"))
+        out = self.run_sync(dry_run=True)
+        self.assertIn("   Syncthing: GUI certificate c.local (https-cert.pem, https-key.pem)", out)
+        self.assertFalse(os.path.exists(self.cp(*self.CONF.split("/"))))
+        self.assertFalse(os.path.exists(self.cp(*self.CERT.split("/"))))
+        self.assertFalse(os.path.exists(local_ca.cert_paths("c")[0]))
+        self.assertFalse(os.path.exists(local_ca._paths()[0]))
+
+    def damage_ca(self, half):
+        local_ca.ensure_ca()
+        if half:
+            os.remove(local_ca._paths()[1])
+        else:
+            with open(local_ca._paths()[0], "w") as f:
+                f.write("garbage")
+
+    def test_damaged_or_half_ca_warns_counts_and_skips_tls(self):
+        for half in (False, True):
+            with self.subTest(half=half):
+                for path in local_ca._paths():
+                    if os.path.exists(path):
+                        os.remove(path)
+                self.damage_ca(half)
+                self.put(self.CONF, '<configuration><gui enabled="true" tls="false"><user>u</user></gui></configuration>')
+                self.put("Saves/ra-configs/retroarch-A.cfg", self.CFG)
+                out = self.run_sync(failures=1)
+                self.assertIn("Syncthing's GUI certificate isn't set", out)
+                self.assertIn(store.data_dir(), out)
+                self.assertFalse(os.path.exists(self.cp(*self.CERT.split("/"))))
+                self.assertEqual(ET.fromstring(self.read(self.CONF)).find("gui").get("tls"), "false")
+                self.assertIn('autosave_interval = "10"', self.read("Saves/ra-configs/retroarch-A.cfg"))
+
+    def test_card_name_with_no_host_skips_the_certificate(self):
+        store.write_cards({"日本": {"device": "anbernic-rg-sp", "layout": "spruce"}})
+        self.put(self.CONF, '<configuration><gui enabled="true" tls="false"/></configuration>')
+        with mock.patch.object(local_ca, "_NO_HOST", set()):
+            out = self.run_sync(card="日本")
+            self.assertEqual(out.count("no letter or digit"), 1)
+            self.assertFalse(os.path.exists(self.cp(*self.CERT.split("/"))))
+            self.assertEqual(ET.fromstring(self.read(self.CONF)).find("gui").get("tls"), "false")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertFalse([e for e in spruce_syncthing.entries("日本", self.card) if e.key in ("certificate", "gui tls")])
+
+    def test_no_certificate_without_wifi_or_when_off(self):
+        os.makedirs(self.cp("Saves"))
+        store.write_cards({"c": {"device": "miyoo-mini", "layout": "spruce"}})
+        self.run_sync()
+        usersettings.save_settings({"syncthing": False})
+        store.write_cards({"c": {"device": "anbernic-rg-sp", "layout": "spruce"}})
+        self.run_sync()
+        self.assertFalse(os.path.exists(self.cp(*self.CERT.split("/"))))
 
     def test_dry_run_writes_nothing_config(self):
         self.set_server()
@@ -564,7 +663,7 @@ class Card(helpers.CardDir):
         out = self.run_sync()
         self.assertIn("syncthing_server in settings.json is ignored", out)
         self.assertIn('autosave_interval = "10"', self.read("Saves/ra-configs/retroarch-A.cfg"))
-        self.assertFalse(os.path.exists(self.cp("Saves", "syncthing")))
+        self.assertFalse(os.path.exists(self.cp(*self.CONF.split("/"))))
 
     def test_entries_list_config(self):
         self.set_server()
@@ -590,6 +689,35 @@ class Card(helpers.CardDir):
         self.assertEqual(found[(self.CONF, "ra-saves")].old, "/mnt/SDCARD/Saves/saves")
         self.assertEqual(found[(self.CONF, "ra-saves label")].old, "ra-saves")
 
+    def cert_entries(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            return {e.key: e for e in spruce_syncthing.entries("c", self.card)
+                    if e.key in ("certificate", "gui tls")}
+
+    def test_entries_list_certificate_without_making_one(self):
+        os.makedirs(self.cp("Saves"))
+        found = self.cert_entries()
+        self.assertEqual((found["certificate"].old, found["certificate"].new), (None, "c.local"))
+        self.assertNotIn("gui tls", found)  # no config of ours is written
+        self.assertFalse(os.path.exists(local_ca.cert_paths("c")[0]))
+        self.assertFalse(os.path.exists(local_ca._paths()[0]))
+
+    def test_entries_certificate_and_tls_old_values(self):
+        self.put(self.CONF, '<configuration><gui enabled="true" tls="false"/></configuration>')
+        self.put(self.CERT, "other")
+        found = self.cert_entries()
+        self.assertEqual(found["certificate"].old, "another certificate")
+        self.assertEqual((found["gui tls"].old, found["gui tls"].new), ("false", "true"))
+        self.run_sync()
+        found = self.cert_entries()
+        self.assertEqual(found["certificate"].old, "c.local")
+        self.assertEqual(found["gui tls"].old, "true")
+
+    def test_entries_tls_with_a_server_and_no_config(self):
+        self.set_server()
+        os.makedirs(self.cp("Saves"))
+        self.assertEqual(self.cert_entries()["gui tls"].old, None)
+
     def set_login(self, password_hash=USER_HASH, **extra):
         usersettings.save_settings({"syncthing_gui": {"user": "kelsin", "password_hash": password_hash}, **extra})
 
@@ -598,7 +726,7 @@ class Card(helpers.CardDir):
         self.put(self.CONF, '<configuration><gui enabled="true"><address>0.0.0.0:8384</address><user>spruce</user>'
                  '<password>%s</password></gui></configuration>' % HASH)
         out = self.run_sync()
-        self.assertIn("🔄 Syncthing: set 1 setting(s)\n", out)
+        self.assertIn("🔄 Syncthing: set 3 setting(s)\n", out)
         root = ET.fromstring(self.read(self.CONF))
         self.assertEqual(root.findtext("gui/user"), "kelsin")
         self.assertEqual(root.findtext("gui/password"), USER_HASH)
@@ -610,7 +738,7 @@ class Card(helpers.CardDir):
         os.makedirs(self.cp("Saves"))
         out = self.run_sync()
         self.assertIn("config.xml: new config", out)
-        self.assertIn("🔄 Syncthing: set 1 setting(s)\n", out)
+        self.assertIn("🔄 Syncthing: set 2 setting(s)\n", out)
         self.assertNotIn("so saves and states sync", out)
         root = ET.fromstring(self.read(self.CONF))
         self.assertEqual(root.findtext("gui/user"), "kelsin")

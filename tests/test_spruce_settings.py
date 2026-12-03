@@ -73,6 +73,7 @@ class Install(InstallBase):
                                         "raproxyUsageStats": {"selected": "False"}})
 
     def test_nothing_set_does_nothing(self):
+        store.write_cards({"c": {"device": "anbernic-rg-28xx", "layout": "spruce"}})  # no WiFi: no device name either
         self.put_config(BASE, raw='{"menuOptions":{}}')
         self.assertEqual(self.run_install(), "")
         self.assertEqual(self.failures, 0)
@@ -367,6 +368,45 @@ class Forced(InstallBase):
         self.assertIn("spruce-config.json has no Emulator Settings / raAutoLoad; update spruceOS for Syncthing saves to work",
                       self.err.getvalue())
         self.assertEqual(self.selected("Emulator Settings", "raAutoSave"), "True")
+
+    def test_old_card_without_the_device_name_keys_warns_once(self):
+        self.run_install()
+        err = self.err.getvalue()
+        self.assertEqual(err.count("Network Settings / hostname"), 1)
+        self.assertIn("has no Network Settings / hostnameSource; update spruceOS for the device name it answers to over mDNS", err)
+
+    def test_device_name_set_when_the_card_has_the_keys(self):
+        cfg = json.loads(json.dumps(FORCED))
+        cfg["menuOptions"]["Network Settings"].update(hostnameSource={"selected": "device"}, hostname={"selected": ""})
+        self.put_config(cfg)
+        out = self.run_install()
+        self.assertEqual(self.selected("Network Settings", "hostnameSource"), "custom")
+        self.assertEqual(self.selected("Network Settings", "hostname"), "c")
+        self.assertIn("hostname = c (device name)", out)
+
+    def test_device_name_set_with_syncthing_off(self):
+        cfg = json.loads(json.dumps(FORCED))
+        cfg["menuOptions"]["Network Settings"].update(hostnameSource={"selected": "device"}, hostname={"selected": ""})
+        self.put_config(cfg)
+        out = self.run_install(syncthing=False)
+        self.assertEqual(self.selected("Network Settings", "hostname"), "c")
+        self.assertEqual(self.selected("Network Settings", "enableSyncthing"), "False")
+        self.assertIn("hostname = c (device name)", out)
+
+    def test_device_name_skipped_without_wifi(self):
+        store.write_cards({"c": {"device": "anbernic-rg-28xx", "layout": "spruce"}})
+        cfg = json.loads(json.dumps(FORCED))
+        cfg["menuOptions"]["Network Settings"].update(hostnameSource={"selected": "device"}, hostname={"selected": ""})
+        self.put_config(cfg)
+        self.run_install(syncthing=False)
+        self.assertEqual(self.selected("Network Settings", "hostnameSource"), "device")
+
+    def test_device_name_keys_never_allowlisted_or_imported(self):
+        usersettings.save_settings({"syncthing": False, "spruce_settings": {"Network Settings": {"hostname": "x"}}})
+        self.assertNotIn("hostname", spruce_settings.allowed().get("Network Settings", []))
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(spruce_settings.wanted_settings("c"), [])
+        self.assertEqual(err.getvalue(), "")
 
     def test_allowlist_drops_forced_keys_only_while_on(self):
         keys = {k for ks in spruce_settings.allowed().values() for k in ks}
