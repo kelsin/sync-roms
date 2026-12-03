@@ -6,6 +6,14 @@
     uv run python tools/dats.py list                                         what storage holds per system
 
 No-Intro's terms must be accepted by hand, so its pack (datomatic's daily download) is never fetched here.
+
+To update the DATs:
+
+    1. Redump and arcade: `fetch --refresh` downloads every DAT again and replaces only those whose bytes changed.
+    2. No-Intro: on https://datomatic.no-intro.org (Download > Daily), check only "No-Intro" under Set, prepare and
+       download the pack, then `import` the zip (`--dry-run` first shows which DAT each system gets). It keeps one
+       DAT per system and replaces the older one.
+    3. `list` shows each system's DAT and version, and the systems still missing one.
 """
 import argparse
 import http.client
@@ -331,7 +339,7 @@ def list_dats():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("fetch", help="download the Redump and arcade DATs")
     p.add_argument("systems", nargs="*", metavar="SYSTEM")

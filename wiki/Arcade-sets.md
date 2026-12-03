@@ -14,4 +14,4 @@ BIOS zips need the same care. Several share a name across sets (`neogeo.zip`, `p
 
 Sync prints a note about the set and core for each of these systems it syncs.
 
-`tools/arcade_sets.py plan` lists, from each set's DAT, the real games and the BIOS zips the folders lack, and the files to clean (see [the repo](https://github.com/kelsin/sync-roms/blob/main/tools/arcade_sets.py)). To upload, see [Uploading ROMs](Uploading-ROMs).
+`tools/arcade_sets.py plan` lists, from each set's DAT, the real games and the BIOS zips the folders lack, and the files to clean (see [the repo](https://github.com/kelsin/sync-roms/blob/main/tools/arcade_sets.py)), reading the DATs kept in storage (see [DAT files](DAT-files)). To upload, see [Uploading ROMs](Uploading-ROMs).
