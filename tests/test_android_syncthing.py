@@ -341,8 +341,11 @@ class Apply(unittest.TestCase):
                 return check()
             self.waits.append(what)
             return wait(check) if wait else check()
+        def push(s, local, remote):
+            with open(local, "rb") as f:
+                self.pushed.append((remote, f.read()))
         for target, name, value in ((android_syncthing.ssl, "get_server_certificate", get),
-                                    (adb, "push", lambda s, a, b: self.pushed.append((a, b))),
+                                    (adb, "push", push),
                                     (android_syncthing.android, "wait_for", wait_for)):
             self.enterContext(mock.patch.object(target, name, value))
         failed = []
@@ -370,18 +373,26 @@ class Apply(unittest.TestCase):
             return check()
         self.assertEqual(self.cert_apply(lambda: state["pem"], wait=wait), [])
         crt, key = local_ca.cert_paths("retro-handheld")
-        self.assertEqual(self.pushed, [(crt, "/storage/emulated/0/Download/retro-handheld.local.crt"),
-                                       (key, "/storage/emulated/0/Download/retro-handheld.local.key")])
-        self.assertIn("Download/retro-handheld.local.crt", self.waits[0])
-        self.assertEqual(self.removes(), [("rm", "-f", "/storage/emulated/0/Download/retro-handheld.local.crt",
-                                           "/storage/emulated/0/Download/retro-handheld.local.key")])
+        def read(path):
+            with open(path, "rb") as f:
+                return f.read()
+        ca = read(local_ca.ca_cert_path())
+        download = "/storage/emulated/0/Download/"
+        self.assertEqual(self.pushed, [(download + "retro-handheld.local.crt", read(crt) + ca),
+                                       (download + "retro-handheld.local.key", read(key)),
+                                       (download + "sync-roms-local-ca.crt", ca)])
+        self.assertIn("install Download/sync-roms-local-ca.crt as a CA certificate (Settings > Security > Encryption & "
+                      "credentials > Install a certificate > CA certificate", self.waits[0])
+        self.assertIn("pick Download/retro-handheld.local.crt and Download/retro-handheld.local.key", self.waits[0])
+        self.assertEqual(self.removes(), [("rm", "-f", download + "retro-handheld.local.crt",
+                                           download + "retro-handheld.local.key", download + "sync-roms-local-ca.crt")])
         self.assertNotIn("old certificate", self.err.getvalue())
         self.assertIn("gui certificate = retro-handheld.local", self.out.getvalue())
         self.assertNotIn("Web GUI screen", self.out.getvalue())
 
     def test_cert_ssl_error_counts_as_not_ours_and_skip_warns(self):
         self.assertEqual(self.cert_apply(None, wait=lambda check: False), [])
-        self.assertEqual(len(self.pushed), 2)
+        self.assertEqual(len(self.pushed), 3)
         self.assertEqual(len(self.removes()), 1)
         self.assertIn("keeps its old certificate", self.err.getvalue())
 
@@ -455,7 +466,7 @@ class Apply(unittest.TestCase):
                 raise ConnectionResetError("restarting")
             return mine
         self.assertEqual(self.cert_apply(served), [])
-        self.assertEqual(len(self.pushed), 2)
+        self.assertEqual(len(self.pushed), 3)
         self.assertEqual(self.err.getvalue(), "")
 
     def test_cert_skipped_for_a_card_name_with_no_host(self):
