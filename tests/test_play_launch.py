@@ -73,7 +73,7 @@ class PrepareTest(helpers.StorageDir):
         play = os.path.join(play_library.folder("dos", stem), "play.conf")
         self.assertEqual(argv, ["/fake/dosbox", "-conf", play])
         with open(play, encoding="utf-8", newline="") as f:
-            text = f.read()
+            text = f.read().replace("\r\n", "\n")  # store.write_text writes CRLF on Windows
         self.assertIn(f'[autoexec]\nmount c "{d}"\n@echo off', text)
 
     def test_dos_without_conf(self):

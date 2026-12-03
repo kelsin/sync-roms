@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
 from unittest import mock  # noqa: E402
-from sync_roms import play, play_games, play_library  # noqa: E402
+from sync_roms import play, play_games, play_library, play_tools  # noqa: E402
 
 
 def game(title, system="dos", blocked=None):
@@ -40,7 +40,7 @@ class PlayTest(helpers.StorageDir):
         self.patches([game("Doom")], tool=None)
         code, out = self.run_play(args(query="doom"))
         self.assertEqual(code, 1)
-        self.assertIn("brew", out)
+        self.assertIn(play_tools.hint("dosbox"), out)  # brew on macOS, winget on Windows
         self.ensure.assert_not_called()
 
     def test_play_twice(self):
