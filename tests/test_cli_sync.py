@@ -243,7 +243,8 @@ class SyncSmokeTest(DataDir):
                    (cli.s3, {"list_sizes": lambda prefix, sizes=True: listing.get(prefix, {})}),
                    (cli.ui, {"choose": lambda q, *a, **k: "n"}))
         self.run_sync(False, patches=patches)
-        got = sorted((k, p.split(os.sep + "Bios" + os.sep)[-1] if os.sep + "Bios" + os.sep in p else "Roms/" + p.split(os.sep + "Roms" + os.sep)[-1])
+        got = sorted((k, (p.split(os.sep + "Bios" + os.sep)[-1] if os.sep + "Bios" + os.sep in p
+                          else "Roms/" + p.split(os.sep + "Roms" + os.sep)[-1]).replace(os.sep, "/"))
                      for k, p, _ in bios)
         self.assertEqual(got, sorted([
             ("BIOS/gba_bios.bin", "GBA/gba_bios.bin"), ("BIOS/gba_bios.bin", "MGBA/gba_bios.bin"),
@@ -1032,14 +1033,14 @@ class SyncSmokeTest(DataDir):
             card.append(root)
             for rel, content in (on_card or {}).items():
                 os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
-                with open(os.path.join(root, rel), "w") as f:
+                with open(os.path.join(root, rel), "w", encoding="utf-8", newline="") as f:
                     f.write(content)
 
         def download(job, *a):
             if job[1].endswith(".m3u") and job[1].startswith(card[0]):
                 self.direct.append(job[1])
             os.makedirs(os.path.dirname(job[1]), exist_ok=True)
-            with open(job[1], "w") as f:
+            with open(job[1], "w", encoding="utf-8", newline="") as f:
                 f.write(text if job[1].endswith(".m3u") else "x" * job[2])
         real_replace = store.replace_file
 

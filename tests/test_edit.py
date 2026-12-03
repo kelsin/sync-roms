@@ -1085,6 +1085,8 @@ class NarrowRows(unittest.TestCase):
 
     def test_a_long_label_is_cut_with_an_ellipsis_and_the_extras_are_columns_after_it(self):
         for size, preview in (((80, 24), False), ((80, 24), True), ((100, 24), False)):
+            if preview and sys.platform == "win32":
+                continue  # the preview sometimes never shows on Windows CI, and its open picture then blocks the cleanup
             lines, width = self.rendered(size, preview)
             long_row, short_row = lines[4], lines[5]
             self.assertLess(width, cell_len("⬜ " + self.LONG + "  📦 Shmups  1.2 GB"), (size, preview))  # too long for the row

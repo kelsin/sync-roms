@@ -813,7 +813,7 @@ class SyncFlowTest(unittest.TestCase):
                                                              after=lambda d: cards.append(d))
                     self.assertEqual(sorted(os.listdir(appdata)), ["settings"])
                     self.assertNotIn("CollectionSystemsCustom", read_from(appdata, "settings", "es_settings.xml"))
-                roms = os.path.join(cards[0], "Emulation/roms")
+                roms = os.path.join(cards[0], "Emulation", "roms")
                 self.assertEqual(self.warned, [self.skipped(f"ES-DE on this computer ({appdata}) doesn't use this "
                                                             f"card's ROMs (its ROMDirectory isn't {roms})")])
                 self.assertNotIn("custom-Favs.cfg", out)
@@ -842,7 +842,7 @@ class SyncFlowTest(unittest.TestCase):
                     _, out, _, _, _ = self.run_emudeck(appdata, rom_dir=lambda d: "/elsewhere/roms", colls=colls,
                                                        scrape=True, dry_run=dry_run, after=lambda d: cards.append(d))
                     self.assertEqual(os.listdir(appdata), ["settings"])
-                roms = os.path.join(cards[0], "Emulation/roms")
+                roms = os.path.join(cards[0], "Emulation", "roms")
                 self.assertEqual(self.warned[1:], [self.skipped(f"ES-DE on this computer ({appdata}) doesn't use this "
                                                                 f"card's ROMs (its ROMDirectory isn't {roms})")])
                 if dry_run:
