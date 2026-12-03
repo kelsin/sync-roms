@@ -601,7 +601,7 @@ class Apply(helpers.DataDir):
 
         def watching(job):
             real(job)
-            held.append((job[1].rsplit("/", 1)[1], sorted(os.listdir(os.path.dirname(job[1])))))
+            held.append((os.path.basename(job[1]), sorted(os.listdir(os.path.dirname(job[1])))))
         self.enterContext(mock.patch.object(s3, "download", watching))
         self.assertEqual(self.run_apply(), 0)
         self.assertEqual(held, [("a.apk", ["a.apk"]), ("b.apk", ["b.apk"]), ("c.apk", ["c.apk"]), ("d.apk", ["d.apk"])])

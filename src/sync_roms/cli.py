@@ -37,8 +37,8 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "exo": ("import|tags PATH|archive PATH|gaps PATH", "put an eXoDOS pack's games in storage's dos/ with a DOSBox Pure config for each, or an eXoScummVM pack's in scummvm/, an eXoWin3x's in windows3x/, an eXoAppleIIGS's in apple2gs/; archive a pack's other files; list what storage lacks; suggest tags and collection picks from the packs' metadata"),
     "flash": ("", "write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image from storage's os/ to an SD card"),
     "format": ("", "erase an SD card as exFAT or FAT32 with a picked label"),
-    "unmount": ("", "clean the macOS junk off an SD card and unmount it"),
-    "mount": ("", "mount again an SD card that was unmounted but not pulled out"),
+    "unmount": ("", "tidy an SD card, then unmount it (macOS) or eject it (Windows)"),
+    "mount": ("", "mount again an SD card that was unmounted but not pulled out (macOS)"),
     "cards": ("[list|new|set|rename|layout|install|clean|delete|copy|export|import]", "list and manage the cards you've synced"),
     "saves": ("stash|apply [CARD] [--retroarch DIR], manage, serials", "copy saves and states of RetroArch and standalone emulators to and from storage"),
     "devices": ("[ID]", "list the supported devices, or one device's systems"),
@@ -105,8 +105,9 @@ TOPICS = {
               seeded from the storage ROMs on it, only ROMs, BIOS and scrapes are copied, no file on
               it is overwritten, and only the seeded ROMs you deselect are deleted, with their media
   --no-clean  skip the end-of-run card tidy (.metadata_never_index, .fseventsd, ._ files)
-  --no-eject  leave the card mounted (by default a Mac unmounts all of its volumes after a run with
-              no failures; "eject": false in settings.json turns that off for every run)
+  --no-eject  leave the card mounted (by default a Mac unmounts, and Windows ejects, all of the
+              card's volumes after a run with no failures; "eject": false in settings.json turns
+              that off for every run)
 
   A run that wrote to the card (not --dry-run) creates .metadata_never_index in CARD, empties its
   .fseventsd, and on a Mac deletes its ._ files (and offers sudo mdutil to turn Spotlight off, which
@@ -402,18 +403,20 @@ TOPICS = {
   (sudo may ask for your password). The card is left mounted.
 """,
     "unmount": """
-  sync-roms unmount [--dry-run]                clean the macOS junk off an SD card and unmount it
-                                               (macOS only)
+  sync-roms unmount [--dry-run]                tidy an SD card, then unmount it (macOS) or
+                                               eject it (Windows; not on Linux)
 
   Lists the mounted external SD cards (disk id, size, name and volume names; never the disk holding
   storage), then runs the end-of-sync tidy on each volume of the one you pick:
-  .metadata_never_index, .fseventsd/no_log and the ._ files macOS leaves, plus the sudo mdutil offer
-  when Spotlight is on. Ctrl-C skips the rest of that volume's tidy. Last, `diskutil unmountDisk`
-  unmounts the card.
+  .metadata_never_index, .fseventsd/no_log and, on macOS only, the ._ files macOS leaves, plus the
+  sudo mdutil offer when Spotlight is on. Ctrl-C skips the rest of that volume's tidy. Last, on
+  macOS `diskutil unmountDisk` unmounts the card; on Windows the Shell's Eject verb ejects the
+  removable USB/SD drives (no admin rights).
 """,
     "mount": """
   sync-roms mount [--dry-run]                 mount again an SD card that was unmounted but not
-                                              pulled out (macOS only)
+                                              pulled out (macOS only; on
+                                              Windows, re-insert the card)
 
   Lists the external SD cards with no volume mounted (never the disk holding storage), then runs
   `diskutil mountDisk` on the one you pick, so you don't have to pull it out and put it back after
@@ -707,11 +710,12 @@ TOPICS = {
   settings.json is kept as settings.json.bak). It lists the settings and collections it adds,
   changes or removes, by name only; --dry-run stops there.
 
-  config import takes CARD (a card name from cards.json, found at /Volumes/<name>, or the card's
-  folder; default the current folder) and picks what to import from the card's saved layout (spruce
-  or Knulli). For a spruce card it copies the current values of the spruceOS settings that are
-  your preferences (emulator, in-game menu, button, boot and network options; not hardware, LED,
-  battery, audio or proxy ones) from Saves/spruce/spruce-config.json into settings.json's
+  config import takes CARD (a card name from cards.json, found at /Volumes/<name> or, on
+  Windows, by its drive label; or the card's folder; default the current folder) and picks what
+  to import from the card's saved layout (spruce or Knulli). For a spruce card it copies the
+  current values of the spruceOS settings that are your preferences (emulator, in-game menu,
+  button, boot and network options; not hardware, LED, battery, audio or proxy ones) from
+  Saves/spruce/spruce-config.json into settings.json's
   spruce_settings, merged with what is there. It lists the settings identical to the saved ones and
   those that differ or are new, then asks Yes (all of them), No or Pick (one by one); no answer is
   assumed, and with no terminal input nothing is saved. Every sync of a spruce card then sets those
@@ -915,7 +919,7 @@ def help_text(topic=None):
   3 setup problem (credentials, bucket, tools, bad data file)   130 interrupted
 
 {ui.bold('EXAMPLES')}
-  sync-roms /Volumes/SD                          sync the card
+  sync-roms /Volumes/SD                          sync the card (Windows: sync-roms D:\\)
   sync-roms sync /Volumes/SD --device anbernic-rg-35xxsp --layout knulli --yes --dry-run
   sync-roms games add gba 'Metroid*' --card SD   add games to a card
   sync-roms upload ~/roms/gba                    upload ROMs to storage
@@ -947,8 +951,8 @@ def prepare_dirs(base, layout, dry_run, ask=True, extra=()):
 
     Returns (roms, bios), or None if declined.
     """
-    roms = os.path.join(base, layout["roms_dir"])
-    bios = os.path.join(base, layout["bios_dir"])
+    roms = os.path.join(base, *layout["roms_dir"].split("/"))
+    bios = os.path.join(base, *layout["bios_dir"].split("/"))
     folders = [("💿", "ROMs", roms), ("🧠", "BIOS", bios)]
     ra = layout.get("retroarch") or {}
     if ra.get("create"):  # the folders above {core}, for RetroArch's Save Files / Save States directories
@@ -970,7 +974,19 @@ def prepare_dirs(base, layout, dry_run, ask=True, extra=()):
     return roms, bios
 
 
+def tolerate_encoding():
+    """Windows: a redirected stdout/stderr is the ANSI code page (cp1252), which can't print the emoji sync-roms uses;
+    keep the encoding but print '?' for a character it lacks instead of crashing."""
+    if sys.platform != "win32":
+        return
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure:
+            reconfigure(errors="replace")
+
+
 def main():
+    tolerate_encoding()
     os.environ["COPYFILE_DISABLE"] = "1"  # macOS: no ._ AppleDouble files on non-HFS volumes, also for child tools
     if not sys.stdout.isatty():  # logs and pipes get plain text
         sys.stdout = ui.PlainOut(sys.stdout)
@@ -1245,7 +1261,7 @@ def sync_card(args):
     tree = inventory.current()
     age = f"  ·  cache updated {inventory._ago(max(0, inventory._clock() - tree.updated))}" if tree and tree.updated else ""
     print(ui.bold("🎮 sync-roms") + ui.dim(f"  {s3.access()}{age}"))
-    card = os.path.basename(base) or base
+    card = store.card_name(base)
     print("📄 Reading the card's games list...")
     manifest = store.load_manifest([card])
     systems, layouts = manifest["systems"], manifest["layouts"]
@@ -1785,7 +1801,8 @@ def sync_card(args):
     rom_todo, bios_todo = [j for j in rom_todo if j not in moved_jobs], [j for j in bios_todo if j not in moved_jobs]
     es_dir = frontend.esde_dir(layout_name, base)
     # EmuDeck's ES-DE is on this computer: the card's gamelists and collections go there only when it uses the card's ROMs
-    esde_problem = frontend.emudeck_problem(base, os.path.join(base, layout["roms_dir"])) if layout_name == "emudeck" else None
+    esde_problem = (frontend.emudeck_problem(base, os.path.join(base, *layout["roms_dir"].split("/")))
+                    if layout_name == "emudeck" else None)
     stale_es_dir = None if esde_problem else es_dir
     warned = []
 

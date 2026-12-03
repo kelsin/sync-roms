@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import posixpath
 import sys
 import tempfile
 import unittest
@@ -250,7 +251,7 @@ class StaleMediaTest(unittest.TestCase):
                 touch(os.path.join(base, rel))
             roms_dir = os.path.join(base, "ROMS" if layout == "muos" else "Games")
             stale = scrape_plan.stale_media(layout, systems, roms_dir, os.path.join(base, "ES-DE"), base)
-            return sorted(os.path.relpath(p, base) for p in stale)
+            return sorted(os.path.relpath(p, base).replace(os.sep, "/") for p in stale)
 
     def run_onion(self, layout, files):
         with tempfile.TemporaryDirectory() as base:
@@ -258,7 +259,7 @@ class StaleMediaTest(unittest.TestCase):
                 touch(os.path.join(base, rel))
             system = {"bucket": "gba", "folders": {layout: "GBA"}}
             stale = scrape_plan.stale_media(layout, [system], os.path.join(base, "Roms"), os.path.join(base, "ES-DE"), base)
-            return sorted(os.path.relpath(p, base) for p in stale)
+            return sorted(os.path.relpath(p, base).replace(os.sep, "/") for p in stale)
 
     def test_allium_removes_onions_gamelist_once_its_own_exists(self):
         self.assertEqual(self.run_onion("allium", ["Roms/GBA/gamelist.xml", "Roms/GBA/miyoogamelist.xml"]),
@@ -298,7 +299,7 @@ class StaleMediaTest(unittest.TestCase):
             for p in stale:
                 os.remove(p)
             removed = scrape_plan.prune_empty_systems(layout, systems, roms_dir)
-            return sorted(os.path.relpath(p, base) for p in stale), removed, os.path.exists(os.path.join(roms_dir, "GBA"))
+            return sorted(os.path.relpath(p, base).replace(os.sep, "/") for p in stale), removed, os.path.exists(os.path.join(roms_dir, "GBA"))
 
     def test_onion_family_clears_an_empty_system_and_its_folder(self):
         for layout in ("onion", "allium"):
@@ -315,10 +316,10 @@ class StaleMediaTest(unittest.TestCase):
             self.assertEqual(scrape_plan.prune_empty_systems("allium", [system], os.path.join(base, "Roms")), [])
             self.assertTrue(os.path.exists(os.path.join(base, "Roms/GBA/Game.zip")))
 
-    CAT = os.path.join("MUOS", "info", "catalogue")
+    CAT = "MUOS/info/catalogue"
 
     def test_muos_removes_art_for_roms_that_are_gone(self):
-        cat = os.path.join(self.CAT, "Nintendo Game Boy Advance")
+        cat = posixpath.join(self.CAT, "Nintendo Game Boy Advance")
         stale = self.run_stale("muos", [sysdef("gba", "gba", "Nintendo Game Boy Advance")],
                                [f"{cat}/box/Keep.png", f"{cat}/box/Gone.png", f"{cat}/preview/Gone.jpg", f"{cat}/text/Gone.txt",
                                 f"{cat}/text/Keep.txt"],
@@ -326,26 +327,26 @@ class StaleMediaTest(unittest.TestCase):
         self.assertEqual(stale, [f"{cat}/box/Gone.png", f"{cat}/preview/Gone.jpg", f"{cat}/text/Gone.txt"])
 
     def test_muos_matches_names_ignoring_case(self):
-        cat = os.path.join(self.CAT, "Nintendo Game Boy Advance")
+        cat = posixpath.join(self.CAT, "Nintendo Game Boy Advance")
         self.assertEqual(self.run_stale("muos", [sysdef("gba", "gba", "Nintendo Game Boy Advance")],
                                         [f"{cat}/box/keep.png"], ["ROMS/gba/KEEP.gba"]), [])
 
     def test_muos_only_touches_box_preview_and_text(self):
-        cat = os.path.join(self.CAT, "Nintendo Game Boy Advance")
+        cat = posixpath.join(self.CAT, "Nintendo Game Boy Advance")
         files = [f"{cat}/grid/Gone.png", f"{cat}/manual/Gone.txt", f"{cat}/overlay/base/Gone.png",
-                 os.path.join(self.CAT, "Folder", "Gone.png"), os.path.join(self.CAT, "Theme", "Gone.png")]
+                 posixpath.join(self.CAT, "Folder", "Gone.png"), posixpath.join(self.CAT, "Theme", "Gone.png")]
         self.assertEqual(self.run_stale("muos", [sysdef("gba", "gba", "Nintendo Game Boy Advance")], files,
                                         ["ROMS/gba/Keep.gba"]), [])
 
     def test_muos_systems_sharing_a_catalogue_keep_each_others_art(self):
-        cat = os.path.join(self.CAT, "Arcade")
+        cat = posixpath.join(self.CAT, "Arcade")
         systems = [sysdef("mame", "mame", "Arcade"), sysdef("cps1", "cps1", "Arcade")]
         stale = self.run_stale("muos", systems, [f"{cat}/box/sf2.png", f"{cat}/box/pacman.png", f"{cat}/box/gone.png"],
                                ["ROMS/mame/pacman.zip", "ROMS/cps1/sf2.zip"])
         self.assertEqual(stale, [f"{cat}/box/gone.png"])
 
     def test_muos_leaves_a_system_with_no_roms_alone(self):
-        cat = os.path.join(self.CAT, "Nintendo Game Boy Advance")
+        cat = posixpath.join(self.CAT, "Nintendo Game Boy Advance")
         self.assertEqual(self.run_stale("muos", [sysdef("gba", "gba", "Nintendo Game Boy Advance")],
                                         [f"{cat}/box/Other.png"], ["ROMS/gba/.keep"]), [])
 
@@ -546,7 +547,7 @@ class RocknixMediaTest(unittest.TestCase):
                 touch(os.path.join(base, rel))
             system = {"bucket": "gba", "folders": {"rocknix": "gba"}}
             stale = scrape_plan.stale_media("rocknix", [system], os.path.join(base, "roms"), os.path.join(base, "ES-DE"), base)
-            self.assertEqual(sorted(os.path.relpath(p, base) for p in stale),
+            self.assertEqual(sorted(os.path.relpath(p, base).replace(os.sep, "/") for p in stale),
                              ["roms/gba/manuals/Gone.pdf", "roms/gba/videos/Gone-video.mp4"])
 
 
@@ -719,7 +720,7 @@ class SpruceQoiTest(unittest.TestCase):
             for rel in [*files, rom]:
                 touch(os.path.join(base, rel))
             stale = scrape_plan.stale_media("spruce", [self.GBA], os.path.join(base, "Roms"), os.path.join(base, "ES-DE"), base)
-            return sorted(os.path.relpath(p, base) for p in stale)
+            return sorted(os.path.relpath(p, base).replace(os.sep, "/") for p in stale)
 
     def test_stale_spruce_pngs_are_removed(self):
         self.assertEqual(self.stale(["Roms/GBA/Imgs/a.png", "Roms/GBA/Imgs/a.jpg", "Roms/GBA/Imgs/a.qoi"]),

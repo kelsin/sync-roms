@@ -13,6 +13,8 @@ import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
 from sync_roms import inventory, onion_surprise, store  # noqa: E402
 
+NO_EXEC_BITS = sys.platform == "win32"  # Windows files have no execute bits to check
+
 NAME = "Surprise-v0.1.0.zip"
 GOOD = {"App/Surprise/config.json": b"{}", "App/Surprise/surprise": b"bin", "App/Surprise/launch.sh": b"#!/bin/sh",
         "App/Surprise/res/font.ttf": b"font"}
@@ -66,7 +68,7 @@ class Install(helpers.CardDir):
         self.assertEqual(self.failures, 0)
         self.assertTrue(os.path.isfile(self.cp("App", "Surprise", "res", "font.ttf")))
         for f in ("surprise", "launch.sh"):
-            self.assertTrue(os.stat(self.cp("App", "Surprise", f)).st_mode & 0o111)
+            self.assertTrue(NO_EXEC_BITS or os.stat(self.cp("App", "Surprise", f)).st_mode & 0o111)
         self.assertEqual(self.recorded(), NAME)
         self.assertFalse(os.path.exists(self.cp("App", ".Surprise.new")))
 

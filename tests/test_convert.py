@@ -657,11 +657,12 @@ class ConvertCommandTest(unittest.TestCase):
             self.err.truncate(0)
             self.err.seek(0)
             args = self.argparse.Namespace(card="NOSUCHCARD7", layout="nextui", dry_run=False, yes=True)
-            with self.redirect_err(self.err), self.assertRaises(SystemExit) as caught:
+            with self.redirect_err(self.err), self.assertRaises(SystemExit) as caught, \
+                    mock.patch("sync_roms.store.sys.platform", "darwin"):  # the /Volumes lookup is macOS's
                 command(args)
             self.assertEqual(caught.exception.code, 2)
-            self.assertIn("No folder /Volumes/NOSUCHCARD7: give the card's mounted folder, e.g. `/Volumes/NOSUCHCARD7`",
-                          self.err.getvalue())
+            folder = os.path.join("/Volumes", "NOSUCHCARD7")
+            self.assertIn(f"No folder {folder}: give the card's mounted folder, e.g. `{folder}`", self.err.getvalue())
 
     def test_conflicts_reported_and_layout_still_saved(self):
         touch(os.path.join(self.base, "Roms", "Game Boy Advance (GBA)", "Game.zip"), b"other")

@@ -91,7 +91,7 @@ def art_png(art_id, folder="art"):
     none."""
     if art_id != SURPRISE_ART and art_id not in art_choices():
         return None
-    return os.path.join(THEME_DATA, folder, f"{art_id}.png")
+    return os.path.join(THEME_DATA, *folder.split("/"), f"{art_id}.png")
 
 
 def logo_svg(text):

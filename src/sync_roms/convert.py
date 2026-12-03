@@ -120,7 +120,7 @@ def plan_roms(base, systems, old_name, old, new_name, new):
     systems share split by which storage folder holds each ROM). A system with no folder in the new layout, and a
     playlist that sync must rewrite, stay where they are."""
     moves, skipped = [], []
-    new_root = new["roms_dir"]
+    new_root = new["roms_dir"].split("/")
     playlists_differ = bool(old.get("disc_dir")) != bool(new.get("disc_dir"))
     for group, old_folder, src_dir in _old_rom_dirs(base, systems, old_name, old):
         files, _ = _scan(src_dir, old.get("disc_dir"), old_name in scrape_plan.ONION_LAYOUTS, downloads.layout_files(old_name, group[0]),
@@ -138,7 +138,7 @@ def plan_roms(base, systems, old_name, old, new_name, new):
                 if playlists_differ and rel.lower().endswith(".m3u"):
                     skipped.append((f"{old_folder}/{rel}", PLAYLIST_NOTE))
                     continue
-                dst = os.path.join(base, new_root, new_folder, *downloads.rom_rel(key, disc_dir, discs, folders).split("/"))
+                dst = os.path.join(base, *new_root, *new_folder.split("/"), *downloads.rom_rel(key, disc_dir, discs, folders).split("/"))
                 src = os.path.join(src_dir, *rel.split("/"))
                 if src != dst:
                     moves.append((src, dst))
@@ -166,7 +166,7 @@ def plan_bios(base, systems, old_name, old, new_name, new):
             if not have:
                 continue
             seen.add(name)
-            dst = os.path.join(base, new_dirs[0], *parts)
+            dst = os.path.join(base, *new_dirs[0].replace(os.sep, "/").split("/"), *parts)
             if have[0] != dst:
                 moves.append((have[0], dst))
             skipped += [(name, "extra tag folder; sync will add it") for _ in new_dirs[1:]]
@@ -325,7 +325,7 @@ def _leftovers(base, systems, old_name, old):
         if path:
             _, ignored = _scan(path, old.get("disc_dir"), old_name in scrape_plan.ONION_LAYOUTS, downloads.layout_files(old_name, system),
                                saves.beside_roms(old))
-            found += [os.path.relpath(os.path.join(path, *i.split("/")), base) for i in ignored]
+            found += [os.path.relpath(os.path.join(path, *i.split("/")), base).replace(os.sep, "/") for i in ignored]
     return list(dict.fromkeys(found))
 
 
@@ -378,7 +378,7 @@ def _print_media(title, media, base):
     """Print title and the media paths, a line per folder; returns how many folders they are in."""
     by_folder = {}
     for path in media:
-        by_folder.setdefault(os.path.relpath(os.path.dirname(path), base), []).append(os.path.basename(path))
+        by_folder.setdefault(os.path.relpath(os.path.dirname(path), base).replace(os.sep, "/"), []).append(os.path.basename(path))
     print(ui.bold(title))
     for folder, names in by_folder.items():
         print(f"  {folder}: {', '.join(names)}")
@@ -414,11 +414,11 @@ def convert_command(args):
     planned = rom_moves + bios_moves + save_moves
     media = plan_media(base, systems, old_name, old, new_name, new)
     print(ui.bold(f"{name}: {old_name} → {new_name}"))
-    _summary("ROMs", rom_moves, rom_skipped, os.path.join(base, old["roms_dir"]))
+    _summary("ROMs", rom_moves, rom_skipped, os.path.join(base, *old["roms_dir"].split("/")))
     _summary("BIOS", bios_moves, bios_skipped)
     _summary("Saves and states", save_moves, save_skipped)
     folders = _print_media(f"Old {old_name} media (deleted)", media, base) if media else 0
-    left = [x for x in _leftovers(base, systems, old_name, old) if os.path.join(base, x) not in media]
+    left = [x for x in _leftovers(base, systems, old_name, old) if os.path.join(base, *x.split("/")) not in media]
     if left:
         print(ui.dim("Left in place (frontend files and folders): " + ", ".join(left)))
     if not planned and not media:

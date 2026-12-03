@@ -6,6 +6,9 @@ from . import flash, picker, runtime, ui
 
 
 def run(args):
+    if sys.platform == "win32":
+        print("Windows mounts the card when you re-insert it: pull it out and put it back")
+        return 0
     if sys.platform != "darwin":
         ui.failure(ui.red("❌ mount needs macOS"))
         return 1

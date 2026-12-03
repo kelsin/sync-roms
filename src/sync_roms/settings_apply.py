@@ -5,16 +5,12 @@ import os
 from . import adb, android, android_settings, applied, dosbox_conf, guest, knulli_conf, picker, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_syncthing, spruce_wifi, steamos_settings, store, ui
 
 
-VOLUMES = "/Volumes"
-
-
 def _mounted(card):
-    """The mounted folder and card name for CARD (a folder, or a saved card's name found at /Volumes), else the current folder."""
-    if card and not os.path.isdir(os.path.expanduser(card)) and os.sep not in card:
-        base = os.path.join(VOLUMES, card)
-    else:
-        base = os.path.abspath(os.path.expanduser(card or os.getcwd()))
-    return base, os.path.basename(base)
+    """The mounted folder and card name for CARD (a folder, or a saved card's name found by its name), else the current folder."""
+    if store.is_card_name(card):
+        return store.card_folder(card), card  # a drive root has no basename
+    base = os.path.abspath(os.path.expanduser(card or os.getcwd()))
+    return base, store.card_name(base)
 
 
 def _spruce(base, name, card, dry_run):
@@ -61,7 +57,7 @@ def run(card_arg, dry_run):
             catalog = store.load_catalog()
             return 1 if steamos_settings.apply(base, catalog["layouts"]["emudeck"], catalog["systems"], dry_run) else 0
         if not os.path.isdir(base):
-            ui.fail(f"No folder {base}: give the card's mounted folder, e.g. `sync-roms config apply /Volumes/{name}`", 2)
+            ui.fail(store.no_folder_message(base, name, "`sync-roms config apply ") + "`", 2)
         return 1 if (_spruce(base, name, name, dry_run) if layout == "spruce" else _knulli(base, name, dry_run)) else 0
     if not ui.has_terminal():
         ui.fail("`config apply` needs a terminal to pick the device from", 2)

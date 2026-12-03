@@ -116,8 +116,8 @@ class Jobs(unittest.TestCase):
     def test_matches_on_last_eight_digits(self):
         install, sd, complete = azahar.jobs(["3ds/Game.3ds"], "/card")
         self.assertTrue(complete)
-        self.assertEqual(install, [("os/3ds/install/update.cia", "/card/3DS/Install/update.cia", len(self.data["os/3ds/install/update.cia"]))])
-        self.assertEqual(sd, [("os/3ds/sd/0004000000197100/data/save.bin", "/card/3DS/sdmc/data/save.bin", 5)])
+        self.assertEqual(install, [("os/3ds/install/update.cia", os.path.join("/card", "3DS", "Install", "update.cia"), len(self.data["os/3ds/install/update.cia"]))])
+        self.assertEqual(sd, [("os/3ds/sd/0004000000197100/data/save.bin", os.path.join("/card", "3DS", "sdmc", "data", "save.bin"), 5)])
 
     def test_no_games_reads_nothing(self):
         self.assertEqual(azahar.jobs(["gba/x.gba"], "/card"), ([], [], True))

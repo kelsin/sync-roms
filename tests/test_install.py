@@ -86,6 +86,7 @@ class Unpack(helpers.CardDir):
         self.assertIsNone(install.unpacked_size(archive))
 
 
+@unittest.skipIf(sys.platform == "win32", "the fake 7z is a shell script, which Windows can't run")
 class ExitCodes(helpers.CardDir):
     def fake_7z(self, code):
         tool = os.path.join(self.tmp.name, f"7z-{code}")

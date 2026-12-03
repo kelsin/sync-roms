@@ -270,11 +270,11 @@ class FolderMtimeTest(helpers.StorageFolder):
     def test_an_mtime_is_stored_only_when_older_than_five_minutes(self):
         now = 1_700_000_000
         os.utime(os.path.join(self.root.name, "gba"), ns=((now - 300) * 10**9,) * 2)
-        os.utime(os.path.join(self.root.name, "BIOS"), ns=((now - 300) * 10**9 - 1,) * 2)
+        os.utime(os.path.join(self.root.name, "BIOS"), ns=((now - 300) * 10**9 - 100,) * 2)  # NTFS keeps 100 ns steps
         with mock.patch.object(inventory, "_clock", return_value=float(now)):
             self.update()
         self.assertIsNone(inventory.current().dirs["gba"])
-        self.assertEqual(inventory.current().dirs["BIOS"], (now - 300) * 10**9 - 1)
+        self.assertEqual(inventory.current().dirs["BIOS"], (now - 300) * 10**9 - 100)
 
     def test_a_file_added_while_a_folder_is_listed_is_found_next_time(self):
         later = inventory._clock() + 3600  # every mtime is old enough to store, even the one after the add

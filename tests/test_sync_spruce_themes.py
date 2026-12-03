@@ -329,13 +329,13 @@ class OptionsThemeTodo(helpers.StorageDir):
             self.on_card(rel, data)
 
     def on_card(self, rel, data):
-        path = os.path.join(self.card, "Themes", "T", rel)
+        path = os.path.join(self.card, "Themes", "T", *rel.split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as f:
             f.write(data)
 
     def jobs(self):
-        return [(f"{PREFIX}T/{rel}", os.path.join(self.card, "Themes", "T", rel), len(data))
+        return [(f"{PREFIX}T/{rel}", os.path.join(self.card, "Themes", "T", *rel.split("/")), len(data))
                 for rel, data in self.rels.items()]
 
     def todo_rels(self):

@@ -72,7 +72,7 @@ class CardFsTest(unittest.TestCase):
         self.assertFalse(cardfs.exists(self.path("missing", "X.zip")))
         self.assertFalse(cardfs.exists(self.path("missing", "Y.zip")))
         self.assertEqual(set(self.scans.values()), {1})
-        self.assertEqual(set(self.scans), {"gba", "snes", "snes/sub", "media", "media/covers", "missing"})
+        self.assertEqual(set(self.scans), {os.path.join(*p.split("/")) for p in ("gba", "snes", "snes/sub", "media", "media/covers", "missing")})
         self.assertEqual(self.stats, [])
 
     def test_a_folder_changed_after_clear_is_listed_again(self):

@@ -38,7 +38,7 @@ class EntryTests(unittest.TestCase):
 
     def test_entry_path_name_has_stem_and_eight_hex_digits(self):
         path = muos_collections.entry_path("/card", "Fav", "GBA", "Game.gba", "/mnt/mmc")
-        self.assertRegex(path, r"^/card/MUOS/info/collection/Fav/Game-[0-9A-F]{8}\.cfg$")
+        self.assertRegex(path.replace(os.sep, "/"), r"^/card/MUOS/info/collection/Fav/Game-[0-9A-F]{8}\.cfg$")
 
     def test_hash_is_over_utf8_bytes(self):
         path = muos_collections.entry_path("", "Fav", "GBA", "Pok\u00e9mon.gba", "/mnt/mmc")
@@ -103,7 +103,7 @@ class PlanTests(unittest.TestCase):
         got = muos_collections.wanted(colls, systems, lambda s, rel: True, "/mnt/mmc")
         (path, text), = got["Fav"].items()
         self.assertEqual(text, "/mnt/mmc/ROMS/GBA/Game.gba\nGBA\nGame")
-        self.assertTrue(path.startswith("MUOS/info/collection/Fav/Game-"))
+        self.assertTrue(path.replace(os.sep, "/").startswith("MUOS/info/collection/Fav/Game-"))
 
     def test_wanted_merges_names_that_sanitise_alike_and_drops_an_empty_one(self):
         systems = [{"bucket": "gba", "folders": {"muos": "GBA"}}, {"bucket": "ngp", "folders": {"muos": None}}]

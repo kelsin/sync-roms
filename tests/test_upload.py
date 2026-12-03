@@ -1051,6 +1051,11 @@ class S3ClientPoolTest(unittest.TestCase):
             self.assertEqual((runtime.PROFILE, runtime.WRITE_PROFILE), ("env", "w"))
 
 
+def load_tests(loader, tests, pattern):
+    """Uploading to storage is tooling that Windows users don't need, and the suite is slow there."""
+    return unittest.TestSuite() if sys.platform == "win32" else tests
+
+
 if __name__ == "__main__":
     unittest.main()
 

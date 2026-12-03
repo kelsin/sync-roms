@@ -67,7 +67,7 @@ class FewerCardIO(unittest.TestCase):
 
     def test_collection_file_of_another_size_is_not_read(self):
         path = os.path.join(self.dir, "custom-x.cfg")
-        with open(path, "w") as f:
+        with open(path, "w", newline="") as f:
             f.write("old\n")
         with mock.patch.object(frontend, "_read", side_effect=AssertionError("read")):
             self.assertFalse(frontend.same(path, "new line\n"))
@@ -199,7 +199,7 @@ class Plan(unittest.TestCase):
 
     def put(self, path, text):
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
+        with open(path, "w", newline="") as f:
             f.write(text)
 
     def read(self, path):
@@ -379,6 +379,7 @@ class NextUI(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.base, "Collections")))
 
 
+@unittest.skipIf(sys.platform == "win32", "runs a bash install script (POSIX only)")
 class Rocknix(unittest.TestCase):
     """ROCKNIX's EmulationStation reads custom collections from internal storage only: sync stages them in the card's
     ROM folder, and an install script in Ports copies them there."""

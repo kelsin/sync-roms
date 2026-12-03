@@ -728,7 +728,7 @@ def config_value(name, text):
     if name == "root":  # saved absolute, as the first-run prompt does, so it doesn't move with the cwd
         text = os.path.expanduser(text)
         if not os.path.isabs(text):
-            ui.fail(f"{text} is not an absolute path: give the whole folder path, e.g. /Volumes/roms", 2)
+            ui.fail(f"{text} is not an absolute path: give the whole folder path, e.g. /Volumes/roms or D:\\roms", 2)
     return text
 
 
@@ -736,13 +736,13 @@ IMPORTERS = {"spruce": spruce_settings.import_settings, "knulli": knulli_conf.im
 
 
 def import_settings(card):
-    """`config import [CARD]`: CARD is a card name saved in cards.json (its folder /Volumes/<name>) or a folder, whose basename is
+    """`config import [CARD]`: CARD is a card name saved in cards.json (its folder: /Volumes/<name> on a Mac, its drive on Windows) or a folder, whose basename is
     the card name, else the current folder. The importer comes from the card's saved layout."""
-    if card and not os.path.isdir(os.path.expanduser(card)) and os.sep not in card:
-        base, name = os.path.join("/Volumes", card), card
+    if store.is_card_name(card):
+        base, name = store.card_folder(card), card
     else:
         base = os.path.abspath(os.path.expanduser(card or os.getcwd()))
-        name = os.path.basename(base)
+        name = store.card_name(base)
     saved = store.saved_card(name)
     if not saved:
         ui.fail(f"No card named {name!r}. Set it up with `sync-roms cards new {name} --device ID|full --layout NAME`", 2)
@@ -752,7 +752,7 @@ def import_settings(card):
     if layout not in IMPORTERS:
         ui.fail(f"importing settings from {layout} cards isn't supported yet (supported: {', '.join(IMPORTERS)})", 2)
     if not os.path.isdir(base):
-        ui.fail(f"No folder {base}: give the card's mounted folder, e.g. `sync-roms config import /Volumes/{name}`", 2)
+        ui.fail(store.no_folder_message(base, name, "`sync-roms config import ") + "`", 2)
     return IMPORTERS[layout](base)
 
 

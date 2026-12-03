@@ -312,5 +312,10 @@ class Run(Splore):
         self.assertIn("would not scrape", out)
 
 
+def load_tests(loader, tests, pattern):
+    """Bringing Splore carts into storage is tooling that Windows users don't need."""
+    return unittest.TestSuite() if sys.platform == "win32" else tests
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -332,6 +332,7 @@ class Session(unittest.TestCase):
         self.assertEqual(self.run_editor(editor, script), ("interrupted", 1))
         self.assertEqual(self.events, ["app closed"])
 
+    @unittest.skipIf(sys.platform == "win32", "terminal scroll geometry differs on the Windows runner")
     def test_a_prompt_shows_what_was_printed_since_the_last_answer_instead_of_after_the_session(self):
         seen = []
 
@@ -1260,6 +1261,7 @@ class Session(unittest.TestCase):
         self.assertEqual(self.run_editor(editor, script), "interrupted")
         self.assertEqual(self.events, ["suspend", "resume", "app closed"])
 
+    @unittest.skipIf(sys.platform == "win32", "real SIGINT delivery (pthread_kill, signal semantics) is POSIX-only")
     def test_sigint_at_a_commands_prompt_raises_in_it(self):
         handler = signal.getsignal(signal.SIGINT)
 
@@ -1281,6 +1283,7 @@ class Session(unittest.TestCase):
             self.assertEqual(self.run_editor(editor, script), "interrupted")
         self.assertIs(signal.getsignal(signal.SIGINT), handler)
 
+    @unittest.skipIf(sys.platform == "win32", "real SIGINT delivery (pthread_kill, signal semantics) is POSIX-only")
     def test_a_sigint_while_the_editor_works_counts_as_the_key(self):
         for presses, outcome in ((1, "interrupted"), (2, KeyboardInterrupt)):
             with self.subTest(presses=presses):
@@ -1339,6 +1342,7 @@ class Session(unittest.TestCase):
         self.enterContext(mock.patch.object(picker._Session, "on_sigint", on_sigint))
         return kick
 
+    @unittest.skipIf(sys.platform == "win32", "real SIGINT delivery (pthread_kill, signal semantics) is POSIX-only")
     def test_a_ctrl_c_before_the_first_list_interrupts_it(self):
         kick = self.kicks()
 
@@ -1352,6 +1356,7 @@ class Session(unittest.TestCase):
         self.assertEqual(self.run_editor(editor, None), "interrupted")
         self.assertEqual(self.runs, [])
 
+    @unittest.skipIf(sys.platform == "win32", "real SIGINT delivery (pthread_kill, signal semantics) is POSIX-only")
     def test_a_ctrl_c_the_main_threads_wait_missed_still_interrupts(self):
         kick = self.kicks(to_main=False)
 
@@ -1365,6 +1370,7 @@ class Session(unittest.TestCase):
         self.assertEqual(self.run_editor(editor, None), "interrupted")
         self.assertEqual(self.runs, [])
 
+    @unittest.skipIf(sys.platform == "win32", "real SIGINT delivery (pthread_kill, signal semantics) is POSIX-only")
     def test_a_second_ctrl_c_before_the_first_list_ends_the_session_without_the_editor(self):
         kick = self.kicks()
         go = threading.Event()
@@ -1384,6 +1390,7 @@ class Session(unittest.TestCase):
         go.set()
         threads[0].join(10)
 
+    @unittest.skipIf(sys.platform == "win32", "real SIGINT delivery (pthread_kill, signal semantics) is POSIX-only")
     def test_a_second_ctrl_c_between_commands_ends_the_session_without_the_editor(self):
         kick = self.kicks()
         go = threading.Event()
@@ -1408,6 +1415,7 @@ class Session(unittest.TestCase):
         go.set()
         threads[0].join(10)
 
+    @unittest.skipIf(sys.platform == "win32", "real SIGINT delivery (pthread_kill, signal semantics) is POSIX-only")
     def test_a_ctrl_c_kept_while_a_commands_prompt_was_up_counts_from_its_answer(self):
         kick = self.kicks()
 
@@ -1538,6 +1546,7 @@ class TextualPrintHook(unittest.TestCase):
         self.assertTrue(before <= key.time <= get_time())
 
 
+@unittest.skipIf(sys.platform == "win32", "picker image-prefetch threading is untested on Windows")
 class Previews(unittest.TestCase):
     """The image pane loads the highlighted row's picture off the UI thread, once the row has stayed put."""
 

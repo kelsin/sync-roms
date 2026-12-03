@@ -97,10 +97,11 @@ def write_text(path, text, *, backup=False, mode=None):
     _write_atomic(path, text, text=True, encoding="utf-8", newline=None, mode=mode, fsync=True)
 
 
-def replace_file(path, data, *, encoding="utf-8", newline=None):
+def replace_file(path, data, *, encoding="utf-8", newline="\n"):
     """Write data (str, or bytes) to path in one atomic step (temp file in the same folder, then a rename), so a
     stopped run never leaves a half-written file. Not synced to disk: for files on a card that is ejected afterwards.
-    encoding and newline are those of open() and apply to str only. Raises OSError on failure."""
+    encoding and newline are those of open() and apply to str only: by default a str's line ends are written as they
+    are, never turned into CRLF on Windows (the card's devices read LF). Raises OSError on failure."""
     _write_atomic(path, data, text=isinstance(data, str), encoding=encoding, newline=newline, mode=None, fsync=False)
 
 
@@ -421,6 +422,46 @@ def data_dir():
         return os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "sync-roms")
     xdg = os.environ.get("XDG_DATA_HOME")
     return os.path.join(xdg, "sync-roms") if xdg else os.path.expanduser("~/.sync-roms")
+
+
+def card_folder(name):
+    """The mounted folder of the card called NAME: /Volumes/NAME on macOS, its drive root on Windows (NAME unchanged when
+    none is found), the first existing of /media/$USER, /run/media/$USER and /mnt elsewhere."""
+    if sys.platform == "darwin":
+        return os.path.join("/Volumes", name)
+    if sys.platform == "win32":
+        from . import winvol
+        roots = winvol.folder_for_label(name)
+        if len(roots) > 1:
+            ui.fail(f"More than one volume is called {name!r}: {', '.join(roots)}. Give the card's folder instead", 2)
+        return roots[0] if roots else name
+    import getpass
+    user = getpass.getuser()
+    candidates = [os.path.join("/media", user, name), os.path.join("/run/media", user, name), os.path.join("/mnt", name)]
+    return next((c for c in candidates if os.path.isdir(c)), candidates[0])
+
+
+def no_folder_message(base, name, prefix=""):
+    """The "No folder" error for the card NAME whose folder BASE doesn't exist; on Windows asks for the drive rather than echoing the name."""
+    if sys.platform == "win32":
+        return f"No folder {base}: no drive labelled '{name}' is mounted: give the card's drive, e.g. {prefix}E:\\"
+    return f"No folder {base}: give the card's mounted folder, e.g. {prefix}{card_folder(name)}"
+
+
+def card_name(base):
+    """The card name of the folder BASE: its basename; for a Windows drive root (no basename) the drive's volume label, else BASE."""
+    name = os.path.basename(base)
+    if name or sys.platform != "win32":
+        return name or base
+    from . import winvol
+    drive = winvol.drive_of(base)
+    return (winvol.label(drive) if drive else None) or base
+
+
+def is_card_name(card):
+    """True when CARD is a bare card name: not an existing folder and with no path separator."""
+    seps = [s for s in (os.sep, os.altsep) if s]
+    return bool(card) and not os.path.isdir(os.path.expanduser(card)) and not any(s in card for s in seps)
 
 
 def cache_dir():

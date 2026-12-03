@@ -11,6 +11,8 @@ import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
 from sync_roms import raofflineproxy, store  # noqa: E402
 
+NO_EXEC_BITS = sys.platform == "win32"  # Windows files have no execute bits to check
+
 V = "v3.1.0-alpha1"
 
 
@@ -65,7 +67,7 @@ class Install(helpers.CardDir):
                 self.run_install(layout)
                 self.assertEqual(self.failures, 0)
                 self.assertTrue(os.path.isfile(self.cp(*dest.split("/"), "app", "main.py")))
-                self.assertTrue(os.stat(self.cp(*dest.split("/"), "launch.sh")).st_mode & stat.S_IXUSR)
+                self.assertTrue(NO_EXEC_BITS or os.stat(self.cp(*dest.split("/"), "launch.sh")).st_mode & stat.S_IXUSR)
                 self.assertFalse(os.stat(self.cp(*dest.split("/"), "app", "main.py")).st_mode & stat.S_IXUSR)
                 self.assertEqual(self.recorded(), os.path.basename(key))
 
@@ -75,7 +77,7 @@ class Install(helpers.CardDir):
         self.assertEqual(self.failures, 0)
         with open(self.cp(SCRIPT), "rb") as f:
             self.assertEqual(f.read(), b"#!/bin/sh\necho hi")
-        self.assertTrue(os.stat(self.cp(SCRIPT)).st_mode & stat.S_IXUSR)
+        self.assertTrue(NO_EXEC_BITS or os.stat(self.cp(SCRIPT)).st_mode & stat.S_IXUSR)
         self.assertEqual(self.recorded(), os.path.basename(KNULLI))
 
     def test_knulli_is_once_per_name_without_a_presence_check(self):
@@ -94,7 +96,7 @@ class Install(helpers.CardDir):
         self.assertEqual(self.failures, 0)
         with open(self.cp(PORTS_SCRIPT), "rb") as f:
             self.assertEqual(f.read(), b"#!/bin/sh\necho hi")
-        self.assertTrue(os.stat(self.cp(PORTS_SCRIPT)).st_mode & stat.S_IXUSR)
+        self.assertTrue(NO_EXEC_BITS or os.stat(self.cp(PORTS_SCRIPT)).st_mode & stat.S_IXUSR)
         self.assertEqual(self.recorded(), os.path.basename(ROCKNIX))
         os.remove(self.cp(PORTS_SCRIPT))  # the script deletes itself after running
         self.run_install("rocknix")

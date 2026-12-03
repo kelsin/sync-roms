@@ -235,8 +235,8 @@ class Refresh(unittest.TestCase):
         missing = []
         with mock.patch.object(ui, "report_missing", lambda keys, what: missing.append((keys, what))):
             jobs = drivers.jobs([entry("a"), entry("c"), entry("b")], "/card/Drivers")
-        self.assertEqual(jobs, [("os/drivers/a.zip", "/card/Drivers/a-v1_2.zip", 3),
-                                ("os/drivers/b.zip", "/card/Drivers/b-v3.zip", 3)])
+        self.assertEqual(jobs, [("os/drivers/a.zip", os.path.join("/card/Drivers", "a-v1_2.zip"), 3),
+                                ("os/drivers/b.zip", os.path.join("/card/Drivers", "b-v3.zip"), 3)])
         self.assertEqual(missing, [(["os/drivers/c.zip"], "driver(s)")])
 
 

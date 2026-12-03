@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import sys
 import tempfile
 import time
 import unittest
@@ -279,6 +280,11 @@ class CdnTest(unittest.TestCase):
         url = urls["img/a/Zelda é.png"]
         self.assertTrue(url.endswith("/Zelda%20%C3%A9.png"))
         self.assertEqual(self.html(), json.dumps(url) * 2)
+
+
+def load_tests(loader, tests, pattern):
+    """Publishing the site's pictures to the CDN is tooling that Windows users don't need."""
+    return unittest.TestSuite() if sys.platform == "win32" else tests
 
 
 if __name__ == "__main__":

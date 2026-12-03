@@ -31,7 +31,11 @@ def _source_files(spec):
 def _digest(spec):
     h = hashlib.sha256()
     for path in sorted(_source_files(spec)):
-        h.update(os.path.relpath(path, ROOT).replace(os.sep, "/").encode() + b"\0")
+        try:
+            rel = os.path.relpath(path, ROOT)
+        except ValueError:  # on another Windows drive than the package (a test's copy): its whole path
+            rel = path
+        h.update(rel.replace(os.sep, "/").encode() + b"\0")
         with open(path, "rb") as f:
             h.update(f.read())
         h.update(b"\0")

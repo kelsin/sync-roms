@@ -106,13 +106,19 @@ def failure_hint(error):
     if "404" in text or "NoSuchKey" in text or "Not Found" in text:
         return " (not in storage any more)"
     missing = getattr(error, "filename", None)
-    if "No such file" in text and runtime.ROOT and missing and os.path.abspath(missing).startswith(os.path.join(runtime.ROOT, "")):
+    if ("No such file" in text or isinstance(error, FileNotFoundError)) and runtime.ROOT and missing and _under(missing, runtime.ROOT):
         return STALE_HINT
     if "No space left" in text:
         return " (the card is full)"
     if "timed out" in text.lower() or "Could not connect" in text:
         return " (network problem: re-run to retry)"
     return ""
+
+
+def _under(path, root):
+    """Whether path is inside the folder root, compared as absolute, normalized paths (case-insensitively on Windows)."""
+    full = os.path.normcase(os.path.abspath(path))
+    return full.startswith(os.path.join(os.path.normcase(os.path.abspath(root)), ""))
 
 
 def damaged(path):

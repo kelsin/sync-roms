@@ -25,6 +25,7 @@ esac
 
 
 @unittest.skipUnless(shutil.which("bash"), "bash not installed")
+@unittest.skipIf(sys.platform == "win32", "bash on Windows is the WSL launcher, which can hang")
 class BashCompletion(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()

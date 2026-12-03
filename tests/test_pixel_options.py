@@ -217,5 +217,10 @@ class PixelOptions(unittest.TestCase):
         self.assertEqual(os.listdir(out), ["Pixel"])
 
 
+def load_tests(loader, tests, pattern):
+    """Custom-theme building and art generation are tooling that Windows users don't need; they take minutes there."""
+    return unittest.TestSuite() if sys.platform == "win32" else tests
+
+
 if __name__ == "__main__":
     unittest.main()

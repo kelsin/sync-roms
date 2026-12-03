@@ -49,7 +49,7 @@ class Apply(helpers.Cmd):
 
     def test_apply_spruce_card_by_name(self):
         _, cfg = self.spruce(value="Disabled")
-        with mock.patch.object(settings_apply, "VOLUMES", self.root):
+        with mock.patch.object(store, "card_folder", lambda n: os.path.join(self.root, n)):
             code, _, _ = self.run_cmd("config", "apply", "s")
         self.assertEqual(code, 0)
         self.assertEqual(self.mode(cfg), "Casual")
@@ -207,7 +207,7 @@ class Apply(helpers.Cmd):
 
     def test_emudeck_bare_name_hints_folder(self):
         self.card("deck", "emudeck", "steam-deck")
-        with mock.patch.object(settings_apply, "VOLUMES", os.path.join(self.tmp.name, "none")), \
+        with mock.patch.object(store, "card_folder", lambda n: os.path.join(self.tmp.name, "none", n)), \
                 mock.patch.object(steamos_settings, "apply") as apply:
             code, _, err = self.run_cmd("config", "apply", "deck")
         self.assertEqual(code, 2)

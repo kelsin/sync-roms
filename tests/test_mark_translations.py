@@ -54,5 +54,10 @@ class Main(ScriptDir):
         self.assertEqual(self.read().decode(), scrape_plan.dump_json(expected))
 
 
+def load_tests(loader, tests, pattern):
+    """Marking translations in storage's scrapes is tooling that Windows users don't need."""
+    return unittest.TestSuite() if sys.platform == "win32" else tests
+
+
 if __name__ == "__main__":
     unittest.main()

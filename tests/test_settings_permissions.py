@@ -27,6 +27,7 @@ class SettingsPermissionsTest(RealDataDirGuard):
     def mode(self):
         return stat.S_IMODE(os.stat(self.path).st_mode)
 
+    @unittest.skipIf(sys.platform == "win32", "needs POSIX modes: settings.json is never chmod-ed on Windows")
     def test_load_fixes_loose_mode(self):
         with open(self.path, "w") as f:
             f.write('{"bucket": "b"}')
@@ -34,10 +35,12 @@ class SettingsPermissionsTest(RealDataDirGuard):
         self.assertEqual(usersettings.load_settings(), {"bucket": "b"})
         self.assertEqual(self.mode(), 0o600)
 
+    @unittest.skipIf(sys.platform == "win32", "needs POSIX modes: settings.json is never chmod-ed on Windows")
     def test_save_creates_600(self):
         usersettings.save_setting("bucket", "b")
         self.assertEqual(self.mode(), 0o600)
 
+    @unittest.skipIf(sys.platform == "win32", "needs POSIX modes: settings.json is never chmod-ed on Windows")
     def test_save_tightens_existing_loose_file(self):
         with open(self.path, "w") as f:
             f.write("{}")
@@ -104,6 +107,10 @@ class SettingsPermissionsTest(RealDataDirGuard):
             usersettings.save_settings({"bucket": "b", "root": "/r"})
         self.assertEqual(rep.call_count, 1)
         self.assertEqual(usersettings.load_settings(), {"bucket": "b", "root": "/r"})
+
+    @unittest.skipIf(sys.platform == "win32", "needs POSIX modes: settings.json is never chmod-ed on Windows")
+    def test_save_settings_many_keys_mode_600(self):
+        usersettings.save_settings({"bucket": "b", "root": "/r"})
         self.assertEqual(self.mode(), 0o600)
 
     def test_valid_json_not_an_object_fails(self):
@@ -129,7 +136,8 @@ class SettingsPermissionsTest(RealDataDirGuard):
         self.assertIn(f"{self.path} isn't valid JSON (line ", self.fails(usersettings.load_settings))
         with open(self.path, "rb") as f:
             self.assertEqual(f.read(), before)
-        self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o644)
+        if sys.platform != "win32":  # Windows has no POSIX modes
+            self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o644)
 
     def test_doctor_reports_invalid_file(self):
         self.broken()

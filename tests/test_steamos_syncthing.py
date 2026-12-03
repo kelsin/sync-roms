@@ -355,5 +355,10 @@ class ApplyTest(Base):
             self.assertIn("Syncthing isn't installed", out)
 
 
+def load_tests(loader, tests, pattern):
+    """Syncthing on SteamOS runs on the Steam Deck or Steam Machine itself (Linux), never on Windows."""
+    return unittest.TestSuite() if sys.platform == "win32" else tests
+
+
 if __name__ == "__main__":
     unittest.main()

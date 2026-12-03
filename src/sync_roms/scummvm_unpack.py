@@ -64,6 +64,11 @@ def safe(folder: str, rel: str) -> bool:
     return os.path.commonpath([folder, os.path.join(folder, rel)]) == folder
 
 
+def _on_card(folder: str, rel: str) -> str:
+    """folder/rel with the local separator, so one file has one spelling on Windows too."""
+    return os.path.join(folder, *rel.split("/"))
+
+
 def _listed(folder: str) -> list[str]:
     return [line for line in cardfs.text(os.path.join(folder, LIST)).splitlines() if safe(folder, line)]
 
@@ -84,12 +89,12 @@ def plan(zf: zipfile.ZipFile, version: str, folder: str) -> tuple[list[zipfile.Z
         rel = _rel(name, version)
         wanted.add(downloads.name_key(rel))
         try:
-            same = os.path.getsize(os.path.join(folder, rel)) == infos[name].file_size
+            same = os.path.getsize(_on_card(folder, rel)) == infos[name].file_size
         except OSError:
             same = False
         if not same:
             todo.append(infos[name])
-    stale = [os.path.join(folder, rel) for rel in _listed(folder) if downloads.name_key(rel) not in wanted]
+    stale = [_on_card(folder, rel) for rel in _listed(folder) if downloads.name_key(rel) not in wanted]
     return todo, stale
 
 
@@ -121,7 +126,7 @@ def unpack(source, entry: dict, layout_name: str, dest: str, stem: str, dry_run:
                 print(f"  skipped unsafe path {name!r}")
             for info in todo:
                 try:
-                    _write(zf, info, os.path.join(folder, _rel(info.filename, version)))
+                    _write(zf, info, _on_card(folder, _rel(info.filename, version)))
                 except (OSError, zipfile.BadZipFile) as e:
                     failures += 1
                     print(f"  could not write {info.filename}: {e}")
@@ -157,7 +162,7 @@ def remove(layout_name: str, dest: str, stem: str, game_id: str) -> list[str]:
 
 def remove_paths(folder: str, id_file: str) -> list[str]:
     """remove()'s paths for a game's data folder and `.scummvm` file."""
-    data = {os.path.join(folder, rel) for rel in _listed(folder)} - {os.path.join(folder, LIST), id_file}
+    data = {_on_card(folder, rel) for rel in _listed(folder)} - {os.path.join(folder, LIST), id_file}
     out = [p for p in [*sorted(data), id_file, os.path.join(folder, LIST)] if os.path.exists(p)]
     gone = set(out)
     dirs = []
