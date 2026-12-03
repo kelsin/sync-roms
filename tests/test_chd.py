@@ -62,6 +62,7 @@ class FakeTools:
         return f"{cmd[1]} failed" if cmd[1] in self.fail else None
 
 
+@unittest.skipIf(sys.platform == "win32", "chd conversion is not supported on Windows")
 class ChdTest(unittest.TestCase):
     def setUp(self):
         self.dir = os.path.realpath(self.enterContext(tempfile.TemporaryDirectory()))

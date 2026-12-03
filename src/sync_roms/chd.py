@@ -450,6 +450,8 @@ def work_folder_running(name):
     match = re.match(r"\.chd-(\d+)-", name)
     if not match:
         return False
+    if os.name == "nt":  # os.kill(pid, 0) terminates the process on Windows: never call a work folder stale there
+        return True
     try:
         os.kill(int(match.group(1)), 0)
     except ProcessLookupError:
