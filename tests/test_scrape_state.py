@@ -37,6 +37,37 @@ class ScrapeStateTest(StorageDir):
 
     # round trips and placement
 
+    def hashed(self, *roms):
+        for i, rom in enumerate(roms):
+            scrape_state.save_hashes("gb", rom, 3, 5, {"crc": rom})
+            scrape_state.mark_nomedia("gb", rom, ["videos"] if i == 0 else ["manuals"])
+        scrape_state.flush()
+
+    def test_move_roms_with_same_bytes_carries_hashes_and_nomedia(self):
+        scrape_state.save_hashes("gb", "a.zip", 3, 5, {"crc": "x"})
+        scrape_state.mark_nomedia("gb", "a.zip", ["videos"])
+        scrape_state.flush()
+        scrape_state.move_roms("gb", [("a.zip", "b.zip")], same_bytes=True)
+        self.assertEqual(scrape_state.cached_hashes("gb", "b.zip", 3, 5), {"crc": "x"})
+        self.assertIsNone(scrape_state.cached_hashes("gb", "a.zip", 3, 5))
+        self.assertEqual(scrape_state.nomedia(), {"gb/b.zip": ["videos"]})
+        self.assertEqual(set(self.stored("scrapes/gb/hashes.json")), {"b.zip"})
+        self.assertEqual(self.stored("scrapes/gb/nomedia.json"), {"b.zip": ["videos"]})
+
+    def test_move_roms_with_same_bytes_handles_a_swap(self):
+        self.hashed("a.zip", "b.zip")
+        scrape_state.move_roms("gb", [("a.zip", "b.zip"), ("b.zip", "a.zip")], same_bytes=True)
+        self.assertEqual(scrape_state.cached_hashes("gb", "a.zip", 3, 5), {"crc": "b.zip"})
+        self.assertEqual(scrape_state.cached_hashes("gb", "b.zip", 3, 5), {"crc": "a.zip"})
+        self.assertEqual(scrape_state.nomedia(), {"gb/a.zip": ["manuals"], "gb/b.zip": ["videos"]})
+
+    def test_move_roms_by_default_forgets_hashes_and_nomedia(self):
+        self.hashed("a.zip")
+        scrape_state.move_roms("gb", [("a.zip", "b.zip")])
+        for rom in ("a.zip", "b.zip"):
+            self.assertIsNone(scrape_state.cached_hashes("gb", rom, 3, 5))
+        self.assertEqual(scrape_state.nomedia(), {})
+
     def test_hashes_round_trip(self):
         self.assertIsNone(scrape_state.cached_hashes("gba", "a.zip", 10, 5))
         scrape_state.save_hashes("gba", "a.zip", 10, 5, H)

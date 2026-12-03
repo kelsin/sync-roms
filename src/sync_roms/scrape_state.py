@@ -233,14 +233,28 @@ def move_matches(system, moves):
         _write(_key(system, MATCHES), lambda data: _apply(data, changes))
 
 
-def move_roms(system, moves):
+def move_roms(system, moves, same_bytes=False):
     """Hand each renamed ROM's scrape state over, for (old, new) of moves: new gets old's manual match, and the rest of
-    old's state (non-game, kept for later, unknown, not-offered media, hashes) is forgotten: it was about another file."""
+    old's state (non-game, kept for later, unknown, not-offered media, hashes) is forgotten: it was about another file.
+    With same_bytes (the file only changed name) new also gets old's hashes and not-offered media, which describe the
+    bytes; all are read before any is moved, so chains and swaps work."""
     move_matches(system, moves)
     clear_reviewed(f"{system}/{old}" for old, _ in moves)
-    for old, _ in moves:
-        mark_nomedia(system, old, ())
-        forget_hashes(system, old)
+    if same_bytes:
+        with _lock:
+            carried = [(new, _get(HASHES, system, old), _get(NOMEDIA, system, old)) for old, new in moves]
+            for old, _ in moves:
+                _mark(HASHES, system, old, _GONE)
+                _mark(NOMEDIA, system, old, _GONE)
+            for new, hashes, nomedia in carried:
+                if hashes is not None:
+                    _mark(HASHES, system, new, hashes)
+                if nomedia is not None:
+                    _mark(NOMEDIA, system, new, nomedia)
+    else:
+        for old, _ in moves:
+            mark_nomedia(system, old, ())
+            forget_hashes(system, old)
     flush()
 
 

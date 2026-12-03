@@ -1145,6 +1145,12 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
         scrape_state.reset()
         self.assertEqual(scrape_state.manual_match("gba", "New (USA).gba"), 123)
 
+    def test_replace_moves_references_with_same_bytes(self):
+        self.put("gba/Old (USA).gba", b"X" * 5)
+        with mock.patch.object(upload, "move_references") as move:
+            self.replace({"New (USA).gba": b"X" * 5})
+        move.assert_called_once_with("gba", [("Old (USA).gba", "New (USA).gba")], same_bytes=True)
+
     def test_a_rewritten_collection_keeps_its_earlier_file_as_a_backup(self):
         self.put("gba/Old (USA).gba", b"X" * 5)
         original = {"name": "Mine", "games": [{"title": "Broken", "bucket": "gba/b.gba"},
