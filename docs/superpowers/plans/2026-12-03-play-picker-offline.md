@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make the `sync-roms play` picker manage the local library (filter by system, tag and "local only", show sizes and tags, reset with `R`) and let unpacked games launch with storage unreachable.
+**Goal:** Make the `sync-roms play` picker manage the local library (filter by system, tag and "local only", show sizes and tags, reset with `R`, install with `i`, edit a DOSBox config with `e`) and let unpacked games launch with storage unreachable.
 
 **Architecture:** Launch-time storage reads move into the game's local folder the first time (`play.conf`, `scummvm_id` in `play.json`). `play_games` learns whether storage is reachable, carries each game's size, and builds rows for local games. `play_picker` is rebuilt on the shared games-list pieces (`gamecols`, `tagui`, `picker.filter_list` hotkeys).
 
@@ -29,7 +29,8 @@
 2. **A game unpacked before this change (no `play.conf`) launched offline** must fail with a clear message, not a traceback. Test in Task 2.
 3. **Share unmounted while a storage cache exists** must open the local-only list, not cached storage rows. Test in Task 3.
 4. **`R` on a row that isn't copied** must say so and delete nothing; `R` declined must delete nothing. Test in Task 5.
-5. **A local game no longer in storage** must still be listed (online) and resettable. Test in Task 3 and Task 5.
+5. **An edited `play.conf` must survive later launches and `i`** — only a reset may replace it. Test in Task 2.
+6. **A local game no longer in storage** must still be listed (online) and resettable. Test in Task 3 and Task 5.
 
 ---
 
@@ -69,21 +70,26 @@ def test_mark_without_title_keeps_title(self):
 
 ---
 
-### Task 2: Launch without storage after the first launch
+### Task 2: Install step and launch without storage
 
 **Files:**
-- Modify: `src/sync_roms/play_launch.py` (`_dosbox`, `_scummvm`, `_bios`), `src/sync_roms/play.py` (`_start` passes `game.title` to `mark`)
-- Test: `tests/test_play_launch.py`, `tests/test_play.py`
+- Modify: `src/sync_roms/play_launch.py` (`write_files`, `_dosbox`, `_scummvm`, `_bios`), `src/sync_roms/play_unpack.py` (`install`, title in `ensure`), `src/sync_roms/play.py` (`_start`)
+- Test: `tests/test_play_launch.py`, `tests/test_play_unpack.py`, `tests/test_play.py`
 
 **Interfaces:**
 - Consumes: `play_library.update`, `play_library.played`, `play_library.mark(..., title=)` (Task 1).
-- Produces: `prepare(game, variant=None)` unchanged in signature; it no longer reads storage when the local files exist.
+- Produces:
+  - `play_launch.write_files(game: Game) -> None` — writes the game's local launch files when missing: `dos`/`windows3x` `play.conf`, `scummvm` `scummvm_id` in `play.json`, `apple2gs` the BIOS copy (`_bios`). Reads storage only for what is missing; does not need the emulator installed.
+  - `prepare(game, variant=None)` unchanged in signature; calls `write_files(game)` first, then builds argv from the local files only.
+  - `play_unpack.install(game: Game) -> bool` — `play_games.probe`; blocked → print `<title>: <reason>`, return False; `ensure(game)` (False → False); then `play_launch.write_files(game)` (`FileNotFoundError`/`s3.ERRORS` → print `can't install <title>: <error>`, return False); True. Never launches.
+  - `play._start` uses `play_unpack.install` in place of `play_unpack.ensure` (after the tool check, as today).
 
 Behaviour:
 - `_dosbox`: if `<lib>/play.conf` exists, return `[exe, "-conf", path]` without reading storage (and without requiring `game.conf`). Else read storage as today and write it. When it doesn't exist and the read fails (`s3.ERRORS` or `FileNotFoundError`), raise `FileNotFoundError("<title> needs one launch with storage reachable (or play reset)")`.
 - `_scummvm`: use `played(...)["scummvm_id"]` when it is a string; else read `games.json` as today, then `play_library.update(system, stem, scummvm_id=id)`. Same `FileNotFoundError` message when neither works.
 - `_bios`: when `dest` exists and reading storage raises `s3.ERRORS` or `FileNotFoundError`, keep the local copy; otherwise as today (compare, recopy when sizes differ).
 - `play._start`: `play_library.mark(game.system, game.stem, tag, title=game.title)`.
+- `play_unpack.ensure` (unpack) also records the title: `play_library.update(system, stem, title=game.title)` after writing `play.json`.
 
 - [ ] **Step 1: Write the failing tests** (in `test_play_launch.py`, reusing its `put`/`tree`/`game` helpers)
 
@@ -117,12 +123,29 @@ def test_apple2gs_bios_local_copy_offline(self):
 
 The last test: copy the setup of the existing `test_apple2gs`, launch once, then patch `sync_roms.scummvm_unpack.source` to raise `FileNotFoundError` and assert `prepare` returns the same argv.
 
+In `test_play_unpack.py` add:
+
+```python
+def test_install_writes_conf_without_launching(self):
+    g = self.game("dos", "A", {"A/x.exe": b""})._replace(conf="os/dosbox/conf/A.conf")
+    self.put("os/dosbox/conf/A.conf", b"[autoexec]\n")
+    with mock.patch("sync_roms.play_launch.run", side_effect=AssertionError("launched")), mock.patch("builtins.print"):
+        self.assertTrue(play_unpack.install(g))
+    self.assertTrue(os.path.isfile(os.path.join(play_library.folder("dos", "A"), "play.conf")))
+
+def test_install_keeps_edited_conf(self):
+    # install, overwrite play.conf with "edited", install again → still "edited"
+
+def test_install_blocked(self):
+    # probe returns blocked → False, nothing unpacked
+```
+
 In `test_play.py` add `test_mark_records_title`: run `play` on `game("Doom")` whose title differs from its stem (`play_games.Game("dos", "dos/doom.zip", "doom", "Doom", None, None)`), assert `play_library.played("dos", "doom")["title"] == "Doom"`.
 
-- [ ] **Step 2:** `uv run python -m unittest tests.test_play_launch tests.test_play -v` → new tests FAIL.
+- [ ] **Step 2:** `uv run python -m unittest tests.test_play_launch tests.test_play_unpack tests.test_play -v` → new tests FAIL.
 - [ ] **Step 3:** Implement the behaviour above.
 - [ ] **Step 4:** Same command → PASS (old tests too; `test_dos_without_conf` still raises "no DOSBox config" when there is no `play.conf` and `game.conf` is None).
-- [ ] **Step 5:** Commit `feat(play): launch unpacked games without storage`.
+- [ ] **Step 5:** Commit `feat(play): install games apart from launching and launch them without storage`.
 
 ---
 
@@ -277,13 +300,57 @@ Exact key sequences follow the existing tests' style; read `tests/test_play_pick
 
 ---
 
-### Task 6: Docs
+### Task 6: `i` install and `e` edit config in the picker
+
+**Files:**
+- Create: `src/sync_roms/play_edit.py`
+- Modify: `src/sync_roms/play_picker.py`
+- Test: `tests/test_play_edit.py`, `tests/test_play_picker.py`
+
+**Interfaces:**
+- Consumes: `play_unpack.install` (Task 2), `pick(..., offline=)` and its row/session loop (Task 5).
+- Produces: `play_edit.editor_command(path: str) -> list[str]` — `shlex.split($VISUAL)` + [path], else `$EDITOR`, else `["open", "-t", path]` (darwin), `["notepad", path]` (win32), `["xdg-open", path]`; `play_edit.edit(path: str) -> None` runs it with `subprocess.run` (OSError → `ui.warn(f"can't open an editor: {e}")`).
+
+Picker keys (added to `hotkeys`, hint and `key_help`: `Enter play · i install · e edit config · s filter · R reset · t tags · c clear · / search`); both return from `filter_list`, act, and reopen on the same row:
+- `i`: offline → note `Installing needs storage`; else `play_unpack.install(game)` (its own output shows while the list is suspended, as a launch's does); installed rows also go through it (writes missing launch files), then note `<title> is installed`.
+- `e`: system not `dos`/`windows3x` → note `<title> has no config to edit`; no `play.conf` in `play_library.folder(...)` → note `Install <title> first (i)`; else `play_edit.edit(path)`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+# tests/test_play_edit.py
+def test_visual_wins(self):
+    with mock.patch.dict(os.environ, {"VISUAL": "code -w", "EDITOR": "vim"}):
+        self.assertEqual(play_edit.editor_command("/p.conf"), ["code", "-w", "/p.conf"])
+
+def test_editor_then_system(self):
+    with mock.patch.dict(os.environ, {"EDITOR": "vim"}, clear=True):
+        self.assertEqual(play_edit.editor_command("/p"), ["vim", "/p"])
+    with mock.patch.dict(os.environ, {}, clear=True), mock.patch("sys.platform", "darwin"):
+        self.assertEqual(play_edit.editor_command("/p"), ["open", "-t", "/p"])
+
+# tests/test_play_picker.py
+def test_i_installs_without_launching(self):  # patch play_unpack.install → True; press i on Doom; assert called with Doom; pick returns None after q
+def test_e_opens_play_conf(self):  # write play.conf for dos/Doom; patch play_edit.edit; press e; assert called with its path
+def test_e_not_installed_notes(self):  # Keen: edit not called; screen shows "Install Keen first (i)"
+def test_e_non_dos_notes(self):  # Monkey Island: "has no config to edit"
+def test_i_offline_notes(self):  # offline=True: install not called; "Installing needs storage"
+```
+
+- [ ] **Step 2:** `uv run python -m unittest tests.test_play_edit tests.test_play_picker -v` → FAIL.
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Same command → PASS; `uv run python tools/run_tests.py` → all pass.
+- [ ] **Step 5:** Commit `feat(play): install and edit a game's config from the picker`.
+
+---
+
+### Task 7: Docs
 
 **Files:**
 - Modify: `src/sync_roms/cli.py` (`TOPICS["play"]` help text), `wiki/Playing-on-a-computer.md`, `CLAUDE.md` (Personal data: `play/<system>/<game>/` line — `play.json` keeps `title` and `scummvm_id`, `play.conf` written once; a launch reads storage only the first time), `tests/test_play_docs.py`
 
-- [ ] **Step 1:** Add to `test_play_docs.py`: wiki contains `` `R` `` and `📦` and `💾` and `local only`; `CLAUDE.md` contains `scummvm_id`.
+- [ ] **Step 1:** Add to `test_play_docs.py`: wiki contains `` `R` ``, `` `i` ``, `` `e` ``, `📦`, `💾` and `local only`; `CLAUDE.md` contains `scummvm_id`.
 - [ ] **Step 2:** `uv run python -m unittest tests.test_play_docs -v` → FAIL.
-- [ ] **Step 3:** Update the help text and wiki: picker keys (`s` filter menu: system, tags, local only; `c` clear; `t` tags; `R` reset with confirmation), Size column marks, offline behaviour (local games only; a game launches offline after one launch with storage reachable). Replace the wiki sentence "`⟳` in the picker ... `play reset` copies it again" so it still holds with `R`.
+- [ ] **Step 3:** Update the help text and wiki: picker keys (`i` install without launching; `e` edit an installed DOS/Windows 3.x game's local `play.conf`, kept until a reset; `s` filter menu: system, tags, local only; `c` clear; `t` tags; `R` reset with confirmation), Size column marks, offline behaviour (local games only; a game launches offline after one launch with storage reachable). Replace the wiki sentence "`⟳` in the picker ... `play reset` copies it again" so it still holds with `R`.
 - [ ] **Step 4:** `uv run python tools/run_tests.py` → all pass (including `test_wiki.py`).
 - [ ] **Step 5:** Commit `docs(play): document the picker's filters, sizes, reset and offline play`.
