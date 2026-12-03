@@ -290,6 +290,101 @@ class TorrentImportTest(helpers.StorageDir):
         self.assertEqual(snapshot(self.root), before)
         self.scrape.assert_not_called()
 
+    def test_resumes_an_interrupted_download(self):
+        self.win3x()
+        with mock.patch.dict(os.environ, {"FAKE_ARIA2C_PARTIAL": "1"}):
+            code, out, err = self.run_import()
+        self.assertEqual(code, 1, out + err)
+        staging = exo_download.staging(self.stem)
+        zip_rel = "eXo/eXoWin3x/A (1993).zip"
+        half = os.path.join(staging, "eXoWin3x", *zip_rel.split("/"))
+        self.assertEqual(os.path.getsize(half), len(self.files[zip_rel]) // 2)  # the staged partial survives the failure
+        self.assertTrue(os.path.exists(os.path.join(staging, "eXoWin3x.aria2")))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "windows3x")))
+        wanted = [len(data) for rel, data in self.files.items() if not rel.endswith(".bat")]
+        held = sum(n // 2 for n in wanted)
+        log = os.path.join(self.tmp.name, "aria2c.log")
+        with mock.patch.dict(os.environ, {"FAKE_ARIA2C_LOG": log}), \
+                mock.patch.object(exo_download, "free_space", return_value=exo_download.MARGIN + sum(wanted) - held), \
+                mock.patch.object(exo_download, "batches", wraps=exo_download.batches) as batches:
+            code, out, err = self.run_import()
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(batches.call_args.args[1], exo_download.MARGIN + sum(wanted))  # the staged bytes count as free
+        with open(log) as f:
+            runs = [json.loads(line) for line in f]
+        self.assertEqual(len(runs), 1)
+        self.assertIn("--continue=true", runs[0]["args"])
+        self.assertIn("eXoWin3x/" + zip_rel, runs[0]["staged"])
+        self.assertTrue(runs[0]["control"])
+        self.assertEqual(self.stored("windows3x/A (1993).zip"), self.files[zip_rel])
+        self.assertTrue(self.staging_empty())
+
+    def test_staging_survives_a_storage_error(self):
+        self.win3x()
+        with mock.patch.object(exo_torrent_import, "upload_files", side_effect=OSError("share gone")):
+            code, _, err = self.run_import()
+        self.assertEqual(code, 3, err)
+        self.assertFalse(self.staging_empty())
+
+    def test_only_deletions_asks_to_delete(self):
+        self.stale()
+        self.put("windows3x/Foo (1991).zip", self.files["eXo/eXoWin3x/Foo (1991).zip"])
+        self.put("os/exo/eXoWin3x/Content/!Win3Xmetadata.zip", self.files["Content/!Win3Xmetadata.zip"])
+        code, out, err = self.run_import()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Delete 2 file(s) the torrent dropped from", out)
+        self.assertNotIn("Download", out)
+
+    def test_dry_run_with_nothing_to_do(self):
+        self.win3x()
+        self.assertEqual(self.run_import()[0], 0)
+        code, out, _ = self.run_import(dry_run=True)
+        self.assertEqual(code, 0)
+        self.assertIn("Nothing to do ✨", out)
+
+    def test_report_and_tool_checks_come_before_the_rename_list(self):
+        self.stale()
+        self.enterContext(mock.patch.object(ui, "has_terminal", return_value=True))
+        with mock.patch("sync_roms.external.find_tool", return_value=None), \
+                mock.patch.object(exo_torrent_import.picker, "filter_list", side_effect=AssertionError("asked")):
+            code, out, err = self.run_import(yes=False)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("Renamed by eXo", out)
+        self.assertIn("sync-roms install", err)
+        seen = []
+        with mock.patch.object(exo_torrent_import.picker, "filter_list",
+                               side_effect=lambda *a, **k: seen.append(sys.stdout.getvalue()) or [True]), \
+                mock.patch.object(ui, "confirm", return_value=False):
+            code, out, _ = self.run_import(yes=False)
+        self.assertEqual(code, 0)
+        self.assertIn("Renamed by eXo", seen[0])  # the report is printed before the list
+
+    def test_unchecked_rename_drops_the_old_game(self):
+        self.stale()
+        self.enterContext(mock.patch.object(ui, "has_terminal", return_value=True))
+        with mock.patch.object(exo_torrent_import.picker, "filter_list", return_value=[False]) as fl, \
+                mock.patch.object(ui, "confirm", return_value=True):
+            code, out, err = self.run_import(yes=False)
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(fl.call_args.args[1], ["Foo (1990).zip → Foo (1991).zip"])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "windows3x/Foo (1990).zip")))
+        self.assertTrue(os.path.exists(os.path.join(self.root, "windows3x/Foo (1991).zip")))
+        tags.reset()
+        self.assertEqual(tags.load()["games"], {})  # neither carried nor left on the deleted zip
+
+    def test_dropped_scummvm_game_leaves_games_json(self):
+        self.put("scummvm/Gone (1990).zip", b"old")
+        scummvm_games.update({"Gone (1990).zip": {"version": "Gone", "id": "scumm:gone", "size": 3}})
+        self.put("os/exo/eXoScummVM/manifest.json", json.dumps({"files": {}, "games": {"eXo/eXoScummVM/Gone (1990).zip": 3}}).encode())
+        self.pack("eXoScummVM", {"eXo/util/utilSVM.zip": zip_bytes({"scummvm.txt": ""}),
+                                 "eXo/eXoScummVM/Kept (1990).zip": b"kept"}, stem="eXoScummVM")
+        self.put("os/exo/eXoScummVM/eXo/util/utilSVM.zip", self.files["eXo/util/utilSVM.zip"])
+        self.put("scummvm/Kept (1990).zip", b"kept")
+        code, out, err = self.run_import()
+        self.assertEqual(code, 0, out + err)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "scummvm/Gone (1990).zip")))
+        self.assertEqual(scummvm_games.load(), {})
+
     def test_file_too_big_for_the_disk_exits_3(self):
         self.win3x()
         with mock.patch.object(exo_download, "free_space", return_value=exo_download.MARGIN + 10), \

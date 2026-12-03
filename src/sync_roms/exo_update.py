@@ -39,16 +39,17 @@ def _write(key, data):
         s3.put_file(key, path)
 
 
+def _commands(written):
+    print("\nImport the changed torrents with:")
+    for t in written:
+        print(f"  sync-roms exo import '{t.stem}'")
+
+
 def update_command(args):
     dry_run = args.dry_run
     if not dry_run and not drivers.can_write():
         ui.fail("storage isn't writable", 3)
     failed, written = False, []
-    try:
-        s3.check_root()  # an unmounted share must not read as "no torrents stored"
-        held = exo_torrent.stored()
-    except s3.ERRORS as e:
-        ui.fail(f"{e}", 3)
     for url in URLS:
         name = stem(url)
         key = f"os/exo/{name}.torrent"
@@ -60,7 +61,7 @@ def update_command(args):
             failed = True
             continue
         try:
-            old = s3.get_bytes(key) if name in held else None
+            old = exo_torrent.stored_bytes(name)  # storage itself: an unmounted share must not read as "none stored"
             if old == data:
                 print(f"{name}: unchanged")
                 continue
@@ -68,16 +69,19 @@ def update_command(args):
             if not dry_run:
                 _write(key, data)
         except s3.ERRORS as e:
+            if written and not dry_run:
+                _commands(written)
             ui.fail(f"{e}", 3)
         written.append(torrent)
     if dry_run or not written:
         return 1 if failed else 0
     if not (ui.ASSUME_YES or ui.has_terminal()):
-        print("\nImport the changed torrents with:")
-        for t in written:
-            print(f"  sync-roms exo import '{t.stem}'")
+        _commands(written)
         return 1 if failed else 0
     for t in written:
         if ui.confirm(f"Import {t.stem} now?", default=True):
-            failed |= exo_torrent_import.run(t) != 0
+            try:
+                failed |= exo_torrent_import.run(t) != 0
+            except SystemExit as e:  # an import that fails still leaves the other offers
+                failed |= e.code not in (0, None)
     return 1 if failed else 0

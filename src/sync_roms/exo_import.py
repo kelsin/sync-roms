@@ -243,7 +243,7 @@ def _exo_fill(pack, zips):
     print(f"📝 Filled {count} game(s) from eXo's metadata" if count else ui.dim("No game needed eXo's metadata"))
 
 
-def _scummvm_commit(pack, jobs, changed, entries):
+def _scummvm_commit(jobs, entries):
     """Upload the zip jobs, then write the games.json entries of the zips storage really holds."""
     bucket = scummvm_games.BUCKET
     by_name = {os.path.basename(job[1]): job for job in jobs}
@@ -281,7 +281,7 @@ def scummvm_batch(pack, zip_names):
     entries, report = scummvm_entries(pack, list(zip_names), exe)
     by_name = {os.path.basename(job[1]): job for job in new + changed}
     jobs = [by_name[n] for n in zip_names if n in by_name and n not in report["bad zip"]]
-    result = _scummvm_commit(pack, jobs, changed, entries)
+    result = _scummvm_commit(jobs, entries)
     return BatchResult(result.uploaded, result.failed, {**result.report, "kinds": report})
 
 

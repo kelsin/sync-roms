@@ -1,8 +1,9 @@
 """`exo import [TORRENT]`: bring storage in line with a stored eXo torrent. The files storage lacks (or holds at another
 size) are downloaded with aria2c into a local staging folder in batches that fit the disk; each batch's game zips go to
 the system's folder (with their DOSBox Pure configs, or their `games.json` entries for eXoScummVM) and its other files to
-`os/exo/<stem>/`, and the manifest is written after each. Then the files the torrent dropped are deleted, a renamed
-game's references carried to its new zip and a dropped game's removed. A rerun right after has nothing to do."""
+`os/exo/<stem>/`, and the manifest is written after each. The staging folder keeps what an interrupted or failed run
+downloaded, for the next run to resume; a file goes from it once uploaded. Then the files the torrent dropped are deleted,
+a renamed game's references carried to its new zip and a dropped game's removed. A rerun right after has nothing to do."""
 import contextlib
 import json
 import os
@@ -150,8 +151,21 @@ def _run(torrent, dry_run, offer_tags):
     listing, manifest, others = exo_plan.load_state(torrent)
     ignored = ignore.keys()
     p = exo_plan.plan(torrent, listing, manifest, others, ignored)
+    conf_names = _conf_names(torrent, p, ignored)
+    _report(torrent, p, p.renames, conf_names, exo_plan.collisions(torrent))
+    if not p.games and not p.files and not p.deletions:
+        if not dry_run:
+            if exo_plan.manifest_after(torrent, listing, manifest, set()) != manifest and drivers.can_write():
+                _save_manifest(torrent, manifest)  # a pack with no manifest yet adopts what storage holds
+            shutil.rmtree(exo_download.staging(torrent.stem), ignore_errors=True)  # nothing left to resume
+        print(ui.green("\nNothing to do ✨"))
+        return 0
+    if dry_run:
+        print(ui.yellow("\n🧪 Dry run — nothing downloaded or written"))
+        return 0
+    _check(torrent, p, conf_names)
     renames = p.renames
-    if renames and not dry_run:
+    if renames:
         renames = _confirm_renames(renames)
         if renames is None:
             print(ui.yellow("👋 Cancelled."))
@@ -160,34 +174,40 @@ def _run(torrent, dry_run, offer_tags):
     if carried:  # the new zip of an ignored game is ignored too (exo_refs.carry writes that), so it isn't downloaded
         ignored = ignored | carried
         p = exo_plan.plan(torrent, listing, manifest, others, ignored)
-    conf_names = _conf_names(torrent, p, ignored)
-    _report(torrent, p, renames, conf_names, exo_plan.collisions(torrent))
-    if dry_run:
-        print(ui.yellow("\n🧪 Dry run — nothing downloaded or written"))
-        return 0
-    if not p.games and not p.files and not p.deletions:
-        if exo_plan.manifest_after(torrent, listing, manifest, set()) != manifest and drivers.can_write():
-            _save_manifest(torrent, manifest)  # a pack with no manifest yet adopts what storage holds
-        print(ui.green("\nNothing to do ✨"))
-        return 0
+        conf_names = _conf_names(torrent, p, ignored)
     return _apply(torrent, p, renames, conf_names, offer_tags)
 
 
-def _apply(torrent, p, renames, conf_names, offer_tags):
-    download = sorted(p.games + p.files)
-    if download and not external.find_tool("aria2c"):
+def _check(torrent, p, conf_names):
+    """Fail before any question when a tool or file the import needs is missing, or storage can't be written."""
+    if (p.games or p.files) and not external.find_tool("aria2c"):
         ui.fail("aria2c isn't installed: run sync-roms install", 2)
     if torrent.pack == "eXoScummVM" and p.games and scummvm_detect.binary() is None:
         ui.fail(exo_import.NO_SCUMMVM, 2)
-    meta_rel, images_rel = _reads(torrent)
+    meta_rel = _reads(torrent)[0]
     if _needs_metadata(torrent) and (p.games or conf_names) and meta_rel not in {rel for _, rel, _ in torrent.files}:
         ui.fail(f"{torrent.stem} has no {meta_rel}, which importing its games reads", 2)
     s3.check_root()
     if not drivers.can_write():
         ui.fail(f"Storage ({s3.location()}) can't be written", 3)
-    question = (f"⬇️  Download {len(download)} file(s) ({_size(download)}) and upload them to {s3.location()}"
-                + (f", overwriting {len(p.changed)}" if p.changed else "")
-                + (f", and delete {len(p.deletions)} file(s) the torrent dropped" if p.deletions else "") + "?")
+
+
+def _question(p, download):
+    """The one question, worded from what the import will do."""
+    parts = []
+    if download:
+        parts.append(f"download {len(download)} file(s) ({_size(download)}) and upload them to {s3.location()}"
+                     + (f", overwriting {len(p.changed)}" if p.changed else ""))
+    if p.deletions:
+        parts.append(f"delete {len(p.deletions)} file(s) the torrent dropped" + ("" if download else f" from {s3.location()}"))
+    text = ", and ".join(parts)
+    return ("⬇️  " if download else "🗑️  ") + text[0].upper() + text[1:] + "?"
+
+
+def _apply(torrent, p, renames, conf_names, offer_tags):
+    download = sorted(p.games + p.files)
+    meta_rel, images_rel = _reads(torrent)
+    question = _question(p, download)
     if ui.ASSUME_YES:
         print(f"\n{question} (--yes)")
     else:
@@ -197,8 +217,10 @@ def _apply(torrent, p, renames, conf_names, offer_tags):
             print(ui.yellow("👋 Cancelled."))
             return 0
     staging = exo_download.staging(torrent.stem)
+    held, resumed = exo_download.staged_files(torrent, download, staging)  # a staged file's bytes are free for it
     try:
-        batches = exo_download.batches(download, exo_download.free_space(staging), first={meta_rel, images_rel} - {None})
+        batches = exo_download.batches(download, exo_download.free_space(staging) + held,
+                                       first={meta_rel, images_rel} - {None}, staged=resumed)
     except ValueError as e:
         ui.fail(f"Not enough free space in {staging}: {e}", 3)
     root = os.path.join(staging, torrent.name)
@@ -206,32 +228,32 @@ def _apply(torrent, p, renames, conf_names, offer_tags):
     failed, uploaded, conf_done, storage_error = 0, [], not conf_names, None
     with contextlib.ExitStack() as stack:
         paths = _Paths(torrent, root, stack)
-        try:
-            for n, batch in enumerate(batches, 1):
-                print(ui.bold(f"\n📦 Batch {n} of {len(batches)}: {len(batch)} file(s), {_size(batch)}"))
-                try:
-                    exo_download.fetch(torrent, batch, staging)
-                    rels = [f[1] for f in batch]
-                    failed += upload_files(torrent, root, rels)
-                    if bucket:
-                        names = [f[1].rsplit("/", 1)[-1] for f in batch if exo_torrent.game_zip(torrent.pack, f[1])]
-                        result, conf_done = _import_games(torrent, root, paths, rels, names, conf_names, conf_done)
-                        if result:
-                            failed += result.failed
-                            uploaded += [k for k in result.uploaded if k.startswith(bucket + "/")]
-                except RuntimeError as e:
-                    ui.failure(ui.red(f"❌ Download failed: {e}"))
+        for n, batch in enumerate(batches, 1):
+            print(ui.bold(f"\n📦 Batch {n} of {len(batches)}: {len(batch)} file(s), {_size(batch)}"))
+            try:
+                exo_download.fetch(torrent, batch, staging)
+                rels = [f[1] for f in batch]
+                failed += upload_files(torrent, root, rels)
+                if bucket:
+                    names = [f[1].rsplit("/", 1)[-1] for f in batch if exo_torrent.game_zip(torrent.pack, f[1])]
+                    result, conf_done = _import_games(torrent, root, paths, rels, names, conf_names, conf_done)
+                    if result:
+                        failed += result.failed
+                        uploaded += [k for k in result.uploaded if k.startswith(bucket + "/")]
+                size_of = exo_plan.held(exo_plan.storage(torrent))
+                exo_download.remove_staged(torrent, [f[1] for f in batch if size_of(f[3]) == f[2]], staging)
+            except RuntimeError as e:
+                ui.failure(ui.red(f"❌ Download failed: {e}"))
+                failed += 1
+                break
+            except s3.ERRORS as e:
+                storage_error = e
+                break
+            finally:  # an interrupted run still records what it uploaded, and keeps the rest staged to resume
+                if not _save_manifest(torrent, p.manifest):
                     failed += 1
-                    break
-                except s3.ERRORS as e:
-                    storage_error = e
-                    break
-                finally:  # an interrupted run still records what it uploaded
-                    if not _save_manifest(torrent, p.manifest):
-                        failed += 1
-                    shutil.rmtree(staging, ignore_errors=True)
-        finally:
-            shutil.rmtree(staging, ignore_errors=True)
+    if not failed and storage_error is None:
+        shutil.rmtree(staging, ignore_errors=True)
     if storage_error is not None:
         ui.fail(f"{storage_error}", 3)
     if failed:

@@ -83,6 +83,41 @@ class UpdateTest(helpers.StorageDir):
             code = exo_update.update_command(argparse.Namespace(dry_run=False))
         self.assertEqual(code, 1)
 
+    def test_failed_import_still_offers_the_others(self):
+        served = {"eXoDOS": DOS_NEW, "eXoWin3x": torrent("eXoWin3x", [("eXo/eXoWin3x/B.zip", 4)])}
+        for outcome in (1, SystemExit(2)):
+            self.put("os/exo/eXoDOS.torrent", DOS)
+            self.put("os/exo/eXoWin3x.torrent", WIN3X)
+            with mock.patch.object(exo_update.exo_torrent_import, "run", side_effect=[outcome, 0]) as run, \
+                    mock.patch.object(exo_update, "fetch", lambda url: served[exo_update.stem(url)]), \
+                    mock.patch.object(exo_update, "URLS", exo_update.URLS[:2]), mock.patch.object(ui, "ASSUME_YES", True), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = exo_update.update_command(argparse.Namespace(dry_run=False))
+            self.assertEqual(code, 1, outcome)
+            self.assertEqual([c.args[0].stem for c in run.call_args_list], ["eXoDOS", "eXoWin3x"])
+
+    def test_storage_error_lists_the_written_torrents_and_exits_3(self):
+        served = {"eXoDOS": DOS_NEW, "eXoWin3x": torrent("eXoWin3x", [("eXo/eXoWin3x/B.zip", 4)])}
+        real = exo_update._write
+        writes = []
+
+        def write(key, data):
+            writes.append(key)
+            if len(writes) == 2:
+                raise OSError("share gone")
+            real(key, data)
+        out = io.StringIO()
+        with mock.patch.object(exo_update, "_write", write), mock.patch.object(exo_update, "fetch", lambda url: served[exo_update.stem(url)]), \
+                mock.patch.object(exo_update, "URLS", exo_update.URLS[:2]), mock.patch.object(ui, "ASSUME_YES", True), \
+                mock.patch.object(exo_update.exo_torrent_import, "run") as run, contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as cm:
+                exo_update.update_command(argparse.Namespace(dry_run=False))
+        self.assertEqual(cm.exception.code, 3)
+        self.assertIn("sync-roms exo import 'eXoDOS'", out.getvalue())
+        self.assertNotIn("'eXoWin3x'", out.getvalue())
+        run.assert_not_called()
+
     def test_dry_run_writes_nothing(self):
         code, out, run = self.run_update({"eXoDOS": DOS_NEW}, dry_run=True)
         self.assertEqual(code, 0)

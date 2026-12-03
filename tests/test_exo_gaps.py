@@ -108,6 +108,18 @@ class GapsTest(helpers.StorageDir):
         self.assertEqual(code, 0, out)
         self.assertIn("No gaps", out)
 
+    def test_name_collisions_listed(self):
+        self.put("os/exo/eXoWin9x 95-97.torrent", torrent("95-97", [("eXo/eXoWin9x/1995/S.zip", 3),
+                                                                     ("eXo/eXoWin9x/1996/S.zip", 4)]))
+        self.put("windows9x/S.zip", b"xxx")
+        inventory.reset()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = exo_gaps.gaps_command(argparse.Namespace(torrent="eXoWin9x 95-97"))
+        self.assertEqual(code, 1)
+        self.assertIn("Name collisions, only the first imported: 1", out.getvalue())
+        self.assertIn("eXo/eXoWin9x/1995/S.zip and eXo/eXoWin9x/1996/S.zip", out.getvalue())
+
     def test_malformed_manifest_lists_no_deletions(self):
         self.fill()
         for data in (b"{not json", b"[1, 2]", b'{"files": [], "games": {}}'):

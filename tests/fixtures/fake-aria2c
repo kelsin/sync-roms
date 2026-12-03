@@ -46,6 +46,16 @@ def main():
         info = decode(f.read(), 0)[0]["info"]
     name = info["name"].decode()
     source = os.environ.get("FAKE_ARIA2C_SOURCE")
+    cut = os.environ.get("FAKE_ARIA2C_PARTIAL") == "1"  # write half of each selected file and a control file, then fail
+    log = os.environ.get("FAKE_ARIA2C_LOG")  # one JSON line per run: its arguments and the selected files already there
+    if log:
+        import json
+        dest = {n: index_out.get(n, name + "/" + "/".join(p.decode() for p in e["path"]))
+                for n, e in enumerate(info["files"], 1) if n in select}
+        with open(log, "a") as f:
+            f.write(json.dumps({"args": sys.argv[1:],
+                                "staged": sorted(d for d in dest.values() if os.path.exists(os.path.join(directory, d))),
+                                "control": os.path.exists(os.path.join(directory, name + ".aria2"))}) + "\n")
     partial = False
     for n, entry in enumerate(info["files"], 1):
         rel = "/".join(p.decode() for p in entry["path"])
@@ -54,16 +64,21 @@ def main():
             os.makedirs(os.path.dirname(path), exist_ok=True)
             if source:
                 with open(os.path.join(source, rel), "rb") as s, open(path, "wb") as o:
-                    o.write(s.read())
+                    data = s.read()
+                    o.write(data[:len(data) // 2] if cut else data)
             else:
                 with open(path, "wb") as o:
-                    o.truncate(entry["length"])
+                    o.truncate(entry["length"] // 2 if cut else entry["length"])
         elif not partial:
             partial = True
             path = os.path.join(directory, name, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "wb") as o:
                 o.write(b"x")
+    if cut:
+        with open(os.path.join(directory, name + ".aria2"), "wb") as o:
+            o.write(b"control")
+        sys.exit(1)
     sys.exit(0)
 
 

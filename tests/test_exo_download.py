@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import unittest
@@ -21,8 +22,26 @@ class Batches(unittest.TestCase):
         self.assertEqual(exo_download.batches([a, b, c], free, {"c"})[0][0], c)
 
     def test_batches_too_big_raises(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ValueError) as cm:
             exo_download.batches([(1, "a", 9 * GIB, "k")], exo_download.MARGIN + 8 * GIB)
+        self.assertEqual(str(cm.exception), "a needs 9.0 GB, and 8.0 GB is free once 10.0 GB is kept free")
+        with self.assertRaises(ValueError) as cm:
+            exo_download.batches([(1, "a", 1, "k")], GIB)
+        self.assertIn("0 B is free", str(cm.exception))  # never a negative free
+
+    def test_batches_never_exceed_the_cap(self):
+        cap = exo_download.BATCH_CAP
+        self.assertEqual(cap, 100 * GIB)
+        files = [(i, f"f{i}", 30 * GIB, f"k{i}") for i in range(7)] + [(9, "big", 150 * GIB, "kb")]
+        got = exo_download.batches(files, exo_download.MARGIN + 1000 * GIB)
+        self.assertTrue(all(sum(f[2] for f in b) <= cap for b in got if len(b) > 1))
+        self.assertIn([files[-1]], got)  # larger than the cap: a batch of its own
+        self.assertEqual(sorted(f for b in got for f in b), sorted(files))
+
+    def test_staged_files_lead_after_first(self):
+        a, b, c = (1, "a", GIB, "ka"), (2, "b", GIB, "kb"), (3, "c", GIB, "kc")
+        got = exo_download.batches([a, b, c], exo_download.MARGIN + 1000 * GIB, first={"c"}, staged={"b"})
+        self.assertEqual(got, [[c, b, a]])
 
 
 class Fetch(helpers.StorageDir):
@@ -59,6 +78,30 @@ class Fetch(helpers.StorageDir):
     def test_fetch_failure(self):
         with self.assertRaises(RuntimeError):
             self.run_fetch("pack", [("eXo/eXoDOS/a.zip", 5)], {"eXo/eXoDOS/a.zip"}, FAKE_ARIA2C_FAIL="1")
+
+    def test_fetch_resumes_the_batch_and_prunes_the_rest(self):
+        entries = [("eXo/eXoDOS/a.zip", 8), ("eXo/eXoDOS/b.zip", 6)]
+        with self.assertRaises(RuntimeError):
+            self.run_fetch("pack", entries, {"eXo/eXoDOS/a.zip", "eXo/eXoDOS/b.zip"}, FAKE_ARIA2C_PARTIAL="1")
+        root = os.path.join(self.tmp.name, "stage")
+        self.assertEqual(os.path.getsize(os.path.join(root, "pack/eXo/eXoDOS/a.zip")), 4)  # kept after the failure
+        self.assertTrue(os.path.exists(os.path.join(root, "pack.aria2")))
+        log = os.path.join(self.tmp.name, "log")
+        self.run_fetch("pack", entries, {"eXo/eXoDOS/a.zip"}, FAKE_ARIA2C_LOG=log)
+        with open(log) as f:
+            run = json.loads(f.readline())
+        self.assertIn("--continue=true", run["args"])
+        self.assertIn("--check-integrity=true", run["args"])
+        self.assertEqual((run["staged"], run["control"]), (["pack/eXo/eXoDOS/a.zip"], True))
+        self.assertFalse(os.path.exists(os.path.join(root, "pack/eXo/eXoDOS/b.zip")))  # not this batch's: pruned
+
+    def test_staged_files_counts_bytes_on_the_disk(self):
+        t = exo_torrent.parse(torrent("pack", [("eXo/eXoDOS/a.zip", 8), ("eXo/eXoDOS/b.zip", 6)]), "stem")
+        files = [(i, rel, size, "k") for i, rel, size in t.files]
+        root = os.path.join(self.tmp.name, "stage")
+        self.assertEqual(exo_download.staged_files(t, files, root), (0, set()))
+        helpers.touch(os.path.join(root, "pack/eXo/eXoDOS/a.zip"), b"1234")
+        self.assertEqual(exo_download.staged_files(t, files, root), (4, {"eXo/eXoDOS/a.zip"}))
 
 
 if __name__ == "__main__":
