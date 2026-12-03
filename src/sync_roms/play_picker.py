@@ -21,7 +21,7 @@ def _names() -> dict[str, str]:
     return {x["bucket"]: store.short_name(x) for x in store.repo_json("systems")}
 
 
-def pick(games: list[play_games.Game], query: str = "") -> play_games.Game | None:
+def pick(games: list[play_games.Game], query: str = "", offline: bool = False) -> play_games.Game | None:
     """The game chosen with Enter, None on Esc. Blocked games are dimmed with their reason and Enter on one does
     nothing; s cycles through the systems."""
     names = _names()

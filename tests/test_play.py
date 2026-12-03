@@ -134,6 +134,30 @@ class PlayTest(helpers.StorageDir):
         self.assertEqual(self.run_play(args("reset", "dos", "doom", yes=True))[0], 0)
         self.assertIsNone(play_library.played("dos", "Doom"))
 
+    def test_offline_plays_local_game(self):
+        self.patches([])
+        self.listing.side_effect = FileNotFoundError("offline")
+        mock.patch.object(play_games, "reachable", return_value=False).start()
+        play_library.mark("dos", "Doom", "t", title="Doom")
+        code, out = self.run_play(args(query="doom"))
+        self.assertEqual(code, 0)
+        self.run_.assert_called_once()
+        self.assertIn("local games only", out)
+
+    def test_offline_no_local_match(self):
+        self.patches([])
+        mock.patch.object(play_games, "reachable", return_value=False).start()
+        code, out = self.run_play(args(query="doom"))
+        self.assertEqual(code, 2)
+        self.assertIn("No games match", out)
+
+    def test_online_adds_local_games_storage_lacks(self):
+        self.patches([game("Doom II")])
+        play_library.mark("dos", "Doom", "t", title="Doom")
+        code, out = self.run_play(args(query="doom"))
+        self.assertEqual(code, 2)
+        self.assertIn("2 games match", out)
+
     def test_reset_no_match_lists_nothing(self):
         self.patches([game("Doom")])
         code, out = self.run_play(args("reset", "dos", "zzz"))

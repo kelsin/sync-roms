@@ -20,15 +20,21 @@ def _check(args) -> int:
     return code
 
 
-def _matches(args) -> list | None:
-    try:
-        if args.query:
-            return play_games.find(args.query, args.system)
-        games = play_games.listing()
-    except s3.ERRORS as e:
-        ui.warn(f"can't read storage: {e}")
-        return None
-    return [g for g in games if args.system is None or g.system == args.system]
+def _matches(args) -> tuple[list, bool]:
+    """(games, offline): storage's games and the local library's others, or only the local ones when storage can't be reached."""
+    games = None
+    if play_games.reachable():
+        try:
+            games = play_games.listing()
+        except s3.ERRORS:
+            pass
+    offline = games is None
+    games = play_games.local_games(games) if offline else games + play_games.local_games(games)
+    if offline and not sys.stdin.isatty():
+        ui.warn("can't reach storage: local games only")
+    q = (args.query or "").lower()
+    return [g for g in games if (args.system is None or g.system == args.system)
+            and (q in g.title.lower() or q in g.stem.lower())], offline
 
 
 def _reset(args) -> int:
@@ -57,7 +63,7 @@ def _reset(args) -> int:
     return 0
 
 
-def _choose(args, matches):
+def _choose(args, matches, offline=False):
     if len(matches) == 1 and args.query:
         return matches[0]
     if not sys.stdin.isatty():
@@ -68,7 +74,7 @@ def _choose(args, matches):
             print(f"  ... and {len(matches) - MAX_LISTED} more; narrow the query")
         return None
     from . import play_picker
-    return play_picker.pick(matches, args.query or "")
+    return play_picker.pick(matches, args.query or "", offline=offline)
 
 
 def _variant(game, tty):
@@ -116,16 +122,14 @@ def _start(args, game, tty) -> int | None:
 
 
 def _play(args) -> int:
-    matches = _matches(args)
-    if matches is None:
-        return 1
+    matches, offline = _matches(args)
     if not matches:
         print("No games match" + (f" {args.query!r}" if args.query else ""))
         return 2
     tty = sys.stdin.isatty()
     picker = tty and not (len(matches) == 1 and args.query)
     while True:
-        game = _choose(args, matches)
+        game = _choose(args, matches, offline)
         if game is None:
             return 0 if tty else 2
         code = _start(args, game, tty)
