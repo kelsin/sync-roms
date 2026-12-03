@@ -3,6 +3,7 @@ import io
 import json
 import os
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 
 import helpers
@@ -50,14 +51,22 @@ class Setting(helpers.DataDir):
         usersettings.save_settings({"syncthing": False})
         self.assertEqual(spruce_syncthing.forced_settings("c"), [])
 
-    def test_forced_settings_name_the_device(self):
+    def test_device_name_settings_with_syncthing_on_or_off(self):
         names = [("Network Settings", "hostnameSource", "custom"), ("Network Settings", "hostname", "my-card")]
         store.write_cards({"my card": {"device": "anbernic-rg-sp", "layout": "spruce"}})
-        for item in names:
-            self.assertIn(item, spruce_syncthing.forced_settings("my card"))
-            self.assertIn(item[:2], spruce_syncthing.forced_keys())
-        store.write_cards({"my card": {"device": "anbernic-rg-28xx", "layout": "spruce"}})
+        self.assertEqual(spruce_syncthing.device_name_settings("my card"), names)
         self.assertFalse([i for i in names if i in spruce_syncthing.forced_settings("my card")])
+        self.assertFalse({i[:2] for i in names} & spruce_syncthing.forced_keys())
+        usersettings.save_settings({"syncthing": False})
+        self.assertEqual(spruce_syncthing.device_name_settings("my card"), names)
+        store.write_cards({"my card": {"device": "anbernic-rg-28xx", "layout": "spruce"}})
+        self.assertEqual(spruce_syncthing.device_name_settings("my card"), [])
+
+    def test_device_name_settings_skip_a_name_with_no_host(self):
+        store.write_cards({"日本": {"device": "anbernic-rg-sp", "layout": "spruce"}})
+        with mock.patch.object(local_ca, "_NO_HOST", set()), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(spruce_syncthing.device_name_settings("日本"), [])
+        self.assertIn("no letter or digit", err.getvalue())
 
     def test_slow_device_starts_off_and_the_card_overrides(self):
         store.write_cards({"c": {"device": "miyoo-mini-flip", "layout": "spruce"}, "d": {"device": "anbernic-rg-sp", "layout": "spruce"}})

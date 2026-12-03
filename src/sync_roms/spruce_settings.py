@@ -81,20 +81,22 @@ def _indent(text):
 MISSING = object()
 
 
-def allowed(card=None):
-    """{section: [keys]} that spruce_settings may hold (data/spruce-settings.json); the keys Syncthing forces are left out while it is on (for the card)."""
+def _forced_keys(card):
+    """The (section, key)s sync sets itself: the device name's always, Syncthing's while it is on (for the card)."""
     from . import spruce_syncthing
-    sections = store.repo_json("spruce-settings")["sections"]
-    if not spruce_syncthing.enabled(card):
-        return sections
-    forced = spruce_syncthing.forced_keys()
-    return {section: [k for k in keys if (section, k) not in forced] for section, keys in sections.items()}
+    return set(spruce_syncthing.HOSTNAME_KEYS) | (spruce_syncthing.forced_keys() if spruce_syncthing.enabled(card) else set())
+
+
+def allowed(card=None):
+    """{section: [keys]} that spruce_settings may hold (data/spruce-settings.json), without the keys sync sets itself (`_forced_keys`)."""
+    forced = _forced_keys(card)
+    return {section: [k for k in keys if (section, k) not in forced]
+            for section, keys in store.repo_json("spruce-settings")["sections"].items()}
 
 
 def wanted_settings(card=None):
     """[(section, key, value)] of the allowlisted spruce_settings entries; others, and a malformed value, are warned about once.
-    While Syncthing is on, the keys it forces are dropped without a warning."""
-    from . import spruce_syncthing
+    The keys sync sets itself (`_forced_keys`) are dropped without a warning."""
     saved = usersettings.load_settings().get("spruce_settings")
     if saved is None:
         return []
@@ -102,7 +104,7 @@ def wanted_settings(card=None):
         ui.warn("spruce_settings in settings.json must be {section: {key: value}}; ignored")
         return []
     allow = allowed(card)
-    forced = spruce_syncthing.forced_keys() if spruce_syncthing.enabled(card) else set()
+    forced = _forced_keys(card)
     result, unknown = [], []
     for section, keys in saved.items():
         for key, value in keys.items():
@@ -147,16 +149,22 @@ def _warn_missing(shown, options, section, key):
     from . import spruce_syncthing
     if (section, key) == spruce_syncthing.HOSTNAME_KEYS[1] and not _selected(options, *spruce_syncthing.HOSTNAME_KEYS[0]):
         return
-    why = "the device name Syncthing's certificate needs" if (section, key) in spruce_syncthing.HOSTNAME_KEYS else "Syncthing saves to work"
+    why = "the device name it answers to over mDNS (<name>.local)" if (section, key) in spruce_syncthing.HOSTNAME_KEYS else "Syncthing saves to work"
     ui.warn(f"{shown} has no {section} / {key}; update spruceOS for {why}")
+
+
+def _forced(card):
+    """[(section, key, value, why)] sync sets itself on the card: Syncthing's, then the device name."""
+    from . import spruce_syncthing
+    return ([(*item, "Syncthing") for item in spruce_syncthing.forced_settings(card)]
+            + [(*item, "device name") for item in spruce_syncthing.device_name_settings(card)])
 
 
 def entries(card, base):
     """[Entry] for every saved spruce setting that applies to the card's spruce-config.json, changed or not; [] when it can't be used."""
-    from . import spruce_syncthing
     values = wanted()
     extra = wanted_settings(card)
-    forced = spruce_syncthing.forced_settings(card)
+    forced = _forced(card)
     keys = _key_entries(base)
     if not values and not extra and not forced:
         return keys
@@ -173,10 +181,10 @@ def entries(card, base):
         entry = _selected(options, section, key)
         if entry:
             result.append(applied.Entry(shown, f"{section} / {key}", entry.get("selected"), value, False))
-    for section, key, value in forced:
+    for section, key, value, why in forced:
         entry = _selected(options, section, key)
         if entry:
-            result.append(applied.Entry(shown, f"{section} / {key} (Syncthing)", entry.get("selected"), value, False))
+            result.append(applied.Entry(shown, f"{section} / {key} ({why})", entry.get("selected"), value, False))
         else:
             _warn_missing(shown, options, section, key)
     return result + keys
@@ -189,10 +197,9 @@ def install(card, layout_name, base, dry_run):
     if layout_name != "spruce":
         return 0
     _install_key(base, dry_run)
-    from . import spruce_syncthing
     values = wanted()
     extra = wanted_settings(card)
-    forced = spruce_syncthing.forced_settings(card)
+    forced = _forced(card)
     if not values and not extra and not forced:
         return 0
     shown = FILE.replace(os.sep, "/")
@@ -217,13 +224,13 @@ def install(card, layout_name, base, dry_run):
         if isinstance(entry, dict) and entry.get("selected") != value:
             entry["selected"] = value
             lines.append(f"   {section} / {key} = {value}")
-    for section, key, value in forced:
+    for section, key, value, why in forced:
         entry = _selected(options, section, key)
         if not isinstance(entry, dict):
             _warn_missing(shown, options, section, key)
         elif entry.get("selected") != value:
             entry["selected"] = value
-            lines.append(f"   {section} / {key} = {value} (Syncthing)")
+            lines.append(f"   {section} / {key} = {value} ({why})")
     if json.loads(old) == data:
         return 0
     new = json.dumps(data, indent=_indent(old), ensure_ascii=False) + ("\n" if old.endswith("\n") else "")

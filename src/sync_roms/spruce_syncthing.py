@@ -47,19 +47,25 @@ def set_enabled(entry, on):
 
 def forced_keys():
     """Every (section, key) the Syncthing data sets on a spruce card."""
-    return {(section, key) for section, keys in data()["spruce"]["settings"].items() for key in keys} | set(HOSTNAME_KEYS)
+    return {(section, key) for section, keys in data()["spruce"]["settings"].items() for key in keys}
 
 
 def forced_settings(card):
-    """[(section, key, value)] sync sets on the card's spruce-config.json: [] when off; on a device with no WiFi, without enableSyncthing and the device name."""
+    """[(section, key, value)] sync sets on the card's spruce-config.json for Syncthing: [] when off; on a device with no WiFi, without enableSyncthing."""
     if not enabled(card):
         return []
     no_wifi = _no_wifi(card)
-    result = [(section, key, value) for section, keys in data()["spruce"]["settings"].items()
-              for key, value in keys.items() if not (no_wifi and (section, key) == NO_WIFI_SKIPS)]
-    if no_wifi:
-        return result
-    return result + [(*HOSTNAME_KEYS[0], "custom"), (*HOSTNAME_KEYS[1], local_ca.card_host(card))]
+    return [(section, key, value) for section, keys in data()["spruce"]["settings"].items()
+            for key, value in keys.items() if not (no_wifi and (section, key) == NO_WIFI_SKIPS)]
+
+
+def device_name_settings(card):
+    """[(section, key, value)] naming the card's device `<host>.local` for mDNS, Syncthing on or off: [] on a device with no WiFi
+    or when the card's name leaves no host (warned)."""
+    if _no_wifi(card):
+        return []
+    host = local_ca.usable_host(card)
+    return [(*HOSTNAME_KEYS[0], "custom"), (*HOSTNAME_KEYS[1], host)] if host else []
 
 
 def _no_wifi(card):
