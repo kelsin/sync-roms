@@ -1,9 +1,18 @@
-"""The searchable list `play` picks a game from."""
-from . import inventory, picker, play_games, play_library, s3, store
+"""The searchable list `play` picks a game from, like the other games lists: Name, System, Year, Size, status and Tags,
+narrowed by the s menu (system, tags, local only), with t (tags) and R (reset)."""
+from . import cardedit, gamecols, inventory, picker, play_games, play_library, s3, store, tagui, ui
 
-SYSTEM_KEY = "s"
-COLUMNS = [picker.Column("title", "Title"), picker.Column("system", "System", searchable=True),
-           picker.Column("status", "")]
+FILTER_KEY, RESET_KEY = "s", "R"
+UNTAGGED = ("if", "dreamm")  # their keys are under os/exo/, not <system>/<file>: tags.json can't hold them
+HINT = "Enter play · s filter · R reset · t tags · c clear · / search"
+KEY_HELP = [("Enter", "play the highlighted game"), (FILTER_KEY, "narrow the list: system, tags, local only"),
+            (RESET_KEY, "reset the game: delete its local copy and saves"), tagui.KEY_HELP,
+            (tagui.CLEAR_KEY, "clear the filters and the / search")]
+OFFLINE = "storage unreachable: local games only"
+NEEDS_STORAGE = "Tags need storage"
+FORCED_LOCAL = "Storage can't be reached: only local games"
+COLUMNS = [picker.Column("size", "Size", True, descending=True), picker.Column("status", ""),
+           picker.Column("tags", "Tags")]
 
 
 def _status(game: play_games.Game) -> str:
@@ -21,28 +30,111 @@ def _names() -> dict[str, str]:
     return {x["bucket"]: store.short_name(x) for x in store.repo_json("systems")}
 
 
+def _narrowed(games, view, local):
+    """games in the s menu's system, and only the local ones while Local only is on."""
+    return [g for g in games if view["system"] in (None, g.system) and (not view["local"] or (g.system, g.stem) in local)]
+
+
+def _size(game, local) -> int | None:
+    """The size the Size column shows: the installed size of a local game, else its storage size."""
+    return local.get((game.system, game.stem), game.size)
+
+
+def _size_cell(game, local):
+    if (game.system, game.stem) in local:
+        return f"  💾 {cardedit.size_text(local[game.system, game.stem])}", "green"
+    if game.size is not None:
+        return f"  📦 {cardedit.size_text(game.size)}", "dim"
+    return "  —", "dim"
+
+
+def _pick_system(games, view, names):
+    systems = sorted({g.system for g in games}, key=lambda s: names.get(s, s).casefold())
+    got = picker.filter_list("🎮 Play: system", ["All systems"] + [names.get(s, s) for s in systems],
+                             cursor=systems.index(view["system"]) + 1 if view["system"] in systems else 0)
+    if got is not None:
+        view["system"] = systems[got - 1] if got else None
+
+
+def _menu(games, view, offline, names, local):
+    """The s menu: System, Tags and Local only, until Esc. Offline, Tags and Local only can't be changed."""
+    cursor = 0
+    while True:
+        system = view["system"]
+        labels = [f"System: {names.get(system, system) if system else 'All'}",
+                  f"Tags: {'none' if offline else tagui.FILTER.describe() or 'none'}",
+                  f"Local only: {'on' if view['local'] else 'off'}"]
+        got = picker.filter_list("🎮 Play: filter", labels, cursor=cursor, locked=[False, offline, offline],
+                                 locked_note=["", NEEDS_STORAGE, FORCED_LOCAL], hint="Enter change · Esc back to the games")
+        if got is None:
+            return
+        cursor = got
+        if got == 0:
+            _pick_system(games, view, names)
+        elif offline:
+            continue
+        elif got == 1:
+            tagui.FILTER.pick([g.key for g in _narrowed(games, view, local) if g.system not in UNTAGGED])
+        else:
+            view["local"] = not view["local"]
+
+
+@picker.one_app
 def pick(games: list[play_games.Game], query: str = "", offline: bool = False) -> play_games.Game | None:
     """The game chosen with Enter, None on Esc. Blocked games are dimmed with their reason and Enter on one does
-    nothing; s cycles through the systems."""
+    nothing. offline: storage can't be reached, so games are the local library's, Local only stays on and there are
+    no tags."""
     names = _names()
-    systems = sorted({g.system for g in games})
-    system = None
+    view = {"system": None, "local": offline}
     session = {"query": query}
+    place = None  # the highlighted game, kept across passes as the rows change
     while True:
-        shown = [g for g in games if system in (None, g.system)]
-        extras = [[("  " + names.get(g.system, g.system), "dim" if g.blocked else "cyan"),
-                   ("  " + (g.blocked or _status(g)), "red" if g.blocked else "green")] for g in shown]
-        filters = f"system: {names.get(system, system)}" if system else ""
-        got = picker.filter_list("🎮 Play", [g.title for g in shown], extras=extras, columns=COLUMNS, session=session,
-                                 hotkeys=(SYSTEM_KEY,), filters=filters, locked=[bool(g.blocked) for g in shown],
-                                 locked_note=[g.blocked or "" for g in shown], hint="s system")
+        local = {(system, stem): size for system, stem, size in play_library.local()}
+        rows = _narrowed(games, view, local)
+        shown = rows if offline else [g for g in rows if tagui.FILTER.keep(g.key)]
+        session["row"] = next((i for i, g in enumerate(shown) if g == place), None)
+        taggable = [not offline and g.system not in UNTAGGED for g in shown]
+        info = tagui.summary([g.key for g in shown])
+        extras = [[_size_cell(g, local),
+                   ("  " + (g.blocked or ("✓" if offline else _status(g))), "red" if g.blocked else "green"),
+                   tagui.column([g.key])[0] if ok else ("", "")] for g, ok in zip(shown, taggable)]
+        cols = gamecols.GameColumns([(g.system, g.title, g.key) for g in shown], extra_columns=COLUMNS,
+                                    extra_values=lambda i, col: _size(shown[i], local) if col == "size" else None)
+        parts = [f"system: {names.get(view['system'], view['system'])}" if view["system"] else "",
+                 OFFLINE if offline else "local only" if view["local"] else "",
+                 "" if offline else tagui.banner(len(shown), len(rows))]
+
+        def refuse(key, i):
+            """The note for a key that does nothing on row i, else False (the list returns the key)."""
+            game = shown[i]
+            if key == RESET_KEY and (game.system, game.stem) not in local:
+                return f"{game.title} isn't copied to this computer"
+            if key == tagui.TAG_KEY and offline:
+                return NEEDS_STORAGE
+            if key == tagui.TAG_KEY and game.system in UNTAGGED:
+                return "These games can't be tagged"
+            return False
+        got = picker.filter_list("🎮 Play", [g.title for g in shown], session=session,
+                                 hotkeys=(FILTER_KEY, tagui.CLEAR_KEY, RESET_KEY, tagui.TAG_KEY), on_hotkey=refuse,
+                                 filters=" · ".join(p for p in parts if p), locked=[bool(g.blocked) for g in shown],
+                                 locked_note=[g.blocked or "" for g in shown], hint=HINT, key_help=KEY_HELP,
+                                 tag_info=None if offline else (lambda i: info(i) if taggable[i] else []),
+                                 **cols.kwargs(extras))
+        place = shown[session["row"]] if session.get("row") is not None else None
         if got is None:
             return None
-        if isinstance(got, tuple):
-            at = systems.index(system) + 1 if system else 0
-            system = systems[at] if at < len(systems) else None
-            session.pop("row", None)
+        if not isinstance(got, tuple):
+            if not shown[got].blocked:
+                return shown[got]
             continue
-        if not shown[got].blocked:
-            return shown[got]
-        session["row"] = got
+        key, at = got
+        game = shown[at]
+        if key == FILTER_KEY:
+            _menu(games, view, offline, names, local)
+        elif key == tagui.CLEAR_KEY:
+            tagui.handle_key(key, [], {"session": session})
+            view.update(system=None, local=offline)
+        elif key == tagui.TAG_KEY:
+            tagui.tag_key(key, game.key, game.title)
+        elif key == RESET_KEY and ui.confirm(f"Delete the local copy and saves of {game.title}?", default=False):
+            play_library.reset(game.system, game.stem)

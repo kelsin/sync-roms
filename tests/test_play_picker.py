@@ -7,7 +7,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import picker, play_games, play_library, play_picker  # noqa: E402
+from sync_roms import picker, play_games, play_library, play_picker, tags, tagui, ui  # noqa: E402
 
 G = play_games.Game
 
@@ -19,19 +19,43 @@ def game(system, stem, blocked=None):
 GAMES = [game("dos", "Doom"), game("dos", "Keen"), game("scummvm", "Monkey Island"), game("dos", "Broken", "no conf")]
 
 
-def run(script, games=GAMES, query="", tags=None):
+def run(script, games=GAMES, query="", tags=None, offline=False):
     def runner(app, **_):
         async def drive():
-            async with app.run_test(size=(100, 24)) as pilot:
+            async with app.run_test(size=(120, 24)) as pilot:
                 await script(pilot)
             return app.return_value
         return asyncio.run(drive())
     with mock.patch("sync_roms.inventory.tag", side_effect=lambda k: (tags or {}).get(k, "t1")), \
+            mock.patch.object(ui, "has_terminal", return_value=False), \
             mock.patch.object(picker._app_class(), "run", runner):
-        return play_picker.pick(games, query)
+        return play_picker.pick(games, query, offline=offline)
+
+
+def run_keys(steps, **kwargs):
+    """Run the picker pressing steps[n]'s keys in the nth list it opens (the games, the s menu, ...). Returns (what
+    pick returned, each list's screen text as it opened)."""
+    screens = []
+
+    async def script(pilot):
+        keys = steps[len(screens)]
+        screens.append("\n".join(helpers.screen_text(pilot.app)))
+        await pilot.press(*keys)
+    return run(script, **kwargs), screens
+
+
+def row(screen, name):
+    return next(line for line in screen.splitlines() if name in line)
+
+
+DOOM = ("/", "d", "o", "o", "m", "enter")  # the / search narrowed to Doom, kept
 
 
 class PlayPickerTest(helpers.DataDir):
+    def setUp(self):
+        super().setUp()
+        self.root = helpers.storage_tags(self, {"tags": {}, "games": {}, "declined": {}})
+        self.addCleanup(tagui.FILTER.clear)
     def test_typing_filters(self):
         seen = []
 
@@ -57,7 +81,7 @@ class PlayPickerTest(helpers.DataDir):
 
     def test_enter_returns_game(self):
         async def script(pilot):
-            await pilot.press("enter")
+            await pilot.press(*DOOM, "enter")
         self.assertEqual(run(script).stem, "Doom")
 
     def test_played_and_changed(self):
@@ -90,20 +114,132 @@ class PlayPickerTest(helpers.DataDir):
             await pilot.press("escape")
         self.assertIsNone(run(script))
 
-    def test_system_filter_cycles(self):
+    def test_size_column_marks(self):
+        play_library.mark("dos", "Doom", "t1")
+        games = [GAMES[0], GAMES[1]._replace(size=2_500_000), GAMES[2]]
+        _, screens = run_keys([("q",)], games=games)
+        self.assertIn("💾", row(screens[0], "Doom"))
+        self.assertIn("📦 2.5 MB", row(screens[0], "Keen"))
+        self.assertIn("—", row(screens[0], "Monkey"))
+        self.assertIn("Size", row(screens[0], "Name"))
+
+    def test_reset_key_confirms_and_resets(self):
+        play_library.mark("dos", "Doom", "t1")
+        with mock.patch.object(ui, "confirm", return_value=True) as ask:
+            _, screens = run_keys([(*DOOM, "R"), ("escape", "q")])
+        ask.assert_called_once_with("Delete the local copy and saves of Doom?", default=False)
+        self.assertIsNone(play_library.played("dos", "Doom"))
+        self.assertIn("✓", row(screens[0], "Doom"))
+        self.assertNotIn("✓", row(screens[1], "Doom"))  # reopened on the same search, no longer copied
+        self.assertNotIn("💾", row(screens[1], "Doom"))
+
+    def test_reset_declined_keeps(self):
+        play_library.mark("dos", "Doom", "t1")
+        with mock.patch.object(ui, "confirm", return_value=False):
+            run_keys([(*DOOM, "R"), ("escape", "q")])
+        self.assertIsNotNone(play_library.played("dos", "Doom"))
+
+    def test_reset_not_copied_does_nothing(self):
         seen = []
 
         async def script(pilot):
-            if not seen:
-                await pilot.press("s")  # the list returns the hotkey; pick reopens it
-                seen.append(1)
-            else:
-                seen.append("\n".join(helpers.screen_text(pilot.app)))
-                await pilot.press("q")
-        run(script)
-        self.assertIn("Doom", seen[1])
-        self.assertNotIn("Monkey", seen[1])
+            await pilot.press("/", "k", "e", "e", "n", "enter", "R")
+            seen.append("\n".join(helpers.screen_text(pilot.app)))
+            await pilot.press("escape", "q")
+        with mock.patch.object(ui, "confirm") as ask:
+            run(script)
+        ask.assert_not_called()
+        self.assertIn("Keen isn't copied to this computer", seen[0])
 
+    def test_filter_menu_system(self):
+        _, screens = run_keys([("s",), ("enter",), ("/", "s", "c", "u", "m", "m", "enter", "enter"), ("escape",), ("q",)])
+        self.assertIn("System: All", screens[1])
+        self.assertIn("All systems", screens[2])
+        self.assertIn("System: ScummVM", screens[3])
+        self.assertIn("Monkey Island", screens[4])
+        self.assertNotIn("Doom", screens[4])
+        self.assertIn("system: ScummVM", screens[4])
+
+    def test_filter_menu_local_only(self):
+        play_library.mark("dos", "Doom", "t1")
+        _, screens = run_keys([("s",), ("down", "down", "enter"), ("escape",), ("q",)])
+        self.assertIn("Local only: off", screens[1])
+        self.assertIn("Local only: on", screens[2])
+        self.assertIn("Doom", screens[3])
+        self.assertNotIn("Keen", screens[3])
+        self.assertIn("local only", screens[3])
+
+    def test_c_clears_the_filters(self):
+        play_library.mark("dos", "Doom", "t1")
+        _, screens = run_keys([("s",), ("down", "down", "enter"), ("escape",), ("c",), ("q",)])
+        self.assertNotIn("Keen", screens[3])
+        self.assertIn("Keen", screens[4])
+        self.assertNotIn("local only", screens[4])
+
+    def test_offline_forces_local_only(self):
+        play_library.mark("dos", "Doom", "t1")
+        local = play_games.local_games(None)
+        with mock.patch.object(tags, "load", side_effect=AssertionError("tags read offline")):
+            _, screens = run_keys([("s",), ("down", "down", "enter"), ("escape",), ("t",), ("q",)],
+                                  games=local, offline=True)
+        self.assertIn("storage unreachable: local games only", screens[0])
+        self.assertIn("✓", row(screens[0], "Doom"))
+        self.assertIn("💾", row(screens[0], "Doom"))
+        self.assertIn("Local only: on", screens[2])  # Enter on it changed nothing
+        self.assertIn("can't be reached", screens[2])
+        self.assertIn("Doom", screens[3])
+
+    def test_offline_t_says_tags_need_storage(self):
+        play_library.mark("dos", "Doom", "t1")
+        seen = []
+
+        async def script(pilot):
+            await pilot.press("t")
+            seen.append("\n".join(helpers.screen_text(pilot.app)))
+            await pilot.press("q")
+        with mock.patch.object(tags, "load", side_effect=AssertionError("tags read offline")):
+            run(script, games=play_games.local_games(None), offline=True)
+        self.assertIn("Tags need storage", seen[0])
+
+    def test_tag_filter_hides_untagged(self):
+        helpers.storage_tags(self, {"tags": {"fps": {"name": "FPS", "emoji": "🔫"}}, "declined": {},
+                                    "games": {"dos/Doom.zip": {"tags": ["fps"]}}}, self.root)
+        zork = G("if", "os/exo/eXoIF/eXo/eXoIF/Zork.zip", "Zork", "Zork", None, None)
+        _, screens = run_keys([("q",)], games=[*GAMES, zork])
+        self.assertIn("🔫", row(screens[0], "Doom"))
+        self.assertIn("Zork", screens[0])
+        tagui.FILTER.required.add("fps")
+        _, screens = run_keys([("q",)], games=[*GAMES, zork])
+        self.assertIn("Doom", screens[0])
+        self.assertNotIn("Keen", screens[0])
+        self.assertNotIn("Zork", screens[0])
+        self.assertIn("✅ 🔫 FPS", screens[0])
+
+    def test_filter_menu_tags(self):
+        helpers.storage_tags(self, {"tags": {"fps": {"name": "FPS", "emoji": "🔫"}}, "declined": {},
+                                    "games": {"dos/Doom.zip": {"tags": ["fps"]}}}, self.root)
+        _, screens = run_keys([("s",), ("down", "enter"), ("enter",), ("escape",), ("escape",), ("q",)])
+        self.assertIn("Tags: none", screens[1])
+        self.assertIn("⬜ 🔫 FPS (1)", screens[2])  # the tag filter's own list
+        self.assertIn("✅ 🔫 FPS (1)", screens[3])
+        self.assertIn("Tags: ✅ 🔫 FPS", screens[4])
+        self.assertIn("Doom", screens[5])
+        self.assertNotIn("Keen", screens[5])
+
+    def test_t_on_if_row_refuses(self):
+        zork = G("if", "os/exo/eXoIF/eXo/eXoIF/Zork.zip", "Zork", "Zork", None, None)
+        seen = []
+
+        async def script(pilot):
+            await pilot.press("t")
+            seen.append("\n".join(helpers.screen_text(pilot.app)))
+            await pilot.press("q")
+        with open(os.path.join(self.root, tags.KEY), encoding="utf-8") as f:
+            before = f.read()
+        run(script, games=[zork])
+        self.assertIn("These games can't be tagged", seen[0])
+        with open(os.path.join(self.root, tags.KEY), encoding="utf-8") as f:
+            self.assertEqual(f.read(), before)
 
 if __name__ == "__main__":
     unittest.main()
