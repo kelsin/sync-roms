@@ -719,7 +719,7 @@ class TextualList(unittest.TestCase):
 
     def test_preview_image_follows_the_cursor(self):
         from PIL import Image
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # Windows keeps a shown picture open
             paths = [os.path.join(tmp, f"{n}.png") for n in "ab"]
             for path in paths:
                 Image.new("RGB", (45, 108), "red").save(path)
@@ -741,7 +741,7 @@ class TextualList(unittest.TestCase):
 
     def test_preview_image_that_wont_load_shows_nothing(self):
         from PIL import Image
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # Windows keeps a shown picture open
             good = os.path.join(tmp, "good.png")
             Image.new("RGB", (45, 108), "red").save(good)
             empty = os.path.join(tmp, "empty.png")
@@ -795,7 +795,7 @@ class TextualList(unittest.TestCase):
                 await pilot.pause(0.05)
                 await look(pilot)
             await pilot.press("enter")
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # Windows keeps a shown picture open
             path = os.path.join(tmp, "a.png")
             Image.new("RGB", picture, "red").save(path)
             with mock.patch.object(sys, "__stdout__", io.StringIO()), mock.patch.object(picker, "PREVIEW_IDLE_MS", 1), \
@@ -1002,7 +1002,7 @@ class TextualList(unittest.TestCase):
                 await pilot.pause()  # laid out beside it
             rows.append(" ".join(t for t, _ in screen_lines(pilot.app)[-1]).strip())
             await pilot.press("escape")
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # Windows keeps a shown picture open
             path = os.path.join(tmp, "a.png")
             Image.new("RGB", (45, 108), "red").save(path)
             with mock.patch.object(sys, "__stdout__", io.StringIO()), mock.patch.object(picker, "PREVIEW_IDLE_MS", 1), \
@@ -1074,7 +1074,7 @@ class NarrowRows(unittest.TestCase):
             out.extend(screen_text(pilot.app))
             out.append(pilot.app.screen_stack[0].query_one("_ListLines").size.width)
             await pilot.press("escape")
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # Windows keeps a shown picture open
             path = os.path.join(tmp, "a.png")
             Image.new("RGB", (45, 108), "red").save(path)
             with mock.patch.object(sys, "__stdout__", io.StringIO()), mock.patch.object(picker, "PREVIEW_IDLE_MS", 1), \
