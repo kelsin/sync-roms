@@ -151,6 +151,39 @@ class PlayTest(helpers.StorageDir):
         self.assertEqual(code, 2)
         self.assertIn("No games match", out)
 
+    def test_offline_no_local_match_at_terminal_says_why(self):
+        self.patches([])
+        mock.patch.object(play_games, "reachable", return_value=False).start()
+        mock.patch.object(play.s3, "root_problem", return_value="The storage folder /nas is gone").start()
+        code, out = self.run_play(args(query="doom"), tty=True)
+        self.assertEqual(code, 2)
+        self.assertIn("can't reach storage (The storage folder /nas is gone): local games only", out)
+        self.assertIn("No games match 'doom'", out)
+
+    def test_listing_error_falls_back_to_local_games(self):
+        self.patches([])
+        self.listing.side_effect = OSError("connection refused")
+        mock.patch.object(play_games, "reachable", return_value=True).start()
+        play_library.mark("dos", "Doom", "t", title="Doom")
+        code, out = self.run_play(args(query="doom"), tty=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.prepare.call_args[0][0].stem, "Doom")
+        self.assertIn("can't reach storage (connection refused): local games only", out)
+
+    def test_offline_picker_does_not_warn_again(self):
+        self.patches([])
+        mock.patch.object(play_games, "reachable", return_value=False).start()
+        play_library.mark("dos", "Doom", "t", title="Doom")
+        play_library.mark("dos", "Doom II", "t", title="Doom II")
+        picker = mock.Mock()
+        picker.pick.return_value = None
+        with mock.patch.dict(sys.modules, {"sync_roms.play_picker": picker}), \
+                mock.patch("sync_roms.play_picker", picker, create=True):
+            code, out = self.run_play(args(query="doom"), tty=True)
+        self.assertEqual(code, 0)
+        self.assertTrue(picker.pick.call_args.kwargs["offline"])
+        self.assertNotIn("can't reach storage", out)  # the picker's filter line says so
+
     def test_online_adds_local_games_storage_lacks(self):
         self.patches([game("Doom II")])
         play_library.mark("dos", "Doom", "t", title="Doom")
@@ -193,6 +226,8 @@ class PlayTest(helpers.StorageDir):
             code, _ = self.run_play(args(query="doom"), tty=True)
         self.assertEqual(code, 0)
         self.assertEqual(events, ["pick", "Press Enter to go back to the list ", "pick"])  # paused before reopening
+        first, second = picker.pick.call_args_list
+        self.assertIs(first.kwargs["state"], second.kwargs["state"])  # reopened with its filters and place
 
     def test_failure_without_picker_does_not_pause(self):
         self.patches([game("Doom")], install=False)

@@ -384,8 +384,8 @@ TOPICS = {
    Enter play · i install without playing · e edit an installed DOS or Windows 3.x game's local
    play.conf ($VISUAL, $EDITOR, else the system's text editor; kept until a reset) · s filter menu
    (system, tags, local only) · c clear the filters · t tags · R reset (asks first) · / search
-   Size column: 📦 the size in storage, 💾 the size on this computer (installed). ✓ installed,
-   ⟳ changed in storage since.
+   Size column: 📦 the size in storage, 💾 the size on this computer (installed). Status column:
+   ✓ installed, ⟳ changed in storage since.
 
   OFFLINE
    When storage can't be reached (an unmounted share, an unreadable bucket) the picker lists only

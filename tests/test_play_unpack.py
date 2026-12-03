@@ -104,6 +104,18 @@ class UnpackTest(helpers.StorageDir):
         self.assertTrue(os.path.isfile(os.path.join(play_library.folder("dos", "A"), "play.conf")))
         self.assertEqual(play_library.played("dos", "A")["title"], "A")
 
+    def test_install_backfills_title(self):
+        g = self.game("dos", "A", {"A/x.exe": b""})._replace(conf="os/dosbox/conf/A.conf", title="Alpha")
+        self.put("os/dosbox/conf/A.conf", b"[autoexec]\n")
+        with mock.patch("builtins.print"):
+            self.assertTrue(play_unpack.install(g))
+            play_library.update("dos", "A", title="")  # as unpacked before titles were kept
+            self.assertTrue(play_unpack.install(g))
+        self.assertEqual(play_library.played("dos", "A")["title"], "Alpha")
+        with mock.patch("builtins.print"):
+            self.assertTrue(play_unpack.install(g._replace(title="Other")))
+        self.assertEqual(play_library.played("dos", "A")["title"], "Alpha")  # a kept title isn't replaced
+
     def test_install_keeps_edited_conf(self):
         g = self.game("dos", "A", {"A/x.exe": b""})._replace(conf="os/dosbox/conf/A.conf")
         self.put("os/dosbox/conf/A.conf", b"[autoexec]\n")

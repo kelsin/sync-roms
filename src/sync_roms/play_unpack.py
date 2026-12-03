@@ -119,6 +119,9 @@ def install(game) -> bool:
         return False
     if not ensure(game):
         return False
+    info = play_library.played(game.system, game.stem)
+    if info is not None and not info.get("title"):  # unpacked before titles were kept
+        play_library.update(game.system, game.stem, title=game.title)
     try:
         play_launch.write_files(game)
     except (FileNotFoundError, *s3.ERRORS) as e:

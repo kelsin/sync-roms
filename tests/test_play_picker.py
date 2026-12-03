@@ -19,7 +19,7 @@ def game(system, stem, blocked=None):
 GAMES = [game("dos", "Doom"), game("dos", "Keen"), game("scummvm", "Monkey Island"), game("dos", "Broken", "no conf")]
 
 
-def run(script, games=GAMES, query="", tags=None, offline=False):
+def run(script, games=GAMES, query="", tags=None, offline=False, state=None):
     def runner(app, **_):
         async def drive():
             async with app.run_test(size=(120, 24)) as pilot:
@@ -29,7 +29,7 @@ def run(script, games=GAMES, query="", tags=None, offline=False):
     with mock.patch("sync_roms.inventory.tag", side_effect=lambda k: (tags or {}).get(k, "t1")), \
             mock.patch.object(ui, "has_terminal", return_value=False), \
             mock.patch.object(picker._app_class(), "run", runner):
-        return play_picker.pick(games, query, offline=offline)
+        return play_picker.pick(games, query, offline=offline, state=state)
 
 
 def run_keys(steps, **kwargs):
@@ -167,6 +167,42 @@ class PlayPickerTest(helpers.DataDir):
         self.assertIn("Monkey Island", screens[4])
         self.assertNotIn("Doom", screens[4])
         self.assertIn("system: ScummVM", screens[4])
+
+    def test_system_choices_follow_the_other_filters(self):
+        play_library.mark("dos", "Doom", "t1")
+        _, screens = run_keys([("s",), ("enter",), ("escape",), ("down", "down", "enter"), ("up", "up", "enter"),
+                               ("escape",), ("escape",), ("q",)])
+        self.assertIn("ScummVM", screens[2])
+        self.assertIn("Local only: on", screens[4])
+        self.assertIn("All systems", screens[5])
+        self.assertIn("DOS", screens[5])
+        self.assertNotIn("ScummVM", screens[5])  # no local ScummVM game
+
+    def test_state_keeps_the_filters_between_calls(self):
+        state = {}
+        run_keys([("s",), ("enter",), ("/", "s", "c", "u", "m", "m", "enter", "enter"), ("escape",), ("q",)],
+                 state=state)
+        _, screens = run_keys([("q",)], state=state)
+        self.assertIn("system: ScummVM", screens[0])
+        self.assertIn("Monkey Island", screens[0])
+        self.assertNotIn("Doom", screens[0])
+
+    def test_installed_game_gone_from_storage_is_not_changed(self):
+        play_library.mark("dos", "Keen", "old")
+        _, screens = run_keys([("q",)], tags={"dos/Keen.zip": None})
+        self.assertIn("✓", row(screens[0], "Keen"))
+        self.assertNotIn("⟳", row(screens[0], "Keen"))
+
+    def test_reset_of_a_game_storage_lacks_drops_its_row(self):
+        play_library.mark("dos", "Gone", "t1", title="Gone")
+        games = [*GAMES, *play_games.local_games(GAMES)]
+        with mock.patch.object(ui, "confirm", return_value=True):
+            _, screens = run_keys([("/", "g", "o", "n", "e", "enter", "R"), ("escape", "q")], games=games,
+                                  tags={"dos/Gone.zip": None})
+        self.assertIn("Gone", row(screens[0], "💾"))
+        self.assertIsNone(play_library.played("dos", "Gone"))
+        self.assertNotIn("Gone", screens[1])  # reopened on the same search, the row left
+        self.assertIn("0/4 shown", screens[1])
 
     def test_filter_menu_local_only(self):
         play_library.mark("dos", "Doom", "t1")

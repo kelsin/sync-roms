@@ -28,10 +28,20 @@ def _status(game: play_games.Game) -> str:
     if info is None:
         return ""
     try:
-        changed = inventory.tag(game.key) != info.get("tag")
+        tag = inventory.tag(game.key)
     except s3.ERRORS + (OSError,):
-        changed = False  # no tag to compare: no mark
-    return "⟳" if changed else "✓"
+        tag = None  # no tag to compare: no mark
+    return "⟳" if tag is not None and tag != info.get("tag") else "✓"  # None also when the zip left storage
+
+
+def _in_storage(game, offline) -> bool:
+    """Whether storage holds game's zip (True when that can't be told, so the row stays)."""
+    if offline:
+        return False
+    try:
+        return inventory.tag(game.key) is not None
+    except s3.ERRORS + (OSError,):
+        return True
 
 
 def _conf(game) -> str:
@@ -70,8 +80,16 @@ def _size_cell(game, local):
     return "  —", "dim"
 
 
-def _pick_system(games, view, names):
-    systems = sorted({g.system for g in games}, key=lambda s: names.get(s, s).casefold())
+def _kept(games, view, local, offline):
+    """games the s menu's filters leave: its system, Local only and, online, the tag filter."""
+    rows = _narrowed(games, view, local)
+    return rows if offline else [g for g in rows if tagui.FILTER.keep(g.key)]
+
+
+def _pick_system(games, view, names, local, offline):
+    """The System choice, among the systems of the rows the other filters (Local only, tags) leave."""
+    rows = _kept(games, {**view, "system": None}, local, offline)
+    systems = sorted({g.system for g in rows}, key=lambda s: names.get(s, s).casefold())
     got = picker.filter_list("🎮 Play: system", ["All systems"] + [names.get(s, s) for s in systems],
                              cursor=systems.index(view["system"]) + 1 if view["system"] in systems else 0)
     if got is not None:
@@ -92,7 +110,7 @@ def _menu(games, view, offline, names, local):
             return
         cursor = got
         if got == 0:
-            _pick_system(games, view, names)
+            _pick_system(games, view, names, local, offline)
         elif offline:
             continue
         elif got == 1:
@@ -102,19 +120,23 @@ def _menu(games, view, offline, names, local):
 
 
 @picker.one_app
-def pick(games: list[play_games.Game], query: str = "", offline: bool = False) -> play_games.Game | None:
+def pick(games: list[play_games.Game], query: str = "", offline: bool = False,
+         state: dict | None = None) -> play_games.Game | None:
     """The game chosen with Enter, None on Esc. Blocked games are dimmed with their reason and Enter on one does
     nothing. offline: storage can't be reached, so games are the local library's, Local only stays on and there are
-    no tags."""
+    no tags. state: a dict kept between calls, so the list reopens with the filters, search and place it had."""
     names = _names()
-    view = {"system": None, "local": offline}
-    session = {"query": query}
-    place = None  # the highlighted game, kept across passes as the rows change
+    state = {} if state is None else state
+    view = state.setdefault("view", {"system": None, "local": offline})
+    session = state.setdefault("session", {"query": query})
+    gone = state.setdefault("gone", set())  # rows reset away: neither local nor in storage
+    games = [g for g in games if g not in gone]
     while True:
         local = {(system, stem): size for system, stem, size in play_library.local()}
         rows = _narrowed(games, view, local)
-        shown = rows if offline else [g for g in rows if tagui.FILTER.keep(g.key)]
-        session["row"] = next((i for i, g in enumerate(shown) if g == place), None)
+        shown = _kept(games, view, local, offline)
+        # the highlighted game, kept across passes (and calls) as the rows change
+        session["row"] = next((i for i, g in enumerate(shown) if g == state.get("place")), None)
         taggable = [not offline and g.system not in UNTAGGED for g in shown]
         info = tagui.summary([g.key for g in shown])
         tag_cells = [] if offline else tagui.column([g.key for g in shown])
@@ -160,7 +182,7 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False) -
                                  tag_info=None if offline or not shown else (lambda i: info(i) if taggable[i] else []),
                                  **listed)
         if shown and session.get("row") is not None:
-            place = shown[session["row"]]
+            state["place"] = shown[session["row"]]
         if got is None:
             return None
         if not isinstance(got, tuple):
@@ -178,6 +200,9 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False) -
             tagui.tag_key(key, game.key, game.title)
         elif key == RESET_KEY and ui.confirm(f"Delete the local copy and saves of {game.title}?", default=False):
             play_library.reset(game.system, game.stem)
+            if not _in_storage(game, offline):  # nothing left to play
+                gone.add(game)
+                games = [g for g in games if g != game]
         elif key == INSTALL_KEY and _at_terminal(play_unpack.install, game):
             picker.queue_note(f"{game.title} is installed")
         elif key == EDIT_KEY:
