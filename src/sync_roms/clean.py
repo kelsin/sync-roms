@@ -188,10 +188,27 @@ def volume_device(path):
     return plistlib.loads(r.stdout).get("DeviceIdentifier") or None
 
 
+def _eject_windows():
+    from . import winvol  # winvol imports flash, which imports this module
+    if not _eject_root or not winvol.is_removable(_eject_root):
+        return True
+    os.chdir(os.environ.get("SystemDrive", "C:") + "\\")  # sync-roms's own working directory on the card would keep it busy
+    drive = _eject_root[:2]
+    print(ui.bold(f"\n⏏️  Ejecting {drive}..."))
+    if winvol.eject(_eject_root):
+        print(ui.green("  ✅ Safe to remove the card"))
+        return True
+    ui.failure(ui.red(f"  ❌ couldn't eject {drive}"))
+    ui.failure(ui.dim("     Close anything using the card, then eject it from the taskbar"))
+    return False
+
+
 def eject():
     """Unmount every volume on the card's disk with diskutil unmountDisk (macOS only), so it can be pulled right away.
 
     True when it unmounted or had nothing to do, False when diskutil failed."""
+    if sys.platform == "win32":
+        return _eject_windows()
     if not _eject_root or sys.platform != "darwin" or not shutil.which("diskutil"):
         return True
     disk = card_disk(_eject_root)

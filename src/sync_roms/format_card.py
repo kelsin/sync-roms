@@ -62,7 +62,7 @@ def _pick_label(fs):
 def run(args):
     """Pick an SD card, a filesystem and a label, erase the card. 0 on success, dry run or Esc; 1 on any failure."""
     if sys.platform != "darwin":
-        ui.failure(ui.red("❌ format needs macOS"))
+        ui.failure(ui.red("❌ format needs macOS" + (": on Windows use Raspberry Pi Imager or balenaEtcher" if sys.platform == "win32" else "")))
         return 1
     exclude = flash.disks_of("/")
     if not exclude:  # "/" sits on a local disk, so finding none means diskutil failed

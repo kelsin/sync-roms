@@ -317,7 +317,7 @@ def run(args):
     card. 0 on success, dry-run or
     Esc; 1 on any failure."""
     if sys.platform != "darwin":
-        ui.failure(ui.red("❌ flash needs macOS"))
+        ui.failure(ui.red("❌ flash needs macOS" + (": on Windows use Raspberry Pi Imager or balenaEtcher" if sys.platform == "win32" else "")))
         return 1
     usersettings.ensure_bucket()
     listing = {}
