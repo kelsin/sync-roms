@@ -29,7 +29,8 @@ def tearDownModule():
 
 
 async def wait_for(pilot, cond):
-    for _ in range(500):
+    deadline = time.monotonic() + 5  # not a count of pauses: on Windows' 3.12 asyncio a busy loop ends them at once
+    while time.monotonic() < deadline:
         if cond():
             return
         await pilot.pause(0.01)
