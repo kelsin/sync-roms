@@ -85,7 +85,8 @@ def needed_bios(games, real, zips):
 
 def plan_system(name, root, work):
     cfg = ITEMS[name]
-    games = load_dat(fetch(cfg["dat"], os.path.join(work, f"{name}.dat")))
+    stored = os.path.join(root, "os", "dats", "arcade", f"{name}.dat")  # kept by tools/dats.py
+    games = load_dat(stored if os.path.exists(stored) else fetch(cfg["dat"], os.path.join(work, f"{name}.dat")))
     zips = item_zips(cfg["item"], cfg["prefix"], work)
     real = {z for z in zips if z[:-4] in games and not games[z[:-4]]["bios"] and games[z[:-4]]["real"]}
     bios = needed_bios(games, real, zips)
