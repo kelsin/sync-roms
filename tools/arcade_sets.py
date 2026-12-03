@@ -25,7 +25,7 @@ import xml.etree.ElementTree as ET
 
 ITEMS = {
     "mame": {"item": "mame-2003-plus-reference-set", "prefix": "roms/",
-             "dat": "https://archive.org/download/mame-2003-plus-reference-set/mame2003-plus%20%5B2021-03-20%5D.xml"},
+             "dat": "https://raw.githubusercontent.com/libretro/mame2003-plus-libretro/master/metadata/mame2003-plus.xml"},
     "fbneo": {"item": "fbnarcade-fullnonmerged", "prefix": "arcade/",
               "dat": "https://raw.githubusercontent.com/libretro/FBNeo/master/dats/"
                      "FinalBurn%20Neo%20(ClrMame%20Pro%20XML%2C%20Arcade%20only).dat"},
@@ -85,7 +85,8 @@ def needed_bios(games, real, zips):
 
 def plan_system(name, root, work):
     cfg = ITEMS[name]
-    games = load_dat(fetch(cfg["dat"], os.path.join(work, f"{name}.dat")))
+    stored = os.path.join(root, "os", "dats", "arcade", f"{name}.dat")  # kept by tools/dats.py
+    games = load_dat(stored if os.path.exists(stored) else fetch(cfg["dat"], os.path.join(work, f"{name}.dat")))
     zips = item_zips(cfg["item"], cfg["prefix"], work)
     real = {z for z in zips if z[:-4] in games and not games[z[:-4]]["bios"] and games[z[:-4]]["real"]}
     bios = needed_bios(games, real, zips)

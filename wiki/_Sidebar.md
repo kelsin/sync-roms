@@ -18,6 +18,7 @@
 **Reference**
 - [Layouts](Layouts)
 - [Arcade sets](Arcade-sets)
+- [DAT files](DAT-files)
 - [How it works](How-it-works)
 - [Commands](Commands)
 - [Troubleshooting](Troubleshooting)
