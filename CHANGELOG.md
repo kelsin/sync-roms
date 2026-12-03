@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.0.1](https://github.com/kelsin/sync-roms/compare/v7.0.0...v7.0.1) (2026-12-03)
+
+
+### :bug: Bug Fixes
+
+* **config:** hand syncthing-fork the full certificate chain and the local ca on android ([#821](https://github.com/kelsin/sync-roms/issues/821)) ([b477d3f](https://github.com/kelsin/sync-roms/commit/b477d3f49c9bf1b53b1c12b9f3c5141d718faf9e))
+
 ## [7.0.0](https://github.com/kelsin/sync-roms/compare/v6.3.0...v7.0.0) (2026-12-03)
 
 
