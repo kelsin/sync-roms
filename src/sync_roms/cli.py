@@ -321,11 +321,14 @@ TOPICS = {
   sync-roms exo import [TORRENT] [--dry-run] [--yes]
       bring storage in line with a stored eXo torrent
 
-  TORRENT is a torrent stored in os/exo/ (with or without .torrent) or a local .torrent file; with
-  neither, pick one from the stored torrents. It compares the torrent with storage (as `exo gaps`)
-  and downloads only the files storage lacks or holds at another size, with aria2c, into a staging
-  folder in the data folder's cache, in batches that leave 10 GiB of the disk free. Each batch is
-  imported, then its staged files deleted: game zips go to the system's folder unchanged (eXoDOS
+  TORRENT is a torrent stored in os/exo/ (a name, with or without .torrent, read from storage
+  itself) or a local .torrent file; with neither, pick one from the stored torrents the storage
+  cache lists (one put there since shows after `sync-roms cache update`). It compares the torrent
+  with storage (as `exo gaps`) and downloads only the files storage lacks or holds at another size,
+  with aria2c, into a staging folder in the data folder's cache, in batches of at most 100 GiB
+  that leave 10 GiB of the disk free. Each batch is imported, then its uploaded files leave the
+  staging folder; a failed or interrupted run keeps the rest there, and the next run resumes those
+  downloads (aria2c checks what is staged). Game zips go to the system's folder unchanged (eXoDOS
   dos/, eXoScummVM scummvm/, eXoWin3x windows3x/, eXoWin9x windows9x/ flat from its year folders,
   eXoAppleIIGS apple2gs/), every other file to os/exo/<torrent name>/<its path in the torrent>
   (.bat files, Content/LaunchBox.zip and Content/Dependencies/ left out; eXoDREAMM's and eXoIF's
@@ -337,24 +340,26 @@ TOPICS = {
   eXoWin9x games with the same file name are warned about and only the first is imported.
 
   Files the manifest lists that the torrent no longer does are deleted, with their configs and
-  games.json entries, once every batch went well. A deleted game matched to a new one of the same
+  games.json entries, once every batch went well (never a file another torrent's manifest in
+  os/exo/ lists). A deleted game matched to a new one of the same
   title (the parts in brackets aside) is a rename: the list of renames, all checked, carries the
   kept ones' tags, collections, card picks and scrapes to the new zip; the other deleted games'
-  references are removed. After a report it asks once (--yes answers it and takes every rename;
-  without a terminal and --yes it exits 2); --dry-run stops after the report. Then it offers to
+  references are removed. After a report and the checks for aria2c and ScummVM, it shows the
+  list of renames and asks once (--yes answers it and takes every rename; without a terminal and
+  --yes it exits 2); --dry-run stops after the report. Then it offers to
   scrape the new games and, for eXoDOS and eXoScummVM, `exo tags`. A rerun right after says
   Nothing to do. Exits 1 when a download or upload failed, 2 without aria2c
   (`sync-roms install`), 3 when storage can't be read or written or a file doesn't fit on the disk.
 
-  sync-roms exo gaps [NAME|FILE]
+  sync-roms exo gaps [TORRENT]
       list what a stored eXo torrent has that storage lacks
 
-  NAME is a torrent stored in os/exo/ (with or without .torrent), FILE a local .torrent; with
-  neither, pick one from the stored torrents. It compares the torrent's files with storage only,
-  no unpacked drive, and lists four sections: Missing games (zips absent from the system's
-  folder), Different size (games and files held at another size), Missing files (archive files
-  absent from os/exo/<name>/) and Would be deleted (files the torrent dropped since the stored
-  manifest). Writes nothing; exits 0 when nothing is listed, 1 otherwise, 3 when storage can't
+  TORRENT is as for `exo import`. It compares the torrent's files with storage only, no unpacked
+  drive, and lists five sections: Missing games (zips absent from the system's folder), Different
+  size (games and files held at another size), Missing files (archive files absent from
+  os/exo/<name>/), Would be deleted (files the torrent dropped since the stored manifest) and Name
+  collisions (two game zips of one file name in eXoWin9x's year folders: only the first is
+  imported). Writes nothing; exits 0 when nothing is listed, 1 otherwise, 3 when storage can't
   be read.
 
   sync-roms exo update [--dry-run] [--yes]
@@ -364,15 +369,16 @@ TOPICS = {
   eXoDREAMM, eXoAppleIIGS) from retro-exo.com and writes the ones that are new or differ from
   os/exo/<name>.torrent, saying updated, new or unchanged for each. Then asks, for each written
   torrent, whether to run `exo import` on it (--yes answers yes; without a terminal and --yes it
-  lists the commands to run instead). --dry-run downloads and compares but writes and imports
-  nothing. Exits 1 when a download, a torrent or a write failed, 3 when storage can't be read or
-  written.
+  lists the commands to run instead); an import that fails doesn't stop the others. --dry-run
+  downloads and compares but writes and imports nothing. Exits 1 when a download, a torrent or an
+  import failed, 3 when storage can't be read or written (after listing the import commands of
+  the torrents already written).
 
   sync-roms exo tags [TORRENT ...] [--dry-run] [--yes]
       suggest tags and collection picks from eXo's metadata
 
-  TORRENT is a stored name or a .torrent file; with none, every stored eXoDOS and eXoScummVM
-  torrent. Reads each pack's LaunchBox XML from the archive copy in storage
+  TORRENT is as for `exo import`; with none, every stored eXoDOS and eXoScummVM torrent. Reads
+  each pack's LaunchBox XML from the archive copy in storage
   (os/exo/<name>/Content/XODOSMetadata.zip or XOScummVMMetadata.zip) and matches its games to
   the zips in storage's dos/ and scummvm/. Each game's series and genres suggest tags through
   the repo's exo-tags.json (genres only for a game ScreenScraper gave no genre), creating a new
