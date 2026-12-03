@@ -71,6 +71,7 @@ class Import(Storage):
                 "Nintendo - Game Boy (Parent-Clone) (20261201-063421).dat": XML,
                 "Nintendo - Game Boy Color (20261201-063421).dat": CMP,
                 "Some - Unknown (20261201-063421).dat": XML,
+                "Sega - SG-1000 - SC-3000 (Parent-Clone) (20231205-110448).dat": XML,
             }))
         self.addCleanup(os.remove, path)
         return path
@@ -90,10 +91,11 @@ class Import(Storage):
         index = self.index()
         self.assertEqual(index["os/dats/no-intro/Nintendo - Game Boy.dat"]["systems"], ["gb", "sgb"])
         self.assertEqual(index["os/dats/no-intro/Nintendo - Game Boy Color.dat"]["systems"], ["gbc"])
-        self.assertIn("2 written, 0 unchanged", out)
+        self.assertEqual(self.index()["os/dats/no-intro/Sega - SG-1000 - SC-3000.dat"]["systems"], ["sg1000"])
+        self.assertIn("3 written, 0 unchanged", out)
         self.assertIn("No No-Intro DAT for:", out)
         self.assertNotIn(" gb ", out.split("No No-Intro DAT for:")[1])
-        self.assertIn("0 written, 2 unchanged", self.run_import(path))
+        self.assertIn("0 written, 3 unchanged", self.run_import(path))
 
     def test_later_duplicate_wins(self):
         path = os.path.join(self.root.name, "..", f"dup-{os.getpid()}.zip")
@@ -194,6 +196,47 @@ class Fetch(Storage):
         self.assertTrue(warn.called)
         self.assertTrue(all(c[0][0].startswith("ps2:") for c in warn.call_args_list))
         self.assertEqual(self.stored("os/dats/redump/Sony - PlayStation.dat"), XML)
+
+
+class GithubDate(Storage):
+    URL = "https://raw.githubusercontent.com/o/r/master/metadata/a%20b.xml"
+    BARE = b"<mame><game name='a'/></mame>"
+
+    def fetch(self, download, **kw):
+        arcade = {"mame": {"dat": self.URL}}
+        with mock.patch.object(dats.arcade_sets, "ITEMS", arcade), mock.patch.object(dats, "download", download), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return dats.fetch(["mame"], **kw)
+
+    def good(self, url, **kw):
+        if url.startswith("https://api.github.com/"):
+            self.api = url
+            return b'[{"commit": {"committer": {"date": "2021-03-20T10:00:00Z"}}}]', ""
+        return self.BARE, ""
+
+    def test_commit_date_is_the_version(self):
+        self.assertEqual(self.fetch(self.good), 0)
+        self.assertEqual(self.index()["os/dats/arcade/mame.dat"]["version"], "2021-03-20")
+        self.assertIn("path=metadata%2Fa+b.xml&sha=master&per_page=1", self.api)
+
+    def test_api_failure_leaves_no_version(self):
+        def download(url, **kw):
+            if url.startswith("https://api.github.com/"):
+                raise OSError("down")
+            return self.BARE, ""
+        with mock.patch.object(dats.ui, "warn") as warn:
+            self.assertEqual(self.fetch(download), 0)
+        warn.assert_called_once()
+        self.assertEqual(self.index()["os/dats/arcade/mame.dat"]["version"], "")
+
+    def test_refresh_fills_an_empty_version(self):
+        self.put("os/dats/arcade/mame.dat", 0)
+        with open(os.path.join(self.root.name, "os/dats/arcade/mame.dat"), "wb") as f:
+            f.write(self.BARE)
+        with open(os.path.join(self.root.name, "os/dats/index.json"), "w") as f:
+            json.dump({"os/dats/arcade/mame.dat": {"source": "arcade", "systems": ["mame"], "version": ""}}, f)
+        self.assertEqual(self.fetch(self.good, refresh=True), 0)
+        self.assertEqual(self.index()["os/dats/arcade/mame.dat"]["version"], "2021-03-20")
 
 
 if __name__ == "__main__":

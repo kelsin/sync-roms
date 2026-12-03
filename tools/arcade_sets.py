@@ -25,7 +25,7 @@ import xml.etree.ElementTree as ET
 
 ITEMS = {
     "mame": {"item": "mame-2003-plus-reference-set", "prefix": "roms/",
-             "dat": "https://archive.org/download/mame-2003-plus-reference-set/mame2003-plus%20%5B2021-03-20%5D.xml"},
+             "dat": "https://raw.githubusercontent.com/libretro/mame2003-plus-libretro/master/metadata/mame2003-plus.xml"},
     "fbneo": {"item": "fbnarcade-fullnonmerged", "prefix": "arcade/",
               "dat": "https://raw.githubusercontent.com/libretro/FBNeo/master/dats/"
                      "FinalBurn%20Neo%20(ClrMame%20Pro%20XML%2C%20Arcade%20only).dat"},

@@ -17,6 +17,7 @@ import re
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -31,6 +32,7 @@ from sync_roms import __version__, runtime, s3, ui, usersettings  # noqa: E402
 
 REDUMP_URL = "http://redump.org/datfile/{id}/"
 MAX_BYTES = 512 << 20
+RAW_GITHUB = re.compile(r"https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(.+)")
 INDEX = "os/dats/index.json"
 # what a failed or corrupt download or zip raises
 BAD_DOWNLOAD = (ValueError, zipfile.BadZipFile, urllib.error.URLError, http.client.HTTPException, zlib.error, EOFError,
@@ -64,7 +66,7 @@ NO_INTRO = {
     "pokemini": r"Nintendo - Pok[eé]mon Mini.*", "amiibo": r"Nintendo - Amiibo.*",
     "genesis": r"Sega - Mega Drive - Genesis", "sega32x": r"Sega - 32X",
     "mastersystem": r"Sega - Master System - Mark III", "mark3": r"Sega - Master System - Mark III",
-    "sg1000": r"Sega - SG-1000", "gamegear": r"Sega - Game Gear",
+    "sg1000": r"Sega - SG-1000( - SC-3000)?", "gamegear": r"Sega - Game Gear",
     "tg16": r"NEC - PC Engine - TurboGrafx[- ]16", "supergrafx": r"NEC - PC Engine SuperGrafx",
     "ngp": r"SNK - Neo ?Geo Pocket", "ngpc": r"SNK - Neo ?Geo Pocket Color",
     "wonderswan": r"Bandai - WonderSwan", "wonderswancolor": r"Bandai - WonderSwan Color",
@@ -119,16 +121,31 @@ def dat_version(data):
     return m.group(1).strip() if m else ""
 
 
-def download(url):
+def download(url, max_bytes=MAX_BYTES):
     """(bytes, the file name in Content-Disposition or '') of a URL."""
     request = urllib.request.Request(url, headers={"User-Agent": f"sync-roms/{__version__}"})
     with urllib.request.urlopen(request, timeout=120) as r:
-        data = r.read(MAX_BYTES + 1)
+        data = r.read(max_bytes + 1)
         disposition = r.headers.get("Content-Disposition") or ""
-    if len(data) > MAX_BYTES:
-        raise ValueError(f"the download is larger than {MAX_BYTES >> 20} MiB")
+    if len(data) > max_bytes:
+        raise ValueError(f"the download is larger than {max_bytes} bytes")
     m = re.search(r'filename="?([^";]+)"?', disposition)
     return data, m.group(1) if m else ""
+
+
+def github_date(url):
+    """The YYYY-MM-DD of the last commit touching a raw.githubusercontent.com file, '' (with a warning) when unknown."""
+    m = RAW_GITHUB.fullmatch(url)
+    if not m:
+        return ""
+    owner, repo, ref, path = m.groups()
+    query = urllib.parse.urlencode({"path": urllib.parse.unquote(path), "sha": ref, "per_page": 1})
+    try:
+        body, _ = download(f"https://api.github.com/repos/{owner}/{repo}/commits?{query}", max_bytes=1 << 20)
+        return json.loads(body)[0]["commit"]["committer"]["date"][:10]
+    except (*BAD_DOWNLOAD, OSError, KeyError, IndexError, TypeError, AttributeError) as e:
+        ui.warn(f"{url}: no commit date for the version ({e})")
+        return ""
 
 
 def read_member(z, name):
@@ -231,7 +248,7 @@ def fetch(systems, refresh=False, dry_run=False):
                     m = REDUMP_SUFFIX.search(re.sub(r"\.dat$", "", posixpath.basename(member), flags=re.I))
                     done[url] = (key, data, m.group(1) if m else "")
                 else:
-                    done[url] = (f"os/dats/arcade/{system}.dat", raw, "")
+                    done[url] = (f"os/dats/arcade/{system}.dat", raw, "" if dat_version(raw) else github_date(url))
             key, data, fallback = done[url]
             systems_of = {*index.get(key, {}).get("systems", ()), system}
             written = save(index, touched, key, data, source, systems_of, fallback)
