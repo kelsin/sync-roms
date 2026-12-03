@@ -27,6 +27,7 @@ class SettingsPermissionsTest(RealDataDirGuard):
     def mode(self):
         return stat.S_IMODE(os.stat(self.path).st_mode)
 
+    @unittest.skipIf(sys.platform == "win32", "needs POSIX modes: settings.json is never chmod-ed on Windows")
     def test_load_fixes_loose_mode(self):
         with open(self.path, "w") as f:
             f.write('{"bucket": "b"}')
@@ -34,10 +35,12 @@ class SettingsPermissionsTest(RealDataDirGuard):
         self.assertEqual(usersettings.load_settings(), {"bucket": "b"})
         self.assertEqual(self.mode(), 0o600)
 
+    @unittest.skipIf(sys.platform == "win32", "needs POSIX modes: settings.json is never chmod-ed on Windows")
     def test_save_creates_600(self):
         usersettings.save_setting("bucket", "b")
         self.assertEqual(self.mode(), 0o600)
 
+    @unittest.skipIf(sys.platform == "win32", "needs POSIX modes: settings.json is never chmod-ed on Windows")
     def test_save_tightens_existing_loose_file(self):
         with open(self.path, "w") as f:
             f.write("{}")
@@ -99,6 +102,7 @@ class SettingsPermissionsTest(RealDataDirGuard):
         self.assertEqual(usersettings.load_settings(), {"bucket": "old"})
         self.assertEqual(sorted(os.listdir(self.tmp.name)), ["settings.json", "settings.json.bak"])
 
+    @unittest.skipIf(sys.platform == "win32", "needs POSIX modes: settings.json is never chmod-ed on Windows")
     def test_save_settings_writes_many_keys_once(self):
         with mock.patch.object(usersettings.os, "replace", wraps=os.replace) as rep:
             usersettings.save_settings({"bucket": "b", "root": "/r"})
