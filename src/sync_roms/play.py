@@ -4,6 +4,9 @@ import sys
 from . import play_games, play_launch, play_library, play_tools, play_unpack, s3, ui
 
 
+MAX_LISTED = 30
+
+
 def _size(n: int) -> str:
     return f"{n / 1048576:.1f} MiB"
 
@@ -32,23 +35,25 @@ def _reset(args) -> int:
     if not args.system or not args.query:
         ui.warn("reset needs a system and a game: play reset SYSTEM QUERY")
         return 2
+    titles = {}
     try:
-        found = play_games.find(args.query, args.system)
+        titles = {(g.system, g.stem): g.title for g in play_games.listing()}
     except s3.ERRORS as e:
-        ui.warn(f"can't read storage: {e}")
-        return 1
-    found = [g for g in found if play_library.played(g.system, g.stem) is not None]
+        ui.warn(f"can't read storage, using the local library only: {e}")
+    q = args.query.lower()
+    found = [(stem, titles.get((system, stem), stem)) for system, stem, _ in play_library.local()
+             if system == args.system and (q in stem.lower() or q in titles.get((system, stem), stem).lower())]
     if len(found) != 1:
         print(f"{len(found)} unpacked games match {args.query!r} in {args.system}"
               + ("" if not found else ":"))
-        for g in found:
-            print(f"  {g.system}  {g.title}")
+        for _, title in found:
+            print(f"  {args.system}  {title}")
         return 2
-    game = found[0]
-    if not args.yes and not ui.confirm(f"Delete the unpacked copy of {game.title}?", default=False):
+    stem, title = found[0]
+    if not args.yes and not ui.confirm(f"Delete the unpacked copy of {title}?", default=False):
         return 0
-    play_library.reset(game.system, game.stem)
-    print(f"Reset {game.title}")
+    play_library.reset(args.system, stem)
+    print(f"Reset {title}")
     return 0
 
 
@@ -57,8 +62,10 @@ def _choose(args, matches):
         return matches[0]
     if not sys.stdin.isatty():
         print(f"{len(matches)} games match; narrow the query:")
-        for g in matches:
+        for g in matches[:MAX_LISTED]:
             print(f"  {g.system}  {g.title}")
+        if len(matches) > MAX_LISTED:
+            print(f"  ... and {len(matches) - MAX_LISTED} more; narrow the query")
         return None
     from . import play_picker
     return play_picker.pick(matches, args.query or "")
@@ -78,6 +85,36 @@ def _variant(game, tty):
             return names[int(answer) - 1]
 
 
+def _start(args, game, tty) -> int | None:
+    """The exit code of running game, or None when it can't start (the reason is printed)."""
+    game = play_games.probe(game)
+    if game.blocked:
+        print(f"{game.title}: {game.blocked}")
+        return None
+    tool = play_tools.TOOL_OF[game.system]
+    if play_tools.find(tool) is None:
+        print(f"{tool} isn't installed: {play_tools.hint(tool)}")
+        return None
+    if not play_unpack.ensure(game):
+        return None
+    try:
+        argv = play_launch.prepare(game, _variant(game, tty))
+    except play_launch.Missing as e:
+        print(f"{e} isn't installed")
+        return None
+    except (FileNotFoundError, *s3.ERRORS) as e:
+        print(f"can't start {game.title}: {e}")
+        return None
+    try:
+        tag = (play_library.played(game.system, game.stem) or {}).get("tag", "")
+        play_library.mark(game.system, game.stem, tag)
+        code = play_launch.run(argv, play_library.game_dir(game.system, game.stem))
+    except OSError as e:
+        print(f"can't run {game.title}: {e}")
+        return 1
+    return 128 - code if code < 0 else code
+
+
 def _play(args) -> int:
     matches = _matches(args)
     if matches is None:
@@ -85,31 +122,17 @@ def _play(args) -> int:
     if not matches:
         print("No games match" + (f" {args.query!r}" if args.query else ""))
         return 2
-    game = _choose(args, matches)
-    if game is None:
-        return 2 if not sys.stdin.isatty() else 0
-    game = play_games.probe(game)
-    if game.blocked:
-        print(f"{game.title}: {game.blocked}")
-        return 1
-    tool = play_tools.TOOL_OF[game.system]
-    if play_tools.find(tool) is None:
-        print(f"{tool} isn't installed: {play_tools.hint(tool)}")
-        return 1
-    if not play_unpack.ensure(game, yes=args.yes):
-        return 1
-    try:
-        argv = play_launch.prepare(game, _variant(game, sys.stdin.isatty()))
-    except play_launch.Missing as e:
-        print(f"{e} isn't installed")
-        return 1
-    except (FileNotFoundError, *s3.ERRORS) as e:
-        print(f"can't start {game.title}: {e}")
-        return 1
-    tag = (play_library.played(game.system, game.stem) or {}).get("tag", "")
-    play_library.mark(game.system, game.stem, tag)
-    code = play_launch.run(argv, play_library.game_dir(game.system, game.stem))
-    return code if code else 0
+    tty = sys.stdin.isatty()
+    picker = tty and not (len(matches) == 1 and args.query)
+    while True:
+        game = _choose(args, matches)
+        if game is None:
+            return 0 if tty else 2
+        code = _start(args, game, tty)
+        if code is not None:
+            return code
+        if not picker:
+            return 1
 
 
 def parse_words(words):

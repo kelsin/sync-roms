@@ -44,7 +44,7 @@ First play of a game unpacks it, writes `play.json`, runs it. Later plays go str
 
 ### Program check
 
-`play/tools.py` table `{system: Tool}`: executable names to look up (`shutil.which`, plus the standard macOS app bundle path and Windows Program Files paths), a minimum-version probe where it matters, and per-OS install hints: macOS `brew install --cask dosbox-staging scummvm-app` / `brew install mame`; Windows `winget install DOSBox-Staging.DOSBox-Staging ScummVM.ScummVM MAMEDev.MAME` (ids verified when building). A missing tool makes `play` stop before copying anything, print the hint, exit non-zero; `play check` lists all.
+`play/tools.py` table `{system: Tool}`: executable names to look up (`shutil.which`, plus the standard macOS app bundle path and Windows Program Files paths), a minimum-version probe where it matters, and per-OS install hints: macOS `brew install --cask dosbox-staging scummvm-app` / `brew install mame`; Windows `winget install DOSBoxStaging.DOSBoxStaging, ScummVM.ScummVM, MAMEdev.MAME` (ids verified when building). A missing tool makes `play` stop before copying anything, print the hint, exit non-zero; `play check` lists all.
 
 ### CLI
 
@@ -69,7 +69,7 @@ Answered by the repo (checked against real storage files):
 
 Calls made (not the user's):
 - `play` covers only zips in the four storage folders plus their `os/dosbox/conf` conf and `games.json` entry; the `os/exo/` extras are out of scope. A game with no conf or `games.json` entry shows greyed with the reason.
-- ScummVM unpacking shares one file-by-file helper extracted from `scummvm_unpack` (the card-specific `.scummvm` and `.sync-roms-files` parts stay there); `scummvm_compat` Broken games are hidden as the card editor does, unless the user names one.
+- ScummVM unpacking shares one file-by-file helper extracted from `scummvm_unpack` (the card-specific `.scummvm` and `.sync-roms-files` parts stay there); `scummvm_compat` Broken games are always blocked (shown with their reason), even when named.
 - Space check: unpacked size from the zip directory plus 64 MiB, like `spruce_os`. `play reset` is the only cleanup; `play check` also lists local copies and their size.
 - A changed storage tag shows as a `⟳` mark in the picker and a line on stdout; it never re-copies.
 - `play SYSTEM QUERY`: case-insensitive substring on the scraped title and file name; one match plays, several open the picker prefilled, none is an error; with no terminal, several matches or no query is an error listing the matches (exit 2).
@@ -150,7 +150,7 @@ Rule separating playable from gated (computed over all 460 zips by image-file si
 - Gated ("needs a hard-disk ROM" or "multi-disk"): every zip with any image over 1,000,000 bytes (312 with a single 5 MB `.po`, 8 with two, 1 with three; 10 with one floppy plus one hard disk, 9 with two floppies plus one, etc.). That is about 345 of 460 gated today; the 312 single-hard-disk games are the bulk and would become playable with the CFFA2 ROM.
 - Images in the zip besides disk images (`config.txt`, `Extras/*.pdf`) are ignored.
 
-Windows: MAME's Windows path unknown (`winget` id `MAMEDev.MAME` unverified).
+Windows: MAME's Windows path unknown (`winget` id `MAMEdev.MAME` unverified).
 
 ### if (eXoIF): Gargoyle starts on a story file; per-variant folders map by `launch.file`
 

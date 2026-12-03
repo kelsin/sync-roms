@@ -159,6 +159,28 @@ class PlayGamesTest(helpers.StorageDir):
         self.put("os/dosbox/conf/windows3x/M.conf")
         self.assertEqual(self.by_key()["windows3x/M.zip"].blocked, "no WINDOWS folder")
 
+    def test_probe_unreadable_zip_not_cached(self):
+        self.put("apple2gs/Gone.zip", zip_bytes({"a.2mg": b"x"}))
+        game = play_games.listing()[0]
+        with mock.patch.object(play_games.scummvm_unpack, "source", side_effect=FileNotFoundError("gone")):
+            self.assertIs(play_games.probe(game), game)
+        self.assertFalse(os.path.exists(os.path.join(self.data, "cache", "play-probe.json")))
+
+    def test_malformed_games_json(self):
+        self.put("os/scummvm/games.json", b"{not json")
+        self.put("scummvm/Missing.zip")
+        with mock.patch("sync_roms.ui.warn") as warn:
+            self.assertEqual(self.by_key()["scummvm/Missing.zip"].blocked, "no games.json entry")
+        warn.assert_called()
+
+    def test_if_and_dreamm_titles_are_stems(self):
+        self.put(IF + "Zork I.zip", zip_bytes({"Z/Lectrote/launch.file": b"x.z8", "Z/Lectrote/x.z8": b"x"}))
+        self.put(DREAMM + "Loom.zip")
+        titles = {g.system: g.title for g in play_games.listing()}
+        self.assertEqual(titles, {"if": "Zork I", "dreamm": "Loom"})
+        self.assertEqual(play_games.find("exo"), [])
+        self.assertEqual(len(play_games.find("zork", "if")), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

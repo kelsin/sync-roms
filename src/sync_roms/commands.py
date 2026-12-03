@@ -1639,7 +1639,10 @@ def ports_needed(args):
 
 def play_cmd(args):
     import argparse
-    from . import play
+    from . import play, ui
+    if args.dry_run:
+        ui.warn("play has no dry run: it unpacks and runs a game")
+        return 2
     action, system, query = play.parse_words(args.words)
     return play.play_command(argparse.Namespace(action=action, system=system, query=query, yes=args.yes))
 

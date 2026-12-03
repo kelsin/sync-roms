@@ -124,7 +124,7 @@ def _dreamm(game, exe, lib, gd, variant=None):
         if not options:
             raise FileNotFoundError(f"no variant in {gd}")
         variant = options[0]
-    return [exe, "-option", "window/fullscreen=false", "-run", os.path.join(gd, _top(gd), variant) + os.sep]
+    return [exe, "-userpath", os.path.join(lib, "home"), "-option", "window/fullscreen=false", "-run", os.path.join(gd, _top(gd), variant) + os.sep]
 
 
 BUILDERS = {"dos": _dosbox, "windows3x": _dosbox, "scummvm": _scummvm, "apple2gs": _apple2gs, "if": _if}

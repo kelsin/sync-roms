@@ -30,6 +30,12 @@ class LibraryTest(helpers.StorageDir):
         self.assertEqual(play_library.local(), [])
         self.assertIsNone(play_library.played("dos", "A"))
 
+    def test_local_skips_folders_without_marker(self):
+        os.makedirs(play_library.folder("dos", "Empty"))
+        os.makedirs(play_library.game_dir("dos", "Half"))
+        play_library.mark("dos", "Real", "t")
+        self.assertEqual([(s, t) for s, t, _ in play_library.local()], [("dos", "Real")])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -108,6 +108,77 @@ class PlayTest(helpers.StorageDir):
         self.assertEqual(self.run_play(args("reset", "dos", "doom", yes=True))[0], 0)
         self.assertIsNone(play_library.played("dos", "Doom"))
 
+    def test_signal_exit_code(self):
+        self.patches([game("Doom")])
+        self.run_.return_value = -9
+        self.assertEqual(self.run_play(args(query="doom"))[0], 137)
+
+    def test_many_matches_truncated(self):
+        self.patches([game(f"Doom {i:03d}") for i in range(100)])
+        code, out = self.run_play(args(query="doom"))
+        self.assertEqual(code, 2)
+        self.assertIn("Doom 029", out)
+        self.assertNotIn("Doom 030", out)
+        self.assertIn("and 70 more; narrow the query", out)
+
+    def test_reset_works_from_local_library_when_storage_lacks_it(self):
+        self.patches([])
+        play_library.mark("dos", "Gone Game", "t")
+        self.assertEqual(self.run_play(args("reset", "dos", "gone", yes=True))[0], 0)
+        self.assertIsNone(play_library.played("dos", "Gone Game"))
+
+    def test_reset_works_offline(self):
+        self.patches([])
+        self.listing.side_effect = OSError("offline")
+        play_library.mark("dos", "Doom", "t")
+        self.assertEqual(self.run_play(args("reset", "dos", "doom", yes=True))[0], 0)
+        self.assertIsNone(play_library.played("dos", "Doom"))
+
+    def test_reset_no_match_lists_nothing(self):
+        self.patches([game("Doom")])
+        code, out = self.run_play(args("reset", "dos", "zzz"))
+        self.assertEqual(code, 2)
+        self.assertIn("0 unpacked games match", out)
+
+    def test_blocked_after_probe_returns_to_picker(self):
+        a, b = game("Doom"), game("Doom II")
+        self.patches([a, b])
+        self.probe = mock.patch.object(play_games, "probe", side_effect=lambda g: g._replace(
+            blocked="needs a retro-computer emulator") if g.title == "Doom" else g).start()
+        picker = mock.Mock()
+        picker.pick.side_effect = [a, b]
+        with mock.patch.dict(sys.modules, {"sync_roms.play_picker": picker}), \
+                mock.patch("sync_roms.play_picker", picker, create=True):
+            code, out = self.run_play(args(query="doom"), tty=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(picker.pick.call_count, 2)
+        self.assertIn("needs a retro-computer emulator", out)
+        self.assertEqual(self.prepare.call_args[0][0].title, "Doom II")
+
+    def test_ensure_failure_returns_to_picker(self):
+        a, b = game("Doom"), game("Doom II")
+        self.patches([a, b])
+        self.ensure.side_effect = [False, True]
+        picker = mock.Mock()
+        picker.pick.side_effect = [a, b]
+        with mock.patch.dict(sys.modules, {"sync_roms.play_picker": picker}), \
+                mock.patch("sync_roms.play_picker", picker, create=True):
+            code, _ = self.run_play(args(query="doom"), tty=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(picker.pick.call_count, 2)
+
+    def test_os_error_on_run_and_mark(self):
+        self.patches([game("Doom")])
+        self.run_.side_effect = OSError("no exec")
+        code, out = self.run_play(args(query="doom"))
+        self.assertEqual(code, 1)
+        self.assertIn("no exec", out)
+        self.run_.side_effect = None
+        with mock.patch.object(play_library, "mark", side_effect=OSError("disk full")):
+            code, out = self.run_play(args(query="doom"))
+        self.assertEqual(code, 1)
+        self.assertIn("disk full", out)
+
     def test_check_missing_tool(self):
         with mock.patch.object(play.play_tools, "find", return_value=None):
             code, out = self.run_play(args("check"))

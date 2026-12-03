@@ -28,6 +28,18 @@ class PlayParser(unittest.TestCase):
         for words in (["play"], ["play", "check"], ["play", "reset", "dos", "x"]):
             self.assertTrue(callable(commands.build_parser().parse_args(words).fn))
 
+    def test_dry_run_refused(self):
+        a = commands.build_parser().parse_args(["play", "-n", "dos", "doom"])
+        with mock.patch("sync_roms.play.play_command") as m:
+            self.assertEqual(a.fn(a), 2)
+        m.assert_not_called()
+
+    def test_topic_text(self):
+        text = cli.TOPICS["play"]
+        self.assertIn("0 unpacked games match", text)
+        self.assertIn("--yes only affects reset", text)
+        self.assertNotIn("lists the unpacked games", text)
+
     def test_registered(self):
         self.assertIn("play", commands.COMMANDS)
         self.assertIn("play", cli.SUBCOMMANDS)

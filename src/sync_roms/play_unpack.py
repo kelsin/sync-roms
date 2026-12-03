@@ -1,5 +1,4 @@
 """Unpack a game's zip into the local library, once."""
-import json
 import os
 import shutil
 import zipfile
@@ -44,16 +43,26 @@ def _generic(zf, partial: str) -> int:
     return failures
 
 
-def ensure(game, yes: bool = False) -> bool:
+def _fail(root: str, partial: str) -> bool:
+    """False, after removing the partial copy and the game's folder when nothing is left in it."""
+    shutil.rmtree(partial, ignore_errors=True)
+    try:
+        os.rmdir(root)
+    except OSError:
+        pass
+    return False
+
+
+def ensure(game) -> bool:
     system, stem = game.system, game.stem
     done = play_library.played(system, stem)
-    if done is not None:
+    root = play_library.folder(system, stem)
+    target = play_library.game_dir(system, stem)
+    if done is not None and os.path.isdir(target):
         tag = _tag(game.key)
         if tag is not None and done.get("tag") != tag:
             print(f"  note: {game.key} changed in storage since it was unpacked (play reset to unpack again)")
         return True
-    root = play_library.folder(system, stem)
-    target = play_library.game_dir(system, stem)
     partial = target + ".partial"
     shutil.rmtree(partial, ignore_errors=True)
     try:
@@ -65,6 +74,10 @@ def ensure(game, yes: bool = False) -> bool:
                 return False
         tag = _tag(game.key)
         with scummvm_unpack.source(game.key) as path, zipfile.ZipFile(path) as zf:
+            reason = play_games.CHECKS[system](zf) if system in play_games.CHECKS else None
+            if reason:
+                print(f"  {game.title}: {reason}")
+                return _fail(root, partial)
             if entry:
                 names = scummvm_unpack._members(zf, entry["version"], None)[0]
                 size = scummvm_unpack.unpacked_size(zf, entry["version"])
@@ -75,7 +88,7 @@ def ensure(game, yes: bool = False) -> bool:
             if free < size + MARGIN:
                 print(f"  not enough space: {game.title} needs {_mib(size)} plus {_mib(MARGIN)} spare, "
                       f"{_mib(free)} free")
-                return False
+                return _fail(root, partial)
             os.makedirs(partial)
             if entry:
                 bad = scummvm_unpack._members(zf, entry["version"], partial)[1]
@@ -85,8 +98,7 @@ def ensure(game, yes: bool = False) -> bool:
             else:
                 failures = _generic(zf, partial)
         if failures:
-            shutil.rmtree(partial, ignore_errors=True)
-            return False
+            return _fail(root, partial)
         if os.path.exists(target):
             shutil.rmtree(target)
         os.replace(partial, target)
@@ -94,5 +106,4 @@ def ensure(game, yes: bool = False) -> bool:
         return True
     except (OSError, zipfile.BadZipFile, s3.ERRORS) as e:
         print(f"  could not unpack {game.title}: {e}")
-        shutil.rmtree(partial, ignore_errors=True)
-        return False
+        return _fail(root, partial)

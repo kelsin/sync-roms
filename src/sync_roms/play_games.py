@@ -5,7 +5,7 @@ import posixpath
 import zipfile
 from typing import Callable, NamedTuple
 
-from . import inventory, names, runtime, s3, scummvm_compat, scummvm_unpack, shared, store
+from . import inventory, names, runtime, s3, scummvm_compat, scummvm_unpack, shared, store, ui
 
 CONF = "os/dosbox/conf/"
 IF_DIR = "os/exo/eXoIF/eXo/eXoIF/"
@@ -118,7 +118,10 @@ def probe(game: Game) -> Game:
     if tag is not None and isinstance(hit, list) and len(hit) == 2 and hit[0] == tag:
         reason = hit[1]
     else:
-        reason = _check(game)
+        try:
+            reason = _check(game)
+        except s3.ERRORS:
+            return game  # unreadable now: not cached, ensure reports it
         if tag is not None:
             cache[game.key] = [tag, reason]
             try:
@@ -132,6 +135,9 @@ def probe(game: Game) -> Game:
 def _games_json():
     try:
         data = json.loads(shared.read(GAMES_JSON))
+    except ValueError:
+        ui.warn(f"{GAMES_JSON} isn't valid JSON; ScummVM games are blocked")
+        return {}
     except FileNotFoundError:
         s3.check_root()
         return {}
@@ -174,7 +180,8 @@ def listing() -> list[Game]:
                     blocked = "no games.json entry"
                 elif release and scummvm_compat.data().get(release, {}).get(entry.get("id")) == "Broken":
                     blocked = f"broken in ScummVM {release}"
-            games.append(Game(system, key, stem, names.title(key), conf, blocked))
+            title = stem if system in ("if", "dreamm") else names.title(key)
+            games.append(Game(system, key, stem, title, conf, blocked))
     return sorted(games, key=lambda g: (g.system, g.title.lower(), g.key))
 
 

@@ -142,7 +142,8 @@ class PrepareTest(helpers.StorageDir):
         d = self.tree("dreamm", "Loom", "Loom/Floppy EGA/a", "Loom/DOS CD/b", "Loom/Other Languages/fr/c")
         self.assertEqual(play_launch.variants(d), ["DOS CD", "Floppy EGA"])
         argv = play_launch.prepare(self.game("dreamm", "Loom"))
-        self.assertEqual(argv, ["/fake/dreamm", "-option", "window/fullscreen=false", "-run",
+        home = os.path.join(os.path.abspath(play_library.folder("dreamm", "Loom")), "home")
+        self.assertEqual(argv, ["/fake/dreamm", "-userpath", home, "-option", "window/fullscreen=false", "-run",
                                 os.path.join(d, "Loom", "DOS CD") + os.sep])
         argv = play_launch.prepare(self.game("dreamm", "Loom"), "Floppy EGA")
         self.assertEqual(argv[-1], os.path.join(d, "Loom", "Floppy EGA") + os.sep)

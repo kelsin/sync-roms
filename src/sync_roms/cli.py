@@ -385,7 +385,9 @@ TOPICS = {
       local library
 
   sync-roms play reset SYSTEM GAME [--yes]
-      delete a game's unpacked copy (and its saves); with no match lists the unpacked games
+      delete a game's unpacked copy (and its saves); matched against the local library, so it works
+      offline; with no match it prints "0 unpacked games match" and lists nothing.
+      --yes only affects reset (it skips the question); there is no --dry-run
 """,
     "flash": """
   sync-roms flash [--dry-run]                 write a Knulli, BaseOS, muOS, ROCKNIX or OakMoss image

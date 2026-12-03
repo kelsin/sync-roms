@@ -75,6 +75,31 @@ class UnpackTest(helpers.StorageDir):
         d = play_library.game_dir("scummvm", "S")
         self.assertEqual(sorted(os.listdir(d)), ["d", "new.dat"])
 
+    def test_content_check_blocks(self):
+        g = self.game("windows3x", "W", {"W/GAME/a.exe": b"x"})
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            self.assertFalse(play_unpack.ensure(g))
+        self.assertIn("no WINDOWS folder", out.getvalue())
+        self.assertFalse(os.path.exists(play_library.folder("windows3x", "W")))
+
+    def test_failed_unpack_leaves_no_root(self):
+        g = self.game("dos", "F", {"F/a": b"1"})
+        with mock.patch.object(scummvm_unpack, "_write", side_effect=OSError("boom")):
+            self.assertFalse(self.quiet(g))
+        self.assertFalse(os.path.exists(play_library.folder("dos", "F")))
+
+    def test_marker_without_game_is_unpacked_again(self):
+        g = self.game("dos", "M", {"M/a.txt": b"1"})
+        play_library.mark("dos", "M", "t")
+        self.assertTrue(self.quiet(g))
+        self.assertTrue(os.path.isfile(os.path.join(play_library.game_dir("dos", "M"), "M", "a.txt")))
+
+    def test_signature_and_imports(self):
+        import inspect
+        self.assertEqual(list(inspect.signature(play_unpack.ensure).parameters), ["game"])
+        self.assertFalse(hasattr(play_unpack, "json"))
+
 
 if __name__ == "__main__":
     unittest.main()

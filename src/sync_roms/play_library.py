@@ -56,7 +56,7 @@ def local() -> list[tuple[str, str, int]]:
         if not os.path.isdir(sdir):
             continue
         for stem in sorted(os.listdir(sdir)):
-            if os.path.isdir(os.path.join(sdir, stem)):
+            if os.path.isfile(os.path.join(sdir, stem, FILE)):
                 out.append((system, stem, _size(os.path.join(sdir, stem))))
     return out
 
