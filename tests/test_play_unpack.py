@@ -95,6 +95,55 @@ class UnpackTest(helpers.StorageDir):
         self.assertTrue(self.quiet(g))
         self.assertTrue(os.path.isfile(os.path.join(play_library.game_dir("dos", "M"), "M", "a.txt")))
 
+    def test_install_writes_conf_without_launching(self):
+        g = self.game("dos", "A", {"A/x.exe": b""})._replace(conf="os/dosbox/conf/A.conf")
+        self.put("os/dosbox/conf/A.conf", b"[autoexec]\n")
+        with mock.patch("sync_roms.play_launch.run", side_effect=AssertionError("launched")), \
+                mock.patch("builtins.print"):
+            self.assertTrue(play_unpack.install(g))
+        self.assertTrue(os.path.isfile(os.path.join(play_library.folder("dos", "A"), "play.conf")))
+        self.assertEqual(play_library.played("dos", "A")["title"], "A")
+
+    def test_install_backfills_title(self):
+        g = self.game("dos", "A", {"A/x.exe": b""})._replace(conf="os/dosbox/conf/A.conf", title="Alpha")
+        self.put("os/dosbox/conf/A.conf", b"[autoexec]\n")
+        with mock.patch("builtins.print"):
+            self.assertTrue(play_unpack.install(g))
+            play_library.update("dos", "A", title="")  # as unpacked before titles were kept
+            self.assertTrue(play_unpack.install(g))
+        self.assertEqual(play_library.played("dos", "A")["title"], "Alpha")
+        with mock.patch("builtins.print"):
+            self.assertTrue(play_unpack.install(g._replace(title="Other")))
+        self.assertEqual(play_library.played("dos", "A")["title"], "Alpha")  # a kept title isn't replaced
+
+    def test_install_keeps_edited_conf(self):
+        g = self.game("dos", "A", {"A/x.exe": b""})._replace(conf="os/dosbox/conf/A.conf")
+        self.put("os/dosbox/conf/A.conf", b"[autoexec]\n")
+        path = os.path.join(play_library.folder("dos", "A"), "play.conf")
+        with mock.patch("builtins.print"):
+            self.assertTrue(play_unpack.install(g))
+            with open(path, "w") as f:
+                f.write("edited")
+            self.assertTrue(play_unpack.install(g))
+        with open(path) as f:
+            self.assertEqual(f.read(), "edited")
+
+    def test_install_blocked(self):
+        g = self.game("windows3x", "W", {"W/WINDOWS/win.com": b""})
+        out = io.StringIO()
+        with mock.patch.object(play_games, "probe", side_effect=lambda x: x._replace(blocked="no way")), \
+                mock.patch("sys.stdout", out):
+            self.assertFalse(play_unpack.install(g))
+        self.assertIn("W: no way", out.getvalue())
+        self.assertFalse(os.path.exists(play_library.folder("windows3x", "W")))
+
+    def test_install_reports_missing_launch_files(self):
+        g = self.game("dos", "N", {"N/x.exe": b""})
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            self.assertFalse(play_unpack.install(g))
+        self.assertIn("can't install N: no DOSBox config", out.getvalue())
+
     def test_signature_and_imports(self):
         import inspect
         self.assertEqual(list(inspect.signature(play_unpack.ensure).parameters), ["game"])

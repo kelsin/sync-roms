@@ -5,6 +5,7 @@ from . import play_games, play_launch, play_library, play_tools, play_unpack, s3
 
 
 MAX_LISTED = 30
+BACK_TO_LIST = "Press Enter to go back to the list "  # after a failure: its messages are read before the picker comes back
 
 
 def _size(n: int) -> str:
@@ -20,15 +21,22 @@ def _check(args) -> int:
     return code
 
 
-def _matches(args) -> list | None:
-    try:
-        if args.query:
-            return play_games.find(args.query, args.system)
-        games = play_games.listing()
-    except s3.ERRORS as e:
-        ui.warn(f"can't read storage: {e}")
-        return None
-    return [g for g in games if args.system is None or g.system == args.system]
+def _matches(args) -> tuple[list, bool, str | None]:
+    """(games, offline, reason): storage's games and the local library's others, or only the local ones when storage
+    can't be reached (reason: why, when known)."""
+    games = reason = None
+    if not play_games.reachable():
+        reason = s3.root_problem()
+    else:
+        try:
+            games = play_games.listing()
+        except s3.ERRORS as e:
+            reason = str(e)
+    offline = games is None
+    games = play_games.local_games(games) if offline else games + play_games.local_games(games)
+    q = (args.query or "").lower()
+    return [g for g in games if (args.system is None or g.system == args.system)
+            and (q in g.title.lower() or q in g.stem.lower())], offline, reason
 
 
 def _reset(args) -> int:
@@ -57,7 +65,7 @@ def _reset(args) -> int:
     return 0
 
 
-def _choose(args, matches):
+def _choose(args, matches, offline=False, state=None):
     if len(matches) == 1 and args.query:
         return matches[0]
     if not sys.stdin.isatty():
@@ -68,7 +76,7 @@ def _choose(args, matches):
             print(f"  ... and {len(matches) - MAX_LISTED} more; narrow the query")
         return None
     from . import play_picker
-    return play_picker.pick(matches, args.query or "")
+    return play_picker.pick(matches, args.query or "", offline=offline, state=state)
 
 
 def _variant(game, tty):
@@ -95,7 +103,7 @@ def _start(args, game, tty) -> int | None:
     if play_tools.find(tool) is None:
         print(f"{tool} isn't installed: {play_tools.hint(tool)}")
         return None
-    if not play_unpack.ensure(game):
+    if not play_unpack.install(game):
         return None
     try:
         argv = play_launch.prepare(game, _variant(game, tty))
@@ -107,7 +115,7 @@ def _start(args, game, tty) -> int | None:
         return None
     try:
         tag = (play_library.played(game.system, game.stem) or {}).get("tag", "")
-        play_library.mark(game.system, game.stem, tag)
+        play_library.mark(game.system, game.stem, tag, title=game.title)
         code = play_launch.run(argv, play_library.game_dir(game.system, game.stem))
     except OSError as e:
         print(f"can't run {game.title}: {e}")
@@ -116,16 +124,17 @@ def _start(args, game, tty) -> int | None:
 
 
 def _play(args) -> int:
-    matches = _matches(args)
-    if matches is None:
-        return 1
+    matches, offline, reason = _matches(args)
+    tty = sys.stdin.isatty()
+    picker = tty and bool(matches) and not (len(matches) == 1 and args.query)
+    if offline and not picker:  # the picker's filter line says so itself
+        ui.warn(f"can't reach storage{f' ({reason})' if reason else ''}: local games only")
     if not matches:
         print("No games match" + (f" {args.query!r}" if args.query else ""))
         return 2
-    tty = sys.stdin.isatty()
-    picker = tty and not (len(matches) == 1 and args.query)
+    state = {}  # the picker's filters and place, kept when it reopens after a failure
     while True:
-        game = _choose(args, matches)
+        game = _choose(args, matches, offline, state)
         if game is None:
             return 0 if tty else 2
         code = _start(args, game, tty)
@@ -133,6 +142,7 @@ def _play(args) -> int:
             return code
         if not picker:
             return 1
+        ui.ask(BACK_TO_LIST)
 
 
 def parse_words(words):

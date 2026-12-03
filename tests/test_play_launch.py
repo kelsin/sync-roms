@@ -85,6 +85,7 @@ class PrepareTest(helpers.StorageDir):
         conf = '[autoexec]\nimgmount d "C:\\Top\\cd\\a.iso" -t cdrom\nwin\n'
         self.put("os/dosbox/conf/windows3x/Top.conf", conf.encode())
         for nested, rewritten in ((False, True), (True, False)):
+            play_library.reset("windows3x", "Top")  # play.conf is kept until a reset
             files = ["Top/WINDOWS/win.com"] + (["Top/Top/g.exe"] if nested else [])
             d = self.tree("windows3x", "Top", *files)
             argv = play_launch.prepare(self.game("windows3x", "Top", "os/dosbox/conf/windows3x/Top.conf"))
@@ -121,6 +122,51 @@ class PrepareTest(helpers.StorageDir):
             self.assertTrue(os.path.isdir(os.path.join(lib, "home", sub)))
         with mock.patch("shutil.copyfile", side_effect=AssertionError("recopied")):
             play_launch.prepare(self.game("apple2gs", "G"))
+
+    def test_dos_reuses_play_conf_offline(self):
+        stem = "A"
+        self.put("os/dosbox/conf/A.conf", CONF.encode())
+        self.tree("dos", stem, "A/x.exe")
+        first = play_launch.prepare(self.game("dos", stem, "os/dosbox/conf/A.conf"))
+        with mock.patch("sync_roms.shared.read", side_effect=FileNotFoundError("offline")):
+            self.assertEqual(play_launch.prepare(self.game("dos", stem, None)), first)
+
+    def test_dos_never_launched_offline_says_why(self):
+        self.tree("dos", "A", "A/x.exe")
+        with mock.patch("sync_roms.shared.read", side_effect=FileNotFoundError("offline")):
+            with self.assertRaisesRegex(FileNotFoundError, "storage reachable"):
+                play_launch.prepare(self.game("dos", "A", "os/dosbox/conf/A.conf"))
+
+    def test_scummvm_id_kept_for_offline(self):
+        self.put("os/scummvm/games.json", json.dumps({"Robin (DOS).zip": {"version": "v", "id": "lilliput:robin",
+                                                                        "size": 1}}).encode())
+        self.tree("scummvm", "Robin (DOS)", "a.dat")
+        play_launch.prepare(self.game("scummvm", "Robin (DOS)"))
+        self.assertEqual(play_library.played("scummvm", "Robin (DOS)")["scummvm_id"], "lilliput:robin")
+        with mock.patch("sync_roms.play_games._games_json", side_effect=AssertionError("read storage")):
+            self.assertEqual(play_launch.prepare(self.game("scummvm", "Robin (DOS)"))[-1], "lilliput:robin")
+
+    def test_scummvm_never_launched_offline_says_why(self):
+        self.tree("scummvm", "Robin (DOS)", "a.dat")
+        with mock.patch("sync_roms.shared.read", side_effect=OSError("offline")):
+            with self.assertRaisesRegex(FileNotFoundError, "storage reachable"):
+                play_launch.prepare(self.game("scummvm", "Robin (DOS)"))
+
+    def test_apple2gs_bios_local_copy_offline(self):
+        self.put("BIOS/apple2gs.zip", b"biosbytes")
+        self.tree("apple2gs", "G", "A.po")
+        first = play_launch.prepare(self.game("apple2gs", "G"))
+        with mock.patch("sync_roms.scummvm_unpack.source", side_effect=FileNotFoundError("offline")):
+            self.assertEqual(play_launch.prepare(self.game("apple2gs", "G")), first)
+
+    def test_apple2gs_bios_local_write_failure_raises(self):
+        self.put("BIOS/apple2gs.zip", b"biosbytes")
+        self.tree("apple2gs", "G", "A.po")
+        play_launch.prepare(self.game("apple2gs", "G"))
+        self.put("BIOS/apple2gs.zip", b"newer biosbytes")
+        with mock.patch("shutil.copyfile", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                play_launch.prepare(self.game("apple2gs", "G"))
 
     def test_apple2gs_single(self):
         self.put("BIOS/apple2gs.zip", b"b")

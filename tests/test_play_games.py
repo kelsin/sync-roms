@@ -9,7 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import inventory, play_games, runtime  # noqa: E402
+from sync_roms import inventory, play_games, play_library, runtime  # noqa: E402
 
 IF = "os/exo/eXoIF/eXo/eXoIF/"
 DREAMM = "os/exo/eXoDREAMM/eXo/eXoDREAMM/"
@@ -31,6 +31,33 @@ class PlayGamesTest(helpers.StorageDir):
 
     def by_key(self):
         return {g.key: play_games.probe(g) for g in play_games.listing()}
+
+    def test_listing_sizes_include_conf(self):
+        self.put("dos/A.zip", b"x" * 10)
+        self.put("os/dosbox/conf/A.conf", b"x" * 3)
+        self.put("scummvm/B.zip", b"x" * 5)
+        self.put("os/scummvm/games.json", json.dumps({"B.zip": {"id": "x:y"}}).encode())
+        games = {g.stem: g for g in play_games.listing()}
+        self.assertEqual(games["A"].size, 13)
+        self.assertEqual(games["B"].size, 5)
+
+    def test_local_games_online_only_missing_from_storage(self):
+        play_library.mark("dos", "Gone", "t", title="Gone Game")
+        play_library.mark("dos", "A", "t")
+        rows = play_games.local_games([play_games.Game("dos", "dos/A.zip", "A", "A", None, None)])
+        self.assertEqual([(g.stem, g.title, g.key) for g in rows], [("Gone", "Gone Game", "dos/Gone.zip")])
+        self.assertEqual(rows[0].conf, "os/dosbox/conf/Gone.conf")
+
+    def test_local_games_offline_all(self):
+        play_library.mark("dos", "A", "t", title="Alpha")
+        play_library.mark("scummvm", "S", "t")
+        rows = play_games.local_games(None)
+        self.assertEqual([(g.title, g.conf) for g in rows], [("Alpha", "os/dosbox/conf/A.conf"), ("S", None)])
+
+    def test_unreachable_when_share_unmounted_despite_cache(self):
+        with mock.patch("sync_roms.s3.root_problem", return_value="The storage folder /x is missing"):
+            self.assertFalse(play_games.reachable())
+        self.assertTrue(play_games.reachable())
 
     def test_dos_conf(self):
         self.put("dos/A (1990).zip")

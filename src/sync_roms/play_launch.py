@@ -1,10 +1,11 @@
 """Build each emulator's command line for `play` and run it."""
+import contextlib
 import os
 import re
 import shutil
 import subprocess
 
-from . import play_games, play_library, play_tools, scummvm_unpack, shared, store
+from . import play_games, play_library, play_tools, s3, scummvm_unpack, shared, store
 
 IMAGE_EXTS = (".po", ".2mg", ".hdv", ".dsk", ".do", ".woz", ".nib")
 OTHER_LANGUAGES = "Other Languages"
@@ -47,7 +48,15 @@ def variants(game_dir: str) -> list[str]:
     return [v for v in _dirs(top) if v != OTHER_LANGUAGES]
 
 
-def _dosbox(game, exe, lib, gd):
+def _offline(game) -> FileNotFoundError:
+    return FileNotFoundError(f"{game.title} needs one launch with storage reachable (or play reset)")
+
+
+def _write_conf(game, lib, gd):
+    """Write lib/play.conf from the game's DOSBox conf in storage, unless it is there (kept as edited until a reset)."""
+    path = os.path.join(lib, "play.conf")
+    if os.path.isfile(path):
+        return
     if game.conf is None:
         raise FileNotFoundError("no DOSBox config")
     top = None
@@ -57,36 +66,83 @@ def _dosbox(game, exe, lib, gd):
         mount = os.path.join(gd, name)
         if not os.path.isdir(os.path.join(mount, name)):
             top = name
-    text = dosbox_conf(shared.read(game.conf), mount, top)
-    path = os.path.join(lib, "play.conf")
+    try:
+        conf = shared.read(game.conf)
+    except s3.ERRORS as e:
+        raise _offline(game) from e
     os.makedirs(lib, exist_ok=True)
-    store.write_text(path, text)
-    return [exe, "-conf", path]
+    store.write_text(path, dosbox_conf(conf, mount, top))
 
 
-def _scummvm(game, exe, lib, gd):
-    entry = play_games._games_json().get(game.key.rpartition("/")[2])
+def _write_scummvm_id(game):
+    """Keep the game's ScummVM id from storage's games.json as `scummvm_id` in play.json, unless it is there."""
+    if isinstance((play_library.played(game.system, game.stem) or {}).get("scummvm_id"), str):
+        return
+    try:
+        entry = play_games._games_json().get(game.key.rpartition("/")[2])
+    except s3.ERRORS as e:
+        raise _offline(game) from e
     if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
         raise FileNotFoundError(f"no games.json entry for {game.key}")
-    saves = os.path.join(lib, "saves")
-    os.makedirs(saves, exist_ok=True)
-    return [exe, "--no-fullscreen", f"--path={gd}", f"--savepath={saves}", entry["id"]]
+    play_library.update(game.system, game.stem, scummvm_id=entry["id"])
+
+
+def _roms() -> str:
+    return os.path.join(store.data_dir(), "play", "mame-roms")
 
 
 def _bios(roms: str):
+    """Copy storage's Apple IIGS BIOS into roms when missing or of another size; a local copy is kept when storage
+    can't be read."""
     key = "BIOS/apple2gs.zip"
     dest = os.path.join(roms, "apple2gs.zip")
-    with scummvm_unpack.source(key) as path:
-        if os.path.isfile(dest) and os.path.getsize(dest) == os.path.getsize(path):
+    with contextlib.ExitStack() as stack:
+        try:
+            path = stack.enter_context(scummvm_unpack.source(key))
+            size = os.path.getsize(path)
+        except s3.ERRORS:
+            if os.path.isfile(dest):
+                return
+            raise
+        if os.path.isfile(dest) and os.path.getsize(dest) == size:
             return
         os.makedirs(roms, exist_ok=True)
         shutil.copyfile(path, dest + ".part")
         os.replace(dest + ".part", dest)
 
 
+def write_files(game: play_games.Game) -> None:
+    """Write the game's local launch files that are missing (dos and windows3x play.conf, scummvm `scummvm_id` in
+    play.json, the apple2gs BIOS copy), reading storage only for those. Runs after the game is unpacked.
+
+    Raises:
+        FileNotFoundError: no top folder (windows3x), no DOSBox conf, no games.json entry, or storage unreachable for
+            a file that was never written.
+        s3.ERRORS: from the BIOS read (with no local copy) and the local writes.
+    """
+    lib = os.path.abspath(play_library.folder(game.system, game.stem))
+    gd = os.path.abspath(play_library.game_dir(game.system, game.stem))
+    if game.system in ("dos", "windows3x"):
+        _write_conf(game, lib, gd)
+    elif game.system == "scummvm":
+        _write_scummvm_id(game)
+    elif game.system == "apple2gs":
+        _bios(_roms())
+
+
+def _dosbox(game, exe, lib, gd):
+    return [exe, "-conf", os.path.join(lib, "play.conf")]
+
+
+def _scummvm(game, exe, lib, gd):
+    saves = os.path.join(lib, "saves")
+    os.makedirs(saves, exist_ok=True)
+    game_id = play_library.played(game.system, game.stem)["scummvm_id"]
+    return [exe, "--no-fullscreen", f"--path={gd}", f"--savepath={saves}", game_id]
+
+
 def _apple2gs(game, exe, lib, gd):
-    roms = os.path.join(store.data_dir(), "play", "mame-roms")
-    _bios(roms)
+    roms = _roms()
     images = []
     for root, _, files in os.walk(gd):
         images += [os.path.join(root, f) for f in files if f.lower().endswith(IMAGE_EXTS)]
@@ -131,18 +187,19 @@ BUILDERS = {"dos": _dosbox, "windows3x": _dosbox, "scummvm": _scummvm, "apple2gs
 
 
 def prepare(game: play_games.Game, variant: str | None = None) -> list[str]:
-    """Write the game's per-game files and return the command line, executable first.
+    """Write the game's missing launch files (write_files) and return the command line, executable first, built from
+    the local files.
 
     Raises:
         Missing: the emulator isn't installed.
-        FileNotFoundError: no top folder, no games.json entry, no disk image, no story file, no dreamm variant or
-            no DOSBox conf.
-        s3.ERRORS, OSError: from the storage reads (conf, games.json, BIOS) and the local writes.
+        FileNotFoundError: from write_files, or no top folder, no disk image, no story file or no dreamm variant.
+        s3.ERRORS, OSError: from write_files and the local writes.
     """
     tool = play_tools.TOOL_OF[game.system]
     exe = play_tools.find(tool)
     if exe is None:
         raise Missing(tool)
+    write_files(game)
     lib = os.path.abspath(play_library.folder(game.system, game.stem))
     gd = os.path.abspath(play_library.game_dir(game.system, game.stem))
     if game.system == "dreamm":

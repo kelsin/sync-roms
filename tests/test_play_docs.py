@@ -21,6 +21,8 @@ class PlayDocsTest(unittest.TestCase):
         self.assertIn("play dos check", text)
         self.assertIn("DREAMM is given `<game>/home`", text)
         self.assertIn("global preferences", text)
+        for part in ("`R`", "`i`", "`e`", "📦", "💾", "local only"):
+            self.assertIn(part, text)
 
     def test_spec(self):
         text = read("docs", "superpowers", "specs", "2026-12-02-play-command-design.md")
@@ -33,6 +35,7 @@ class PlayDocsTest(unittest.TestCase):
         text = read("CLAUDE.md")
         self.assertIn("play-probe.json", text)
         self.assertIn("play/mame-roms/", text)
+        self.assertIn("scummvm_id", text)
 
 
 if __name__ == "__main__":

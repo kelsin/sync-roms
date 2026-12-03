@@ -17,7 +17,27 @@ sync-roms play dos                # pick from the DOS games
 sync-roms play dos 1 ton          # start the one game that matches "1 ton"
 ```
 
-With a name that matches one game it starts at once. Otherwise a picker opens (it needs a terminal; without one the matches are listed). The first time, the game is unpacked into the local library; later runs start it straight away, and a file that changes in storage is only noted (`⟳` in the picker, a line when you start it); `play reset` copies it again. `play` only reads storage.
+With a name that matches one game it starts at once. Otherwise a picker opens (it needs a terminal; without one the matches are listed). The first time, the game is unpacked into the local library; later runs start it straight away, and a file that changes in storage is only noted (`⟳` in the picker, a line when you start it); reset the game (`R` in the picker, or `play reset`) to copy it again. `play` only reads storage.
+
+### The picker
+
+Enter plays the highlighted game. The Size column shows 📦 the game's size in storage, or 💾 its size on this computer once it is installed; a ✓ marks an installed game and `⟳` one that changed in storage since.
+
+| Key | Does |
+| --- | --- |
+| `i` | install the game without starting it |
+| `e` | edit an installed DOS or Windows 3.x game's local `play.conf` (`$VISUAL`, then `$EDITOR`, then the system's text editor); your edits stay until a reset |
+| `s` | filter menu: system, tags and local only (only games already on this computer) |
+| `c` | clear the filters and the `/` search |
+| `t` | tag the game (not interactive fiction or DREAMM games) |
+| `R` | reset: delete the game's local copy and saves (asks first) |
+| `/` | search |
+
+When the filters match no game the list says so, and `s` and `c` still work. After a failed install, edit or launch the picker waits for Enter so you can read why.
+
+### Offline
+
+When storage can't be reached (an unmounted share, an unreadable bucket) the picker shows only the games already on this computer, with "storage unreachable: local games only"; tags and installing are off. An installed game starts without storage. A game unpacked by an older version needs one launch, or `i`, with storage reachable first. The Apple IIGS BIOS is compared with storage only while storage is reachable.
 
 A game whose title is `check` or `reset`, or a query that begins with a system id, must be typed with the system first: `play dos check`. Lowercase `if` is the interactive fiction system id, so a query starting with the word must be capitalised to be a title: `play If Only`.
 
