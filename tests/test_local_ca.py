@@ -64,8 +64,9 @@ class Ca(helpers.DataDir):
 
 class DeviceCert(helpers.DataDir):
     def test_makes_ca_and_signs(self):
-        crt, key, made = local_ca.ensure_device_cert("pocketnova")
+        crt, key, made, ca_made = local_ca.ensure_device_cert("pocketnova")
         self.assertTrue(made)
+        self.assertTrue(ca_made)
         self.assertTrue(os.path.exists(self.path(local_ca.CA_CERT)))
         cert = x509.load_pem_x509_certificate(crt)
         ca = local_ca.load()[0]
@@ -90,7 +91,7 @@ class DeviceCert(helpers.DataDir):
     def test_reuses_valid_cert(self):
         first = local_ca.ensure_device_cert("pocketnova")
         again = local_ca.ensure_device_cert("pocketnova")
-        self.assertFalse(again[2])
+        self.assertEqual(again[2:], (False, False))
         self.assertEqual(again[:2], first[:2])
 
     def test_renews_when_expiring(self):
@@ -100,6 +101,17 @@ class DeviceCert(helpers.DataDir):
             again = local_ca.ensure_device_cert("pocketnova")
         self.assertTrue(again[2])
         self.assertNotEqual(again[0], first[0])
+
+    def test_renews_when_key_does_not_match_cert(self):
+        first = local_ca.ensure_device_cert("pocketnova")
+        key = ec.generate_private_key(ec.SECP256R1())
+        pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        with open(local_ca.cert_paths("pocketnova")[1], "wb") as f:
+            f.write(pem)
+        again = local_ca.ensure_device_cert("pocketnova")
+        self.assertEqual(again[2:], (True, False))
+        self.assertNotEqual(again[0], first[0])
+        self.assertNotEqual(again[1], pem)
 
     def test_renews_when_other_ca(self):
         first = local_ca.ensure_device_cert("pocketnova")
@@ -157,6 +169,8 @@ class Commands(helpers.Cmd):
     def setUp(self):
         super().setUp()
         store.write_cards({"Nova": {"layout": "esde"}})
+        self.enterContext(mock.patch.object(sys, "platform", "linux"))  # never the real `security`
+        self.enterContext(mock.patch.object(subprocess, "run", side_effect=AssertionError("real subprocess")))
 
     def test_ca_creates_once(self):
         code, out, _ = self.run_cmd("config", "ca")

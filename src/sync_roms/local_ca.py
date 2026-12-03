@@ -114,17 +114,23 @@ def _saved(host, ca):
         return None
     pem = _read(crt)
     cert = x509.load_pem_x509_certificate(pem)
-    if _issued_by(cert, ca) and cert.not_valid_after_utc - _now() > datetime.timedelta(days=RENEW_DAYS):
+    try:
+        mine = serialization.load_pem_private_key(_read(key), None).public_key()
+    except ValueError:
+        return None
+    spki = serialization.PublicFormat.SubjectPublicKeyInfo
+    pair = mine.public_bytes(serialization.Encoding.DER, spki) == cert.public_key().public_bytes(serialization.Encoding.DER, spki)
+    if pair and _issued_by(cert, ca) and cert.not_valid_after_utc - _now() > datetime.timedelta(days=RENEW_DAYS):
         return pem, _read(key)
     return None
 
 
 def ensure_device_cert(host):
-    """(certificate PEM, key PEM, made) for `<host>.local`, signed by the CA (made first when there is none)."""
+    """(certificate PEM, key PEM, made, ca_made) for `<host>.local`, signed by the CA (made first when there is none): made when a new certificate was written, ca_made when this call made the CA."""
     ca, ca_key, ca_made = ensure_ca()
     saved = _saved(host, ca)
     if saved:
-        return (*saved, ca_made)
+        return (*saved, False, ca_made)
     key = ec.generate_private_key(ec.SECP256R1())
     fqdn = f"{host}.local"
     now = _now()
@@ -141,7 +147,7 @@ def ensure_device_cert(host):
     pem_cert, pem_key = _pem_cert(cert), _pem_key(key)
     _write(key_path, pem_key, 0o600)
     _write(crt_path, pem_cert, 0o644)
-    return pem_cert, pem_key, True
+    return pem_cert, pem_key, True, ca_made
 
 
 def made_ca_hint():
@@ -204,14 +210,13 @@ def run_ca():
 def run_cert(card):
     """`config cert CARD`: make (or reuse) the card's device certificate."""
     host = card_host(card)
-    had_ca = load() is not None
-    pem, _, made = ensure_device_cert(host)
+    pem, _, made, ca_made = ensure_device_cert(host)
     crt = cert_paths(host)[0]
     if made:
         print(ui.green(f"✅ Made a certificate for {host}.local: {crt}"))
     else:
         until = x509.load_pem_x509_certificate(pem).not_valid_after_utc.date().isoformat()
         print(f"Certificate for {host}.local: {crt} (valid until {until})")
-    if not had_ca:
+    if ca_made:
         print(made_ca_hint())
     return 0
