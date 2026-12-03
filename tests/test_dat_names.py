@@ -1,11 +1,13 @@
 import helpers  # noqa: F401  (isolate first)
+import contextlib
+import io
 import os
 import unittest
 import zipfile
 import zlib
 from unittest import mock
 
-from sync_roms import inventory, usersettings
+from sync_roms import inventory, ui, upload, usersettings
 
 dn = helpers.load_script(os.path.join(os.path.dirname(__file__), "..", "tools", "dat_names.py"))
 
@@ -123,6 +125,89 @@ class Dats(helpers.StorageDir):
         self.zip("gb/sub/Deadeus.zip", {"d.gb": b"d"})
         self.put("gb/Deadeus.gb", b"d")
         self.assertEqual(self.plan(game("Deadeus (World)", b"d")), ([], []))
+
+    def cmd(self, *argv, confirm=None):
+        """(exit code, stdout) of main(argv); a SystemExit's code stands for the return value."""
+        inventory.reset()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(ui, "confirm", return_value=confirm) as asked, \
+                mock.patch.object(upload, "move_references") as moved:
+            try:
+                code = dn.main(list(argv))
+            except SystemExit as e:
+                code = e.code
+        self.asked, self.moved = asked, moved
+        return code, out.getvalue()
+
+    def two_zips(self):
+        self.zip("gb/Deadeus.zip", {"d.gb": b"d"})
+        self.zip("gb/Bad.zip", {"x.gb": b"x", "y.gb": b"y"})
+        self.dat(game("Deadeus (World) (Aftermarket)", b"d"))
+
+    def test_plan_command_prints_and_changes_nothing(self):
+        self.two_zips()
+        self.put("gb/Odd.zip", b"not a zip")
+        code, out = self.cmd("plan")
+        self.assertEqual(code, 0)
+        self.assertIn("gb/Deadeus.zip → Deadeus (World) (Aftermarket).zip", out)
+        self.assertIn("Odd.zip", out)
+        self.assertIn("can't read", out)
+        self.assertTrue(os.path.exists(os.path.join(self.root, "gb/Deadeus.zip")))
+        self.moved.assert_not_called()
+        self.asked.assert_not_called()
+
+    def test_apply_asks_and_does_nothing_on_no(self):
+        self.two_zips()
+        code, _ = self.cmd("apply", confirm=False)
+        self.assertEqual(code, 0)
+        self.asked.assert_called_once()
+        self.assertTrue(os.path.exists(os.path.join(self.root, "gb/Deadeus.zip")))
+        self.moved.assert_not_called()
+
+    def test_apply_moves_files_and_references(self):
+        self.two_zips()
+        old = open(os.path.join(self.root, "gb/Deadeus.zip"), "rb").read()
+        code, _ = self.cmd("apply", confirm=True)
+        self.assertEqual(code, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "gb/Deadeus.zip")))
+        with open(os.path.join(self.root, "gb/Deadeus (World) (Aftermarket).zip"), "rb") as f:
+            self.assertEqual(f.read(), old)
+        self.moved.assert_called_once_with("gb", [("Deadeus.zip", "Deadeus (World) (Aftermarket).zip")],
+                                           same_bytes=True)
+
+    def test_apply_never_overwrites_a_target_added_after_planning(self):
+        self.zip("gb/Deadeus.zip", {"d.gb": b"d"})
+        self.dat(game("Deadeus (World)", b"d"))
+        real = dn.plan
+
+        def late(system, dat):
+            result = real(system, dat)
+            self.put("gb/Deadeus (World).zip", b"someone else's")  # ignored or added since the cache was built
+            return result
+        with mock.patch.object(dn, "plan", late):
+            code, _ = self.cmd("apply", confirm=True)
+        self.assertEqual(code, 0)
+        with open(os.path.join(self.root, "gb/Deadeus (World).zip"), "rb") as f:
+            self.assertEqual(f.read(), b"someone else's")
+        self.assertTrue(os.path.exists(os.path.join(self.root, "gb/Deadeus.zip")))
+        self.moved.assert_not_called()
+
+    def test_systems_argument_limits_and_rejects_unknown(self):
+        self.two_zips()
+        code, out = self.cmd("plan", "gb")
+        self.assertEqual(code, 0)
+        self.assertIn("gb/", out)
+        code, _ = self.cmd("plan", "snes")
+        self.assertEqual(code, 2)
+
+    def test_nothing_to_do(self):
+        self.zip("gb/Exact (World).zip", {"a.gb": b"a"})
+        self.dat(game("Exact (World)", b"a"))
+        code, out = self.cmd("apply", confirm=True)
+        self.assertEqual(code, 0)
+        self.assertIn("Nothing to rename", out)
+        self.asked.assert_not_called()
 
 
 if __name__ == "__main__":

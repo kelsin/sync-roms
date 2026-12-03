@@ -5,6 +5,7 @@ A zip is renamed to a DAT game's name when every file in it matches that game by
 the same title with only some of the game's (...) tags: a bare `Deadeus.zip` becomes `Deadeus (World) (Aftermarket).zip`.
 Names that are already exact, retitled, or fan translations (`[`) are left alone.
 """
+import argparse
 import io
 import os
 import sys
@@ -16,7 +17,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, HERE)
 
 import dats  # noqa: E402
-from sync_roms import inventory, s3  # noqa: E402
+from sync_roms import inventory, runtime, s3, ui, upload, usersettings  # noqa: E402
 
 UNREADABLE = (zipfile.BadZipFile, OSError, ValueError, *s3.ERRORS)
 
@@ -139,3 +140,63 @@ def plan(system, dat):
         taken.add(folded)
         renames.append((name, target))
     return sorted(renames), sorted(skipped)
+
+
+def apply_renames(system, renames):
+    """Move each (old file name, new file name) in storage, then their references and scrape state. A target that
+    storage itself holds (inventory leaves out ignored ROMs and files added since the cache was built) is left out
+    with a warning. Returns the number of failed moves."""
+    moves = []
+    for old, new in renames:
+        if inventory.tag(f"{system}/{new}") is not None:
+            ui.warn(f"already in storage: {new}")
+        else:
+            moves.append((f"{system}/{old}", f"{system}/{new}"))
+    done = []
+    failed = s3.move_keys(moves, done)
+    if done:
+        prefix = f"{system}/"
+        upload.move_references(system, [(o[len(prefix):], n[len(prefix):]) for o, n in done], same_bytes=True)
+    return failed
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name, text in (("plan", "list the renames and the zips left as they are"), ("apply", "rename after asking once")):
+        sub.add_parser(name, help=text).add_argument("systems", nargs="*", metavar="SYSTEM")
+    args = parser.parse_args(argv)
+    usersettings.apply_settings()
+    if not (runtime.ROOT or runtime.BUCKET):
+        parser.error("no storage set (the root or bucket setting)")
+    problem = s3.root_problem()
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
+    keys = no_intro_dats()
+    unknown = [s for s in args.systems if s not in keys]
+    if unknown:
+        ui.fail(f"No No-Intro DAT in storage for: {' '.join(unknown)}", 2)
+    plans = []
+    for system in args.systems or sorted(keys):
+        renames, skipped = plan(system, load_dat(keys[system]))
+        print(ui.bold(f"{system}/: {len(renames)} rename(s), {len(skipped)} skipped"))
+        for old, new in renames:
+            print(f"  {system}/{old} → {new}")
+        for name, why in skipped:
+            print(ui.yellow(f"  skip {name}") + ui.dim(f"  {why}"))
+        plans.append((system, renames))
+    if args.command == "plan":
+        return 0
+    total = sum(len(r) for _, r in plans)
+    if not total:
+        print("Nothing to rename")
+        return 0
+    if not ui.confirm(f"Rename {total} file(s) in storage?", default=False):
+        return 0
+    failed = sum(apply_renames(system, renames) for system, renames in plans if renames)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
