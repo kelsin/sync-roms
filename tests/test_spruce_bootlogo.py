@@ -242,6 +242,28 @@ class Install(helpers.CardDir):
         get.assert_not_called()
         self.assertIn("Dry run", out)
 
+    def test_recorded_logo_missing_from_the_storage_cache_is_kept(self):
+        self.logo("K.png", b"k")
+        self.run_install()
+        os.remove(os.path.join(self.root, "os", "spruceos", "bootlogos", "640x480", "K.png"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(True)
+        self.logo("K.png", b"k")  # added by hand after the cache was built
+        helpers.touch(self.img("Yes, flash K.png"))
+        self.run_install()
+        self.assertEqual((self.read("K.png"), self.recorded(), self.failures), (b"k", ["K.png"], 0))
+        self.assertTrue(os.path.isfile(self.img("Yes, flash K.png")))
+
+    def test_unmounted_storage_with_a_cache_removes_nothing(self):
+        self.logo("K.png")
+        self.run_install()
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(True)
+        with mock.patch("sync_roms.s3._root_checked", None), mock.patch("sync_roms.runtime.ROOT", os.path.join(self.tmp.name, "gone")):
+            self.run_install()
+        self.assertEqual((os.listdir(self.imgs), self.recorded(), self.failures), (["K.png"], ["K.png"], 1))
+        self.assertIn("boot logos from storage", self.err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

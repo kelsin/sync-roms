@@ -9,13 +9,22 @@ UNSUPPORTED = {"magicx-zero40"}  # spruce devices whose Boot Logo app can't run
 CONFIRM = "Yes, flash "  # the app's confirm copy of a logo is Imgs/<CONFIRM><name>
 
 
-def _wanted(resolution):
-    """{card file name: storage key} of the logos directly in the resolution's folder. Raises s3.ERRORS when storage
-    can't be listed."""
+def _logo(folder, key):
+    """The key's card file name when it is a logo directly in folder, else None."""
+    name = key[len(folder):]
+    ok = key.startswith(folder) and "/" not in name and name.endswith((".png", ".bmp")) and CONFIRM[:-1] not in name
+    return name if ok else None
+
+
+def _wanted(resolution, recorded=()):
+    """{card file name: storage key} of the logos directly in the resolution's folder, plus the recorded ones the
+    storage cache doesn't list but storage itself has. Raises s3.ERRORS when storage can't be listed."""
+    s3.check_root()  # an unmounted share, not an empty one
     folder = PREFIX + resolution + "/"
-    keys = [k for k in inventory.files(folder) if "/" not in k[len(folder):]
-            and k.endswith((".png", ".bmp")) and CONFIRM[:-1] not in k[len(folder):]]
-    return {k[len(folder):]: k for k in sorted(keys, key=lambda k: k[len(folder):])}
+    keys = [k for k in inventory.files(folder) if _logo(folder, k)]
+    missing = [folder + n for n in recorded if folder + n not in keys and _logo(folder, folder + n)]
+    keys += sorted(inventory.uncached(missing))  # added by hand since the cache was built
+    return {_logo(folder, k): k for k in sorted(keys, key=lambda k: _logo(folder, k))}
 
 
 def install(card, layout_name, device, base, dry_run, wrote=None, keep=False):
@@ -28,14 +37,14 @@ def install(card, layout_name, device, base, dry_run, wrote=None, keep=False):
     resolution = device.get("resolution")
     if layout_name != "spruce" or not resolution or device.get("id") in UNSUPPORTED:
         return 0
-    try:
-        wanted = _wanted(resolution)
-    except s3.ERRORS as e:
-        ui.warn(f"Couldn't read boot logos from storage: {e}")
-        return 1
     saved = store.saved_card(card).get("boot_logos")
     saved = saved if isinstance(saved, list) else []
     recorded = [n for n in saved if isinstance(n, str) and n and n == os.path.basename(n)]  # plain file names only
+    try:
+        wanted = _wanted(resolution, recorded)
+    except s3.ERRORS as e:
+        ui.warn(f"Couldn't read boot logos from storage: {e}")
+        return 1
     if not wanted and not saved:
         return 0
     imgs = os.path.join(base, IMGS)
