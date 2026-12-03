@@ -1,4 +1,5 @@
 import helpers  # noqa: F401  (isolate first)
+import os
 import unittest
 from unittest import mock
 
@@ -22,7 +23,7 @@ class Bezels(unittest.TestCase):
 
     def test_jobs_target_bezels_folder(self):
         jobs = bezels.jobs("magicx-zero40", "/card")
-        self.assertEqual(jobs, [("os/bezels/magicx-zero40/retroarch/gb.cfg", "/card/Bezels/retroarch/gb.cfg", 86)])
+        self.assertEqual(jobs, [("os/bezels/magicx-zero40/retroarch/gb.cfg", os.path.join("/card", "Bezels", "retroarch", "gb.cfg"), 86)])
 
     def test_no_device(self):
         self.assertEqual(bezels.files(None), {})

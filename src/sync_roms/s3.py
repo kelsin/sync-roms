@@ -19,10 +19,16 @@ def safe_join(base, rel):
     parts = rel.replace("\\", "/").split("/")
     if not rel or rel.startswith("/") or ".." in parts:
         raise ValueError(f"unsafe path: {rel!r}")
+    rel = _native(rel)
     path = os.path.join(base, rel)
     if os.path.commonpath([os.path.abspath(base), os.path.abspath(path)]) != os.path.abspath(base):
         raise ValueError(f"unsafe path: {rel!r}")
     return _on_disk(base, rel)
+
+
+def _native(rel):
+    """rel (a '/'-separated key) with the local separator, so a path made from a key has one spelling on Windows."""
+    return rel.replace("/", os.sep) if os.sep != "/" else rel
 
 
 def _on_disk(base, rel):

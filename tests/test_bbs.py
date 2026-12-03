@@ -229,7 +229,7 @@ class Download(helpers.StorageDir):
     def stored(self):
         found = set()
         for dp, _, fns in os.walk(self.root):
-            found |= {os.path.relpath(os.path.join(dp, f), self.root) for f in fns}
+            found |= {os.path.relpath(os.path.join(dp, f), self.root).replace(os.sep, "/") for f in fns}
         return found
 
     def meta(self):
