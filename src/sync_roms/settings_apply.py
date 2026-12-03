@@ -8,9 +8,8 @@ from . import adb, android, android_settings, applied, dosbox_conf, guest, knull
 def _mounted(card):
     """The mounted folder and card name for CARD (a folder, or a saved card's name found by its name), else the current folder."""
     if store.is_card_name(card):
-        base = store.card_folder(card)
-    else:
-        base = os.path.abspath(os.path.expanduser(card or os.getcwd()))
+        return store.card_folder(card), card  # a drive root has no basename
+    base = os.path.abspath(os.path.expanduser(card or os.getcwd()))
     return base, os.path.basename(base)
 
 
