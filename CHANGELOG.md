@@ -1,5 +1,25 @@
 # Changelog
 
+## [7.0.0](https://github.com/kelsin/sync-roms/compare/v6.3.0...v7.0.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **exo:** import eXo packs from their torrents in storage ([#817](https://github.com/kelsin/sync-roms/issues/817))
+
+### :video_game: Features
+
+* **config:** trusted syncthing web ui certificates from a local .local ca, android-mdns and obtainium installs ([#820](https://github.com/kelsin/sync-roms/issues/820)) ([1ee20f3](https://github.com/kelsin/sync-roms/commit/1ee20f32fec0d8347700fb2f9fec79df27aaa9d2))
+* **exo:** import eXo packs from their torrents in storage ([#817](https://github.com/kelsin/sync-roms/issues/817)) ([22cb5d2](https://github.com/kelsin/sync-roms/commit/22cb5d2904e30a4729b5636e82bd1cc85ffdc5e2))
+* **play:** manage the local library from the picker and play offline ([#816](https://github.com/kelsin/sync-roms/issues/816)) ([3ecb229](https://github.com/kelsin/sync-roms/commit/3ecb229e9ffb1a223d23eddd1d04ab3ea5cb5eb8))
+* **tools:** rename storage roms to their no-intro names ([#814](https://github.com/kelsin/sync-roms/issues/814)) ([ff17105](https://github.com/kelsin/sync-roms/commit/ff17105e8347a7fdc8cfbbe4d337bd6eede4552f))
+
+
+### :traffic_light: Tests
+
+* **exo:** fix the exo tests on windows ([#818](https://github.com/kelsin/sync-roms/issues/818)) ([b9ba092](https://github.com/kelsin/sync-roms/commit/b9ba0929ffdefcb1b9f398531c8d44b7cf5cd774))
+* wait on a deadline and run windows ci on python 3.14 and 3.15 ([#819](https://github.com/kelsin/sync-roms/issues/819)) ([721519b](https://github.com/kelsin/sync-roms/commit/721519b19a10883dfc9f6f23f69f19d0280a5664))
+
 ## [6.3.0](https://github.com/kelsin/sync-roms/compare/v6.2.0...v6.3.0) (2026-12-03)
 
 
