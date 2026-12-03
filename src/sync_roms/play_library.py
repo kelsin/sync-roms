@@ -26,13 +26,20 @@ def played(system: str, stem: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def mark(system: str, stem: str, tag: str):
-    old = played(system, stem) or {}
-    count = old.get("count", 0)
-    count = (count if isinstance(count, int) else 0) + 1
+def update(system: str, stem: str, **fields):
+    data = played(system, stem) or {}
+    data.update(fields)
     os.makedirs(folder(system, stem), exist_ok=True)
-    store.write_json(os.path.join(folder(system, stem), FILE),
-                     {"tag": tag, "count": count, "played": datetime.date.today().isoformat()})
+    store.write_json(os.path.join(folder(system, stem), FILE), data)
+
+
+def mark(system: str, stem: str, tag: str, title: str | None = None):
+    count = (played(system, stem) or {}).get("count", 0)
+    fields = {"tag": tag, "count": (count if isinstance(count, int) else 0) + 1,
+              "played": datetime.date.today().isoformat()}
+    if title is not None:
+        fields["title"] = title
+    update(system, stem, **fields)
 
 
 def _size(path: str) -> int:
@@ -44,6 +51,10 @@ def _size(path: str) -> int:
             except OSError:
                 pass
     return total
+
+
+def size(system: str, stem: str) -> int:
+    return _size(folder(system, stem))
 
 
 def local() -> list[tuple[str, str, int]]:

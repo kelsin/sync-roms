@@ -18,6 +18,26 @@ class LibraryTest(helpers.StorageDir):
         self.assertEqual(info["tag"], "t1")
         self.assertRegex(info["played"], r"^\d{4}-\d\d-\d\d$")
 
+    def test_mark_keeps_other_fields(self):
+        play_library.update("scummvm", "Robin", scummvm_id="lilliput:robin")
+        play_library.mark("scummvm", "Robin", "t1", title="Robin Hood")
+        info = play_library.played("scummvm", "Robin")
+        self.assertEqual(info["scummvm_id"], "lilliput:robin")
+        self.assertEqual(info["title"], "Robin Hood")
+        self.assertEqual(info["count"], 1)
+
+    def test_mark_without_title_keeps_title(self):
+        play_library.mark("dos", "A", "t", title="Alpha")
+        play_library.mark("dos", "A", "t")
+        self.assertEqual(play_library.played("dos", "A")["title"], "Alpha")
+
+    def test_size(self):
+        play_library.mark("dos", "A", "t")
+        os.makedirs(play_library.game_dir("dos", "A"))
+        with open(os.path.join(play_library.game_dir("dos", "A"), "f"), "wb") as f:
+            f.write(b"12345")
+        self.assertGreaterEqual(play_library.size("dos", "A"), 5)
+
     def test_local_and_reset(self):
         play_library.mark("dos", "A", "t")
         g = play_library.game_dir("dos", "A")
