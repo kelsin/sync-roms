@@ -4,6 +4,7 @@ import datetime
 import ipaddress
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -156,11 +157,6 @@ def ensure_device_cert(host):
     return pem_cert, pem_key, True, ca_made
 
 
-def made_ca_hint():
-    """The line printed when a command made the CA without being asked to."""
-    return ui.yellow("Made the local CA: run `sync-roms config ca` to trust it on this Mac")
-
-
 KEYCHAIN = "~/Library/Keychains/login.keychain-db"
 
 
@@ -170,33 +166,51 @@ def _fingerprint(cert):
 
 
 def _trust_command(crt):
-    return f"security add-trusted-cert -r trustRoot -p ssl -k {KEYCHAIN} {crt}"
+    return f"security add-trusted-cert -r trustRoot -p ssl -k {KEYCHAIN} {shlex.quote(crt)}"
 
 
-def _trust_by_hand(crt):
+def trust_directions():
+    """The lines saying how to trust the CA on the computer sync-roms runs on."""
+    crt = shlex.quote(_paths()[0])
     if sys.platform == "darwin":
-        print(f"To trust it on this Mac: {_trust_command(crt)}")
+        lines = ["On this Mac: `sync-roms config ca` offers to add it to your login keychain; by hand:",
+                 f"  {_trust_command(_paths()[0])}", "Safari and Chrome use the keychain."]
+    elif sys.platform == "win32":
+        lines = [f"On this PC: certutil -user -addstore Root {crt}"]
     else:
-        print(f"To trust it on another device, install {crt} as a CA certificate.")
-    print(ui.dim("Firefox keeps its own list: import it there too (Settings, Privacy & Security, Certificates)."))
+        lines = [f"System store (Arch, SteamOS, Fedora): sudo trust anchor --store {crt}",
+                 f"System store (Debian, Ubuntu): sudo cp {crt} /usr/local/share/ca-certificates/sync-roms-local-ca.crt && sudo update-ca-certificates",
+                 "Chrome and Chromium keep their own store (libnss3-tools or nss): "
+                 + f'certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n "{CA_NAME}" -i {crt}']
+    return lines + ["Firefox keeps its own list: Settings > Privacy & Security > Certificates > View Certificates > Authorities > Import, trusted for websites.",
+                    "On other devices you browse from, install local-ca.crt as a CA certificate."]
+
+
+def made_ca_hint():
+    """What is printed when a command made the CA: where it is and how to trust it here."""
+    return "\n".join([ui.yellow(f"Made the local CA: {_paths()[0]}")] + ["  " + line for line in trust_directions()])
+
+
+def _print_directions(lines=None):
+    for line in lines or trust_directions():
+        print(ui.dim(line))
 
 
 def _trust_on_mac(crt):
     """Offer to add the CA to the login keychain unless macOS already trusts it."""
     if subprocess.run(["security", "verify-cert", "-c", crt, "-p", "ssl"], capture_output=True).returncode == 0:
         print(ui.dim("Already trusted on this Mac."))
-        print(ui.dim("Firefox keeps its own list: import it there too."))
-        return
+        return _print_directions(trust_directions()[-2:])
     if not sys.stdin.isatty() or ui.ASSUME_YES or not ui.confirm(
             "Trust it on this Mac (adds it to your login keychain; macOS asks for your password)?", default=True):
-        return _trust_by_hand(crt)
+        return _print_directions()
     result = subprocess.run(["security", "add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k", os.path.expanduser(KEYCHAIN), crt],
                             capture_output=True)
     if result.returncode:
         ui.warn(f"Couldn't trust it: {result.stderr.decode(errors='replace').strip() or 'security failed'}")
-        return _trust_by_hand(crt)
+        return _print_directions()
     print(ui.green("✅ Trusted on this Mac"))
-    print(ui.dim("Firefox keeps its own list: import it there too."))
+    _print_directions(trust_directions()[-2:])
 
 
 def run_ca():
@@ -209,7 +223,7 @@ def run_ca():
     if sys.platform == "darwin":
         _trust_on_mac(crt)
     else:
-        _trust_by_hand(crt)
+        _print_directions()
     return 0
 
 

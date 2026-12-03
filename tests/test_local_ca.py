@@ -2,6 +2,7 @@ import contextlib
 import datetime
 import io
 import os
+import shlex
 import stat
 import subprocess
 import sys
@@ -165,6 +166,38 @@ class CardHost(helpers.DataDir):
         self.assertEqual(local_ca.card_host("x" * 62 + " y"), "x" * 62)
 
 
+class Directions(helpers.DataDir):
+    def directions(self, platform):
+        with mock.patch.object(sys, "platform", platform):
+            return "\n".join(local_ca.trust_directions())
+
+    def test_per_platform(self):
+        crt = shlex.quote(os.path.join(store.data_dir(), "local-ca.crt"))
+        mac, linux, win = self.directions("darwin"), self.directions("linux"), self.directions("win32")
+        self.assertIn("sync-roms config ca", mac)
+        self.assertIn(f"security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db {crt}", mac)
+        self.assertIn(f"sudo trust anchor --store {crt}", linux)
+        self.assertIn("update-ca-certificates", linux)
+        self.assertIn("certutil -d sql:$HOME/.pki/nssdb", linux)
+        self.assertIn(f"certutil -user -addstore Root {crt}", win)
+        for text in (mac, linux, win):
+            self.assertIn("Firefox", text)
+            self.assertIn("other devices", text)
+        self.assertNotIn("security add-trusted-cert", linux)
+
+    def test_quotes_a_path_with_spaces(self):
+        with mock.patch.object(local_ca, "_paths", return_value=("/a b/local-ca.crt", "/a b/k")):
+            with mock.patch.object(sys, "platform", "win32"):
+                self.assertIn("addstore Root '/a b/local-ca.crt'", "\n".join(local_ca.trust_directions()))
+
+    def test_made_ca_hint_includes_them(self):
+        with mock.patch.object(sys, "platform", "linux"):
+            hint = local_ca.made_ca_hint()
+        self.assertIn("Made the local CA", hint)
+        self.assertIn(os.path.join(store.data_dir(), "local-ca.crt"), hint)
+        self.assertIn("sudo trust anchor --store", hint)
+
+
 class Commands(helpers.Cmd):
     def setUp(self):
         super().setUp()
@@ -224,22 +257,25 @@ class Commands(helpers.Cmd):
             code, out, _ = self.run_cmd("config", "ca")
         self.assertIn("security add-trusted-cert", out)
         self.assertIn("Firefox", out)
+        self.assertIn("other devices", out)
 
     def test_ca_elsewhere_prints_how(self):
         with mock.patch.object(sys, "platform", "linux"), mock.patch.object(subprocess, "run") as run:
             code, out, _ = self.run_cmd("config", "ca")
         run.assert_not_called()
-        self.assertIn("CA certificate", out)
+        self.assertIn("sudo trust anchor --store", out)
+        self.assertIn("Firefox", out)
 
     def test_cert_creates_once(self):
         code, out, _ = self.run_cmd("config", "cert", "Nova")
         self.assertEqual(code, 0)
         self.assertIn("Made a certificate for nova.local", out)
-        self.assertIn("run `sync-roms config ca`", out)
+        self.assertIn("Made the local CA", out)
+        self.assertIn("sudo trust anchor --store", out)
         code, out, _ = self.run_cmd("config", "cert", "Nova")
         self.assertIn("Certificate for nova.local", out)
         self.assertRegex(out, r"valid until \d{4}-\d\d-\d\d")
-        self.assertNotIn("run `sync-roms config ca`", out)
+        self.assertNotIn("Made the local CA", out)
 
     def test_cert_usage(self):
         for argv in (("config", "cert"), ("config", "cert", "a", "b"), ("config", "cert", "Nope")):
