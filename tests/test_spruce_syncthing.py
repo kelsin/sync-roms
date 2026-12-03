@@ -547,17 +547,19 @@ class Card(helpers.CardDir):
         self.assertNotIn("config.xml", self.run_sync())
         self.assertFalse(os.path.exists(self.cp(*self.CONF.split("/"))))
 
-    def test_unset_setting_writes_only_the_certificate_config(self):
+    def test_unset_setting_skipped(self):
         os.makedirs(self.cp("Saves"))
-        self.run_sync()
-        root = ET.fromstring(self.read(self.CONF))
-        self.assertEqual(root.findall("folder"), [])
-        self.assertEqual(root.find("gui").get("tls"), "true")
+        self.assertNotIn("config.xml: new config", self.run_sync())
+        self.assertFalse(os.path.exists(self.cp(*self.CONF.split("/"))))
+        self.assertTrue(os.path.exists(self.cp(*self.CERT.split("/"))))
+        self.assertTrue(os.path.exists(self.cp(*self.KEY.split("/"))))
+        self.assertEqual(sorted(os.listdir(self.cp("Saves", "syncthing", "config"))), ["https-cert.pem", "https-key.pem"])
 
     CERT = "Saves/syncthing/config/https-cert.pem"
     KEY = "Saves/syncthing/config/https-key.pem"
 
     def test_certificate_written_and_tls_on(self):
+        self.set_server()
         os.makedirs(self.cp("Saves"))
         out = self.run_sync()
         pem, key, _, _ = local_ca.ensure_device_cert("c")
@@ -582,6 +584,7 @@ class Card(helpers.CardDir):
         os.makedirs(self.cp("Saves"))
         out = self.run_sync(dry_run=True)
         self.assertIn("config.xml: GUI certificate c.local", out)
+        self.assertFalse(os.path.exists(self.cp(*self.CONF.split("/"))))
         self.assertFalse(os.path.exists(self.cp(*self.CERT.split("/"))))
         self.assertFalse(os.path.exists(local_ca.cert_paths("c")[0]))
         self.assertFalse(os.path.exists(local_ca._paths()[0]))
@@ -616,7 +619,7 @@ class Card(helpers.CardDir):
         out = self.run_sync()
         self.assertIn("syncthing_server in settings.json is ignored", out)
         self.assertIn('autosave_interval = "10"', self.read("Saves/ra-configs/retroarch-A.cfg"))
-        self.assertNotIn("<folder", self.read(self.CONF))
+        self.assertFalse(os.path.exists(self.cp(*self.CONF.split("/"))))
 
     def test_entries_list_config(self):
         self.set_server()

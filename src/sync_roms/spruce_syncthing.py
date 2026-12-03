@@ -271,11 +271,13 @@ def merge_config(old, srv, login=None, tls=False):
 
 
 def _config_plan(card, base, srv, login, tls=False):
-    """(writes, lines, warnings) for config.xml given the validated server, GUI login and tls (all unset: nothing to do)."""
-    if srv is None and login is None and not tls or _no_wifi(card):
+    """(writes, lines, warnings) for config.xml given the validated server, GUI login and tls (tls alone only changes an existing config)."""
+    if _no_wifi(card):
         return [], [], []
     path = os.path.join(base, *CONFIG)
     old = cardfs.text(path) or None
+    if srv is None and login is None and (old is None or not tls):
+        return [], [], []  # no config of ours to write: spruceOS makes its own
     if old is None and not cardfs.is_dir(os.path.join(base, "Saves")):
         return [], [], ["Saves/ is missing (spruceOS isn't installed?); Syncthing's config not written"]
     new, lines, warnings = merge_config(old, srv, login, tls)
@@ -474,7 +476,7 @@ def run(card, layout_name, base, dry_run):
         warnings += part[2]
     for warning in warnings:
         ui.warn(warning)
-    if not writes:
+    if not writes and not (dry_run and lines):
         return 0
     if dry_run:
         print(ui.dim("🧪 Dry run: would set for Syncthing:"))
