@@ -1,0 +1,157 @@
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+import zipfile
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import helpers  # noqa: E402
+
+TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools")
+dats = helpers.load_script(os.path.join(TOOLS, "dats.py"))
+
+XML = b'<?xml version="1.0"?><datafile><header><name>X</name><version>20260101</version></header><game/></datafile>'
+CMP = b'clrmamepro (\n\tname "X"\n\tversion "2026-02-02"\n)\ngame (\n\tname "G"\n)\n'
+
+
+def zipped(files):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+class Names(unittest.TestCase):
+    def test_redump_name(self):
+        self.assertEqual(dats.redump_name("Sony - PlayStation - Datfile (10914) (2026-06-15 11-55-46).dat"),
+                         "Sony - PlayStation")
+        self.assertEqual(dats.redump_name("Plain Name.dat"), "Plain Name")
+
+    def test_no_intro_name(self):
+        want = ("Nintendo - Game Boy", "20261201-063421")
+        self.assertEqual(dats.no_intro_name("Nintendo - Game Boy (Parent-Clone) (20261201-063421).dat"), want)
+        self.assertEqual(dats.no_intro_name("Nintendo - Game Boy (20261201-063421).dat"), want)
+        self.assertEqual(dats.no_intro_name("Nintendo - Game Boy.dat"), ("Nintendo - Game Boy", ""))
+
+    def test_dat_version(self):
+        self.assertEqual(dats.dat_version(XML), "20260101")
+        self.assertEqual(dats.dat_version(CMP), "2026-02-02")
+        self.assertEqual(dats.dat_version(b"<datafile><header><name>X</name></header></datafile>"), "")
+        self.assertEqual(dats.dat_version(b"nothing"), "")
+
+
+class Storage(helpers.StorageFolder):
+    def stored(self, key):
+        path = os.path.join(self.root.name, key)
+        if not os.path.exists(path):
+            return None
+        with open(path, "rb") as f:
+            return f.read()
+
+    def index(self):
+        return json.loads(self.stored("os/dats/index.json"))
+
+
+class Import(Storage):
+    def pack(self):
+        path = os.path.join(self.root.name, "..", f"pack-{os.getpid()}.zip")
+        with open(path, "wb") as f:
+            f.write(zipped({
+                "Nintendo - Game Boy (Parent-Clone) (20261201-063421).dat": XML,
+                "Nintendo - Game Boy Color (20261201-063421).dat": CMP,
+                "Some - Unknown (20261201-063421).dat": XML,
+            }))
+        self.addCleanup(os.remove, path)
+        return path
+
+    def run_import(self, path):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(dats.import_pack(path), 0)
+        return out.getvalue()
+
+    def test_import(self):
+        path = self.pack()
+        out = self.run_import(path)
+        self.assertEqual(self.stored("os/dats/no-intro/Nintendo - Game Boy.dat"), XML)
+        self.assertEqual(self.stored("os/dats/no-intro/Nintendo - Game Boy Color.dat"), CMP)
+        self.assertIsNone(self.stored("os/dats/no-intro/Some - Unknown.dat"))
+        index = self.index()
+        self.assertEqual(index["os/dats/no-intro/Nintendo - Game Boy.dat"]["systems"], ["gb", "sgb"])
+        self.assertEqual(index["os/dats/no-intro/Nintendo - Game Boy Color.dat"]["systems"], ["gbc"])
+        self.assertIn("2 written, 0 unchanged", out)
+        self.assertIn("No No-Intro DAT for:", out)
+        self.assertNotIn(" gb ", out.split("No No-Intro DAT for:")[1])
+        self.assertIn("0 written, 2 unchanged", self.run_import(path))
+
+    def test_later_duplicate_wins(self):
+        path = os.path.join(self.root.name, "..", f"dup-{os.getpid()}.zip")
+        with open(path, "wb") as f:
+            f.write(zipped({"Nintendo - Game Boy (20260101-000000).dat": b"old",
+                            "Nintendo - Game Boy (Parent-Clone) (20261201-000000).dat": b"new"}))
+        self.addCleanup(os.remove, path)
+        with mock.patch.object(dats.ui, "warn") as warn:
+            self.run_import(path)
+        warn.assert_called_once()
+        self.assertEqual(self.stored("os/dats/no-intro/Nintendo - Game Boy.dat"), b"new")
+
+
+class Fetch(Storage):
+    PSX = "Sony - PlayStation - Datfile (1) (2026-06-15 11-55-46).dat"
+    BIOS = "Sony - PlayStation - BIOS - Datfile (2) (2026-06-15 11-55-46).dat"
+
+    def fake(self, url):
+        self.calls.append(url)
+        if url.endswith("/psx/"):
+            return zipped({self.PSX: XML})
+        if url.endswith("/psx-bios/"):
+            return zipped({self.BIOS: CMP})
+        raise OSError("no route")
+
+    def setUp(self):
+        super().setUp()
+        self.calls = []
+        self.enterContext(mock.patch.object(dats, "download", self.fake))
+
+    def fetch(self, *systems, **kw):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return dats.fetch(list(systems), **kw)
+
+    def test_fetch_and_skip(self):
+        self.assertEqual(self.fetch("psx"), 0)
+        self.assertEqual(self.stored("os/dats/redump/Sony - PlayStation.dat"), XML)
+        self.assertEqual(self.stored("os/dats/redump/Sony - PlayStation - BIOS.dat"), CMP)
+        entry = self.index()["os/dats/redump/Sony - PlayStation.dat"]
+        self.assertEqual(entry, {"source": "redump", "systems": ["psx"], "version": "20260101"})
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.fetch("psx"), 0)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_refresh_rewrites_only_changes(self):
+        self.fetch("psx")
+        path = os.path.join(self.root.name, "os/dats/redump/Sony - PlayStation.dat")
+        before = os.stat(path).st_mtime_ns
+        self.fetch("psx", refresh=True)
+        self.assertEqual(len(self.calls), 4)
+        self.assertEqual(os.stat(path).st_mtime_ns, before)
+
+    def test_dry_run_downloads_nothing(self):
+        self.assertEqual(self.fetch("psx", dry_run=True), 0)
+        self.assertEqual(self.calls, [])
+        self.assertIsNone(self.stored("os/dats/index.json"))
+
+    def test_one_failure_warns_and_goes_on(self):
+        with mock.patch.object(dats.ui, "warn") as warn:
+            self.assertEqual(self.fetch("ps2", "psx"), 1)
+        self.assertTrue(warn.called)
+        self.assertTrue(all(c[0][0].startswith("ps2:") for c in warn.call_args_list))
+        self.assertEqual(self.stored("os/dats/redump/Sony - PlayStation.dat"), XML)
+
+
+if __name__ == "__main__":
+    unittest.main()
