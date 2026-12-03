@@ -33,3 +33,9 @@ Every command reads what storage holds (each file's name and size, and for a buc
 - You confirm by typing the disk id (`disk4`). `--yes` never skips this. `--dry-run` stops here and shows the command.
 - Right before erasing, the card must still be the same disk (id, size and name).
 - `sudo diskutil eraseDisk <FS> <LABEL> MBR <disk>` erases it. sudo may ask for your password. The card is left mounted.
+
+## Unmounting an SD card (`unmount`, `mount`)
+
+`sync-roms unmount` lists the SD cards, removes the junk a sync would (`.metadata_never_index`, `.fseventsd`, `._` files) and then takes the card offline: unmounted on macOS, ejected on Windows (removable SD volumes only, through the Shell's Eject verb, so no admin rights). `sync-roms mount` mounts a card `unmount` took offline but that is still plugged in again with `diskutil mountDisk` (macOS); on Windows an ejected card has to be taken out and re-inserted, and `mount` says so. `flash` and `format` stay macOS only: on Windows or Linux use Raspberry Pi Imager or balenaEtcher.
+
+A card is found by its name: `/Volumes/<name>` on macOS, the drive with that volume label on Windows, and `/media/$USER/<name>`, `/run/media/$USER/<name>` or `/mnt/<name>` on Linux.
