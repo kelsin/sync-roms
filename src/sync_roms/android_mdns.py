@@ -21,9 +21,9 @@ def entries(serial, card_name):
 
 
 def secure_granted(serial):
-    """Whether the app holds WRITE_SECURE_SETTINGS (`dumpsys package` shows it `granted=true`)."""
-    lines = (line.strip() for line in adb.shell(serial, "dumpsys", "package", PACKAGE).splitlines())
-    return f"{SECURE}: granted=true" in lines
+    """Whether the app holds WRITE_SECURE_SETTINGS (`dumpsys package` shows it `granted=true`, maybe followed by `, flags=[...]`)."""
+    return any(line.strip().startswith(f"{SECURE}: granted=true")
+               for line in adb.shell(serial, "dumpsys", "package", PACKAGE).splitlines())
 
 
 def apply(serial, card_name, dry_run, failed):

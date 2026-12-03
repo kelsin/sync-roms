@@ -16,7 +16,7 @@ class Fake:
         if args[:4] == ("settings", "get", "global", "device_name"):
             return (self.name or "null") + "\n"
         if args[:3] == ("dumpsys", "package", android_mdns.PACKAGE) and self.granted:
-            return f"    {android_mdns.SECURE}: granted=true\n"
+            return f"    {android_mdns.SECURE}: {self.granted if isinstance(self.granted, str) else 'granted=true'}\n"
         return ""
 
     def version(self, serial, pkg):
@@ -70,6 +70,11 @@ class Mdns(helpers.DataDir):
         fake = Fake(granted=True)
         self.run_apply(fake)
         self.assertFalse([c for c in fake.calls if c[0] == "pm"])
+
+    def test_granted_with_flags_counts(self):
+        for line, granted in (("granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED ]", True), ("granted=false, flags=[ ]", False)):
+            with self.subTest(line=line), mock.patch.object(adb, "shell", Fake(granted=line).shell):
+                self.assertEqual(android_mdns.secure_granted("S"), granted)
 
     def test_dry_run_does_not_grant(self):
         fake = Fake()
