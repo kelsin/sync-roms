@@ -64,8 +64,11 @@ def run(units, timeout):
     start = time.time()
     timed_out = False
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as out:
+        # stdin is a closed pipe, not DEVNULL: Windows's NUL is a character device, so isatty() is true for it and
+        # every "only on a terminal" prompt would run
         p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--child", *units],
-                             stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+                             stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT)
+        p.stdin.close()
         try:
             p.wait(timeout)
         except subprocess.TimeoutExpired:
