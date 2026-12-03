@@ -428,6 +428,27 @@ def _config_entries(base, srv, login):
     return result
 
 
+def _cert_entries(card, base, srv, login):
+    """[Entry] for the GUI certificate files and `tls`; none for a card with no Saves/. Makes no CA or certificate."""
+    if not cardfs.is_dir(os.path.join(base, "Saves")):
+        return []
+    host = local_ca.card_host(card)
+    fqdn = f"{host}.local"
+    cert = os.path.join(base, *CONFIG[:-1], CERT_FILES[0])
+    saved = local_ca.saved_device_cert(host)
+    on_card = cardfs.text(cert)
+    old = fqdn if saved is not None and on_card == saved.decode() else ("another certificate" if on_card else None)
+    result = [applied.Entry("/".join(CONFIG[:-1] + CERT_FILES[:1]), "certificate", old, fqdn, False)]
+    text = cardfs.text(os.path.join(base, *CONFIG))
+    if text or srv is not None or login is not None:
+        try:
+            gui = ET.fromstring(text).find("gui") if text else None
+        except ET.ParseError:
+            return result  # merge_config warns about it
+        result.append(applied.Entry("/".join(CONFIG), "gui tls", None if gui is None else gui.get("tls"), "true", False))
+    return result
+
+
 def entries(card, base):
     """[Entry] for every Syncthing core, RetroArch save setting and config.xml setting, changed or not; [] when Syncthing is off."""
     if not enabled(card):
@@ -453,6 +474,8 @@ def entries(card, base):
     if (srv is not None or login is not None) and not _no_wifi(card):
         config_warnings = _config_plan(card, base, srv, login)[2]
         result += _config_entries(base, srv, login)
+    if not _no_wifi(card):
+        result += _cert_entries(card, base, srv, login)
     for warning in warnings + retroarch_writes(base)[2] + config_warnings:
         ui.warn(warning)
     return result

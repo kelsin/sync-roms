@@ -420,7 +420,7 @@ class Card(helpers.CardDir):
         with open(path, "wb") as f:
             f.write(b"\xff\xfe = bad")
         found, err = self.entries_err()
-        self.assertEqual(found, [])
+        self.assertEqual([e.key for e in found], ["certificate"])
         self.assertIn("Emu/SFC/config.json can't be read; its core left as it is", err)
         self.assertIn("Saves/ra-configs/retroarch-A.cfg can't be read; its save settings left as they are", err)
 
@@ -644,6 +644,35 @@ class Card(helpers.CardDir):
         self.assertEqual(found[(self.CONF, "server")].old, SERVER)
         self.assertEqual(found[(self.CONF, "ra-saves")].old, "/mnt/SDCARD/Saves/saves")
         self.assertEqual(found[(self.CONF, "ra-saves label")].old, "ra-saves")
+
+    def cert_entries(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            return {e.key: e for e in spruce_syncthing.entries("c", self.card)
+                    if e.key in ("certificate", "gui tls")}
+
+    def test_entries_list_certificate_without_making_one(self):
+        os.makedirs(self.cp("Saves"))
+        found = self.cert_entries()
+        self.assertEqual((found["certificate"].old, found["certificate"].new), (None, "c.local"))
+        self.assertNotIn("gui tls", found)  # no config of ours is written
+        self.assertFalse(os.path.exists(local_ca.cert_paths("c")[0]))
+        self.assertFalse(os.path.exists(local_ca._paths()[0]))
+
+    def test_entries_certificate_and_tls_old_values(self):
+        self.put(self.CONF, '<configuration><gui enabled="true" tls="false"/></configuration>')
+        self.put(self.CERT, "other")
+        found = self.cert_entries()
+        self.assertEqual(found["certificate"].old, "another certificate")
+        self.assertEqual((found["gui tls"].old, found["gui tls"].new), ("false", "true"))
+        self.run_sync()
+        found = self.cert_entries()
+        self.assertEqual(found["certificate"].old, "c.local")
+        self.assertEqual(found["gui tls"].old, "true")
+
+    def test_entries_tls_with_a_server_and_no_config(self):
+        self.set_server()
+        os.makedirs(self.cp("Saves"))
+        self.assertEqual(self.cert_entries()["gui tls"].old, None)
 
     def set_login(self, password_hash=USER_HASH, **extra):
         usersettings.save_settings({"syncthing_gui": {"user": "kelsin", "password_hash": password_hash}, **extra})
