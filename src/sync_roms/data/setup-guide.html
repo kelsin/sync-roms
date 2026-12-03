@@ -1186,7 +1186,7 @@ const SECTIONS = [
         when: { platform: ["android"] },
         body: ctx => `
           <ol>
-            ${ctx.systems.includes("ps2") ? `<li>Server UI, once: create a folder for the PS2 memory cards (for example <code class="copy">ps2-memcards</code>) with simple file versioning keeping 5, put its id in <code>syncthing_server.folders.ps2</code> in settings.json, and run <code class="copy">sync-roms config apply</code> again.</li>` : ""}
+            ${ctx.systems.includes("ps2") ? `<li>Server UI, once: create a folder for the PS2 memory cards labeled <code class="copy">ps2-memcards</code> with simple file versioning keeping 5, put its id in <code>syncthing_server.folders.ps2</code> in settings.json, and run <code class="copy">sync-roms config apply</code> again.</li>` : ""}
             <li>Server UI: accept the new device, and on its <b>Sharing</b> tab tick <code class="copy">ra-saves</code> and <code class="copy">ra-states</code>${ctx.systems.includes("ps2") ? " (and the PS2 memory card folder)" : ""}. Save.</li>
             <li>Syncthing-Fork: set its run conditions (Settings &gt; Run conditions) so it runs when switching devices.</li>
           </ol>`,

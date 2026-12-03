@@ -18,8 +18,8 @@ SID = "-".join(["AAAAAAA"] * 8)
 USER_HASH = "$2y$10$" + "a1B2c3D4e5F6g7H8i9J0k." + "L" * 31
 OTHER_HASH = "$2y$10$" + "z9Y8x7W6v5U4t3S2r1Q0p." + "M" * 31
 SRV = {"id": SID, "address": "tcp://server:22000",
-       "folders": [("saves", "ra-saves", "RetroArch saves", "/mnt/SDCARD/Saves/saves"),
-                   ("states", "ra-states", "RetroArch states", "/mnt/SDCARD/Saves/states")]}
+       "folders": [("saves", "ra-saves", "ra-saves", "/mnt/SDCARD/Saves/saves"),
+                   ("states", "ra-states", "ra-states", "/mnt/SDCARD/Saves/states")]}
 DD = {"compression": "metadata", "introducer": False}
 DF = {"fsWatcherEnabled": True, "rescanIntervalS": 3600}
 
@@ -82,14 +82,16 @@ class ReadExport(unittest.TestCase):
 class Plan(unittest.TestCase):
     def test_folder_paths(self):
         self.assertEqual(android_syncthing.folder_paths(SRV),
-                         [("ra-saves", "RetroArch saves", android.DEFAULT_SAVES),
-                          ("ra-states", "RetroArch states", android.DEFAULT_STATES)])
+                         [("ra-saves", "ra-saves", android.DEFAULT_SAVES),
+                          ("ra-states", "ra-states", android.DEFAULT_STATES)])
 
     def test_plan_empty_config_adds_device_and_folders(self):
         entries, calls, warns = plan({"devices": [], "folders": []})
         self.assertEqual(warns, [])
-        self.assertEqual(len(entries), 9)
+        self.assertEqual(len(entries), 11)
         self.assertEqual([e.new for e in entries if e.key == "folder ra-saves versioning"], ["simple, keep 5"])
+        label = next(e for e in entries if e.key == "folder ra-saves label")
+        self.assertEqual((label.old, label.new), (None, "ra-saves"))
         self.assertEqual(len(calls), 3)
         method, path, body = calls[0]
         self.assertEqual((method, path), ("PUT", f"/rest/config/devices/{SID}"))
@@ -144,8 +146,23 @@ class Plan(unittest.TestCase):
                               {**folder("ra-states", android.DEFAULT_STATES, [SID]), **SETTLED}]}
         entries, calls, warns = plan(config)
         self.assertEqual((calls, warns), ([], []))
-        self.assertEqual(len(entries), 9)
+        self.assertEqual(len(entries), 11)
         self.assertTrue(all(not applied.changed(e) for e in entries))
+
+    def test_plan_folder_with_other_label_is_relabeled(self):
+        config = {"devices": [{"deviceID": SID}],
+                  "folders": [{**folder("ra-saves", android.DEFAULT_SAVES, [SID]), **SETTLED, "label": "RetroArch saves"},
+                              {**folder("ra-states", android.DEFAULT_STATES, [SID]), **SETTLED}]}
+        entries, calls, warns = plan(config)
+        self.assertEqual(warns, [])
+        self.assertEqual([c[1] for c in calls], ["/rest/config/folders/ra-saves"])
+        body = calls[0][2]
+        self.assertEqual((body["label"], body["path"], body["extra"]), ("ra-saves", android.DEFAULT_SAVES, 1))
+        self.assertEqual(body["devices"], [{"deviceID": SID}])
+        label = next(e for e in entries if e.key == "folder ra-saves label")
+        self.assertEqual((label.old, label.new), ("RetroArch saves", "ra-saves"))
+        self.assertTrue(applied.changed(label))
+        self.assertEqual([e.key for e in entries if applied.changed(e)], ["folder ra-saves label"])
 
     def test_plan_shared_folder_gets_settings(self):
         config = {"devices": [{"deviceID": SID}], "folders": [folder("ra-saves", android.DEFAULT_SAVES, [SID])]}
@@ -299,7 +316,7 @@ class Apply(unittest.TestCase):
         failed = []
         android_syncthing.apply("S", False, failed, "/storage/V/PS2/memcards")
         body = next(b for m, p, b in self.written() if p == "/rest/config/folders/ps2-memcards")
-        self.assertEqual((body["path"], body["label"]), ("/storage/V/PS2/memcards", "PS2 memory cards"))
+        self.assertEqual((body["path"], body["label"]), ("/storage/V/PS2/memcards", "ps2-memcards"))
 
     def test_no_ps2_folder_without_path_or_id(self):
         self.srv = {**SRV, "ps2": "ps2-memcards"}

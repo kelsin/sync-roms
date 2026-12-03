@@ -240,6 +240,9 @@ def merge_config(old, srv, login=None):
         if (found.get("path") or "").rstrip("/") != path.rstrip("/"):
             warnings.append(f"Syncthing folder {folder_id} is at {found.get('path')} in config.xml, not {path}; left as it is")
             continue
+        if found.get("label") != label:
+            found.set("label", label)
+            lines.append(f"   config.xml: {folder_id} label = {label}")
         if not any(d.get("id") == srv["id"] for d in found.findall("device")):
             _insert(found, ET.Element("device", {"id": srv["id"], "introducedBy": ""}), "device")
             lines.append(f"   config.xml: {label} shared with the server")
@@ -384,6 +387,7 @@ def _config_entries(base, srv, login):
         folder = next((f for f in root.findall("folder") if f.get("id") == folder_id), None) if root is not None else None
         old_path = None if folder is None else (folder.get("path") or "").rstrip("/")
         result.append(applied.Entry(where, label, old_path, path.rstrip("/"), False))
+        result.append(applied.Entry(where, f"{label} label", None if folder is None else folder.get("label"), label, False))
         shared = None if folder is None else ("yes" if any(d.get("id") == srv["id"] for d in folder.findall("device")) else "no")
         result.append(applied.Entry(where, f"{label} shared with server", shared, "yes", False))
         window = None if folder is None else folder.findtext("modTimeWindowS")

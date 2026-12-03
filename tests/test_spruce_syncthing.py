@@ -101,7 +101,7 @@ class Config(helpers.DataDir):
 
     def test_data_has_android_ps2_folder(self):
         self.assertEqual(spruce_syncthing.data()["android"]["folders"]["ps2"],
-                         {"path": "PS2/memcards", "label": "PS2 memory cards"})
+                         {"path": "PS2/memcards", "label": "ps2-memcards"})
 
     def test_server_ps2_id(self):
         srv = self.server({**SETTING, "folders": {**SETTING["folders"], "ps2": "ps2-memcards"}})
@@ -128,8 +128,8 @@ class Config(helpers.DataDir):
         srv = self.server()
         self.assertEqual(srv["id"], SERVER)
         self.assertEqual(srv["address"], "dynamic")
-        self.assertEqual(srv["folders"][0], ("saves", "jkx7j-mnlfo", "RetroArch saves", "/mnt/SDCARD/Saves/saves"))
-        self.assertEqual(srv["folders"][1], ("states", "w5nqg-xmpq6", "RetroArch states", "/mnt/SDCARD/Saves/states"))
+        self.assertEqual(srv["folders"][0], ("saves", "jkx7j-mnlfo", "ra-saves", "/mnt/SDCARD/Saves/saves"))
+        self.assertEqual(srv["folders"][1], ("states", "w5nqg-xmpq6", "ra-states", "/mnt/SDCARD/Saves/states"))
         self.assertEqual(self.server({**SETTING, "address": "tcp://h:22000"})["address"], "tcp://h:22000")
 
     def test_server_malformed_warns_and_is_none(self):
@@ -175,7 +175,7 @@ class Config(helpers.DataDir):
             self.assertEqual(f.find("versioning").get("type"), "simple")
             self.assertEqual(f.find("versioning/param").attrib, {"key": "keep", "val": "5"})
         self.assertEqual(folders[0].get("path"), "/mnt/SDCARD/Saves/saves")
-        self.assertEqual(folders[0].get("label"), "RetroArch saves")
+        self.assertEqual(folders[0].get("label"), "ra-saves")
         self.assertEqual(lines[0], "   config.xml: new config")
         self.assertEqual(warnings, [])
         self.assertTrue(text.endswith("\n"))
@@ -192,7 +192,7 @@ class Config(helpers.DataDir):
         self.assertEqual([d.get("id") for d in root.findall("device")], ["MINE", SERVER])
         self.assertEqual(root.findtext("gui/apikey"), "KEY")
         self.assertIn("   config.xml: server device", lines)
-        self.assertIn("   config.xml: folder RetroArch saves at /mnt/SDCARD/Saves/saves", lines)
+        self.assertIn("   config.xml: folder ra-saves at /mnt/SDCARD/Saves/saves", lines)
         self.assertNotIn("   config.xml: new config", lines)
         self.assertEqual(warnings, [])
 
@@ -206,15 +206,26 @@ class Config(helpers.DataDir):
         self.assertEqual([d.get("id") for d in folder.findall("device")], ["MINE", SERVER])
         self.assertEqual(folder.findtext("modTimeWindowS"), "2")
         self.assertEqual(len(folder.findall("modTimeWindowS")), 1)
-        self.assertNotIn("   config.xml: folder RetroArch saves at /mnt/SDCARD/Saves/saves", lines)
-        self.assertIn("   config.xml: RetroArch saves modTimeWindowS = 2", lines)
-        self.assertIn("   config.xml: RetroArch saves ignorePerms = true", lines)
-        self.assertIn("   config.xml: RetroArch saves maxConflicts = 0", lines)
-        self.assertIn("   config.xml: RetroArch saves versioning = simple, keep 5", lines)
+        self.assertNotIn("   config.xml: folder ra-saves at /mnt/SDCARD/Saves/saves", lines)
+        self.assertIn("   config.xml: ra-saves modTimeWindowS = 2", lines)
+        self.assertIn("   config.xml: ra-saves ignorePerms = true", lines)
+        self.assertIn("   config.xml: ra-saves maxConflicts = 0", lines)
+        self.assertIn("   config.xml: ra-saves versioning = simple, keep 5", lines)
+        self.assertEqual(folder.get("label"), "ra-saves")
+        self.assertIn("   config.xml: jkx7j-mnlfo label = ra-saves", lines)
         again, lines, _ = spruce_syncthing.merge_config(text, self.server())
         self.assertIsNone(again)
         self.assertEqual(len(ET.fromstring(text).findall("folder")[0].findall("versioning")), 1)
         self.assertEqual(warnings, [])
+
+    def test_merge_relabels_only_the_label(self):
+        fresh, _, _ = self.fresh()
+        old = fresh.replace('label="ra-saves"', 'label="RetroArch saves"')
+        self.assertNotEqual(old, fresh)
+        text, lines, warnings = spruce_syncthing.merge_config(old, self.server())
+        self.assertEqual((lines, warnings), (["   config.xml: jkx7j-mnlfo label = ra-saves"], []))
+        self.assertEqual(ET.fromstring(text).findall("folder")[0].get("label"), "ra-saves")
+        self.assertEqual(spruce_syncthing.merge_config(text, self.server()), (None, [], []))
 
     def test_merge_folder_at_other_path_warns(self):
         old = self.existing(path="/mnt/SDCARD/Elsewhere")
@@ -562,19 +573,22 @@ class Card(helpers.CardDir):
             found = {(e.where, e.key): e for e in spruce_syncthing.entries("c", self.card)}
         server = found[(self.CONF, "server")]
         self.assertEqual((server.old, server.new), (None, SERVER))
-        saves = found[(self.CONF, "RetroArch saves")]
+        saves = found[(self.CONF, "ra-saves")]
         self.assertEqual((saves.old, saves.new), (None, "/mnt/SDCARD/Saves/saves"))
-        shared = found[(self.CONF, "RetroArch saves shared with server")]
+        shared = found[(self.CONF, "ra-saves shared with server")]
         self.assertEqual((shared.old, shared.new), (None, "yes"))
-        window = found[(self.CONF, "RetroArch saves modTimeWindowS")]
+        window = found[(self.CONF, "ra-saves modTimeWindowS")]
         self.assertEqual((window.old, window.new), (None, "2"))
+        label = found[(self.CONF, "ra-saves label")]
+        self.assertEqual((label.old, label.new), (None, "ra-saves"))
         self.run_sync()
         with contextlib.redirect_stderr(io.StringIO()):
             found = {(e.where, e.key): e for e in spruce_syncthing.entries("c", self.card)}
-        self.assertEqual(found[(self.CONF, "RetroArch saves shared with server")].old, "yes")
-        self.assertEqual(found[(self.CONF, "RetroArch saves modTimeWindowS")].old, "2")
+        self.assertEqual(found[(self.CONF, "ra-saves shared with server")].old, "yes")
+        self.assertEqual(found[(self.CONF, "ra-saves modTimeWindowS")].old, "2")
         self.assertEqual(found[(self.CONF, "server")].old, SERVER)
-        self.assertEqual(found[(self.CONF, "RetroArch saves")].old, "/mnt/SDCARD/Saves/saves")
+        self.assertEqual(found[(self.CONF, "ra-saves")].old, "/mnt/SDCARD/Saves/saves")
+        self.assertEqual(found[(self.CONF, "ra-saves label")].old, "ra-saves")
 
     def set_login(self, password_hash=USER_HASH, **extra):
         usersettings.save_settings({"syncthing_gui": {"user": "kelsin", "password_hash": password_hash}, **extra})

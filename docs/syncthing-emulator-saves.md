@@ -7,7 +7,7 @@ ARMSX2 today. Android only: SteamOS and spruceOS come later (see the end).
 
 | Piece | Where | What it does |
 |---|---|---|
-| Folder path | `syncthing.json` `android.folders.ps2` | `{"path": "PS2/memcards", "label": "PS2 memory cards"}`, relative to `/storage/<volume>` |
+| Folder path | `syncthing.json` `android.folders.ps2` | `{"path": "PS2/memcards", "label": "ps2-memcards"}`, relative to `/storage/<volume>` |
 | Folder id | `settings.json` `syncthing_server.folders.ps2` | Optional; read and validated by `spruce_syncthing.server()`, returned as `srv["ps2"]` |
 | Device prep | `android_ps2.apply` | Skips unless the id is set and the card's device plays `ps2`; waits for the app; gives it All files access; makes the folder card; returns the folder path or `None` |
 | Sharing | `android_syncthing._folder_part(ps2=)` | Appends `("ps2", id, label)` to `srv["folders"]` and the path to `paths`; `plan()` adds the folder through the REST API |
