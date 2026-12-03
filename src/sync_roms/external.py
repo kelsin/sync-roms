@@ -1,6 +1,5 @@
 """External tools (7z, chdman, aria2c, extract-xiso, iso2zar): lookup, running and install."""
 import os
-import pty
 import re
 import shutil
 import subprocess
@@ -49,7 +48,11 @@ def run_tool(cmd, progress=None, tty=False):
     with _tool_lock:
         if _tools_stopped:
             return "interrupted"
-        master, slave = pty.openpty() if tty else (None, None)
+        if tty:
+            import pty  # POSIX only: a Windows run never asks for a terminal
+            master, slave = pty.openpty()
+        else:
+            master, slave = None, None
         try:
             proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL if slave is None else slave,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
