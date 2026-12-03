@@ -55,6 +55,8 @@ class Fetch(helpers.StorageDir):
         self.assertEqual(os.listdir(root), ["keep.zip"])
 
     def run_fetch(self, name, entries, pick, **env):
+        if sys.platform == "win32":
+            self.skipTest("the fake aria2c is a Python script with a shebang, which Windows can't run")
         data = torrent(name, entries)
         t = exo_torrent.parse(data, "stem")
         batch = [(i, rel, size, "k") for i, rel, size in t.files if rel in pick]
