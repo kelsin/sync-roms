@@ -266,21 +266,49 @@ class PlayPickerTest(helpers.DataDir):
         self.assertIn("These games can't be tagged", seen[0])
         with open(os.path.join(self.root, tags.KEY), encoding="utf-8") as f:
             self.assertEqual(f.read(), before)
+
     def test_i_installs_without_launching(self):
         with mock.patch.object(play_unpack, "install", return_value=True) as install, \
-                mock.patch.object(picker, "queue_note", return_value=True) as note:
+                mock.patch.object(picker, "queue_note", return_value=True) as note, \
+                mock.patch.object(ui, "ask") as ask:
             picked, screens = run_keys([(*DOOM, "i"), ("escape", "q")])
         self.assertIsNone(picked)
         install.assert_called_once_with(GAMES[0])
         note.assert_called_once_with("Doom is installed")
+        ask.assert_not_called()  # no pause after a success
         self.assertIn("Doom", screens[1])  # reopened on the same search
         self.assertNotIn("Keen", screens[1])
 
-    def test_i_failed_install_says_nothing_more(self):
-        with mock.patch.object(play_unpack, "install", return_value=False), \
+    def test_i_failed_install_waits_for_enter(self):
+        events = []
+        with mock.patch.object(play_unpack, "install", side_effect=lambda g: events.append("install") or False), \
+                mock.patch.object(ui, "ask", side_effect=lambda q: events.append(q)), \
                 mock.patch.object(picker, "queue_note") as note:
-            run_keys([(*DOOM, "i"), ("escape", "q")])
+            _, screens = run_keys([(*DOOM, "i"), ("escape", "q")])
+        self.assertEqual(events, ["install", "Press Enter to go back to the list "])  # its messages are read first
         note.assert_not_called()
+        self.assertNotIn("Keen", screens[1])  # then the list reopens on the same search
+
+    def test_e_editor_that_cant_start_waits_for_enter(self):
+        play_library.mark("dos", "Doom", "t1")
+        with open(os.path.join(play_library.folder("dos", "Doom"), "play.conf"), "w", encoding="utf-8") as f:
+            f.write("[autoexec]\n")
+        with mock.patch.dict(os.environ, {"VISUAL": "no-such-editor"}), \
+                mock.patch("subprocess.run", side_effect=FileNotFoundError("no-such-editor")), \
+                mock.patch.object(ui, "warn") as warn, mock.patch.object(ui, "ask") as ask:
+            run_keys([(*DOOM, "e"), ("escape", "q")])
+        warn.assert_called_once_with("can't open an editor: no-such-editor")
+        ask.assert_called_once_with("Press Enter to go back to the list ")
+
+    def test_e_editor_that_runs_does_not_pause(self):
+        play_library.mark("dos", "Doom", "t1")
+        with open(os.path.join(play_library.folder("dos", "Doom"), "play.conf"), "w", encoding="utf-8") as f:
+            f.write("[autoexec]\n")
+        with mock.patch.dict(os.environ, {"VISUAL": "vim"}), mock.patch("subprocess.run") as edit_run, \
+                mock.patch.object(ui, "ask") as ask:
+            run_keys([(*DOOM, "e"), ("escape", "q")])
+        edit_run.assert_called_once()
+        ask.assert_not_called()
 
     def test_i_blocked_shows_reason(self):
         seen = []

@@ -2,7 +2,7 @@
 narrowed by the s menu (system, tags, local only), with i (install), e (edit config), t (tags) and R (reset)."""
 import os
 
-from . import cardedit, gamecols, inventory, picker, play_edit, play_games, play_library, play_unpack, s3, store, tagui, ui
+from . import cardedit, gamecols, inventory, picker, play, play_edit, play_games, play_library, play_unpack, s3, store, tagui, ui
 
 FILTER_KEY, RESET_KEY, INSTALL_KEY, EDIT_KEY = "s", "R", "i", "e"
 CONF_SYSTEMS = ("dos", "windows3x")  # the systems with a local play.conf to edit
@@ -39,9 +39,13 @@ def _conf(game) -> str:
 
 
 @ui.uses_terminal
-def _install(game) -> bool:
-    """play_unpack.install on the normal screen (an editor session's list suspended), where its messages show."""
-    return play_unpack.install(game)
+def _at_terminal(action, *args) -> bool:
+    """action(*args) on the normal screen (an editor session's list suspended), where its messages show. When it fails
+    (False), waits for Enter so they can be read before the list comes back."""
+    done = action(*args)
+    if not done:
+        ui.ask(play.BACK_TO_LIST)
+    return done
 
 
 def _names() -> dict[str, str]:
@@ -174,7 +178,7 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False) -
             tagui.tag_key(key, game.key, game.title)
         elif key == RESET_KEY and ui.confirm(f"Delete the local copy and saves of {game.title}?", default=False):
             play_library.reset(game.system, game.stem)
-        elif key == INSTALL_KEY and _install(game):
+        elif key == INSTALL_KEY and _at_terminal(play_unpack.install, game):
             picker.queue_note(f"{game.title} is installed")
         elif key == EDIT_KEY:
-            play_edit.edit(_conf(game))
+            _at_terminal(play_edit.edit, _conf(game))

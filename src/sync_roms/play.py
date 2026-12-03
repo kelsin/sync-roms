@@ -5,6 +5,7 @@ from . import play_games, play_launch, play_library, play_tools, play_unpack, s3
 
 
 MAX_LISTED = 30
+BACK_TO_LIST = "Press Enter to go back to the list "  # after a failure: its messages are read before the picker comes back
 
 
 def _size(n: int) -> str:
@@ -137,6 +138,7 @@ def _play(args) -> int:
             return code
         if not picker:
             return 1
+        ui.ask(BACK_TO_LIST)
 
 
 def parse_words(words):

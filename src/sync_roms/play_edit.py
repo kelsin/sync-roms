@@ -20,9 +20,12 @@ def editor_command(path: str) -> list[str]:
 
 
 @ui.uses_terminal
-def edit(path: str) -> None:
-    """Edit path, in the terminal (an editor session's list suspended) until the editor exits."""
+def edit(path: str) -> bool:
+    """Edit path, in the terminal (an editor session's list suspended) until the editor exits. False, with a warning,
+    when the editor can't be started."""
     try:
         subprocess.run(editor_command(path))
     except OSError as e:
         ui.warn(f"can't open an editor: {e}")
+        return False
+    return True

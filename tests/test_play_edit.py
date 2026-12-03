@@ -31,14 +31,14 @@ class EditorCommandTest(unittest.TestCase):
 class EditTest(unittest.TestCase):
     def test_runs_the_editor(self):
         with mock.patch.dict(os.environ, {"VISUAL": "vim"}), mock.patch("subprocess.run") as run:
-            play_edit.edit("/p.conf")
+            self.assertTrue(play_edit.edit("/p.conf"))
         run.assert_called_once_with(["vim", "/p.conf"])
 
     def test_missing_editor_warns(self):
         with mock.patch.dict(os.environ, {"VISUAL": "no-such-editor"}), \
                 mock.patch("subprocess.run", side_effect=FileNotFoundError("no-such-editor")), \
                 mock.patch.object(ui, "warn") as warn:
-            play_edit.edit("/p.conf")
+            self.assertFalse(play_edit.edit("/p.conf"))
         warn.assert_called_once_with("can't open an editor: no-such-editor")
 
 

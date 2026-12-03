@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
 from unittest import mock  # noqa: E402
-from sync_roms import play, play_games, play_library, play_tools  # noqa: E402
+from sync_roms import play, play_games, play_library, play_tools, ui  # noqa: E402
 
 
 def game(title, system="dos", blocked=None):
@@ -172,10 +172,11 @@ class PlayTest(helpers.StorageDir):
         picker = mock.Mock()
         picker.pick.side_effect = [a, b]
         with mock.patch.dict(sys.modules, {"sync_roms.play_picker": picker}), \
-                mock.patch("sync_roms.play_picker", picker, create=True):
+                mock.patch("sync_roms.play_picker", picker, create=True), mock.patch.object(ui, "ask") as ask:
             code, out = self.run_play(args(query="doom"), tty=True)
         self.assertEqual(code, 0)
         self.assertEqual(picker.pick.call_count, 2)
+        ask.assert_called_once_with(play.BACK_TO_LIST)
         self.assertIn("needs a retro-computer emulator", out)
         self.assertEqual(self.prepare.call_args[0][0].title, "Doom II")
 
@@ -183,13 +184,21 @@ class PlayTest(helpers.StorageDir):
         a, b = game("Doom"), game("Doom II")
         self.patches([a, b])
         self.install.side_effect = [False, True]
+        events = []
         picker = mock.Mock()
-        picker.pick.side_effect = [a, b]
+        picker.pick.side_effect = lambda *_, **__: events.append("pick") or [a, b][events.count("pick") - 1]
         with mock.patch.dict(sys.modules, {"sync_roms.play_picker": picker}), \
-                mock.patch("sync_roms.play_picker", picker, create=True):
+                mock.patch("sync_roms.play_picker", picker, create=True), \
+                mock.patch.object(ui, "ask", side_effect=lambda q: events.append(q)):
             code, _ = self.run_play(args(query="doom"), tty=True)
         self.assertEqual(code, 0)
-        self.assertEqual(picker.pick.call_count, 2)
+        self.assertEqual(events, ["pick", "Press Enter to go back to the list ", "pick"])  # paused before reopening
+
+    def test_failure_without_picker_does_not_pause(self):
+        self.patches([game("Doom")], install=False)
+        with mock.patch.object(ui, "ask") as ask:
+            self.assertEqual(self.run_play(args(query="doom"), tty=True)[0], 1)
+        ask.assert_not_called()
 
     def test_os_error_on_run_and_mark(self):
         self.patches([game("Doom")])
