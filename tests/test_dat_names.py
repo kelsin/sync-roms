@@ -62,7 +62,46 @@ class Dats(helpers.StorageDir):
         return dn.plan("gb", self.dat(*games))
 
     def test_no_intro_dats_leaves_out_psvita(self):
-        self.assertEqual(dn.no_intro_dats(), {"gb": "os/dats/no-intro/GB.dat"})
+        self.assertEqual(dn.no_intro_dats(), {"gb": ["os/dats/no-intro/GB.dat"]})
+
+    def test_no_intro_dats_lists_every_dat_of_a_system(self):
+        self.put("os/dats/index.json", b'{"os/dats/no-intro/B.dat": {"source": "no-intro", "systems": ["gb"]}, '
+                 b'"os/dats/no-intro/A.dat": {"source": "no-intro", "systems": ["gb"]}}')
+        self.assertEqual(dn.no_intro_dats(), {"gb": ["os/dats/no-intro/A.dat", "os/dats/no-intro/B.dat"]})
+
+    def test_load_dats_merges_names_per_rom(self):
+        self.put("os/dats/no-intro/A.dat", DAT.format(games=game("X (World)", b"x")).encode())
+        self.put("os/dats/no-intro/B.dat", DAT.format(games=game("X (World) (En)", b"x")).encode())
+        merged = dn.load_dats(["os/dats/no-intro/A.dat", "os/dats/no-intro/B.dat"])
+        self.assertEqual(list(merged.values()), [{"X (World)", "X (World) (En)"}])
+
+    def test_plan_leaves_a_name_that_is_one_of_the_dat_names(self):
+        self.zip("gb/X (USA).zip", {"x.gb": b"x"})
+        self.assertEqual(self.plan(game("X (USA)", b"x"), game("X (USA) (Virtual Console)", b"x")), ([], []))
+        self.zip("gb/y (usa).zip", {"y.gb": b"y"})
+        self.assertEqual(self.plan(game("Y (USA)", b"y"), game("Y (USA) (Virtual Console)", b"y"),
+                                   game("X (USA)", b"x"))[0], [])
+
+    def test_plan_skips_a_stem_shared_with_another_file(self):
+        self.zip("gb/Deadeus.zip", {"d.gb": b"d"})
+        self.put("gb/Deadeus.gb", b"d")
+        renames, skipped = self.plan(game("Deadeus (World)", b"d"))
+        self.assertEqual(renames, [])
+        self.assertEqual(skipped, [("Deadeus.zip", "stem shared with Deadeus.gb")])
+
+    def test_plan_treats_a_target_stem_of_another_file_as_taken(self):
+        self.zip("gb/D.zip", {"d.gb": b"d"})
+        self.put("gb/D (World).gb", b"other")
+        renames, skipped = self.plan(game("D (World)", b"d"))
+        self.assertEqual(renames, [])
+        self.assertEqual(skipped, [("D.zip", "already in storage: D (World).zip")])
+
+    def test_plan_taken_check_folds_unicode_form(self):
+        self.zip("gb/Caf\u00e9.zip", {"c.gb": b"c"})
+        self.zip("gb/Cafe\u0301 (World).zip", {"o.gb": b"other"})
+        renames, skipped = self.plan(game("Caf\u00e9 (World)", b"c"))
+        self.assertEqual(renames, [])
+        self.assertTrue(skipped[0][1].startswith("already in storage"))
 
     def test_load_dat_and_members_agree(self):
         self.zip("gb/a.zip", {"a.gb": b"rom"})
@@ -192,6 +231,30 @@ class Dats(helpers.StorageDir):
             self.assertEqual(f.read(), b"someone else's")
         self.assertTrue(os.path.exists(os.path.join(self.root, "gb/Deadeus.zip")))
         self.moved.assert_not_called()
+
+    def test_unreadable_dat_fails_with_one_line_before_any_move(self):
+        self.zip("gb/Deadeus.zip", {"d.gb": b"d"})
+        self.put("os/dats/no-intro/GB.dat", b"<datafile><game")
+        code, _ = self.cmd("apply", confirm=True)
+        self.assertEqual(code, 1)
+        self.moved.assert_not_called()
+        self.assertTrue(os.path.exists(os.path.join(self.root, "gb/Deadeus.zip")))
+        os.remove(os.path.join(self.root, "os/dats/no-intro/GB.dat"))
+        code, _ = self.cmd("plan")
+        self.assertEqual(code, 1)
+        self.put("os/dats/no-intro/GB.dat", DAT.format(games='<game name="X"><rom name="x" size="1" crc="zz"/></game>')
+                 .encode())
+        code, _ = self.cmd("plan")
+        self.assertEqual(code, 1)
+
+    def test_apply_counts_a_target_check_error_as_a_failure(self):
+        self.zip("gb/Deadeus.zip", {"d.gb": b"d"})
+        self.dat(game("Deadeus (World)", b"d"))
+        with mock.patch.object(inventory, "tag", side_effect=PermissionError("denied")):
+            code, _ = self.cmd("apply", confirm=True)
+        self.assertEqual(code, 1)
+        self.moved.assert_not_called()
+        self.assertTrue(os.path.exists(os.path.join(self.root, "gb/Deadeus.zip")))
 
     def test_systems_argument_limits_and_rejects_unknown(self):
         self.two_zips()

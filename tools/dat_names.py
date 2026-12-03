@@ -43,15 +43,15 @@ def qualifies(stem, dat_name):
 
 
 def no_intro_dats():
-    """{system: DAT storage key} from the index, psvita left out."""
+    """{system: [DAT storage keys, sorted]} from the index, psvita left out."""
     found = {}
     for key, entry in dats.read_index().items():
         if entry.get("source") != "no-intro":
             continue
         for system in entry.get("systems", []):
             if system != "psvita":
-                found[system] = key
-    return found
+                found.setdefault(system, []).append(key)
+    return {system: sorted(keys) for system, keys in found.items()}
 
 
 def load_dat(key):
@@ -64,6 +64,15 @@ def load_dat(key):
             crc, size = rom.get("crc"), rom.get("size")
             if name and crc and size:
                 out.setdefault((int(crc, 16), int(size)), set()).add(name)
+    return out
+
+
+def load_dats(keys):
+    """load_dat of each key, the names of one (CRC, size) merged."""
+    out = {}
+    for key in keys:
+        for rom, names in load_dat(key).items():
+            out.setdefault(rom, set()).update(names)
     return out
 
 
@@ -111,7 +120,12 @@ def plan(system, dat):
     """(renames [(old file name, new file name)], skipped [(file name, reason)]), both sorted by old name."""
     prefix = f"{system}/"
     listing = inventory.files(prefix, sizes=True)
-    taken = {s3.name_key(k) for k in listing}
+    # Scraped media follows a file by its stem, which upload.move_references won't move while another file shares it.
+    stems = {}
+    for key in listing:
+        name = key[len(prefix):]
+        if "/" not in name:
+            stems.setdefault(s3.name_key(os.path.splitext(name)[0]), []).append(name)
     renames, skipped = [], []
     for key in sorted(listing):
         name = key[len(prefix):]
@@ -126,18 +140,24 @@ def plan(system, dat):
             continue
         names = set.intersection(*(dat.get(m, set()) for m in found))
         stem = name[:-4]
+        if s3.name_key(stem) in {s3.name_key(n) for n in names}:
+            continue
         names = sorted(n for n in names if qualifies(stem, n))
         if not names:
             continue
         if len(names) > 1:
             skipped.append((name, "several DAT names: " + ", ".join(names)))
             continue
+        others = [n for n in stems[s3.name_key(stem)] if n != name]
+        if others:
+            skipped.append((name, f"stem shared with {sorted(others)[0]}"))
+            continue
         target = f"{names[0]}.zip"
-        folded = s3.name_key(prefix + target)
-        if folded in taken:
+        folded = s3.name_key(names[0])
+        if folded in stems:
             skipped.append((name, f"already in storage: {target}"))
             continue
-        taken.add(folded)
+        stems[folded] = [target]
         renames.append((name, target))
     return sorted(renames), sorted(skipped)
 
@@ -146,14 +166,20 @@ def apply_renames(system, renames):
     """Move each (old file name, new file name) in storage, then their references and scrape state. A target that
     storage itself holds (inventory leaves out ignored ROMs and files added since the cache was built) is left out
     with a warning. Returns the number of failed moves."""
-    moves = []
+    moves, failed = [], 0
     for old, new in renames:
-        if inventory.tag(f"{system}/{new}") is not None:
+        try:
+            present = inventory.tag(f"{system}/{new}") is not None
+        except s3.ERRORS as e:
+            ui.warn(f"couldn't check {new}: {e}")
+            failed += 1
+            continue
+        if present:
             ui.warn(f"already in storage: {new}")
         else:
             moves.append((f"{system}/{old}", f"{system}/{new}"))
     done = []
-    failed = s3.move_keys(moves, done)
+    failed += s3.move_keys(moves, done)
     if done:
         prefix = f"{system}/"
         upload.move_references(system, [(o[len(prefix):], n[len(prefix):]) for o, n in done], same_bytes=True)
@@ -179,7 +205,11 @@ def main(argv=None):
         ui.fail(f"No No-Intro DAT in storage for: {' '.join(unknown)}", 2)
     plans = []
     for system in args.systems or sorted(keys):
-        renames, skipped = plan(system, load_dat(keys[system]))
+        try:
+            dat = load_dats(keys[system])
+        except (ET.ParseError, ValueError, *s3.ERRORS) as e:
+            ui.fail(f"Can't read {', '.join(keys[system])}: {e}", 1)
+        renames, skipped = plan(system, dat)
         print(ui.bold(f"{system}/: {len(renames)} rename(s), {len(skipped)} skipped"))
         for old, new in renames:
             print(f"  {system}/{old} → {new}")
