@@ -7,7 +7,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import picker, play_games, play_library, play_picker, tags, tagui, ui  # noqa: E402
+from sync_roms import picker, play_edit, play_games, play_library, play_picker, play_unpack, tags, tagui, ui  # noqa: E402
 
 G = play_games.Game
 
@@ -179,10 +179,14 @@ class PlayPickerTest(helpers.DataDir):
 
     def test_no_match_shows_a_row_that_s_and_c_work_on(self):
         local_on = [("s",), ("down", "down", "enter"), ("escape",)]  # nothing is copied to this computer
-        _, screens = run_keys([*local_on, ("enter",), ("R", "t", "s"), ("down", "down", "enter"), ("escape",), ("q",)])
+        with mock.patch.object(play_unpack, "install") as install, mock.patch.object(play_edit, "edit") as edit:
+            _, screens = run_keys([*local_on, ("enter",), ("R", "t", "i", "e", "s"), ("down", "down", "enter"),
+                                   ("escape",), ("q",)])
+        install.assert_not_called()
+        edit.assert_not_called()
         self.assertIn("No games match · s filter · c clear", screens[3])
         self.assertNotIn("Doom", screens[3])
-        self.assertIn("No games match · s filter · c clear", screens[4])  # Enter, R and t did nothing
+        self.assertIn("No games match · s filter · c clear", screens[4])  # Enter, R, t, i and e did nothing
         self.assertIn("Local only: on", screens[5])
         self.assertIn("Local only: off", screens[6])
         self.assertIn("Doom", screens[7])
@@ -262,6 +266,86 @@ class PlayPickerTest(helpers.DataDir):
         self.assertIn("These games can't be tagged", seen[0])
         with open(os.path.join(self.root, tags.KEY), encoding="utf-8") as f:
             self.assertEqual(f.read(), before)
+    def test_i_installs_without_launching(self):
+        with mock.patch.object(play_unpack, "install", return_value=True) as install, \
+                mock.patch.object(picker, "queue_note", return_value=True) as note:
+            picked, screens = run_keys([(*DOOM, "i"), ("escape", "q")])
+        self.assertIsNone(picked)
+        install.assert_called_once_with(GAMES[0])
+        note.assert_called_once_with("Doom is installed")
+        self.assertIn("Doom", screens[1])  # reopened on the same search
+        self.assertNotIn("Keen", screens[1])
+
+    def test_i_failed_install_says_nothing_more(self):
+        with mock.patch.object(play_unpack, "install", return_value=False), \
+                mock.patch.object(picker, "queue_note") as note:
+            run_keys([(*DOOM, "i"), ("escape", "q")])
+        note.assert_not_called()
+
+    def test_i_blocked_shows_reason(self):
+        seen = []
+
+        async def script(pilot):
+            await pilot.press("/", "b", "r", "o", "k", "e", "n", "enter", "i")
+            seen.append("\n".join(helpers.screen_text(pilot.app)))
+            await pilot.press("escape", "q")
+        with mock.patch.object(play_unpack, "install") as install:
+            run(script)
+        install.assert_not_called()
+        self.assertIn("Broken: no conf", seen[0])
+
+    def test_i_offline_notes(self):
+        play_library.mark("dos", "Doom", "t1")
+        seen = []
+
+        async def script(pilot):
+            await pilot.press("i")
+            seen.append("\n".join(helpers.screen_text(pilot.app)))
+            await pilot.press("q")
+        with mock.patch.object(play_unpack, "install") as install:
+            run(script, games=play_games.local_games(None), offline=True)
+        install.assert_not_called()
+        self.assertIn("Installing needs storage", seen[0])
+
+    def test_e_opens_play_conf(self):
+        play_library.mark("dos", "Doom", "t1")
+        conf = os.path.join(play_library.folder("dos", "Doom"), "play.conf")
+        with open(conf, "w", encoding="utf-8") as f:
+            f.write("[autoexec]\n")
+        with mock.patch.object(play_edit, "edit") as edit:
+            picked, screens = run_keys([(*DOOM, "e"), ("escape", "q")])
+        self.assertIsNone(picked)
+        edit.assert_called_once_with(conf)
+        self.assertNotIn("Keen", screens[1])  # reopened on the same search
+
+    def test_e_not_installed_notes(self):
+        seen = []
+
+        async def script(pilot):
+            await pilot.press("/", "k", "e", "e", "n", "enter", "e")
+            seen.append("\n".join(helpers.screen_text(pilot.app)))
+            await pilot.press("escape", "q")
+        with mock.patch.object(play_edit, "edit") as edit:
+            run(script)
+        edit.assert_not_called()
+        self.assertIn("Install Keen first (i)", seen[0])
+
+    def test_e_non_dos_notes(self):
+        seen = []
+
+        async def script(pilot):
+            await pilot.press("/", "m", "o", "n", "k", "e", "y", "enter", "e")
+            seen.append("\n".join(helpers.screen_text(pilot.app)))
+            await pilot.press("escape", "q")
+        with mock.patch.object(play_edit, "edit") as edit:
+            run(script)
+        edit.assert_not_called()
+        self.assertIn("Monkey Island has no config to edit", seen[0])
+
+    def test_hint_names_i_and_e(self):
+        _, screens = run_keys([("q",)])
+        self.assertIn("i install · e edit config", screens[0])
+
 
 if __name__ == "__main__":
     unittest.main()

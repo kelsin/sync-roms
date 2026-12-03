@@ -1,15 +1,21 @@
 """The searchable list `play` picks a game from, like the other games lists: Name, System, Year, Size, status and Tags,
-narrowed by the s menu (system, tags, local only), with t (tags) and R (reset)."""
-from . import cardedit, gamecols, inventory, picker, play_games, play_library, s3, store, tagui, ui
+narrowed by the s menu (system, tags, local only), with i (install), e (edit config), t (tags) and R (reset)."""
+import os
 
-FILTER_KEY, RESET_KEY = "s", "R"
+from . import cardedit, gamecols, inventory, picker, play_edit, play_games, play_library, play_unpack, s3, store, tagui, ui
+
+FILTER_KEY, RESET_KEY, INSTALL_KEY, EDIT_KEY = "s", "R", "i", "e"
+CONF_SYSTEMS = ("dos", "windows3x")  # the systems with a local play.conf to edit
 UNTAGGED = ("if", "dreamm")  # their keys are under os/exo/, not <system>/<file>: tags.json can't hold them
-HINT = "Enter play · s filter · R reset · t tags · c clear · / search"
-KEY_HELP = [("Enter", "play the highlighted game"), (FILTER_KEY, "narrow the list: system, tags, local only"),
+HINT = "Enter play · i install · e edit config · s filter · R reset · t tags · c clear · / search"
+KEY_HELP = [("Enter", "play the highlighted game"), (INSTALL_KEY, "install the game without playing it"),
+            (EDIT_KEY, "edit the game's local DOSBox config (DOS, Windows 3.x)"),
+            (FILTER_KEY, "narrow the list: system, tags, local only"),
             (RESET_KEY, "reset the game: delete its local copy and saves"), tagui.KEY_HELP,
             (tagui.CLEAR_KEY, "clear the filters and the / search")]
 OFFLINE = "storage unreachable: local games only"
 NEEDS_STORAGE = "Tags need storage"
+INSTALL_NEEDS_STORAGE = "Installing needs storage"
 FORCED_LOCAL = "Storage can't be reached: only local games"
 PLACEHOLDER = "No games match · s filter · c clear"
 NO_MATCH = "No games match the filters"
@@ -26,6 +32,16 @@ def _status(game: play_games.Game) -> str:
     except s3.ERRORS + (OSError,):
         changed = False  # no tag to compare: no mark
     return "⟳" if changed else "✓"
+
+
+def _conf(game) -> str:
+    return os.path.join(play_library.folder(game.system, game.stem), "play.conf")
+
+
+@ui.uses_terminal
+def _install(game) -> bool:
+    """play_unpack.install on the normal screen (an editor session's list suspended), where its messages show."""
+    return play_unpack.install(game)
 
 
 def _names() -> dict[str, str]:
@@ -113,8 +129,16 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False) -
         def refuse(key, i):
             """The note for a key that does nothing on row i, else False (the list returns the key)."""
             if not shown:
-                return key in (RESET_KEY, tagui.TAG_KEY) and NO_MATCH
+                return key in (RESET_KEY, tagui.TAG_KEY, INSTALL_KEY, EDIT_KEY) and NO_MATCH
             game = shown[i]
+            if key == INSTALL_KEY and offline:
+                return INSTALL_NEEDS_STORAGE
+            if key == INSTALL_KEY and game.blocked:
+                return f"{game.title}: {game.blocked}"
+            if key == EDIT_KEY and game.system not in CONF_SYSTEMS:
+                return f"{game.title} has no config to edit"
+            if key == EDIT_KEY and not os.path.isfile(_conf(game)):
+                return f"Install {game.title} first ({INSTALL_KEY})"
             if key == RESET_KEY and (game.system, game.stem) not in local:
                 return f"{game.title} isn't copied to this computer"
             if key == tagui.TAG_KEY and offline:
@@ -123,7 +147,8 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False) -
                 return "These games can't be tagged"
             return False
         got = picker.filter_list("🎮 Play", [g.title for g in shown] or [PLACEHOLDER], session=session,
-                                 hotkeys=(FILTER_KEY, tagui.CLEAR_KEY, RESET_KEY, tagui.TAG_KEY), on_hotkey=refuse,
+                                 hotkeys=(FILTER_KEY, tagui.CLEAR_KEY, RESET_KEY, tagui.TAG_KEY, INSTALL_KEY, EDIT_KEY),
+                                 on_hotkey=refuse,
                                  filters=" · ".join(p for p in parts if p),
                                  locked=[bool(g.blocked) for g in shown] or [True],
                                  locked_note=[g.blocked or "" for g in shown] or [NO_MATCH], hint=HINT,
@@ -149,3 +174,7 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False) -
             tagui.tag_key(key, game.key, game.title)
         elif key == RESET_KEY and ui.confirm(f"Delete the local copy and saves of {game.title}?", default=False):
             play_library.reset(game.system, game.stem)
+        elif key == INSTALL_KEY and _install(game):
+            picker.queue_note(f"{game.title} is installed")
+        elif key == EDIT_KEY:
+            play_edit.edit(_conf(game))
