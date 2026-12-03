@@ -11,6 +11,8 @@ KEY_HELP = [("Enter", "play the highlighted game"), (FILTER_KEY, "narrow the lis
 OFFLINE = "storage unreachable: local games only"
 NEEDS_STORAGE = "Tags need storage"
 FORCED_LOCAL = "Storage can't be reached: only local games"
+PLACEHOLDER = "No games match · s filter · c clear"
+NO_MATCH = "No games match the filters"
 COLUMNS = [picker.Column("size", "Size", True, descending=True), picker.Column("status", ""),
            picker.Column("tags", "Tags")]
 
@@ -95,17 +97,23 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False) -
         session["row"] = next((i for i, g in enumerate(shown) if g == place), None)
         taggable = [not offline and g.system not in UNTAGGED for g in shown]
         info = tagui.summary([g.key for g in shown])
+        tag_cells = [] if offline else tagui.column([g.key for g in shown])
         extras = [[_size_cell(g, local),
                    ("  " + (g.blocked or ("✓" if offline else _status(g))), "red" if g.blocked else "green"),
-                   tagui.column([g.key])[0] if ok else ("", "")] for g, ok in zip(shown, taggable)]
+                   tag_cells[n] if taggable[n] else ("", "")] for n, g in enumerate(shown)]
         cols = gamecols.GameColumns([(g.system, g.title, g.key) for g in shown], extra_columns=COLUMNS,
                                     extra_values=lambda i, col: _size(shown[i], local) if col == "size" else None)
+        listed = cols.kwargs(extras)
+        if not shown:  # one locked row, so s and c still work (hotkeys need a row)
+            listed.update(extras=[[("", "dim")] * (len(listed["columns"]) - 1)], sort_value=lambda i, col: None)
         parts = [f"system: {names.get(view['system'], view['system'])}" if view["system"] else "",
                  OFFLINE if offline else "local only" if view["local"] else "",
                  "" if offline else tagui.banner(len(shown), len(rows))]
 
         def refuse(key, i):
             """The note for a key that does nothing on row i, else False (the list returns the key)."""
+            if not shown:
+                return key in (RESET_KEY, tagui.TAG_KEY) and NO_MATCH
             game = shown[i]
             if key == RESET_KEY and (game.system, game.stem) not in local:
                 return f"{game.title} isn't copied to this computer"
@@ -114,21 +122,24 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False) -
             if key == tagui.TAG_KEY and game.system in UNTAGGED:
                 return "These games can't be tagged"
             return False
-        got = picker.filter_list("🎮 Play", [g.title for g in shown], session=session,
+        got = picker.filter_list("🎮 Play", [g.title for g in shown] or [PLACEHOLDER], session=session,
                                  hotkeys=(FILTER_KEY, tagui.CLEAR_KEY, RESET_KEY, tagui.TAG_KEY), on_hotkey=refuse,
-                                 filters=" · ".join(p for p in parts if p), locked=[bool(g.blocked) for g in shown],
-                                 locked_note=[g.blocked or "" for g in shown], hint=HINT, key_help=KEY_HELP,
-                                 tag_info=None if offline else (lambda i: info(i) if taggable[i] else []),
-                                 **cols.kwargs(extras))
-        place = shown[session["row"]] if session.get("row") is not None else None
+                                 filters=" · ".join(p for p in parts if p),
+                                 locked=[bool(g.blocked) for g in shown] or [True],
+                                 locked_note=[g.blocked or "" for g in shown] or [NO_MATCH], hint=HINT,
+                                 key_help=KEY_HELP,
+                                 tag_info=None if offline or not shown else (lambda i: info(i) if taggable[i] else []),
+                                 **listed)
+        if shown and session.get("row") is not None:
+            place = shown[session["row"]]
         if got is None:
             return None
         if not isinstance(got, tuple):
-            if not shown[got].blocked:
+            if shown and not shown[got].blocked:
                 return shown[got]
             continue
         key, at = got
-        game = shown[at]
+        game = shown[at] if shown else None  # None: the placeholder, where only s and c get here
         if key == FILTER_KEY:
             _menu(games, view, offline, names, local)
         elif key == tagui.CLEAR_KEY:

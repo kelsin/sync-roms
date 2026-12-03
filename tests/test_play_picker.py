@@ -56,6 +56,7 @@ class PlayPickerTest(helpers.DataDir):
         super().setUp()
         self.root = helpers.storage_tags(self, {"tags": {}, "games": {}, "declined": {}})
         self.addCleanup(tagui.FILTER.clear)
+
     def test_typing_filters(self):
         seen = []
 
@@ -133,6 +134,13 @@ class PlayPickerTest(helpers.DataDir):
         self.assertNotIn("✓", row(screens[1], "Doom"))  # reopened on the same search, no longer copied
         self.assertNotIn("💾", row(screens[1], "Doom"))
 
+    def test_reset_reopens_on_the_same_row(self):
+        play_library.mark("dos", "Keen", "t1")  # rows by name: Broken, Doom, Keen, Monkey Island
+        with mock.patch.object(ui, "confirm", return_value=True):
+            picked, _ = run_keys([("down", "down", "R"), ("enter",)])
+        self.assertIsNone(play_library.played("dos", "Keen"))
+        self.assertEqual(picked.stem, "Keen")
+
     def test_reset_declined_keeps(self):
         play_library.mark("dos", "Doom", "t1")
         with mock.patch.object(ui, "confirm", return_value=False):
@@ -168,6 +176,20 @@ class PlayPickerTest(helpers.DataDir):
         self.assertIn("Doom", screens[3])
         self.assertNotIn("Keen", screens[3])
         self.assertIn("local only", screens[3])
+
+    def test_no_match_shows_a_row_that_s_and_c_work_on(self):
+        local_on = [("s",), ("down", "down", "enter"), ("escape",)]  # nothing is copied to this computer
+        _, screens = run_keys([*local_on, ("enter",), ("R", "t", "s"), ("down", "down", "enter"), ("escape",), ("q",)])
+        self.assertIn("No games match · s filter · c clear", screens[3])
+        self.assertNotIn("Doom", screens[3])
+        self.assertIn("No games match · s filter · c clear", screens[4])  # Enter, R and t did nothing
+        self.assertIn("Local only: on", screens[5])
+        self.assertIn("Local only: off", screens[6])
+        self.assertIn("Doom", screens[7])
+        _, screens = run_keys([*local_on, ("c",), ("q",)])
+        self.assertIn("No games match", screens[3])
+        self.assertIn("Doom", screens[4])
+        self.assertNotIn("local only", screens[4])
 
     def test_c_clears_the_filters(self):
         play_library.mark("dos", "Doom", "t1")
