@@ -6,7 +6,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
-from . import s3, scrape_plan, scrape_state, scummvm_games, screenscraper, ui, upload
+from . import inventory, s3, scrape_plan, scrape_state, scummvm_games, screenscraper, ui, upload
 
 XMLS = ("xml/all/ScummVM.xml", "xml/all/ScummVM SVN.xml")
 FOLDERS = ("Images/ScummVM/Box - Front/", "Images/ScummVM SVN/Box - Front/",
@@ -80,8 +80,9 @@ def fill(pack, zips, dry_run, xmls=XMLS, folders=FOLDERS, images=None, system=sc
         if not todo and not art:
             return 0
         member = {rom: cover(names, os.path.splitext(rom)[0], entry.get("name"), folders)
-                  for rom, entry in {**art, **todo}.items()}
-        found = set(todo) | {rom for rom in art if member[rom]}
+                  for rom, entry in {**art, **todo}.items()
+                  if "covers" not in covered.get(os.path.splitext(rom)[0], {})}
+        found = set(todo) | {rom for rom in art if member.get(rom)}
         if dry_run or not found:
             return len(found)
         jobs = []
@@ -93,6 +94,9 @@ def fill(pack, zips, dry_run, xmls=XMLS, folders=FOLDERS, images=None, system=sc
                     dst.write(src.read())
                 jobs.append((f"{scrape_plan.SCRAPES}/{system}/covers/{stem}{os.path.splitext(name)[1].lower()}",
                              path, os.path.getsize(path)))
+            if jobs:  # never over a cover another machine added since the cache was built
+                taken = inventory.uncached([job[0] for job in jobs])
+                jobs = [job for job in jobs if job[0] not in taken]
             if todo:
                 for rom, entry in todo.items():
                     have[rom] = {**entry, **have.get(rom, {})}

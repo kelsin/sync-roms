@@ -114,16 +114,31 @@ class FillTest(helpers.StorageDir):
         inventory.reset()
         self.assertEqual(scummvm_exo_meta.fill(self.pack, [BRAIN], False), 0)
         self.assertFalse(os.path.exists(os.path.join(self.root, "scrapes/scummvm/covers/Island of Dr. Brain (Floppy DOS).jpg")))
+        with open(os.path.join(self.root, "scrapes/scummvm/covers/Island of Dr. Brain (Floppy DOS).png"), "rb") as f:
+            self.assertEqual(f.read(), b"mine")
 
     def test_fill_existing_entry_without_exo_cover_is_left(self):
-        path = os.path.join(self.root, "scrapes/scummvm/metadata.json")
-        meta = {"Nope (DOS).zip": {"name": "SS Name"}}
-        self.put("scrapes/scummvm/metadata.json", json.dumps(meta).encode())
+        xml = "<LaunchBox><Game><Title>Bare</Title><ApplicationPath>x\\Bare (DOS).bat</ApplicationPath></Game></LaunchBox>"
+        path = os.path.join(self.tmp.name, "bare.zip")
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("xml/all/ScummVM.xml", xml)
+            z.writestr("Images/ScummVM/Box - Front/Other-01.png", b"other")
+        pack = exo_import.Pack("scummvm", "", "", path)
+        self.put("scrapes/scummvm/metadata.json", json.dumps({"Bare (DOS).zip": {"name": "SS Name"}}).encode())
         inventory.reset()
-        before = os.stat(path).st_mtime_ns
-        self.assertEqual(scummvm_exo_meta.fill(self.pack, ["Nope (DOS).zip"], False), 0)
-        self.assertEqual(os.stat(path).st_mtime_ns, before)
+        key = os.path.join(self.root, "scrapes/scummvm/metadata.json")
+        before = os.stat(key).st_mtime_ns
+        self.assertEqual(scummvm_exo_meta.fill(pack, ["Bare (DOS).zip"], False), 0)
+        self.assertEqual(os.stat(key).st_mtime_ns, before)
         self.assertFalse(os.path.exists(os.path.join(self.root, "scrapes/scummvm/covers")))
+
+    def test_fill_never_overwrites_cover_of_non_game(self):
+        self.put("scrapes/scummvm/covers/Inside the Chest (DOS).png", b"mine")
+        inventory.reset()
+        self.assertEqual(scummvm_exo_meta.fill(self.pack, [CHEST], False), 1)
+        self.assertEqual(self.read_json("scrapes/scummvm/metadata.json")[CHEST]["name"], "Inside the Chest")
+        with open(os.path.join(self.root, "scrapes/scummvm/covers/Inside the Chest (DOS).png"), "rb") as f:
+            self.assertEqual(f.read(), b"mine")
 
     def test_dos_exo_meta(self):
         self.assertEqual(exo_import.EXO_META["dos"], exo_import.ExoMeta(
