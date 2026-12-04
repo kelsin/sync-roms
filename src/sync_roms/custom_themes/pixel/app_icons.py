@@ -354,6 +354,17 @@ def random():
     return s
 
 
+def quests():
+    """A quest scroll: parchment between two rollers, a red exclamation mark on it."""
+    s = Sprite(20, 20)
+    s.rect(2, 3, 16, 14, "tan")
+    s.rrect(0, 0, 20, 4, "brown", 1)
+    s.rrect(0, 16, 20, 4, "brown", 1)
+    s.rect(9, 6, 2, 6, "red")
+    s.rect(9, 13, 2, 2, "red")
+    return s
+
+
 def recents():
     s = Sprite(20, 18)
     s.rrect(0, 0, 20, 18, "indigo", 2)
@@ -499,5 +510,5 @@ def zitch():
 
 ICONS = {f"icons/app/{fn.__name__.upper() if fn is ssh else fn.__name__}.png": fn for fn in (
     ssh, accentcolor, backup, bootlogo, buttonreader, cheevos, emufresh, ereader, expertappswitch, file, firmwareupdate, fnkey, gallery,
-    gamelist, iconfresh, led, menuswitch, moonlight, netplay, pico8, portmaster, ppsspp, random, recents, restore,
+    gamelist, iconfresh, led, menuswitch, moonlight, netplay, pico8, portmaster, ppsspp, quests, random, recents, restore,
     retroarch, retroexpert, rtc, scraper, songo, sftpgo, syncthing, themegallery, updater, usb, zitch)}
