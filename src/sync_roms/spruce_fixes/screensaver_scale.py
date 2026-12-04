@@ -35,6 +35,8 @@ def plan(base):
     if not cardfs.is_dir(os.path.join(root, "main-ui")):
         return [], None
     path = os.path.join(root, *REL.split("/"))
+    if not cardfs.exists(path):
+        return [], "the card's PyUI doesn't scale theme configs"  # before 4.5.6 PyUI has no theme patcher
     try:
         data = cardfs.read(path)
         text = data.decode("utf-8")

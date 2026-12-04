@@ -86,6 +86,13 @@ class ScreensaverScaleTests(unittest.TestCase):
         self.assertEqual(count, 0)
         self.assertIn("skipped, PyUI isn't on the card", line)
 
+    def test_pyui_without_a_patcher_is_skipped(self):
+        os.makedirs(os.path.join(self.base, fix.ROOT, "main-ui"))
+        count, line = self.run_fixes()
+        self.assertEqual(count, 0)
+        self.assertIn("skipped, the card's PyUI doesn't scale theme configs", line)
+        self.assertNotIn("isn't as expected", line)
+
     def test_dry_run_writes_nothing(self):
         self.card("4.6.0")
         count, line = self.run_fixes(dry_run=True)
