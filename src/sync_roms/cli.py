@@ -17,7 +17,7 @@ from . import guest as guests
 
 ALIASES = {"card": "cards", "game": "games", "tag": "tags", "collection": "collections", "theme": "themes", "save": "saves",  # alias -> main name
            "device": "devices", "layout": "layouts", "playlists": "playlist", "scrapes": "scrape", "downloads": "download", "port": "ports",
-           "umount": "unmount"}
+           "umount": "unmount", "st": "syncthing"}
 
 
 def canonical(word):
@@ -53,8 +53,9 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "install": ("", "brew install the 7z, unar, chdman and aria2c that `prepare` and big downloads use"),
     "cache": ("[update [--full]]", "show the storage cache every command reads file lists and sizes from, or update it"),
     "storage": ("clean", "delete macOS's ._ and .DS_Store files from storage"),
-    "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST|syncthing-login|ca|cert CARD", "show the effective settings and where each comes from, or change one"),
+    "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST|syncthing-login|ca|cert CARD|1password", "show the effective settings and where each comes from, or change one"),
     "guide": ("", "open the device setup guide (steps to finish a device by hand) in a browser"),
+    "syncthing": ("[CARD]", "open a device's Syncthing web UI (https://<host>.local:8384) in a browser"),
     "doctor": ("", "check the AWS profile, storage access, tools and your data files"),
     "check": ("", "validate cards.json, surprises.json, the device overlay, tags.json and your collections"),
     "estimate": ("[-l LAYOUT]", "pick systems and see how much space their ROMs, scrapes and BIOS take: everything in storage, or what a layout syncs (read-only)"),
@@ -734,6 +735,8 @@ TOPICS = {
                                         the login's bcrypt hash as syncthing_gui (needs htpasswd)
   sync-roms config ca                   make the local CA (`.local` names only) and trust it here
   sync-roms config cert CARD            make the certificate for CARD's `<name>.local`
+  sync-roms config 1password            add every device certificate's https://<name>.local:8384
+                                        to the syncthing_gui_1password item (needs op)
 
   NAME is bucket, root, endpoint, profile, write_profile, screenscraper_user or
   screenscraper_password (text), eject, storage_cache_declined or syncthing (true or false),
@@ -747,6 +750,9 @@ TOPICS = {
   cdn_bucket, cdn_url, cdn_endpoint and cdn_profile (text) name the R2 bucket that holds the site's
   pictures: its name, its public base URL, its S3 endpoint and the AWS profile with its keys
   (default roms-cdn).
+  syncthing_gui_1password (text) is the private link of your 1Password item for the Syncthing web UI
+  login (Copy private link): each new device certificate adds https://<name>.local:8384 to it as a
+  website, through the op CLI (brew install 1password-cli); `config 1password` adds them all.
 
   ra_mode (Manual, Disabled, Casual, Softcore or Hardcore), ra_username, ra_password and ra_api_key
   (text, the last two never printed), ra_offline_proxy and ra_proxy_stats (true or false): the
@@ -862,6 +868,16 @@ TOPICS = {
   Opens the device setup guide in your browser: the apps to install and the frontend, RetroArch and
   emulator settings to change after a card is synced. Pick a device and layout at the top of the
   page.
+""",
+    "syncthing": """
+  sync-roms syncthing [CARD]
+
+  Prints a device's Syncthing web UI address, https://<host>.local:8384, and opens it in your
+  browser. With CARD it is that card's device (spruce or Android; no adb). Without it, it is the
+  Android device connected over adb (wireless debugging devices on the network are connected
+  first), named by the device name `config apply` gives it; with several, pick one (Esc opens
+  nothing). A device with no name yet is skipped: run `config apply` for its card. Exits 1 when
+  no connected device has a name.
 """,
     "estimate": """
   sync-roms estimate [-l, --layout ID] [-j, --json]

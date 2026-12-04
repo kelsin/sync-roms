@@ -11,7 +11,7 @@ import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 
-from . import adb, android, android_access, applied, local_ca, spruce_syncthing, store, ui
+from . import adb, android, android_access, applied, local_ca, onepassword, spruce_syncthing, store, ui
 
 PACKAGE = "com.github.catfriend1.syncthingfork"
 EXPORT = "/storage/emulated/0/backups/syncthing/config.zip"
@@ -296,8 +296,9 @@ def _serves(port, ours):
 
 
 def _hand_over(serial, host, port, ours):
-    """Push the certificate with its chain, its key and the local CA to Download/, wait while the user installs the CA and
-    picks the pair in Fork, and remove the three files again."""
+    """Push the certificate with its chain, its key and the local CA to Download/, stop Fork (it only trusts a new CA after a
+    restart) when the wait can happen, wait while the user installs the CA, opens Fork again and picks the pair, start Fork
+    again when the wait is skipped, and remove the three files again."""
     crt, key = local_ca.cert_paths(host)
     ca = local_ca.ca_cert_path()
     download = "/storage/emulated/0/Download/"
@@ -310,11 +311,17 @@ def _hand_over(serial, host, port, ours):
             adb.push(serial, chain, remote[0])
         adb.push(serial, key, remote[1])
         adb.push(serial, ca, remote[2])
+        stopped = ui.has_terminal() and not ui.ASSUME_YES
+        if stopped:
+            adb.shell(serial, "am", "force-stop", PACKAGE)
+            print(ui.dim("Stopped Syncthing-Fork so it trusts the CA when it starts again"))
         if not android.wait_for("install Download/sync-roms-local-ca.crt as a CA certificate (Settings > Security > "
                                 "Encryption & credentials > Install a certificate > CA certificate; only once per device, "
-                                "skip if already done), then in Syncthing-Fork's settings open Custom certificate, pick "
-                                f"Download/{host}.local.crt and Download/{host}.local.key, and apply",
+                                "skip if already done), then open Syncthing-Fork again, in its settings open Custom "
+                                f"certificate, pick Download/{host}.local.crt and Download/{host}.local.key, and apply",
                                 lambda: _serves(port, ours)):
+            if stopped:
+                adb.shell(serial, "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
             ui.warn(f"Syncthing-Fork's web UI keeps its old certificate (not {host}.local's)")
     finally:
         adb.shell(serial, "rm", "-f", *remote, check=False)
@@ -333,7 +340,9 @@ def _cert_wanted(card_name, dry_run, failed):
                 print(ui.dim(f"🧪 Dry run: would make a certificate for {host}.local"))
                 return None
         else:
-            pem, _, _, ca_made = local_ca.ensure_device_cert(host)
+            pem, _, made, ca_made = local_ca.ensure_device_cert(host)
+            if made:
+                onepassword.add_websites([host])
             if ca_made:
                 print(local_ca.made_ca_hint())
         return host, ssl.PEM_cert_to_DER_cert(pem.decode())

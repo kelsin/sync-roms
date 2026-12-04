@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import adb, android, android_syncthing, applied, local_ca, spruce_syncthing  # noqa: E402
+from sync_roms import adb, android, android_syncthing, applied, local_ca, spruce_syncthing, ui  # noqa: E402
 
 SID = "-".join(["AAAAAAA"] * 8)
 USER_HASH = "$2y$10$" + "a1B2c3D4e5F6g7H8i9J0k." + "L" * 31
@@ -326,7 +326,7 @@ class Apply(unittest.TestCase):
         android_syncthing.apply("S", False, [], "/storage/V/PS2/memcards")
         self.assertFalse(any("ps2" in p for _, p, _ in self.written()))
 
-    def cert_apply(self, served, dry_run=False, wait=None, srv=None, card="Retro Handheld"):
+    def cert_apply(self, served, dry_run=False, wait=None, srv=None, card="Retro Handheld", terminal=True, yes=False):
         """apply with the card's certificate step on: Fork serves `served` (PEM, None for an SSL error, or a callable)."""
         self.srv = srv
         self.pushed, self.waits, self.reads = [], [], []
@@ -346,7 +346,9 @@ class Apply(unittest.TestCase):
                 self.pushed.append((remote, f.read()))
         for target, name, value in ((android_syncthing.ssl, "get_server_certificate", get),
                                     (adb, "push", push),
-                                    (android_syncthing.android, "wait_for", wait_for)):
+                                    (android_syncthing.android, "wait_for", wait_for),
+                                    (ui, "has_terminal", lambda: terminal),
+                                    (ui, "ASSUME_YES", yes)):
             self.enterContext(mock.patch.object(target, name, value))
         failed = []
         android_syncthing.apply("S", dry_run, failed, None, card)
@@ -395,6 +397,38 @@ class Apply(unittest.TestCase):
         self.assertEqual(len(self.pushed), 3)
         self.assertEqual(len(self.removes()), 1)
         self.assertIn("keeps its old certificate", self.err.getvalue())
+
+    def fork_starts(self):
+        return [w for w in self.shells if w[0] in ("am", "monkey")]
+
+    def test_cert_terminal_stops_fork_before_the_wait(self):
+        mine = self.ours()
+        state = {"pem": local_ca.ensure_device_cert("other-host")[0].decode()}
+        def wait(check):
+            state["before"] = self.fork_starts()
+            state["pem"] = mine
+            return check()
+        self.cert_apply(lambda: state["pem"], wait=wait)
+        stop = ("am", "force-stop", android_syncthing.PACKAGE)
+        self.assertEqual((state["before"], self.fork_starts()), ([stop], [stop]))
+        self.assertIn("Stopped Syncthing-Fork so it trusts the CA when it starts again", self.out.getvalue())
+        self.assertIn("then open Syncthing-Fork again, in its settings open Custom certificate", self.waits[0])
+
+    def test_cert_skipped_wait_starts_fork_again(self):
+        self.cert_apply(None, wait=lambda check: False)
+        self.assertEqual(self.fork_starts(), [("am", "force-stop", android_syncthing.PACKAGE),
+                                              ("monkey", "-p", android_syncthing.PACKAGE, "-c",
+                                               "android.intent.category.LAUNCHER", "1")])
+        self.assertIn("keeps its old certificate", self.err.getvalue())
+        self.assertEqual(len(self.removes()), 1)
+
+    def test_cert_without_terminal_or_with_yes_never_stops_fork(self):
+        for terminal, yes in ((False, False), (True, True)):
+            with self.subTest(terminal=terminal, yes=yes):
+                self.shells = []
+                self.cert_apply(None, wait=lambda check: False, terminal=terminal, yes=yes)
+                self.assertEqual(self.fork_starts(), [])
+                self.assertEqual(len(self.removes()), 1)
 
     def test_cert_dry_run_without_cert_makes_nothing(self):
         os.remove(local_ca.cert_paths("retro-handheld")[0])
