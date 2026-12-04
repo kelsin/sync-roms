@@ -52,7 +52,19 @@ def _offline_github(url, accept=None):
 
 github.get = _offline_github  # a test without a mock sees GitHub as unreachable, so a sync never fetches a real release
 ignore._keys = frozenset()  # no test reads the ignore list from storage unless it calls ignore.reset()
-names._scraped = {s: {} for s in names.SYSTEMS}  # no test reads scraped names from storage unless it calls names.reset()
+
+
+class _NoScrapedNames(dict):
+    """Every system has no scraped names, so no lookup reads storage."""
+
+    def __contains__(self, system):
+        return True
+
+    def __getitem__(self, system):
+        return {}
+
+
+NO_SCRAPED = names._scraped = _NoScrapedNames()  # no test reads scraped names from storage unless it calls names.reset()
 tags._set(tags._empty())  # no tags: tests that need some put them in storage (helpers.storage_tags)
 
 # The tag filter, recent tags and `.` are process-wide: every test starts without them. TestCase.run is the one place

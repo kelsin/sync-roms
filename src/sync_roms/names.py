@@ -1,6 +1,6 @@
-"""Proper game names for MAME and FBNeo sets, whose file names are short codes ("1941j.zip"), and for PICO-8 carts.
+"""Proper game names for every system (MAME and FBNeo file names are short codes like "1941j.zip"), and what a game list shows.
 
-A set's name comes from the system's scraped metadata.json in storage, else the file name. A copy of each metadata file's names is kept in the data folder with the storage file's tag, and the file is
+A game's name comes from the system's scraped metadata.json in storage, else the file name. A copy of each metadata file's names is kept in the data folder with the storage file's tag, and the file is
 downloaded again once per run when that tag changes."""
 import json
 import os
@@ -12,6 +12,8 @@ KEY = "names.json"
 SYSTEMS = ("mame", "arcade", "fbneo", "pico8", "ports")
 _lock = threading.RLock()
 _scraped = None  # {system: {ROM path: name}}, filled per system on first use this run
+SHOW_FILES = False  # process-wide, like tagui.FILTER: game lists show file names instead of scraped names
+SHOW_EXT = False  # ...and keep the extension on file names
 
 
 def _local_path():
@@ -79,23 +81,67 @@ def scraped_name(metadata, key):
     return name if isinstance(name, str) and name else None
 
 
-def title(key):
-    """A storage key's display name: the proper name for a MAME or FBNeo set or a PICO-8 cart,
-    else the file name without extension."""
+def scraped(key):
+    """A storage key's scraped name, or None when its system has none for it."""
     global _scraped
-    system, _, rest = key.partition("/")
-    if system not in SYSTEMS:
-        return store.key_title(key)
-    stem = os.path.splitext(os.path.basename(rest))[0]
+    system, sep, rest = key.partition("/")
+    if not sep:
+        return None
     with _lock:
         if _scraped is None:
             _scraped = {}
         if system not in _scraped:
             _scraped[system] = _load(system)
-        fallback = store.key_title(key)
-        if system == "pico8":
-            fallback = fallback.removesuffix(".p8")
-        return _scraped[system].get(rest) or fallback
+        return _scraped[system].get(rest) or None
+
+
+def title(key):
+    """A storage key's canonical name: its scraped name, else the file name without extension
+    (a PICO-8 cart also without .p8)."""
+    name = scraped(key)
+    if name:
+        return name
+    fallback = store.key_title(key)
+    if key.startswith("pico8/"):
+        fallback = fallback.removesuffix(".p8")
+    return fallback
+
+
+def toggle_files():
+    """Switch game lists between scraped names and file names."""
+    global SHOW_FILES
+    SHOW_FILES = not SHOW_FILES
+
+
+def toggle_ext():
+    """Switch file extensions on or off in game lists."""
+    global SHOW_EXT
+    SHOW_EXT = not SHOW_EXT
+
+
+def file_name(key):
+    """A key's path under its system folder, subfolders kept, with its extension only while SHOW_EXT.
+    A PICO-8 cart's extension is .p8.png."""
+    system, _, rest = key.partition("/")
+    if SHOW_EXT:
+        return rest
+    if system == "pico8" and rest.endswith(".p8.png"):
+        return rest.removesuffix(".p8.png")
+    return os.path.splitext(rest)[0]
+
+
+def display(key):
+    """What a game list shows for a key: its file name in file-name mode or when it has no scraped name, else the scraped name."""
+    if SHOW_FILES:
+        return file_name(key)
+    return scraped(key) or file_name(key)
+
+
+def search_text(key):
+    """Text the / filter matches for a key: its scraped name, if any, and its file name with extension."""
+    name = scraped(key)
+    rest = key.partition("/")[2]
+    return f"{name}\n{rest}" if name else rest
 
 
 def reset():

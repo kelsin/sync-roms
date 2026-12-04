@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402,F401
+import isolate  # noqa: E402
 from helpers import StorageFolder  # noqa: E402
 from sync_roms import inventory, names, shared, store  # noqa: E402
 
@@ -16,7 +17,7 @@ class Names(StorageFolder):
     def setUp(self):
         super().setUp()
         names.reset()
-        self.addCleanup(setattr, names, "_scraped", {s: {} for s in names.SYSTEMS})
+        self.addCleanup(setattr, names, "_scraped", isolate.NO_SCRAPED)
 
     def metadata(self, data, system="mame", mtime=None):
         path = os.path.join(self.root.name, "scrapes", system, "metadata.json")
@@ -51,9 +52,16 @@ class TitleTest(Names):
     def test_falls_back_to_set_name(self):
         self.assertEqual(names.title("mame/zzstand.zip"), "zzstand")
 
-    def test_other_systems_untouched(self):
+    def test_every_system_gets_scraped_name(self):
+        self.metadata({"Kaeru.zip": {"name": "For the Frog the Bell Tolls"}}, system="gb")
+        self.assertEqual(names.title("gb/Kaeru.zip"), "For the Frog the Bell Tolls")
+
+    def test_other_system_without_metadata_gets_stem(self):
+        self.assertEqual(names.title("gba/Some Game.zip"), "Some Game")
+
+    def test_key_without_system_folder_is_untouched(self):
         with mock.patch.object(inventory, "tag", side_effect=AssertionError("storage")):
-            self.assertEqual(names.title("gba/Some Game.zip"), "Some Game")
+            self.assertEqual(names.title("Some Game.zip"), "Some Game")
 
     def test_malformed_entries_skipped(self):
         self.metadata({"a.zip": "x", "b.zip": {"name": 3}, "c.zip": {"name": "C"}})
@@ -62,6 +70,55 @@ class TitleTest(Names):
     def test_subfolder_path(self):
         self.metadata({"zzfolder": {"name": "Killer Instinct"}})
         self.assertEqual(names.title("mame/zzfolder"), "Killer Instinct")
+
+
+class DisplayTest(Names):
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(setattr, names, "SHOW_FILES", False)
+        self.addCleanup(setattr, names, "SHOW_EXT", False)
+        self.metadata({"Kaeru.zip": {"name": "For the Frog the Bell Tolls"}}, system="gb")
+
+    def test_scraped_returns_name_or_none(self):
+        self.assertEqual(names.scraped("gb/Kaeru.zip"), "For the Frog the Bell Tolls")
+        self.assertIsNone(names.scraped("gb/Other.zip"))
+
+    def test_display_modes(self):
+        self.assertEqual(names.display("gb/Kaeru.zip"), "For the Frog the Bell Tolls")
+        self.assertEqual(names.display("gb/Other.zip"), "Other")
+        names.toggle_files()
+        self.assertEqual(names.display("gb/Kaeru.zip"), "Kaeru")
+        names.toggle_ext()
+        self.assertEqual(names.display("gb/Kaeru.zip"), "Kaeru.zip")
+        self.assertEqual(names.display("gb/Other.zip"), "Other.zip")
+
+    def test_extension_applies_to_unscraped_in_scraped_mode(self):
+        names.toggle_ext()
+        self.assertEqual(names.display("gb/Other.zip"), "Other.zip")
+        self.assertEqual(names.display("gb/Kaeru.zip"), "For the Frog the Bell Tolls")
+
+    def test_file_name_keeps_subfolders(self):
+        self.assertEqual(names.file_name("gb/Hacks/Kaeru.zip"), "Hacks/Kaeru")
+        names.toggle_ext()
+        self.assertEqual(names.file_name("gb/Hacks/Kaeru.zip"), "Hacks/Kaeru.zip")
+
+    def test_pico8_extension_is_p8_png(self):
+        self.assertEqual(names.file_name("pico8/celeste.p8.png"), "celeste")
+        names.toggle_ext()
+        self.assertEqual(names.file_name("pico8/celeste.p8.png"), "celeste.p8.png")
+
+    def test_search_text_has_both(self):
+        text = names.search_text("gb/Kaeru.zip")
+        self.assertEqual(text, "For the Frog the Bell Tolls\nKaeru.zip")
+        self.assertEqual(names.search_text("gb/Other.zip"), "Other.zip")
+
+    def test_toggles_flip(self):
+        names.toggle_files()
+        names.toggle_ext()
+        self.assertTrue(names.SHOW_FILES and names.SHOW_EXT)
+        names.toggle_files()
+        names.toggle_ext()
+        self.assertFalse(names.SHOW_FILES or names.SHOW_EXT)
 
 
 class LocalCopyTest(Names):

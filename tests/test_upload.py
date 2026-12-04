@@ -1130,9 +1130,9 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
         self.replace({"New (USA).gba": b"X" * 5})
         self.assertFalse(os.path.exists(os.path.join(self.root, old)))
         card = self.read_data("cards.json")["c"]
-        self.assertEqual(card["games"]["gba"], [{"title": "New (USA)", "bucket": new}])
+        self.assertEqual(card["games"]["gba"], [{"title": "Old", "bucket": new}])  # the scraped name moved with it
         self.assertEqual(card["excluded"], {"gba": [new]})
-        self.assertEqual(card["surprises"], [{"system": "gba", "bucket": new, "title": "New (USA)"}])
+        self.assertEqual(card["surprises"], [{"system": "gba", "bucket": new, "title": "Old"}])
         self.assertEqual(self.read_data("collections", "mine.json")["games"][0]["bucket"], new)
         with open(os.path.join(self.root, tags.KEY), encoding="utf-8") as f:
             data = tags.parse(f.read())
