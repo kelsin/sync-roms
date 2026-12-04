@@ -2,7 +2,7 @@
 import os
 from collections import defaultdict
 
-from . import gamecols, languages, names, picker, previews, runtime, s3, store, surprise, tags, tagui, ui, vita
+from . import gamecols, kids, languages, names, picker, previews, runtime, s3, store, surprise, tags, tagui, ui, vita
 
 
 QUIT_KEY = "Q"  # in an editor's games lists, settings and add lists: leave the editor, what was toggled saved
@@ -214,8 +214,9 @@ def row_labels(rows):
 
 def system_rows(s, in_bucket):
     """Rows for toggle_games over every file of a system's storage folder (Vita DLC and updates only if listed)
-    plus any listed game that isn't in it, sorted by title (its scraped name, else its file name)."""
-    listed = {g["bucket"] for g in s["games"] if g.get("bucket")}
+    plus any listed game that isn't in it and Kids Mode doesn't hide, sorted by title (its scraped name, else its file
+    name)."""
+    listed = {g["bucket"] for g in s["games"] if g.get("bucket") and not kids.is_hidden(g["bucket"])}
     titled = [(k, names.title(k)) for k in in_bucket | listed if not vita.is_extra(k) or k in listed]
     return [(s, k, title, game_label(k, k not in in_bucket))
             for k, title in sorted(titled, key=lambda r: (store.sort_key(r[1]), r[0]))]

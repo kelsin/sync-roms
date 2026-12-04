@@ -2,7 +2,7 @@
 import re
 from collections import namedtuple
 
-from . import collections as colls, inventory, portmaster, scrape_plan, scummvm_games, scummvm_unpack, store, vita
+from . import collections as colls, inventory, kids, portmaster, scrape_plan, scummvm_games, scummvm_unpack, store, vita
 
 Usage = namedtuple("Usage", "bytes count partial")
 
@@ -111,8 +111,8 @@ def _merged(card, systems):
 
 
 def _system_keys(card, system, games, locked):
-    """The keys the card syncs of a system (games: its _merged entry), or None for a full system whose sizes aren't
-    cached yet.
+    """The keys the card syncs of a system (games: its _merged entry) but those Kids Mode hides, or None for a full
+    system whose sizes aren't cached yet.
     locked: store.card_locked_games of the card, computed once by the caller (None for a full system)."""
     bucket = system["bucket"]
     if games["full_system"]:
@@ -121,7 +121,8 @@ def _system_keys(card, system, games, locked):
             return None
         return sorted(k for k in sizes if not k.endswith("/"))  # sync installs every file: exclusions don't apply
     skip = (card.get("excluded") or {}).get(bucket, ())
-    keys = [g["bucket"] for g in games["games"] if g.get("bucket") and g["bucket"] not in skip]
+    keys = [g["bucket"] for g in games["games"] if g.get("bucket") and g["bucket"] not in skip
+            and not kids.is_hidden(g["bucket"])]
     seen = set(keys)
     for g in locked.get(bucket, ()):
         if g["bucket"] not in seen:

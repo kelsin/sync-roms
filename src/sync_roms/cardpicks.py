@@ -1,6 +1,6 @@
 """A card's picks as the card editor edits them: the card loaded once, each system's games listed from storage when
 first shown, and every edit saved to cards.json together."""
-from . import collections as colls, edit, listedit, m3u, names, store, tags, vita
+from . import collections as colls, edit, kids, listedit, m3u, names, store, tags, vita
 
 
 class SystemPicks:
@@ -77,7 +77,10 @@ class CardPicks:
         self.cards = store.load_cards() if cards is None else cards
         self.raw = store.card_games(name, self.cards)
         self.before_excluded = store.card_excluded(name, self.cards)
-        self.variants, self.parents = tags.variant_index()
+        variants, parents = tags.variant_index()  # without the games Kids Mode hides, either way
+        self.variants = {k: shown for k, found in variants.items()
+                         if (shown := [v for v in found if not kids.is_hidden(v["bucket"])])}
+        self.parents = {k: p for k, p in parents.items() if not kids.is_hidden(k) and not kids.is_hidden(p["bucket"])}
         self.system_names = {x["bucket"]: store.short_name(x) for x in store.repo_json("systems")}
         self._systems_by_bucket = {x["bucket"]: x for x in store.repo_json("systems")}
         locked = store.card_locked_games(self._entry(), {c["id"]: c for c in colls.load_collections()})

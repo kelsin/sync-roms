@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
 import isolate  # noqa: E402,F401
 from helpers import VITA_DLC as DLC, VITA_GAME as G, VITA_UPDATE as NEW  # noqa: E402
-from sync_roms import cardedit, names, picker, scummvm_compat, scummvm_games, store, surprise, tags, usersettings  # noqa: E402
+from sync_roms import cardedit, kids, names, picker, scummvm_compat, scummvm_games, store, surprise, tags, usersettings  # noqa: E402
 
 GBA = {"bucket": "gba", "bios": {"files": ["gba_bios.bin"]}}
 IN = ["Super Mario Advance (USA, Europe).zip", "Castlevania - Aria of Sorrow (USA).zip",
@@ -387,6 +387,15 @@ class Step(StorageCase):
                 self.patched(filter_list=lambda t, labels, **kw: lists.append(kw) or list(kw["initial"])):
             self.both(True, False, 7)
         self.assertEqual(lists[0]["extras"][0][2], ("  …", "dim"))
+
+    def test_kids_current_drops_adult(self):
+        current = [self.surprise("gba", 0), self.surprise("gb", 1)]
+        self.card(kids_mode=True, surprises=current)
+        helpers.storage_tags(self, {"tags": {"adult": {"name": "Adult", "emoji": "🔞"}}, "declined": {},
+                                    "games": {current[0]["bucket"]: {"tags": ["adult"]}}}, self.root)
+        with kids.active("SD"):
+            self.assertEqual(surprise._current(store.saved_card("SD"), self.chosen(), "esde")[1], current[1:])
+        self.assertEqual(surprise._current(store.saved_card("SD"), self.chosen(), "esde")[1], current)
 
     def test_surprises_outside_the_run_are_dropped(self):
         self.card(surprises=[self.surprise("gba", 0), self.surprise("psx", 0)])
