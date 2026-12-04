@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import shutil
 import sys
 import unittest
 from unittest import mock
@@ -40,6 +41,11 @@ class Write(helpers.CardDir):
 
     def sized(self, size, data):
         self.put(f"{runtime.SPRUCE_THEMES_PREFIX}Zelda/screensaver-{size}.png", data)
+        inventory.reset()
+
+    def rm_sized(self):
+        for size in ("640x480", "1280x720"):
+            os.remove(os.path.join(self.root, f"{runtime.SPRUCE_THEMES_PREFIX}Zelda/screensaver-{size}.png"))
         inventory.reset()
 
     def run_write(self, device=HD, dry_run=False, names=("Zelda",), **kw):
@@ -96,25 +102,40 @@ class Write(helpers.CardDir):
     def test_theme_without_sizes_removes_recorded(self):
         self.both()
         self.run_write()
-        for size in ("640x480", "1280x720"):
-            os.remove(os.path.join(self.root, f"{runtime.SPRUCE_THEMES_PREFIX}Zelda/screensaver-{size}.png"))
-        inventory.reset()
+        self.rm_sized()
         self.run_write()
         self.assertFalse(os.path.exists(self.target))
         self.assertIsNone(self.recorded())
 
-    def test_theme_left_removes_recorded(self):
+    def test_theme_left_names_keeps_file_while_on_card(self):
         self.both()
         self.run_write()
-        self.run_write(names=())
-        self.assertFalse(os.path.exists(self.target))
+        self.sized("1280x720", b"newer")  # not refreshed while the theme isn't synced
+        out = self.run_write(names=("Other",))
+        self.assertEqual((out, self.failures), ("", 0))
+        self.assertEqual(self.read(), b"hd")
+        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
+        shutil.rmtree(self.theme)  # the theme left the card
+        self.run_write(names=("Other",))
         self.assertIsNone(self.recorded())
+
+    def test_no_names_removes_nothing(self):
+        self.both()
+        self.run_write()
+        out = self.run_write(names=())
+        self.assertEqual((out, self.failures), ("", 0))
+        self.assertEqual(self.read(), b"hd")
+        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
 
     def test_no_delete_keeps(self):
         self.both()
         self.run_write()
-        self.run_write(names=(), keep=True)
+        self.rm_sized()
+        self.run_write(keep=True)
         self.assertEqual(self.read(), b"hd")
+        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
+        shutil.rmtree(self.theme)
+        self.run_write(names=(), keep=True)
         self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
 
     def test_dry_run(self):
@@ -127,7 +148,8 @@ class Write(helpers.CardDir):
     def test_dry_run_removal(self):
         self.both()
         self.run_write()
-        out = self.run_write(names=(), dry_run=True)
+        self.rm_sized()
+        out = self.run_write(dry_run=True)
         self.assertIn("would remove Themes/Zelda/screensaver.png", out)
         self.assertTrue(os.path.exists(self.target))
         self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})

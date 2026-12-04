@@ -48,8 +48,10 @@ def _plain(name):
 
 def write(card, base, names, device, dry_run, keep=False, wrote=None):
     """Put the card's size of each synced theme's (names) screensaver in Themes/<theme>/screensaver.<ext> when it is
-    missing or differs, and remove the ones sync-roms wrote for themes that left names or no longer ship sizes (keep,
-    --no-delete: leave them). A screensaver.* sync-roms didn't write is never touched. device: the card's device dict
+    missing or differs, and remove the ones sync-roms wrote for synced themes that no longer ship sizes (keep,
+    --no-delete: leave them). A theme no longer synced keeps its file as it is while Themes/<theme>/ is on the card
+    (selected on the device, or not installed by sync-roms); its record goes with the folder. A screensaver.*
+    sync-roms didn't write is never touched. device: the card's device dict
     (None for Full: nothing is done). wrote, a list, gets the card paths written. A dry run prints what it would do and
     records nothing. The failure count."""
     resolution = _resolution(device)
@@ -130,6 +132,10 @@ def write(card, base, names, device, dry_run, keep=False, wrote=None):
         print(f"🖥️  Screensaver: {name} → {size}")
     for name in [n for n in recorded if n not in names or n in empty]:
         if keep:
+            continue
+        if name not in names:  # not synced now: a theme still on the card (selected, or not ours) keeps its file
+            if not dry_run and not os.path.isdir(os.path.join(themes, name)):
+                result.pop(name)  # the theme left the card, and its file with it
             continue
         if remove(name, recorded[name]):
             result.pop(name)
