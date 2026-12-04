@@ -304,6 +304,20 @@ class BlankPictureTests(unittest.TestCase):
             with mock.patch.object(previews, "_source_bytes", side_effect=AssertionError("read")):
                 self.assertIsNone(previews._image("gba/G.zip"))
 
+    def test_reused_bytes_are_used_only_for_the_same_version(self):
+        self.put("covers", (200, 30, 30, 255))
+        with self.listed("covers"):
+            previews._image("gba/G.zip")  # this thread now holds the bytes of the current version
+            image = "scrapes/gba/covers/G.png"
+            self.assertEqual(previews._fresh.read[:2], (image, previews._version_tag(image, os.path.getsize(
+                os.path.join(self.root, image)))))
+            previews._fresh.read = (image, "old", b"stale")
+            found = (image, os.path.getsize(os.path.join(self.root, image)))
+            with mock.patch.object(previews, "_image", return_value=found), \
+                    mock.patch.object(previews, "_source_bytes", wraps=previews._source_bytes) as read:
+                self.assertTrue(previews.game_thumb("gba/G.zip"))
+            read.assert_called_once()
+
 
 class PreviewImageTests(unittest.TestCase):
     def test_reads_the_file_in_one_go(self):

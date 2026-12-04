@@ -26,7 +26,7 @@ _listings_lock = threading.Lock()
 _blank = {}  # {image key: [version tag, blank]}, loaded from preview-cache/blank.json on first use
 _blank_state = {"loaded": False, "dirty": False, "registered": False}
 _blank_lock = threading.Lock()
-_fresh = threading.local()  # (image key, bytes) of the last picture read for a verdict, so game_thumb needn't read it again
+_fresh = threading.local()  # (image key, version tag, bytes) of the last picture read for a verdict, so game_thumb needn't read it again
 
 
 def _blank_path():
@@ -86,6 +86,7 @@ def _is_blank(image, size):
     with _blank_lock:
         cached = _blank_verdicts().get(image)
     if tag and cached and cached[0] == tag:
+        _fresh.read = (None, None, None)
         return cached[1]
     try:
         data = _source_bytes(image)
@@ -94,7 +95,7 @@ def _is_blank(image, size):
     if data is None:
         return False
     blank = blank_art.is_blank(data)
-    _fresh.read = (image, data)
+    _fresh.read = (image, tag, data)
     if tag:
         with _blank_lock:
             _blank[image] = [tag, blank]
@@ -221,9 +222,10 @@ def game_thumb(key):
         if os.path.exists(path):
             return path
         data = None
-        if getattr(_fresh, "read", (None,))[0] == image:
-            data = _fresh.read[1]
-        _fresh.read = (None, None)
+        held = getattr(_fresh, "read", (None, None, None))
+        if held[0] == image and held[1] == tag:
+            data = held[2]
+        _fresh.read = (None, None, None)
         if data is None:
             data = _source_bytes(image)  # one read: Pillow's many small reads are each a slow round trip on a network share
         if data is None:
