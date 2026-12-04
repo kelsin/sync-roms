@@ -848,6 +848,29 @@ class CardSizeTest(Cmd):
             row = json.loads(self.run_cmd("cards", "list", "--json")[1])[0]
         self.assertEqual(row["full_systems"], 1)
 
+    def kids_pair(self):
+        self.run_cmd("cards", "new", "Kid", "--device", "full", "--layout", "esde")
+        self.run_cmd("cards", "new", "Mom", "--device", "full", "--layout", "esde")
+        storage_tags(self, {"tags": {"adult": {"name": "Adult", "emoji": "🔞"}}, "declined": {},
+                            "games": {"gba/B.zip": {"tags": ["adult"]}}})
+        for name in ("Kid", "Mom"):
+            self.run_cmd("games", "add", "gba", "A.zip", "B.zip", "--card", name)
+        store.update_card("Kid", kids_mode=True)
+        return {"gba/": {"gba/A.zip": 1_000, "gba/B.zip": 400}, "scrapes/gba/": {}, "BIOS/": {}}
+
+    def test_kids_badge(self):
+        cache = self.kids_pair()
+        with mock.patch.object(inventory, "cached", cache.get):
+            lines = {l.split()[0]: l for l in self.run_cmd("cards", "list")[1].splitlines()}
+        self.assertIn("🧒", lines["Kid"])
+        self.assertNotIn("🧒", lines["Mom"])
+
+    def test_counts_per_card(self):
+        cache = self.kids_pair()
+        with mock.patch.object(inventory, "cached", cache.get):
+            rows = {r["name"]: (r["games"], r["used"]) for r in json.loads(self.run_cmd("cards", "list", "--json")[1])}
+        self.assertEqual(rows, {"Kid": (1, 1_000), "Mom": (2, 1_400)})
+
     def test_list_shows_theme_and_collections_off(self):
         self.run_cmd("cards", "new", "SD", "--device", "full", "--layout", "esde")
         cards = store.load_cards()

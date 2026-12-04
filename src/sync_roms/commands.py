@@ -13,7 +13,7 @@ import urllib.parse
 import webbrowser
 
 from . import collections as colls
-from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, knulli_conf, m3u, names, onepassword, pages_site, picker, runtime, s3, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
+from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, kids, knulli_conf, m3u, names, onepassword, pages_site, picker, runtime, s3, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
@@ -460,8 +460,9 @@ def cards_list(args):
         if setup:
             # what a sync of the picks puts on the card (ROMs, the layout's scrapes, BIOS), from the size cache
             entry, systems = cardedit.card_entry(name, setup, cards), cardedit.can_play(manifest["systems"], setup)
-            usages = budget.system_usages(entry, systems)
-            usage = budget.card_usage(entry, systems, usages)
+            with kids.active(name):  # a Kids Mode card's counts leave its hidden games out
+                usages = budget.system_usages(entry, systems)
+                usage = budget.card_usage(entry, systems, usages)
             off = store.systems_off(entry)
             full = {b for b in usages if isinstance(games.get(b), dict) and games[b].get("full_system") and b not in off}
             picked = sum(u.count for b, u in usages.items() if b not in full)  # direct, set and collection games
@@ -469,7 +470,7 @@ def cards_list(args):
                      "layout": setup[1] if setup else None, "size": cards[name].get("size") if isinstance(cards[name], dict) else None,
                      "used": usage.bytes if usage else None, "sized": not usage.partial if usage else None,
                      "full_systems": len(full) if setup else None, "games": picked, "extras": extras,
-                     "guest": guest.is_guest(cards[name]),
+                     "guest": guest.is_guest(cards[name]), "kids": kids.enabled(cards[name]),
                      "surprise": surprise.enabled(cards[name]), "theme": store.card_flag(cards[name], "theme"),
                      "collections": store.card_flag(cards[name], "custom_collections"),
                      "raofflineproxy": store.card_flag(cards[name], "raofflineproxy"),
@@ -505,7 +506,7 @@ def cards_list(args):
     badges = lambda r: "".join(emoji if on else "  " for emoji, on in [("🎁", r["surprise"]), ("🎨", r["theme"]),
                                                                          ("💖", r["collections"]), ("🏆", r["raofflineproxy"]),
                                                                          ("🔄", r["syncthing"]),
-                                                                         ("👤", r["guest"])])
+                                                                         ("👤", r["guest"]), ("🧒", r["kids"])])
     ui.table([(r["name"], r["device"] or "(no device set)", r["layout"] or "", used(r), *picks(r), badges(r))
               for r in rows])
     if hidden:
