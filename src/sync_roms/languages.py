@@ -23,6 +23,7 @@ REGION_LANGUAGES = {
 LANGUAGE = re.compile(r"^[A-Z][a-z](-[A-Za-z]+)?$")
 
 US = "\U0001F1FA\U0001F1F8"
+TRANSLATED = "\U0001F524"  # 🔤 beside the flag of a `[T-En` fan translation (the `translations` tag has its own emoji)
 LANGUAGE_FLAGS = {
     "Ja": "\U0001F1EF\U0001F1F5", "Fr": "\U0001F1EB\U0001F1F7", "De": "\U0001F1E9\U0001F1EA",
     "Es": "\U0001F1EA\U0001F1F8", "It": "\U0001F1EE\U0001F1F9", "Nl": "\U0001F1F3\U0001F1F1",
@@ -143,6 +144,8 @@ def flag(key):
 
 
 def column(key):
-    """The editors' flag column cell: (text, style)."""
+    """The editors' flag column cell: (text, style); a fan translation gets TRANSLATED after its flag."""
     f = flag(key)
+    if f and translated(key):
+        f += TRANSLATED
     return ("  " + f if f else "", "dim")

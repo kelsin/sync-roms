@@ -62,6 +62,11 @@ class LanguagesTest(unittest.TestCase):
         self.assertEqual(languages.column("gba/Mother 3 (Japan).zip"), ("  \U0001F1EF\U0001F1F5", "dim"))
         self.assertEqual(languages.column("gba/VitaShell.vpk"), ("", "dim"))
 
+    def test_column_marks_translations(self):
+        self.assertEqual(languages.column("gba/Mother 3 (Japan) [T-En by Chewy].zip"),
+                         ("  " + languages.US + languages.TRANSLATED, "dim"))
+        self.assertEqual(languages.column("gba/Mother 3 (USA).zip"), ("  " + languages.US, "dim"))
+
     def test_every_flag_mapped_region_is_a_region(self):
         self.assertLessEqual(set(languages.REGION_FLAGS), languages.REGIONS)
         self.assertEqual(set(languages.REGIONS) - set(languages.REGION_FLAGS) - languages.ENGLISH_REGIONS, {"Unknown"})
