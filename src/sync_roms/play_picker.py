@@ -179,7 +179,7 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False,
                                  filters=" · ".join(p for p in parts if p),
                                  locked=[bool(g.blocked) for g in shown] or [True],
                                  locked_note=[g.blocked or "" for g in shown] or [NO_MATCH], hint=HINT,
-                                 key_help=KEY_HELP,
+                                 key_help=KEY_HELP, search=[g.stem for g in shown],
                                  tag_info=None if offline or not shown else (lambda i: info(i) if taggable[i] else []),
                                  **listed)
         if shown and session.get("row") is not None:
