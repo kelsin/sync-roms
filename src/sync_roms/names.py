@@ -2,6 +2,7 @@
 
 A game's name comes from the system's scraped metadata.json in storage, else the file name. A copy of each metadata file's names is kept in the data folder with the storage file's tag, and the file is
 downloaded again once per run when that tag changes."""
+import concurrent.futures
 import json
 import os
 import threading
@@ -11,6 +12,7 @@ from . import inventory, s3, scrape_plan, shared, store, ui
 KEY = "names.json"
 SYSTEMS = ("mame", "arcade", "fbneo", "pico8", "ports")
 _lock = threading.RLock()
+_local_data = None  # names.json's contents, read once per run
 _scraped = None  # {system: {ROM path: name}}, filled per system on first use this run
 SHOW_FILES = False  # process-wide, like tagui.FILTER: game lists show file names instead of scraped names
 SHOW_EXT = False  # ...and keep the extension on file names
@@ -44,9 +46,18 @@ def _entry_names(entry):
     return {rom: name for rom, name in names.items() if isinstance(name, str)}
 
 
-def _load(system):
-    local = _load_local()
-    entry = local.get(system)
+def _local():
+    """The names.json copy, read once per run."""
+    global _local_data
+    with _lock:
+        if _local_data is None:
+            _local_data = _load_local()
+        return _local_data
+
+
+def _resolve(system, entry):
+    """(names, new entry or None, whether the entry is gone, warning) for a system whose local entry is given.
+    Touches no shared state, so workers can run it."""
     try:
         key = scrape_plan.metadata_key(system)
         tag = inventory.tag(key)
@@ -61,17 +72,59 @@ def _load(system):
                 data = scrape_plan.parse_metadata(text, key)
                 found = {rom: v["name"] for rom, v in data.items()
                          if isinstance(v, dict) and isinstance(v.get("name"), str) and v["name"]}
-                local[system] = {"tag": tag, "names": found}
-                _save_local(local)
-                return found
+                return found, {"tag": tag, "names": found}, False, None
         if tag is None:
-            if system in local:
-                del local[system]
-                _save_local(local)
-            return {}
+            return {}, None, entry is not None, None
     except (*s3.ERRORS, ValueError) as e:
-        ui.warn(f"Couldn't check scraped names for {system} ({e}); using the local copy")
-    return _entry_names(entry)
+        return _entry_names(entry), None, False, f"Couldn't check scraped names for {system} ({e}); using the local copy"
+    return _entry_names(entry), None, False, None
+
+
+def _apply(local, system, result):
+    """Record a _resolve result in the local dict and _scraped; True when the local dict changed."""
+    found, entry, gone, warning = result
+    changed = False
+    if entry is not None:
+        local[system] = entry
+        changed = True
+    elif gone and system in local:
+        del local[system]
+        changed = True
+    if warning:
+        ui.warn(warning)
+    _scraped[system] = found
+    return changed
+
+
+def _load(system):
+    local = _local()
+    result = _resolve(system, local.get(system))
+    if _apply(local, system, result):
+        _save_local(local)
+    return result[0]
+
+
+def preload(systems):
+    """Load every listed system not loaded yet, checking storage tags and reading changed metadata in parallel,
+    with one write of names.json."""
+    global _scraped
+    with _lock:
+        if _scraped is None:
+            _scraped = {}
+        pending = [s for s in dict.fromkeys(systems) if s and s not in _scraped]
+        if not pending:
+            return
+        local = _local()
+        entries = [local.get(s) for s in pending]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda a: _resolve(*a), zip(pending, entries)))
+    with _lock:
+        changed = False
+        for system, result in zip(pending, results):
+            if system not in _scraped:
+                changed = _apply(local, system, result) or changed
+        if changed:
+            _save_local(local)
 
 
 def scraped_name(metadata, key):
@@ -146,6 +199,7 @@ def search_text(key):
 
 def reset():
     """Forget what was loaded, so the next lookup checks storage again."""
-    global _scraped
+    global _scraped, _local_data
     with _lock:
         _scraped = None
+        _local_data = None

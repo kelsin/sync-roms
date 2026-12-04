@@ -72,6 +72,59 @@ class TitleTest(Names):
         self.assertEqual(names.title("mame/zzfolder"), "Killer Instinct")
 
 
+class PreloadTest(Names):
+    def setUp(self):
+        super().setUp()
+        for system in ("gb", "gba", "snes"):
+            self.metadata({"a.zip": {"name": f"{system} A"}}, system=system)
+
+    def test_names_json_read_once_across_systems(self):
+        with mock.patch.object(names, "_load_local", wraps=names._load_local) as read:
+            for system in ("gb", "gba", "snes"):
+                names.title(f"{system}/a.zip")
+        self.assertEqual(read.call_count, 1)
+
+    def test_preload_loads_systems_and_writes_once(self):
+        with mock.patch.object(names, "_save_local", wraps=names._save_local) as save:
+            names.preload(["gb", "gba", "snes"])
+        self.assertEqual(save.call_count, 1)
+        with mock.patch.object(inventory, "tag", side_effect=AssertionError("storage")):
+            self.assertEqual([names.title(f"{s}/a.zip") for s in ("gb", "gba", "snes")], ["gb A", "gba A", "snes A"])
+        with open(names._local_path()) as f:
+            self.assertEqual(set(json.load(f)), {"gb", "gba", "snes"})
+
+    def test_preload_skips_loaded_systems_and_empty_list(self):
+        names.preload(["gb"])
+        with mock.patch.object(names, "_save_local") as save, \
+                mock.patch.object(inventory, "tag", side_effect=AssertionError("storage")):
+            names.preload(["gb"])
+            names.preload([])
+        save.assert_not_called()
+
+    def test_failing_tag_check_still_loads_the_others(self):
+        real = inventory.tag
+
+        def tag(key):
+            if key.startswith("scrapes/gba/"):
+                raise OSError("down")
+            return real(key)
+
+        err = io.StringIO()
+        with mock.patch.object(inventory, "tag", side_effect=tag), contextlib.redirect_stderr(err):
+            names.preload(["gb", "gba", "snes"])
+        self.assertEqual(err.getvalue().count("Couldn't check scraped names for gba"), 1)
+        self.assertEqual(names.title("gb/a.zip"), "gb A")
+        self.assertEqual(names.title("snes/a.zip"), "snes A")
+        self.assertEqual(names.title("gba/a.zip"), "a")
+
+    def test_reset_rereads_names_json(self):
+        names.preload(["gb"])
+        names.reset()
+        with mock.patch.object(names, "_load_local", wraps=names._load_local) as read:
+            names.title("gb/a.zip")
+        self.assertEqual(read.call_count, 1)
+
+
 class DisplayTest(Names):
     def setUp(self):
         super().setUp()

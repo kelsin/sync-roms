@@ -1,5 +1,5 @@
 """Games-list helpers shared by the tag and collection editors."""
-from . import edit, inventory, m3u, picker, previews, s3, store, tags, tagui, ui
+from . import edit, inventory, m3u, names, picker, previews, s3, store, tags, tagui, ui
 
 
 # --- Multi-disc games --------------------------------------------------------------------------------
@@ -298,12 +298,13 @@ def all_rows(shown, systems, keys_of):
     """Rows for edit.toggle_games over every system's files, by title then system: the order ties keep in the list's
     sort (its columns set the order shown). Each row's entry is the system's view in shown, so toggles write into it;
     the system is the list's System column."""
+    names.preload([s["bucket"] for s in systems])
     rows = []
     for system in systems:
         s = shown[system["bucket"]]
         rows += [(s, key, title, label) for _, key, title, label in system_rows(s, keys_of(system["bucket"]))]
-    names = {s["bucket"]: s["name"].lower() for s in systems}
-    return sorted(rows, key=lambda r: (store.sort_key(r[2]), names[r[0]["bucket"]]))
+    lower = {s["bucket"]: s["name"].lower() for s in systems}
+    return sorted(rows, key=lambda r: (store.sort_key(r[2]), lower[r[0]["bucket"]]))
 
 
 def toggle_all(title, rows, place=None, tag_filter=True, hotkeys=(), hint=None, key_help=None,
