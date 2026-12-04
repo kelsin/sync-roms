@@ -1,5 +1,22 @@
 # Changelog
 
+## [7.2.0](https://github.com/kelsin/sync-roms/compare/v7.1.0...v7.2.0) (2026-12-04)
+
+
+### :video_game: Features
+
+* **android:** install raofflineproxy only through obtainium ([#830](https://github.com/kelsin/sync-roms/issues/830)) ([b252139](https://github.com/kelsin/sync-roms/commit/b252139dcfda9eebe7ace6ee200091b948a9152b))
+* **config:** list the local ca and saved certificates with their expiry ([#825](https://github.com/kelsin/sync-roms/issues/825)) ([3d86d3e](https://github.com/kelsin/sync-roms/commit/3d86d3e64e8ff165fdcad71ae8ac06147a4f398c))
+* **editors:** mark fan translations beside the language flag ([#832](https://github.com/kelsin/sync-roms/issues/832)) ([0c86e39](https://github.com/kelsin/sync-roms/commit/0c86e398e7bfb692a6bdd153907c673529a691b6))
+* **sync:** install the quests app on spruce cards ([#829](https://github.com/kelsin/sync-roms/issues/829)) ([3a4df9a](https://github.com/kelsin/sync-roms/commit/3a4df9a7185af17f7d304dd9fe11c8e1e0a17134))
+* **themes:** add quests app icon to pixel and zelda ([#828](https://github.com/kelsin/sync-roms/issues/828)) ([f0910a2](https://github.com/kelsin/sync-roms/commit/f0910a2285dbe09a6079e8747826129e8cc67dab))
+* **themes:** give pixel and zelda themed spruce screensavers ([#831](https://github.com/kelsin/sync-roms/issues/831)) ([2b66392](https://github.com/kelsin/sync-roms/commit/2b6639219cc0f618607839200acd22ba91880f24))
+
+
+### :bug: Bug Fixes
+
+* **sync:** offer to turn spotlight off at the start of a sync ([#826](https://github.com/kelsin/sync-roms/issues/826)) ([3e26f9b](https://github.com/kelsin/sync-roms/commit/3e26f9b5303d8ddfe8ca8b7ed3d96dd8c9f2ff96))
+
 ## [7.1.0](https://github.com/kelsin/sync-roms/compare/v7.0.1...v7.1.0) (2026-12-04)
 
 
