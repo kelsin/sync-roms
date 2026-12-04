@@ -1794,8 +1794,8 @@ def sync_card(args):
     if layout_name == "esde" and not guest:
         android_releases.update(args.dry_run)  # the tracked APKs, kept up to date in storage first
     apk_jobs = ([(k, os.path.join(apk_dir, k[len(runtime.APKS_PREFIX):]), size) for k, size in sorted(inventory.files(runtime.APKS_PREFIX, sizes=False).items())
-                 if not k.endswith("/") and (store.card_flag(store.saved_card(card), "raofflineproxy")
-                                             or not raofflineproxy.APK_NAME.fullmatch(os.path.basename(k)))] if layout_name == "esde" and not guest else [])
+                 if not k.endswith("/") and not raofflineproxy.APK_NAME.fullmatch(os.path.basename(k))]  # Obtainium installs RAOfflineProxy
+                if layout_name == "esde" and not guest else [])
     apk_jobs = downloads.with_sizes(apk_jobs)
     if layout_name == "esde" and not guest:
         apk_jobs += [(k, os.path.join(base, os.path.basename(k)), size) for k, size in inventory.stat_one(runtime.OBTAINIUM_LIST).items()]

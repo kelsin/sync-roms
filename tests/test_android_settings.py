@@ -1061,8 +1061,14 @@ class ApkRules(helpers.DataDir):
 
     def test_raofflineproxy(self):
         self.assertIsNone(self.rule("full", "RAOfflineProxy-1.apk"))
+        self.assertEqual(android_settings._obtainium_only("RAOfflineProxy-1.apk"), "installed by Obtainium")
+        self.assertEqual(android_settings._obtainium_only("x.apk", raofflineproxy.ANDROID_PACKAGE), "installed by Obtainium")
+        self.assertIsNone(android_settings._obtainium_only("Obtainium.apk", "dev.imranr.obtainium"))
         self.assertEqual(self.rule("full", "RAOfflineProxy-1.apk", raofflineproxy=False),
                          "RAOfflineProxy is off for this card")
+        package = raofflineproxy.ANDROID_PACKAGE
+        self.assertIsNone(self.rule("full", "", package=package))
+        self.assertEqual(self.rule("full", "", package=package, raofflineproxy=False), "RAOfflineProxy is off for this card")
 
     def test_full_installs_everything_else(self):
         self.assertIsNone(self.rule("full", "Obtainium.apk"))

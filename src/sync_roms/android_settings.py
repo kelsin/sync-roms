@@ -300,8 +300,9 @@ def apk_rules(card_name, play_store=False):
     proxy_on = store.card_flag(card, "raofflineproxy")
 
     def reason(name, package=None):
-        if raofflineproxy.APK_NAME.fullmatch(name) and not proxy_on:
-            return "RAOfflineProxy is off for this card"
+        if raofflineproxy.APK_NAME.fullmatch(name) or package == raofflineproxy.ANDROID_PACKAGE:
+            if not proxy_on:
+                return "RAOfflineProxy is off for this card"
         for rule in rules:
             if "package" in rule:
                 if rule["package"] != package:
@@ -322,6 +323,13 @@ def apk_rules(card_name, play_store=False):
                 return "not a dual-screen device"
         return None
     return reason
+
+
+def _obtainium_only(name, package=None):
+    """Why adb never installs this APK (Obtainium installs it), else None."""
+    if raofflineproxy.APK_NAME.fullmatch(name) or package == raofflineproxy.ANDROID_PACKAGE:
+        return "installed by Obtainium"
+    return None
 
 
 def _card_copy(serial, volume, name, size):
@@ -377,7 +385,7 @@ def apk_entries(serial, volume, card_name, listing, tmp):
         name = posixpath.basename(key)
         if key.endswith("/") or not name.lower().endswith(".apk"):
             continue
-        skip = reason(name)
+        skip = reason(name) or _obtainium_only(name)
         if skip:
             yield (name, key, size, f"skipped ({skip})", None, None, None, None, None)
             continue
@@ -388,7 +396,7 @@ def apk_entries(serial, volume, card_name, listing, tmp):
             ui.warn(f"Can't read {name}: {e}; skipping it")
             _forget(tmp, name)
             continue
-        skip = reason(name, pkg)
+        skip = reason(name, pkg) or _obtainium_only(name, pkg)
         new_pkg = replaces.get(pkg)
         if not skip and new_pkg in installed:
             skip = f"replaced by {new_pkg}"
