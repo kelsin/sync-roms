@@ -131,6 +131,7 @@ def match_counts(name, setup, systems, memo):
     stale = [s for s in systems if s["bucket"] not in memo["counts"] or memo["sys"].get(s["bucket"]) != mine.get(s["bucket"])]
     if stale:
         picks, out = cardpicks.CardPicks(name, setup), dict(memo["counts"])
+        names.preload([s["bucket"] for s in stale if not picks.full(s["bucket"])])
         for s in stale:
             try:
                 out[s["bucket"]] = None if picks.full(s["bucket"]) else len(shown_rows(picks.system(s), tagui.FILTER.keep))
@@ -1107,6 +1108,7 @@ def edit_all(name, setup, systems, to_fetch=None, card_usages=None, pick_tags=Fa
     as in edit_set (a full system's on and locked) and narrowed by the tag filter. pick_tags: the tags are picked before
     the list opens, which then doesn't open when none is. Returns whether anything changed."""
     picks = cardpicks.CardPicks(name, setup)  # handed to edit_set, so each folder is listed once
+    names.preload([s["bucket"] for s in systems])
     games = []
     for s in systems:
         try:

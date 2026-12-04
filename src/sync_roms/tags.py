@@ -162,7 +162,9 @@ def variant_index():
     variants is {canonical bucket key: [variant entries as in the file]}. parents is {variant bucket key:
     {"bucket", "system", "title"} of its canonical game}."""
     variants, parents = {}, {}
-    for key, rec in load()["games"].items():
+    games = load()["games"]
+    names.preload([key.partition("/")[0] for key, rec in games.items() if rec.get("variants")])
+    for key, rec in games.items():
         for v in rec.get("variants", ()):
             variants.setdefault(key, []).append(dict(v))
             parents.setdefault(v["bucket"], {"bucket": key, "system": key.partition("/")[0], "title": names.title(key)})

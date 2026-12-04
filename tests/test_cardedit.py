@@ -1962,6 +1962,15 @@ class DiscFlow(Flow):
             cardedit.match_counts("c", setup, [GBA, GB], memo)
             self.assertEqual(len(built), 2)
 
+    def test_match_counts_preload_the_names_of_the_systems_they_count(self):
+        self.card(games={"gb": {"full_system": True}})
+        self.tag_pokemon()
+        tagui.FILTER.required.add("pk")
+        with mock.patch.object(names, "preload") as preload:
+            cardedit.match_counts("c", (DEVICE, "esde"), [GBA, GB], {})
+        preload.assert_any_call(["gba"])
+        self.assertFalse([c for c in preload.call_args_list if "gb" in c.args[0]])  # a full system isn't counted
+
     def test_match_counts_refresh_when_the_cards_picks_change(self):
         self.card()
         storage_tags(self, {"tags": {"pk": {"name": "Pokemon", "emoji": "🔴"}}, "declined": {},
@@ -2553,6 +2562,12 @@ class SetFlow(Flow):
                               ["space", "s"], ["enter"], ["escape"], ["escape", answer])
             self.assertTrue(rows[3][0].startswith("Keep +1 −0 pending change(s)?"))
             self.assertEqual(store.card_games("c"), games)
+
+    def test_edit_all_preloads_the_names_of_every_system(self):
+        self.card()
+        with mock.patch.object(names, "preload") as preload:
+            self.run_all(lambda labels, kw: kw["session"]["sel"])
+        preload.assert_any_call(["gba", "gb"])
 
     def test_edit_all_lists_every_file_of_every_system(self):
         self.card()
