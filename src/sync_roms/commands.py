@@ -13,7 +13,7 @@ import urllib.parse
 import webbrowser
 
 from . import collections as colls
-from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, kids, knulli_conf, m3u, names, onepassword, pages_site, picker, runtime, s3, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
+from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, kids, knulli_conf, m3u, names, onepassword, pages_site, picker, runtime, s3, scrape_plan, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
@@ -994,6 +994,21 @@ def check_tags(problems, systems):
     return {where: listed} if listed else {}
 
 
+def adult_untagged(system):
+    """File names of the system's stored games whose scraped genre says adult but whose tags lack kids.TAG."""
+    try:
+        meta = scrape_plan.load_metadata(system)
+    except ValueError:
+        return []
+    marked = [f for f, e in meta.items() if isinstance(e, dict) and isinstance(e.get("genre"), str)
+              and "adult" in e["genre"].lower()]
+    if not marked:
+        return []
+    held = inventory.files(f"{system}/", sizes=False)
+    return sorted(f for f in marked if f"{system}/{f}" in held
+                  and kids.TAG not in tags.tags_of(tags.owner(f"{system}/{f}")))
+
+
 def check_tag_notices(systems):
     """Things worth knowing about the tags that don't make `check` fail, as strings: tags with no games, each
     system's count of untagged games (tagsuggest.untagged), genre-tags.json and surprise_tags ids that aren't tags and cards'
@@ -1001,13 +1016,22 @@ def check_tag_notices(systems):
     data = tags.load()
     bare = sorted(set(data["tags"]) - {i for rec in data["games"].values() for i in rec["tags"]})
     out = [f"tags.json: {len(bare)} tag(s) have no games: {', '.join(bare)}"] if bare else []
+    adult = []
     try:
         covered = tagsuggest.covered_keys()
         counts = [(s["bucket"], tagsuggest.untagged(s, covered)) for s in systems]
+        if kids.TAG in data["tags"]:
+            for s in systems:
+                lacking = adult_untagged(s["bucket"])
+                if lacking:
+                    shown = ", ".join(lacking[:5]) + (", ..." if len(lacking) > 5 else "")
+                    adult.append(f"{s['bucket']}: {len(lacking)} game(s) ScreenScraper calls Adults lack the "
+                                 f"{kids.TAG} tag: {shown}")
     except (*s3.ERRORS, SystemExit) as e:  # SystemExit: ui.fail, e.g. no storage set (its error is printed)
         ui.warn(f"Couldn't count the untagged games ({'see the error above' if isinstance(e, SystemExit) else e})")
         counts = []
     out += [f"{system}: {n} untagged games" for system, n in counts if n]
+    out += adult
     unknown = sorted({i for ids in store.repo_json("genre-tags").values() for i in ids} - set(data["tags"]))
     if unknown:
         out.append(f"genre-tags.json: {len(unknown)} tag id(s) aren't tags in tags.json: {', '.join(unknown)}")

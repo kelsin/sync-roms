@@ -105,6 +105,29 @@ class CheckTagsTest(StorageDir):
         self.assertEqual(notices, ["tags.json: 1 tag(s) have no games: shmups",
                                    "gba: 1 untagged games", "gen: 1 untagged games"])
 
+    def adult_notices(self, adult_tags, genres):
+        self.put("gba/a.zip")
+        self.put("gba/b.zip")
+        self.put("scrapes/gba/metadata.json", json.dumps({f: {"genre": g} for f, g in genres.items()}).encode())
+        data = {"tags": {**TAG_DEFS, "adult": {"name": "Adult", "emoji": "🔞"}}, "games": {
+            "gba/b.zip": {"tags": ["rpg"]}, **adult_tags}}
+        return [n for n in self.check(data)[2] if "adult tag" in n]
+
+    def test_untagged_adult_genre_noted(self):
+        notices = self.adult_notices({}, {"a.zip": "Adults", "b.zip": "Puzzle"})
+        self.assertEqual(notices, ["gba: 1 game(s) ScreenScraper calls Adults lack the adult tag: a.zip"])
+
+    def test_adult_genre_with_the_tag_or_a_tagged_record_is_not_noted(self):
+        genres = {"a.zip": "Role-Playing;Adult", "b.zip": "puzzle"}
+        self.assertEqual(self.adult_notices({"gba/a.zip": {"tags": ["adult"]}}, genres), [])
+        self.assertEqual(self.adult_notices({"gba/x.zip": {"tags": ["adult"], "files": ["gba/a.zip"]}}, genres), [])
+
+    def test_no_adult_note_without_an_adult_tag(self):
+        self.put("gba/a.zip")
+        self.put("scrapes/gba/metadata.json", json.dumps({"a.zip": {"genre": "Adults"}}).encode())
+        _, _, notices = self.check({"tags": TAG_DEFS, "games": {}})
+        self.assertFalse([n for n in notices if "adult tag" in n])
+
     def test_genre_tags_that_arent_tags_are_noticed(self):
         _, _, notices = self.check({"tags": TAG_DEFS, "games": {"gba/A.zip": {"tags": ["rpg", "shmups"]}}},
                                    genres={"RPG": ["rpg"], "Shooter": ["shmups", "shooters"], "X": ["rpgs"]})
