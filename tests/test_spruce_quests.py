@@ -64,8 +64,9 @@ class Check(unittest.TestCase):
                "list config": make_zip({**RELEASE, "App/Quests/config.json": b"[]"}),
                "no pyuiEntry": make_zip({**RELEASE, "App/Quests/config.json": b"{}"}),
                "colon": make_zip({**RELEASE, "App/Quests/C:/x": b"x"}),
-               "backslash": make_zip({**RELEASE, "App/Quests/a\\b": b"x"}),
                "file named Quests": make_zip({"App/Quests": b"x"})}
+        if sys.platform != "win32":  # zipfile reads a\b as the safe a/b on Windows
+            bad["backslash"] = make_zip({**RELEASE, "App/Quests/a\\b": b"x"})
         for label, body in bad.items():
             with self.subTest(label), self.assertRaises(ValueError):
                 check(body)
