@@ -915,13 +915,13 @@ class BlankMediaTest(unittest.TestCase):
 
     def test_unreadable_card_picture_is_kept(self):
         self.assertEqual(self.blank("esde", {"miximages/A.png": b"not a picture"}, {}), [])
-        real_read = scrape_plan.cardfs.read
+        real_open = open
 
-        def read(path):
-            if path.endswith("B.png"):
-                raise OSError("can't read")
-            return real_read(path)
-        with mock.patch.object(scrape_plan.cardfs, "read", read):
+        def fake_open(path, *a, **k):
+            if str(path).endswith("B.png"):
+                raise PermissionError("can't read")
+            return real_open(path, *a, **k)
+        with mock.patch.object(scrape_plan, "open", fake_open, create=True):  # only blank_media's reads
             self.assertEqual(self.blank("esde", {"miximages/A.png": BLACK, "miximages/B.png": BLACK}, {}),
                              ["gba/miximages/A.png"])
 
@@ -947,6 +947,26 @@ class BlankMediaTest(unittest.TestCase):
             data = {"3ds": ({"scrapes/3ds/miximages/A.png": 9}, {}), "n3ds": ({}, {})}
             got = scrape_plan.blank_media("esde", [system_of("3ds"), system_of("n3ds")], data, base, es)
         self.assertEqual([os.path.basename(p) for p in got], ["B.png"])
+
+    def test_folder_shared_with_an_unsynced_system_is_kept(self):
+        """Only 3ds is synced: n3ds's storage isn't known, so nothing in the folder they share is swept."""
+        with tempfile.TemporaryDirectory() as base:
+            es = os.path.join(base, "ES-DE")
+            touch(os.path.join(es, "downloaded_media", "n3ds", "miximages", "B.png"), BLACK)
+            got = scrape_plan.blank_media("esde", [system_of("3ds"), system_of("n3ds")], {"3ds": ({}, {})}, base, es)
+        self.assertEqual(got, [])
+
+    def test_systems_with_no_folder_in_the_layout_are_ignored(self):
+        """A system the layout has no folder for has no media root, so it doesn't hold back a synced one."""
+        synced = {"bucket": "gba", "folders": {"esde": "advance"}}
+        nofolder = {"bucket": "advance", "folders": {"esde": None}}  # would be named after its bucket: synced's folder
+        self.assertEqual(self.blank("esde", {"miximages/A.png": BLACK}, {}, systems=[synced, nofolder]),
+                         ["advance/miximages/A.png"])
+
+    def test_pico8_cart_copied_as_its_own_miximage_is_kept(self):
+        pico8 = {"bucket": "pico8", "folders": {"esde": "pico8"}}
+        self.assertEqual(self.blank("esde", {"miximages/a.p8.png": BLACK, "covers/a.p8.png": BLACK}, {}, systems=[pico8]),
+                         ["pico8/covers/a.p8.png"])
 
     def test_scummvm_media_named_after_the_folder_is_matched_to_its_zip(self):
         """ES-DE names an unpacked ScummVM game's media <stem>.scummvm.<ext>; storage keys them by the zip's stem."""

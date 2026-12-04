@@ -2249,7 +2249,7 @@ def sync_card(args):
             prune_azahar(True)
             install_apps(True)
             stage_spruce(True)
-        stale_count = 0
+        stale_count = blank_count = 0
         if scrapes:
             stale_files = media_gone if guest else scrape_plan.stale_media(layout_name, manifest['systems'], roms_dir, stale_es_dir, base)
             if args.no_delete:
@@ -2258,12 +2258,14 @@ def sync_card(args):
                 stale_count = len(stale_files)
                 print(f"🧹 Media on the card for ROMs it doesn't have: {stale_count} file(s) to remove")
             stale_set = set(stale_files)  # a stale blank picture is already counted there
-            blank_files = [] if guest else [p for p in scrape_plan.blank_media(layout_name, chosen, scraped["data"], base, es_dir)
+            # es_dir, not stale_es_dir (None only for gamelists EmuDeck's ES-DE doesn't serve): the media roots are on the card either way
+            blank_files = [] if guest else [p for p in scrape_plan.blank_media(layout_name, manifest["systems"], scraped["data"], base, es_dir)
                                             if p not in stale_set]
             if args.no_delete:
                 list_kept(blank_files, BLANK_MEDIA)
             elif blank_files:
-                print(f"🧹 Blank pictures storage no longer has: {len(blank_files)} file(s) to remove")
+                blank_count = len(blank_files)
+                print(f"🧹 Blank pictures storage no longer has: {blank_count} file(s) to remove")
                 for path in blank_files:
                     print(f"  {ui.red('would delete')} {path}")
         if not guest:
@@ -2273,13 +2275,14 @@ def sync_card(args):
             spruce_fixes.run(layout_name, base, True)
             onion_surprise.write_list(card, layout_name, base, roms_dir, systems, True)
         plan_json["stale_media"] = stale_count
+        plan_json["blank_media"] = blank_count
         plan_json["totals"] = {"files": len(todo_all), "bytes": total_bytes(todo_all), "delete": len(extras),
                                "unpack": len(unpack_todo), "unpack_bytes": unpack_bytes,
-                               "stale_media": stale_count, "missing": len(missing)}
+                               "stale_media": stale_count, "blank_media": blank_count, "missing": len(missing)}
         if args.json:
             ui.emit_json(plan_json)
         print(ui.bold(f"\n🧪 Would download {len(todo_all)} file(s) ({ui.human_size(total_bytes(todo_all))}), "
-                      f"delete {len(extras)} local ROM(s) and {stale_count} media file(s); {len(missing)} listed ROM(s) not in storage"))
+                      f"delete {len(extras)} local ROM(s) and {stale_count + blank_count} media file(s); {len(missing)} listed ROM(s) not in storage"))
         portmaster.summary(card, port_waiting)
         return 0
 
@@ -2425,7 +2428,8 @@ def sync_card(args):
         if not guest:
             stale = scrape_plan.stale_media(layout_name, manifest["systems"], roms_dir, stale_es_dir, base)
             stale_set = set(stale)  # a stale blank picture goes (or stays) with those
-            blank = [p for p in scrape_plan.blank_media(layout_name, chosen, scraped["data"], base, es_dir) if p not in stale_set]
+            # es_dir, not stale_es_dir (None only for gamelists EmuDeck's ES-DE doesn't serve): the media roots are on the card either way
+            blank = [p for p in scrape_plan.blank_media(layout_name, manifest["systems"], scraped["data"], base, es_dir) if p not in stale_set]
         elif media_gone and not args.no_delete:  # a picture another ROM on the card still names stays (a ROM kept at the prompt too)
             swept = set(scrape_plan.stale_media(layout_name, systems, roms_dir, stale_es_dir, base))
             stale = [p for p in media_gone if p in swept]

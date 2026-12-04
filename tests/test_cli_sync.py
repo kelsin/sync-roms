@@ -920,6 +920,7 @@ class SyncSmokeTest(DataDir):
                     self.assertIn("🧹 Blank pictures storage no longer has: 1 file(s) to remove", out)
                     self.assertIn("would delete", out)
                     self.assertIn(blank, out)
+                    self.assertIn("delete 0 local ROM(s) and 1 media file(s)", out)
                 self.assertNotIn(real, out)
 
     def card_rom(self, rel, size):

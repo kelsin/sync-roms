@@ -647,15 +647,20 @@ def stale_media(layout_name, systems, roms_dir, es_dir, base=None):
 
 def blank_media(layout_name, systems, data, base, es_dir):
     """ES-DE pictures on the card (BLANK_TYPES only) that storage has no picture of that type for and whose bytes are
-    blank: ScreenScraper's empty templates, since deleted from storage. systems: the synced ones; data: {bucket:
-    (listing, meta)} as build_scrape_plan gets it. Systems sharing a media folder are judged together; a file that
-    can't be read stays, and so does a folder of a system data lacks (what storage has is unknown)."""
+    blank: ScreenScraper's empty templates, since deleted from storage. systems: every system of the layout; data:
+    {bucket: (listing, meta)} of the synced ones, as build_scrape_plan gets it. Systems sharing a media folder are
+    judged together, and a folder shared with a system data lacks is left alone (what storage has for it is unknown);
+    a file that can't be read stays, and so does a PICO-8 cart build_scrape_plan copied as its own miximage."""
     if layout_name not in frontend.ESDE_LAYOUTS:
         return []
-    indexes = defaultdict(list)
+    indexes, carts = defaultdict(list), set()
     for s in systems:
-        indexes[media_root_of(layout_name, s, base, es_dir)].append(
-            scrape_index(data[s["bucket"]][0]) if s["bucket"] in data else None)
+        if not s["folders"].get(layout_name):  # no media folder of its own in the layout
+            continue
+        root = media_root_of(layout_name, s, base, es_dir)
+        indexes[root].append(scrape_index(data[s["bucket"]][0]) if s["bucket"] in data else None)
+        if s["bucket"] == "pico8":
+            carts.add(root)
     blank = []
     for root, found in indexes.items():
         if None in found:
@@ -665,11 +670,13 @@ def blank_media(layout_name, systems, data, base, es_dir):
             for rel, full in walk_files(folder) if cardfs.is_dir(folder) else []:
                 stem = os.path.splitext(rel)[0]
                 stems = {stem, stem.removesuffix(".scummvm")}  # an unpacked ScummVM game's media is named after its folder
-                if any(mtype in index.get(st, {}) for index in found for st in stems):
+                if any(mtype in index.get(st, {}) for index in found for st in stems) \
+                        or root in carts and mtype == "miximages" and rel.endswith(".p8.png"):
                     continue
                 try:
-                    if blank_art.is_blank(cardfs.read(full)):
-                        blank.append(full)
+                    with open(full, "rb") as f:  # not cardfs.read: its cache would keep every candidate's bytes
+                        if blank_art.is_blank(f.read()):
+                            blank.append(full)
                 except OSError:
                     pass
     return sorted(blank)
