@@ -248,7 +248,7 @@ def uncached(keys):
     tree = current()
     if tree is None:
         return set()
-    keys = [k for k in _unignored(dict.fromkeys(keys)) if k not in tree.files]
+    keys = [k for k in _unignored(dict.fromkeys(keys), kids=False) if k not in tree.files]  # hidden isn't gone
     with ThreadPoolExecutor(s3.STAT_WORKERS) as ex:
         return {k for k, t in zip(keys, ex.map(tag, keys)) if t is not None}
 

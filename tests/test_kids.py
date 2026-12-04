@@ -94,5 +94,12 @@ class KidsTest(helpers.StorageFolder):
         self.assertEqual(inventory.cached("gba/"), {"gba/a.zip": 1, "gba/b.zip": 2})
 
 
+    def test_uncached_finds_hidden(self):
+        self.build()
+        self.put("gba/g.m3u", 4)
+        with kids.active("c"):
+            self.assertEqual(inventory.uncached(["gba/g.m3u"]), {"gba/g.m3u"})
+
+
 if __name__ == "__main__":
     unittest.main()
