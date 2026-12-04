@@ -202,6 +202,33 @@ class Page(PageSetup):
         self.assertEqual(collections_page.page_data()["systems"]["zzz"], "zzz")
 
 
+class Sprites(PageSetup):
+
+    def test_system_sprite_is_the_pixel_console_sprite(self):
+        from PIL import Image
+        from sync_roms.custom_themes.pixel import build
+        from sync_roms.custom_themes.pixel.sprite import render
+        sprites = collections_page.system_sprites({"snes", "zzz"})
+        self.assertEqual(list(sprites), ["snes"])  # zzz isn't a system, so it has no sprite
+        prefix = "data:image/png;base64,"
+        self.assertTrue(sprites["snes"].startswith(prefix))
+        with Image.open(io.BytesIO(base64.b64decode(sprites["snes"][len(prefix):]))) as got:
+            want = render(build.systems("CONSOLES")["sfc"](), 1, "sel")
+            self.assertEqual(got.size, want.size)
+            self.assertEqual(list(got.convert("RGBA").getdata()), list(want.getdata()))
+
+    def test_every_system_has_a_sprite(self):
+        buckets = {s["bucket"] for s in store.repo_json("systems")}
+        self.assertEqual(set(collections_page.system_sprites(buckets)), buckets)
+
+    def test_page_data_has_one_sprite_per_used_system(self):
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "A"},
+                         {"system": "snes", "bucket": "snes/b.zip", "title": "B"},
+                         {"system": "gba", "bucket": "gba/c.zip", "title": "C"}])
+        sprites = collections_page.page_data()["sprites"]
+        self.assertEqual(sorted(sprites), ["gba", "snes"])
+
+
 def art_name(bucket, thumb):
     """The 16 hex digits a game's pictures are named with."""
     return hashlib.sha1((bucket + "\0" + os.path.basename(thumb)).encode()).hexdigest()[:16]
@@ -548,6 +575,13 @@ class TemplateTest(unittest.TestCase):
         js = self.files["page.js"]
         for text in ("hasArt", "art-pop", "game.img.s", "game.img.l", "data.credit"):
             self.assertIn(text, js)
+
+    def test_games_without_art_get_a_title_card(self):
+        js = self.files["page.js"]
+        for text in ("titleCard(game.title, game.system)", "data.sprites", "card-initials", "card-sprite"):
+            self.assertIn(text, js)
+        self.assertNotIn("thumb none", js)
+        self.assertIn(".thumb.card", self.files["page.css"])
         self.assertIn('id="credit"', self.files["page.html"])
 
     def test_no_external_urls(self):

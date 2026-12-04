@@ -145,6 +145,24 @@ def _game_arts(buckets, art_dir):
     return {b: results[b] for b in buckets}
 
 
+def system_sprites(systems):
+    """{system: `data:` URI of its Pixel console sprite} for those of systems the ES-DE Pixel theme draws: the sprite
+    as the pixel page shows it (one pixel per art pixel, PNG), embedded once per system for the title cards of games
+    with no picture."""
+    from .custom_themes.esde import systems as esde_systems
+    from .custom_themes.pixel.sprite import render
+    folders = {s["bucket"]: s["folders"].get("esde") for s in store.repo_json("systems")}
+    drawn = esde_systems.sprites("CONSOLES")
+    out = {}
+    for system in sorted(systems):
+        draw = drawn.get(folders.get(system))
+        if draw:
+            png = io.BytesIO()
+            render(draw(), 1, "sel").save(png, "PNG")
+            out[system] = "data:image/png;base64," + base64.b64encode(png.getvalue()).decode("ascii")
+    return out
+
+
 def _tag_definitions(strict=False):
     try:
         return tags.all_tags()
@@ -234,7 +252,7 @@ def rom_base(public=False):
 
 
 def page_data(public=False, art_dir=None, strict=False):
-    """{"tags", "systems", "collections"} for the page, collections in load_collections() order. public leaves the
+    """{"tags", "systems", "sprites", "collections"} for the page (sprites: system_sprites of its systems), collections in load_collections() order. public leaves the
     games' storage paths out (the private page's games also get `urls`, parallel to `paths`, when `rom_base` is set); art_dir writes the pictures there as files (see _art) instead of embedding them. Storage
     that can't be reached leaves tags, sizes and scraped names out with a warning, or with strict raises (SystemExit
     or one of s3.ERRORS)."""
@@ -284,6 +302,7 @@ def page_data(public=False, art_dir=None, strict=False):
             out[-1]["export"] = collections._file_data(collection)
     return {"tags": {i: {"name": t["name"], "emoji": t["emoji"]} for i, t in defined.items()},
             "systems": {s: system_names.get(s, s) for s in sorted(used)},
+            "sprites": system_sprites(used),
             "collections": out}
 
 

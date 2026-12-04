@@ -92,6 +92,7 @@ class GamesPage(helpers.DataDir):
         self.save("jp", [{"system": "snes", "bucket": SEIKEN, "title": "Saved"}])
         data = games_page.page_data()
         self.assertEqual(data["systems"], [["psx", "PlayStation"], ["snes", "SNES"]])
+        self.assertEqual(data["sprites"], collections_page.system_sprites({"psx", "snes"}))
         self.assertEqual(data["tags"], [["rpg", "RPG", "🗡️"]])
         self.assertEqual(data["collections"], [["aa", "AA"], ["jp", "JP"]])
         self.assertEqual(data["genres"], ["Action", "Role Playing"])
@@ -345,6 +346,13 @@ class Template(GamesPage):
         self.assertNotIn("http", block.replace(collections_page.CREDIT_URL, ""))
         for name in ("page.css", "page.js"):
             self.assertNotIn("http", (out / name).read_text(encoding="utf-8"), name)
+
+    def test_games_without_art_get_a_title_card(self):
+        js = (pathlib.Path(games_page.TEMPLATE_DIR) / "page.js").read_text(encoding="utf-8")
+        for text in ("titleCard(game.t, (systems[game.s] || [])[0])", "data.sprites", "card-initials", "card-sprite"):
+            self.assertIn(text, js)
+        self.assertNotIn("thumb none", js)
+        self.assertIn(".thumb.card", (pathlib.Path(games_page.TEMPLATE_DIR) / "page.css").read_text(encoding="utf-8"))
 
     def test_page_script_parses(self):
         node = shutil.which("node")

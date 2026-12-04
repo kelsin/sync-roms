@@ -1,6 +1,7 @@
 (function () {
   "use strict";
   var data = JSON.parse(document.getElementById("page-data").textContent);
+  var sprites = data.sprites || {};
   var tagDefs = data.tags || {};
   var systems = data.systems || {};
   var list = data.collections || [];
@@ -217,6 +218,35 @@
     return button;
   }
 
+  // A game with no picture gets a title card: its initials on a colour picked from its system's id, over the system's
+  // Pixel console sprite (data.sprites, one data: URI per system).
+  function systemHue(system) {
+    var h = 0;
+    for (var i = 0; i < system.length; i++) h = (h * 31 + system.charCodeAt(i)) >>> 0;
+    return h % 360;
+  }
+  function initials(title) {
+    var words = String(title).replace(/\([^)]*\)|\[[^\]]*\]/g, " ").split(/[\s\-\u2013\u2014:_\/.,!?&+]+/)
+      .filter(function (w) { return /[\p{L}\p{N}]/u.test(w); });
+    if (words.length > 1 && /^(the|a|an)$/i.test(words[0])) words.shift();
+    return words.slice(0, 2).map(function (w) { return w.match(/[\p{L}\p{N}]/u)[0]; }).join("").toUpperCase() || "?";
+  }
+  function titleCard(title, system) {
+    var card = el("span", "thumb card");
+    card.style.setProperty("--hue", systemHue(system || ""));
+    card.setAttribute("role", "img");
+    card.setAttribute("aria-label", "No box art for " + title);
+    card.appendChild(el("span", "card-initials", initials(title)));
+    if (sprites[system]) {
+      var sprite = document.createElement("img");
+      sprite.className = "card-sprite";
+      sprite.alt = "";
+      sprite.src = sprites[system];
+      card.appendChild(sprite);
+    }
+    return card;
+  }
+
   var sortKey = "year", sortDir = 1;
   var bar = document.querySelector(".bar");
 
@@ -224,7 +254,7 @@
     var row = el("tr", "game");
     if (hasArt) {
       var artCell = el("td", "col-art");
-      var thumb = el("span", game.img ? "thumb" : "thumb none", game.img ? undefined : "\ud83c\udfae");
+      var thumb = game.img ? el("span", "thumb") : titleCard(game.title, game.system);
       if (game.img) {
         var small = document.createElement("img");
         small.loading = "lazy";

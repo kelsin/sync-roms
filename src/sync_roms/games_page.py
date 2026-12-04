@@ -33,7 +33,7 @@ def _system_metadata(bucket):
 def page_data(art_dir=None, base=None, local=False):
     """The games page's data block (see docs/superpowers/specs/2026-11-29-games-page-design.md): the systems, tags,
     collections and genres as lists (systems and tags only those a game has), and a row per game that refers to them
-    by index. With art_dir, each game's pictures (96 and 300 px) are written in its `games/` (collections_page._game_arts)
+    by index; `sprites` is collections_page.system_sprites of its systems. With art_dir, each game's pictures (96 and 300 px) are written in its `games/` (collections_page._game_arts)
     and named in `img` as `{"s": "art/games/<hash>-s.webp", "l": ...-l.webp}`, so art_dir is the page's `art/`. With base (the `rom_base` setting, local page only) each game also has `u`, the links to its files (a playlist's discs after it). Each game also has `f`, its file names for a tooltip: the storage keys (`<system>/<file>`) with base or local, else only the file names. Raises (SystemExit or one of s3.ERRORS) when storage can't be reached."""
     s3.check_root()
     defined = tags.all_tags()
@@ -106,6 +106,7 @@ def page_data(art_dir=None, base=None, local=False):
     games.sort(key=lambda g: g[:2])
 
     return {"systems": [[b, store.short_name(found[b][0])] for b in systems],
+            "sprites": collections_page.system_sprites(systems),
             "tags": [[t, defined[t]["name"], defined[t]["emoji"]] for t in tag_ids],
             "collections": [[c["id"], c["name"]] for c in loaded],
             "genres": genres,
