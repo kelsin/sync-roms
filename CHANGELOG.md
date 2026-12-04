@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.0](https://github.com/kelsin/sync-roms/compare/v7.0.1...v7.1.0) (2026-12-04)
+
+
+### :video_game: Features
+
+* **config:** open syncthing web uis, add their 1password websites, restart fork for a new ca ([#823](https://github.com/kelsin/sync-roms/issues/823)) ([389c906](https://github.com/kelsin/sync-roms/commit/389c90666834dce626888a36ff3d97220118a086))
+
 ## [7.0.1](https://github.com/kelsin/sync-roms/compare/v7.0.0...v7.0.1) (2026-12-03)
 
 
