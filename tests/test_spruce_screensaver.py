@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import os
 import shutil
@@ -13,6 +14,10 @@ from sync_roms import inventory, runtime, s3, spruce_screensaver, store  # noqa:
 
 HD = {"id": "hd", "resolution": "1280x720"}
 VGA = {"id": "vga", "resolution": "640x480"}
+
+
+def rec(data, file="screensaver.png"):
+    return {"Zelda": {"file": file, "sha256": hashlib.sha256(data).hexdigest()}}
 
 
 class Pick(unittest.TestCase):
@@ -68,7 +73,7 @@ class Write(helpers.CardDir):
         wrote = []
         out = self.run_write(wrote=wrote)
         self.assertEqual(self.read(), b"hd")
-        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
+        self.assertEqual(self.recorded(), rec(b"hd"))
         self.assertEqual(self.failures, 0)
         self.assertEqual(wrote, [self.target])
         self.assertIn("Screensaver: Zelda → 1280x720", out)
@@ -80,14 +85,14 @@ class Write(helpers.CardDir):
         out = self.run_write()
         self.assertEqual(out, "")
         self.assertEqual(os.stat(self.target).st_mtime, 1)
-        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
+        self.assertEqual(self.recorded(), rec(b"hd"))
 
     def test_device_change_replaces(self):
         self.both()
         self.run_write()
         self.run_write(device=VGA)
         self.assertEqual(self.read(), b"vga")
-        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
+        self.assertEqual(self.recorded(), rec(b"vga"))
 
     def test_never_touches_unrecorded(self):
         self.both()
@@ -99,6 +104,68 @@ class Write(helpers.CardDir):
         self.assertIsNone(self.recorded())
         self.assertEqual(self.failures, 0)
 
+    def test_user_replaced_recorded_file_is_left(self):
+        self.both()
+        self.run_write()
+        helpers.touch(self.target, b"mine")
+        out = self.run_write()
+        self.assertEqual(self.read(), b"mine")
+        self.assertIn("Themes/Zelda/screensaver.png isn't sync-roms's; left as it is", out)
+        self.assertIsNone(self.recorded())
+        self.assertEqual(self.failures, 0)
+        self.run_write()  # unrecorded from now on
+        self.assertEqual(self.read(), b"mine")
+
+    def test_recorded_file_already_new_bytes_is_refreshed_record(self):
+        self.both()
+        self.run_write()
+        self.sized("1280x720", b"newer")
+        helpers.touch(self.target, b"newer")  # neither the recorded bytes nor the user's: storage's new ones
+        out = self.run_write()
+        self.assertEqual(out, "")
+        self.assertEqual(self.recorded(), rec(b"newer"))
+
+    def test_storage_update_refreshes_recorded_file(self):
+        self.both()
+        self.run_write()
+        self.sized("1280x720", b"newer")
+        self.assertIn("Screensaver: Zelda → 1280x720", self.run_write())
+        self.assertEqual(self.read(), b"newer")
+        self.assertEqual(self.recorded(), rec(b"newer"))
+
+    def test_string_record_is_no_record(self):
+        self.both()
+        helpers.touch(self.target, b"hd")
+        store.update_card("c", **{self.FIELD: {"Zelda": "screensaver.png"}})
+        out = self.run_write()
+        self.assertIn("isn't sync-roms's; left as it is", out)
+        self.assertEqual(self.failures, 0)
+        self.assertIsNone(self.recorded())
+
+    def extension_change(self, mine):
+        self.both()
+        self.run_write()
+        if mine:
+            helpers.touch(self.target, b"mine")
+        self.rm_sized()
+        self.put(f"{runtime.SPRUCE_THEMES_PREFIX}Zelda/screensaver-1280x720.jpg", b"jpg")
+        inventory.reset()
+        out = self.run_write()
+        with open(os.path.join(self.theme, "screensaver.jpg"), "rb") as f:
+            self.assertEqual(f.read(), b"jpg")
+        self.assertEqual(self.recorded(), rec(b"jpg", "screensaver.jpg"))
+        self.assertEqual(self.failures, 0)
+        return out
+
+    def test_extension_change_removes_the_old_file(self):
+        self.extension_change(mine=False)
+        self.assertFalse(os.path.exists(self.target))
+
+    def test_extension_change_leaves_a_user_replaced_old_file(self):
+        out = self.extension_change(mine=True)
+        self.assertEqual(self.read(), b"mine")
+        self.assertIn("Themes/Zelda/screensaver.png isn't sync-roms's; left as it is", out)
+
     def test_theme_without_sizes_removes_recorded(self):
         self.both()
         self.run_write()
@@ -107,6 +174,17 @@ class Write(helpers.CardDir):
         self.assertFalse(os.path.exists(self.target))
         self.assertIsNone(self.recorded())
 
+    def test_theme_without_sizes_leaves_user_replaced_file(self):
+        self.both()
+        self.run_write()
+        helpers.touch(self.target, b"mine")
+        self.rm_sized()
+        out = self.run_write()
+        self.assertEqual(self.read(), b"mine")
+        self.assertIn("isn't sync-roms's; left as it is", out)
+        self.assertIsNone(self.recorded())
+        self.assertEqual(self.failures, 0)
+
     def test_theme_left_names_keeps_file_while_on_card(self):
         self.both()
         self.run_write()
@@ -114,7 +192,7 @@ class Write(helpers.CardDir):
         out = self.run_write(names=("Other",))
         self.assertEqual((out, self.failures), ("", 0))
         self.assertEqual(self.read(), b"hd")
-        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
+        self.assertEqual(self.recorded(), rec(b"hd"))
         shutil.rmtree(self.theme)  # the theme left the card
         self.run_write(names=("Other",))
         self.assertIsNone(self.recorded())
@@ -125,7 +203,7 @@ class Write(helpers.CardDir):
         out = self.run_write(names=())
         self.assertEqual((out, self.failures), ("", 0))
         self.assertEqual(self.read(), b"hd")
-        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
+        self.assertEqual(self.recorded(), rec(b"hd"))
 
     def test_no_delete_keeps(self):
         self.both()
@@ -133,10 +211,10 @@ class Write(helpers.CardDir):
         self.rm_sized()
         self.run_write(keep=True)
         self.assertEqual(self.read(), b"hd")
-        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
+        self.assertEqual(self.recorded(), rec(b"hd"))
         shutil.rmtree(self.theme)
         self.run_write(names=(), keep=True)
-        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
+        self.assertEqual(self.recorded(), rec(b"hd"))
 
     def test_dry_run(self):
         self.both()
@@ -152,7 +230,7 @@ class Write(helpers.CardDir):
         out = self.run_write(dry_run=True)
         self.assertIn("would remove Themes/Zelda/screensaver.png", out)
         self.assertTrue(os.path.exists(self.target))
-        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
+        self.assertEqual(self.recorded(), rec(b"hd"))
 
     def test_no_resolution_or_not_spruce(self):
         self.both()
@@ -171,7 +249,7 @@ class Write(helpers.CardDir):
         self.assertEqual(self.failures, 1)
         self.assertIn("share gone", self.err.getvalue())
         self.assertEqual(self.read(), b"vga")
-        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
+        self.assertEqual(self.recorded(), rec(b"vga"))
 
     def test_listing_error_removes_nothing(self):
         self.both()
@@ -180,7 +258,7 @@ class Write(helpers.CardDir):
             self.run_write()
         self.assertEqual(self.failures, 1)
         self.assertEqual(self.read(), b"hd")
-        self.assertEqual(self.recorded(), {"Zelda": "screensaver.png"})
+        self.assertEqual(self.recorded(), rec(b"hd"))
 
     def test_theme_not_on_card_is_skipped(self):
         self.both()

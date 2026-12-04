@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -118,7 +119,8 @@ class SyncThemes(helpers.StorageDir):
         self.assertEqual(self.sync(device=device), 0, self.err.getvalue())
         with open(path, "rb") as f:
             self.assertEqual(f.read(), b"vga")
-        self.assertEqual(self.saved()["spruce_screensavers"], {"A": "screensaver.png"})
+        self.assertEqual(self.saved()["spruce_screensavers"],
+                         {"A": {"file": "screensaver.png", "sha256": hashlib.sha256(b"vga").hexdigest()}})
         self.assertEqual(self.clean_root, self.card)
         self.assertEqual(self.sync(device=device), 0, self.err.getvalue())  # the theme copy leaves the card-only file
         self.assertTrue(os.path.isfile(path))
