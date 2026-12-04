@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
-from . import android_mdns, store, ui
+from . import android_mdns, onepassword, store, ui, usersettings
 
 CA_CERT = "local-ca.crt"
 CA_KEY = "local-ca.key"
@@ -268,4 +268,25 @@ def run_cert(card):
         print(f"Certificate for {host}.local: {crt} (valid until {until})")
     if ca_made:
         print(made_ca_hint())
+    onepassword.add_websites([host])
     return 0
+
+
+def saved_hosts():
+    """The hosts of the saved device certificates (`certs/<host>.local.crt`), sorted."""
+    try:
+        names = os.listdir(os.path.join(store.data_dir(), "certs"))
+    except FileNotFoundError:
+        return []
+    return sorted(name[:-len(".local.crt")] for name in names if name.endswith(".local.crt") and len(name) > len(".local.crt"))
+
+
+def run_1password():
+    """`config 1password`: add every saved device certificate's web UI address to the 1Password item."""
+    if not usersettings.load_settings().get(onepassword.SETTING):
+        ui.fail(f"No 1Password item set: `sync-roms config set {onepassword.SETTING} <the item's private link>` (Copy private link in 1Password)", 1)
+    hosts = saved_hosts()
+    if not hosts:
+        print(ui.dim("No device certificates yet: `sync-roms config cert CARD` makes one"))
+        return 0
+    return 0 if onepassword.add_websites(hosts) else 1

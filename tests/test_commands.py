@@ -993,7 +993,7 @@ class Aliases(unittest.TestCase):
         parser = commands.build_parser()
         for alias, argv in (("card", ["list"]), ("game", ["list", "--card", "X"]), ("tag", ["edit"]), ("collection", ["edit"]),
                             ("theme", ["pick"]), ("save", ["manage"]), ("device", []), ("layout", []), ("playlists", ["/x"]),
-                            ("scrapes", ["missing"]), ("downloads", ["pico8"]), ("umount", [])):
+                            ("scrapes", ["missing"]), ("downloads", ["pico8"]), ("umount", []), ("st", [])):
             with self.subTest(alias=alias):
                 main = cli.ALIASES[alias]
                 self.assertIs(parser.parse_args([alias, *argv]).fn, parser.parse_args([main, *argv]).fn)

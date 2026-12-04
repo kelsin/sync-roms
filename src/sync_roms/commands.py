@@ -13,11 +13,11 @@ import urllib.parse
 import webbrowser
 
 from . import collections as colls
-from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, knulli_conf, m3u, names, pages_site, picker, runtime, s3, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
+from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, knulli_conf, m3u, names, onepassword, pages_site, picker, runtime, s3, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
-COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "games", "tags", "collections", "site", "themes", "download", "ports", "exo", "play", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "storage", "config", "doctor", "guide", "check", "estimate", "scrape", "refresh", "completion"}
+COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "games", "tags", "collections", "site", "themes", "download", "ports", "exo", "play", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "storage", "config", "doctor", "guide", "syncthing", "check", "estimate", "scrape", "refresh", "completion"}
 SCRAPE_ACTIONS = ("match", "review", "missing", "art", "clean")
 LITERAL = frozenset()  # the values after `scrape match` that start with a dash: values, never options
 
@@ -697,7 +697,8 @@ CONFIG_KINDS = {"bucket": str, "root": str, "endpoint": str, "profile": str, "wr
                 "screenscraper_user": str, "screenscraper_password": str, "ra_mode": str, "ra_username": str,
                 "ra_password": str, "ra_api_key": str, "ra_offline_proxy": bool,
                 "ra_proxy_stats": bool, "syncthing": bool, "pages_repo": str, "rom_base": str,
-                "cdn_bucket": str, "cdn_url": str, "cdn_endpoint": str, "cdn_profile": str}  # the settings `config set` and `config unset` take
+                "cdn_bucket": str, "cdn_url": str, "cdn_endpoint": str, "cdn_profile": str,
+                "syncthing_gui_1password": str}  # the settings `config set` and `config unset` take
 HIDDEN = {"screenscraper_password", "ra_password", "ra_api_key"}  # set, never printed
 ACCOUNTS = {"screenscraper_user", "ra_username"}  # `config show` says only that they are set
 
@@ -729,6 +730,8 @@ def config_value(name, text):
         text = os.path.expanduser(text)
         if not os.path.isabs(text):
             ui.fail(f"{text} is not an absolute path: give the whole folder path, e.g. /Volumes/roms or D:\\roms", 2)
+    if name == onepassword.SETTING and not onepassword.parse_link(text):
+        ui.fail(f"{name} is the 1Password item's private link (its ... menu > Copy private link), with a=, v= and i= in it", 2)
     return text
 
 
@@ -782,6 +785,11 @@ def config_cmd(args):
             ui.fail("`config cert` takes one card name from cards.json, e.g. `sync-roms config cert Nova`", 2)
         from . import local_ca
         return local_ca.run_cert(name)
+    if args.action == "1password":
+        if name is not None:
+            ui.fail("`config 1password` takes no arguments", 2)
+        from . import local_ca
+        return local_ca.run_1password()
     if args.action == "push":
         if not name or value is not None or name.startswith("-"):
             ui.fail("`config push` takes one USER@HOST, e.g. `sync-roms config push deck@steamdeck`", 2)
@@ -1263,6 +1271,12 @@ def guide_cmd(args):
     if not webbrowser.open(pathlib.Path(path).as_uri()):
         ui.fail("Couldn't open a browser: open the file above yourself", 1)
     return 0
+
+
+def syncthing_web_cmd(args):
+    """Open a device's Syncthing web UI in the browser."""
+    from . import syncthing_web
+    return syncthing_web.run(args.card)
 
 
 def doctor_cmd(args):
@@ -2057,7 +2071,7 @@ def build_parser():
     p = svsub.add_parser("serials", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=saves_serials)
 
     p = sub.add_parser("layouts", allow_abbrev=False); common(p, card=False); p.add_argument("layout_id", nargs="?"); p.add_argument("-j", "--json", action="store_true"); p.set_defaults(fn=layouts_cmd)
-    p = sub.add_parser("config", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["show", "path", "set", "unset", "import", "apply", "push", "syncthing-login", "ca", "cert"], nargs="?", default="show")
+    p = sub.add_parser("config", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["show", "path", "set", "unset", "import", "apply", "push", "syncthing-login", "ca", "cert", "1password"], nargs="?", default="show")
     p.add_argument("name", nargs="?"); p.add_argument("value", nargs="?"); p.set_defaults(fn=config_cmd)
     p = sub.add_parser("cache", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["update"], nargs="?"); p.add_argument("-f", "--full", action="store_true"); p.set_defaults(fn=cache_cmd)
     storage = sub.add_parser("storage", add_help=False, allow_abbrev=False)
@@ -2066,6 +2080,7 @@ def build_parser():
     p = sub.add_parser("refresh", allow_abbrev=False); common(p, card=False); p.add_argument("-f", "--full", action="store_true"); p.set_defaults(fn=refresh_cmd)
     p = sub.add_parser("doctor", allow_abbrev=False); common(p, card=False); p.add_argument("-F", "--fix", action="store_true"); p.set_defaults(fn=doctor_cmd)
     p = sub.add_parser("guide", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=guide_cmd)
+    p = sub.add_parser("syncthing", allow_abbrev=False); common(p, card=False); p.add_argument("card", nargs="?"); p.set_defaults(fn=syncthing_web_cmd)
     p = sub.add_parser("estimate", allow_abbrev=False); common(p, card=False); p.add_argument("-l", "--layout"); p.add_argument("-j", "--json", action="store_true"); p.set_defaults(fn=estimate_cmd)
     p = sub.add_parser("check", allow_abbrev=False); common(p, card=False); p.add_argument("-b", "--bucket-keys", action="store_true"); p.set_defaults(fn=check_cmd)
     p = sub.add_parser("completion", allow_abbrev=False); common(p, card=False); p.add_argument("shell", choices=["bash", "zsh", "fish", "list"])
@@ -2104,7 +2119,7 @@ def run(argv):
     ap = build_parser()
     ap.prog = f"sync-roms {argv[0]}"  # its errors (unrecognized arguments) point at the command's help
     args = ap.parse_args(argv)
-    if getattr(args, "dry_run", False) and not (args.fn is config_cmd and args.action in ("apply", "push")) and (args.fn in (games_list, games_export, layouts_cmd, config_cmd, cache_cmd, doctor_cmd, guide_cmd, site_page_cmd, site_share_cmd, site_unshare_cmd, site_update_cmd, check_cmd, completion_cmd, themes_pick, themes_build, themes_palettes,
+    if getattr(args, "dry_run", False) and not (args.fn is config_cmd and args.action in ("apply", "push")) and (args.fn in (games_list, games_export, layouts_cmd, config_cmd, cache_cmd, doctor_cmd, guide_cmd, syncthing_web_cmd, site_page_cmd, site_share_cmd, site_unshare_cmd, site_update_cmd, check_cmd, completion_cmd, themes_pick, themes_build, themes_palettes,
                                                           edit_cmd, install_cmd, devices_cmd, diff_cmd, scrape_review_cmd, scrape_missing_cmd, refresh_cmd, ports_done, ports_needed)):
         name = " ".join(w for w in (args.command, getattr(args, "action", None), getattr(args, "verb", None)) if w)
         if args.fn is config_cmd and args.action in ("set", "unset"):
