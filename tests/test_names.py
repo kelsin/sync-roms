@@ -117,6 +117,18 @@ class PreloadTest(Names):
         self.assertEqual(names.title("snes/a.zip"), "snes A")
         self.assertEqual(names.title("gba/a.zip"), "a")
 
+    def test_reset_during_preload_discards_results(self):
+        real = names._resolve
+
+        def resolve(system, entry):
+            names.reset()
+            return real(system, entry)
+
+        with mock.patch.object(names, "_resolve", side_effect=resolve), \
+                mock.patch.object(names, "_save_local") as save:
+            names.preload(["gb", "gba"])
+        save.assert_not_called()
+
     def test_reset_rereads_names_json(self):
         names.preload(["gb"])
         names.reset()

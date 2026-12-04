@@ -115,10 +115,18 @@ def preload(systems):
         if not pending:
             return
         local = _local()
+        loaded = _scraped
         entries = [local.get(s) for s in pending]
+
+    def work(args):
+        with ui.silent_thread():
+            return _resolve(*args)
+
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(lambda a: _resolve(*a), zip(pending, entries)))
+        results = list(pool.map(work, zip(pending, entries)))
     with _lock:
+        if _scraped is not loaded or _local_data is not local:
+            return  # reset() ran meanwhile: these results are stale
         changed = False
         for system, result in zip(pending, results):
             if system not in _scraped:
