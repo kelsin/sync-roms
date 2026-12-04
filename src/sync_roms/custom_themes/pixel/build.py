@@ -9,8 +9,8 @@ import shutil
 from PIL import Image, ImageChops
 
 from ... import store
-from . import (app_icons, arcade, extras, frames, handhelds, menu, nintendo_sega, others, recolor, ui_settings, ui_status,
-               variants)
+from . import (app_icons, arcade, extras, frames, handhelds, menu, nintendo_sega, others, recipe, recolor, screensaver,
+               ui_settings, ui_status, variants)
 from .preview import preview_image
 from .sprite import place, render
 
@@ -160,6 +160,7 @@ def build_theme(base_dir, out_dir, name, kind, palette, canvases=None, recipes=N
     with open(os.path.join(dest, "igm.json"), "w") as f:  # RetroArch's in-game menu, spruceOS 4.5.0+
         json.dump(recolor.igm_config(palette, FONT), f, indent=4)
         f.write("\n")
+    variant = next(v for v, k in screensaver.KINDS.items() if k == kind)
     old_fonts = set()
     for file in sorted(os.listdir(dest)):
         if not (file.startswith("config") and file.endswith(".json")):
@@ -169,8 +170,7 @@ def build_theme(base_dir, out_dir, name, kind, palette, canvases=None, recipes=N
             config = json.load(f)
         # collectionsEnabled: PyUI's Show Collections, off when the theme doesn't set it
         config.update({"name": name, "author": "sync-roms", "description": spec["description"], "collectionsEnabled": True})
-        if "screensaver" in config:
-            config["screensaver"]["bgColor"] = "#000000"
+        config["screensaver"] = screensaver.block(screensaver.path(variant, screensaver.config_size(file)))
         config["loadingScreens"] = LOADING
         config.setdefault("hint", {})["contextbuttons"] = True  # PyUI's contextual bottom bar, with the hint pills
         recolor.recolor_config(config, palette)
@@ -217,6 +217,7 @@ def build_theme(base_dir, out_dir, name, kind, palette, canvases=None, recipes=N
             scale = max(1, min(4, size[0] // (sprite.w + 2), size[1] // (sprite.h + 2)))
             place(render(sprite, scale, "sel"), size, (size[0] / 2, size[1] / 2)).save(target)
             drawn.add(rel)
+    draw_screensavers(dest, palette, recipes)
     native = set(frames.apply(dest, palette, canvases, recipes))  # last among the skin steps, after the recolor and blacken
     resize_variants(dest, drawn, native)
     preview(dest, kind, palette)
@@ -226,6 +227,19 @@ def build_theme(base_dir, out_dir, name, kind, palette, canvases=None, recipes=N
                 f"Open Font License 1.1 ({FONT_LICENSE}).\n"
                 "RetroArch's in-game menu (igm.json) is themed in the palette too.\n")
     return dest
+
+
+def draw_screensavers(dest, palette, recipes=None):
+    """Both variants' shelf pictures (screensaver.path) for every config at dest's top level, in the palette; a dict
+    passed as `recipes` gets each drawn again with recipe shades."""
+    sizes = sorted({screensaver.config_size(f) for f in os.listdir(dest) if f.startswith("config") and f.endswith(".json")})
+    os.makedirs(os.path.join(dest, "screensaver"), exist_ok=True)
+    for size in sizes:
+        for variant, kind in screensaver.KINDS.items():
+            rel = screensaver.path(variant, size)
+            screensaver.shelf(size, kind, frames.shades(palette)).image().save(os.path.join(dest, *rel.split("/")))
+            if recipes is not None:
+                recipes[rel] = screensaver.shelf(size, kind, recipe.shades())
 
 
 def preview(dest, kind, palette):
