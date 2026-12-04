@@ -150,7 +150,7 @@ Run → FAIL.
 
 - [ ] **Step 2: Implement `pixel/screensaver.py`**
 
-Canvas: `frames.Canvas((w, h), art_scale(size), (0, 0, w, h), background=(0, 0, 0))`. The approved mockup's geometry, in cells: board top row at `round(0.76 * h) // cell`, inset 6 cells from each side; rows: 3 `hi`, 5 `bar`, 1 `dark` (square ends); two brackets right under it with their wall edge at `cols // 4 - 2` and `3 * cols // 4 - 2`: right triangles 14 cells tall, 14 wide at the top, one cell narrower per row (1:1 steps), `mid`, the wall-side column `sh`. Sprites: `render(systems(kind)[id](), 1, "n")` (one pixel per art pixel, outline included), centres at `cols * (i + 1) / 6`, bottom row on the row above the board's top, each opaque pixel a fixed-rgb cell. Keep the shapes in cell units so every size uses the same drawing.
+Canvas: `frames.Canvas((w, h), art_scale(size), (0, 0, w, h), background=(0, 0, 0))`. The approved mockup's geometry, in cells: board top row at `round(0.76 * h) // cell`, inset 6 cells from each side; rows: 3 `hi`, 5 `bar`, 1 `dark` (square ends); two brackets right under it with their wall edge at `cols // 4 - 2` and `3 * cols // 4 - 2`: right triangles 14 cells tall, 14 wide at the top, one cell narrower per row (1:1 steps), `mid`, the wall-side column `sh`. Sprites: `render(systems(kind)[id](), 1, "sel")` (full colour, the user's pick; one pixel per art pixel, outline included), centres at `cols * (i + 1) / 6`, bottom row on the row above the board's top, each opaque pixel a fixed-rgb cell. Keep the shapes in cell units so every size uses the same drawing.
 
 - [ ] **Step 3: Wire into `build_theme`** (`pixel/build.py`)
 

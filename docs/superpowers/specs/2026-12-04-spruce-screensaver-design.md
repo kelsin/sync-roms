@@ -104,7 +104,7 @@ The user wants each theme's idle screen to look like the theme, and to wait 5 mi
   scale per size (3 screen px per art px at 640x480; builder picks each size's scale so the shelf and sprites fit the
   bottom ~40% and stay crisp). The sprites are the theme's icons (art pixel = 4 icon px), cropped to what they draw,
   feet on the board's top. Five sprites, evenly spaced: `fc`, `sfc`, `md`, `n64`, `ps` (my call: the mockup's
-  set) from that variant's icons. Board: a top highlight `hi`, a face in `bar`, a `dark` underside, inset a few art
+  set) from that variant's selected icons, in full colour (the user's pick over the dimmed list icons). Board: a top highlight `hi`, a face in `bar`, a `dark` underside, inset a few art
   px from both screen edges; two right-triangle brackets under it at 1/4 and 3/4 width in `mid` with an `sh` wall
   edge, stepping 1:1. Shades as the format's Pixel shades (`hi` bar→white .35, `sh` →black .4, `mid` →black .45,
   `dark` →black .7). Sprite pixels are fixed colours in the template.
