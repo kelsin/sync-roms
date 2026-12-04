@@ -78,13 +78,14 @@ class PreviewsTests(unittest.TestCase):
             with open(job[1], "wb") as f:
                 f.write(b"x")
 
-        with self.files(key), self.root(None), mock.patch.object(s3, "download", side_effect=fake) as dl:
+        with self.files(key), self.root(None), mock.patch.object(s3, "get_bytes", return_value=b"x"), \
+                mock.patch.object(s3, "download", side_effect=fake) as dl:
             self.assertEqual(previews.game("gba/G.zip"), path)
             self.assertEqual(previews.game("gba/G.zip"), path)
         dl.assert_called_once_with((key, path, None))
 
     def test_bucket_download_error_is_none(self):
-        with self.files("scrapes/gba/covers/G.png"), self.root(None), \
+        with self.files("scrapes/gba/covers/G.png"), self.root(None), mock.patch.object(s3, "get_bytes", return_value=b"x"), \
                 mock.patch.object(s3, "download", side_effect=OSError("boom")):
             self.assertIsNone(previews.game("gba/G.zip"))
 
@@ -101,10 +102,10 @@ class GameThumbTests(unittest.TestCase):
 
     def setUp(self):
         previews.reset()
-        self.addCleanup(previews.reset)
         cache = os.path.join(store.cache_dir(), "preview-cache")
         shutil.rmtree(cache, ignore_errors=True)
         self.addCleanup(shutil.rmtree, cache, ignore_errors=True)
+        self.addCleanup(previews.reset)  # runs first: it flushes the blank verdicts before the folder goes
         self.root = self.enterContext(tempfile.TemporaryDirectory())
         self.source = os.path.join(self.root, self.KEY)
         os.makedirs(os.path.dirname(self.source))
@@ -112,7 +113,7 @@ class GameThumbTests(unittest.TestCase):
 
     def write(self, size, mode="RGB"):
         from PIL import Image
-        Image.new(mode, size, (255, 0, 0, 128) if mode == "RGBA" else "red").save(self.source)
+        Image.new(mode, size, (255, 0, 0, 200) if mode == "RGBA" else "red").save(self.source)
         return os.path.getsize(self.source)
 
     def thumb(self, size=None, etag=None):
@@ -213,7 +214,10 @@ class GameThumbTests(unittest.TestCase):
         self.assertIsNone(self.thumb())
         os.remove(self.source)
         self.assertIsNone(self.thumb(5))
-        self.assertFalse(os.path.exists(os.path.join(store.cache_dir(), "preview-cache")))
+        previews.reset()
+        thumbnails = [n for _, _, names in os.walk(os.path.join(store.cache_dir(), "preview-cache")) for n in names
+                      if n.endswith(".webp")]
+        self.assertEqual(thumbnails, [])
 
     def test_a_source_missing_from_the_storage_folder_is_none_without_a_stat(self):
         os.remove(self.source)
@@ -253,6 +257,52 @@ class GameThumbTests(unittest.TestCase):
             self.assertRegex(os.path.basename(path), r"^G\.m[0-9-]+\.webp$")
             with mock.patch.object(previews, "_source_bytes", side_effect=AssertionError("read")):
                 self.assertEqual(previews.game_thumb("gba/G.zip"), path)
+
+
+class BlankPictureTests(unittest.TestCase):
+    def setUp(self):
+        previews.reset()
+        cache = os.path.join(store.cache_dir(), "preview-cache")
+        shutil.rmtree(cache, ignore_errors=True)
+        self.addCleanup(shutil.rmtree, cache, ignore_errors=True)
+        self.addCleanup(previews.reset)
+        self.root = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(mock.patch.object(runtime, "ROOT", self.root))
+        self.enterContext(mock.patch.object(previews.inventory, "known", return_value=None))
+
+    def put(self, kind, color):
+        from PIL import Image
+        path = os.path.join(self.root, "scrapes", "gba", kind, "G.png")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        Image.new("RGBA", (40, 60), color).save(path)
+
+    def listed(self, *kinds):
+        files = {f"scrapes/gba/{k}/G.png": os.path.getsize(os.path.join(self.root, "scrapes", "gba", k, "G.png"))
+                 for k in kinds}
+        return mock.patch.object(previews.inventory, "files", return_value=files)
+
+    def test_blank_miximage_falls_back_to_titlescreen(self):
+        self.put("miximages", (0, 0, 0, 0))
+        self.put("titlescreens", (200, 30, 30, 255))
+        with self.listed("miximages", "titlescreens"):
+            self.assertEqual(previews._image("gba/G.zip")[0], "scrapes/gba/titlescreens/G.png")
+
+    def test_all_blank_gives_none(self):
+        self.put("miximages", (0, 0, 0, 0))
+        with self.listed("miximages"):
+            self.assertIsNone(previews._image("gba/G.zip"))
+            self.assertIsNone(previews.game_thumb("gba/G.zip"))
+
+    def test_blank_verdict_cached(self):
+        self.put("miximages", (0, 0, 0, 0))
+        with self.listed("miximages"):
+            with mock.patch.object(previews, "_source_bytes", wraps=previews._source_bytes) as read:
+                previews._image("gba/G.zip")
+                previews._image("gba/G.zip")
+            self.assertEqual(read.call_count, 1)
+            previews.reset()  # flushes to blank.json and forgets the memory
+            with mock.patch.object(previews, "_source_bytes", side_effect=AssertionError("read")):
+                self.assertIsNone(previews._image("gba/G.zip"))
 
 
 class PreviewImageTests(unittest.TestCase):
