@@ -113,10 +113,20 @@ def _titles(img_dir):
     return _section("titles", "Title pictures", items)
 
 
+def _screensaver(img_dir):
+    w = _Writer(img_dir, "screensaver")
+    items = []
+    for width, height in zelda.SCREENSAVER_SIZES:
+        name = f"screensaver-{width}x{height}.png"
+        items.append(_card(w, f"{width}x{height}", f"{width}x{height}", _open("screensaver", name),
+                           [{"path": name, "size": [width, height]}], "added"))
+    return _section("screensaver", "Screensaver backgrounds", items)
+
+
 def sections(img_dir):
     """Write the PNGs under img_dir (one folder per section) and describe them for the page."""
     return [_icons(img_dir), _systems(img_dir), _menu(img_dir), _collections(img_dir), _apps(img_dir),
-            _titles(img_dir)]
+            _titles(img_dir), _screensaver(img_dir)]
 
 
 def write(out_dir):
