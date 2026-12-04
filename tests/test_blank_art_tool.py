@@ -8,7 +8,7 @@ from unittest import mock
 
 from PIL import Image
 
-from sync_roms import inventory, scrape_art, scrape_state, ui, usersettings
+from sync_roms import inventory, scrape_art, scrape_state, ui, upload, usersettings
 
 ba = helpers.load_script(os.path.join(os.path.dirname(__file__), "..", "tools", "blank_art.py"))
 
@@ -91,7 +91,7 @@ class Tool(helpers.StorageDir):
         self.assertIn("miximages: 3", out)
         self.assertIn("A.png", out)
         self.assertIn("onion: 1", out)
-        self.assertIn("dos/: 1 eXo cover(s) or entries to fill", out)
+        self.assertIn("dos/: 1 eXo cover(s) to fill", out)
         self.asked.assert_not_called()
         self.art.assert_not_called()
 
@@ -194,6 +194,27 @@ class Tool(helpers.StorageDir):
         self.assertEqual(self.read_json("scrapes/dos/metadata.json"), {"Game (1990).zip": {"name": "Game"}})
         self.assertTrue(self.exists("scrapes/gba/miximages/A.png"))  # only the named systems
         self.assertEqual(self.asked.call_args.args[0], "Fill the eXo covers in storage?")
+
+    def test_apply_gives_no_entry_or_cover_to_a_zip_with_no_entry(self):
+        self.put("dos/New (1991).zip", b"zip")
+        path = os.path.join(self.root, "os/exo/eXoDOS v6/Content/XODOSMetadata.zip")
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("xml/all/MS-DOS.xml", DOS_XML.replace(
+                "</LaunchBox>", "<Game><Title>New</Title><ApplicationPath>x\\New (1991).bat</ApplicationPath></Game>"
+                                "</LaunchBox>"))
+            z.writestr("Images/MS-DOS/Box - Front/Game-01.png", REAL)
+            z.writestr("Images/MS-DOS/Box - Front/New-01.png", REAL)
+        code, out = self.cmd("apply", "dos")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.read_json("scrapes/dos/metadata.json"), {"Game (1990).zip": {"name": "Game"}})
+        self.assertFalse(self.exists("scrapes/dos/covers/New (1991).png"))
+        self.assertTrue(self.exists("scrapes/dos/covers/Game (1990).png"))
+
+    def test_apply_fails_when_a_cover_did_not_upload(self):
+        with mock.patch.object(upload, "run_uploads", return_value=1):
+            code, out = self.cmd("apply", "dos")
+        self.assertEqual(code, 1, out)
+        self.assertFalse(self.exists("scrapes/dos/covers/Game (1990).png"))
 
     def test_question_leaves_out_the_fill_with_none_to_do(self):
         code, out = self.cmd("apply", "gba")

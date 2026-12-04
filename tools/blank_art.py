@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Remove ScreenScraper's blank pictures (its empty miximage template and the like) from storage's scrapes, then give
-the eXo systems eXo's own covers where they have none.
+the eXo systems eXo's own covers (Box - Front) where they have none: only games with a metadata.json entry that isn't a
+non-game, so no entry is written.
 
 A picture is blank when three or more covers, miximages, title screens or screenshots of a system have its exact bytes
 and `blank_art.is_blank` says so. `plan` only reads. `apply` asks once, reads each blank again and deletes only those
@@ -105,15 +106,22 @@ def exo_packs(systems, stack):
     return found
 
 
-def _fill(system, pack, zips, dry_run):
+def _fill(system, pack, zips, dry_run, failures=None):
+    """fill for covers only: the zips with a metadata.json entry that isn't a non-game, so fill never writes an entry.
+    failures: as fill's."""
+    have = scrape_plan.load_metadata(system, fresh=True)
+    notgames = scrape_state.notgames()
+    zips = [z for z in zips if z in have and f"{system}/{z}" not in notgames]
+    if not zips:
+        return 0
     meta = exo_import.EXO_META.get(system)
     if meta:
-        return scummvm_exo_meta.fill(pack, zips, dry_run, meta.xmls, meta.folders, system=pack.bucket)
-    return scummvm_exo_meta.fill(pack, zips, dry_run)
+        return scummvm_exo_meta.fill(pack, zips, dry_run, meta.xmls, meta.folders, system=pack.bucket, failures=failures)
+    return scummvm_exo_meta.fill(pack, zips, dry_run, failures=failures)
 
 
 def exo_covers(systems, packs=None):
-    """{system: games fill would give an eXo cover (or entry)} of the eXo systems among systems, none left out. packs:
+    """{system: games fill would give an eXo cover} of the eXo systems among systems, none left out. packs:
     exo_packs' answer, read here when not given."""
     with contextlib.ExitStack() as stack:
         packs = exo_packs(systems, stack) if packs is None else packs
@@ -216,7 +224,7 @@ def main(argv=None):
         for system in packs:
             covers = any(key.split("/")[2] == "covers" for key in blanks.get(system, ()))
             if fills.get(system) or covers:
-                print(ui.bold(f"{system}/: {fills.get(system, 0)} eXo cover(s) or entries to fill")
+                print(ui.bold(f"{system}/: {fills.get(system, 0)} eXo cover(s) to fill")
                       + (ui.dim("  (more once its blank covers are gone)") if covers else ""))
         if listing_only:
             return 0
@@ -241,17 +249,19 @@ def main(argv=None):
         scrape_state.flush()
         filled = 0
         for system, (pack, zips) in packs.items():
+            failures = []
             try:
-                count = _fill(system, pack, zips, False)
+                count = _fill(system, pack, zips, False, failures)
             except FILL_ERRORS as e:
                 print(ui.yellow(f"⚠️  {system}/: eXo's covers weren't filled: {e}"))
                 failed += 1
                 continue
+            failed += len(failures)
             filled += count
             if count:
                 touched.add(system)
     print(f"Deleted {deleted_blanks} blank picture(s) and {deleted_art} box art file(s), marked {marked} ROM(s), "
-          f"filled {filled} game(s) from eXo")
+          f"filled {filled} eXo cover(s)")
     systems_known = {s["bucket"] for s in store.repo_json("systems")}
     for system in sorted(touched & systems_known):
         if scrape_art.art_command(argparse.Namespace(system=system, target="both", dry_run=False, replace=False,
