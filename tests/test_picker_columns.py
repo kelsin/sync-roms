@@ -427,3 +427,105 @@ class LayoutCache(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Relabel(unittest.TestCase):
+    """N and E: the caller's relabel gives new labels, and the list keeps its row and filter."""
+
+    def setUp(self):
+        from sync_roms import names
+        self.names = names
+        for attr in ("SHOW_FILES", "SHOW_EXT"):
+            self.addCleanup(setattr, names, attr, getattr(names, attr))
+
+    def model(self, relabel=True, hotkeys=(), search=None):
+        calls = []
+
+        def again():
+            calls.append((self.names.SHOW_FILES, self.names.SHOW_EXT))
+            return ["zzzzzzz.gb", "yyyyyyy.gb", "xxxxxxx.gb"] if self.names.SHOW_FILES else ["Zed", "Why", "Ex"]
+
+        m = picker._ListModel("t", ["Zed", "Why", "Ex"], False, None, "", 1, None, None, "", hotkeys, None, None, True,
+                              None, None, True, None, None, None, None, columns=[picker.Column("name", "Name", True)],
+                              sort=picker.Sort(("name",)), relabel=again if relabel else None, search=search)
+        m.resize(30, 80)
+        m.calls = calls
+        return m
+
+    def test_n_relabels_and_keeps_the_highlighted_row(self):
+        m = self.model()
+        self.assertEqual(m.vis, [2, 1, 0])  # Ex, Why, Zed
+        m.cur = 1  # Why
+        m.key("N")
+        self.assertTrue(self.names.SHOW_FILES)
+        self.assertEqual(m.labels, ["zzzzzzz.gb", "yyyyyyy.gb", "xxxxxxx.gb"])
+        self.assertEqual(m.vis, [2, 1, 0])  # x, y, z
+        self.assertEqual(m.vis[m.cur], 1)
+        self.assertEqual(m.notice, "file names")
+        m.key("N")
+        self.assertEqual(m.labels, ["Zed", "Why", "Ex"])
+        self.assertEqual(m.notice, "scraped names")
+
+    def test_e_toggles_extensions(self):
+        m = self.model()
+        m.key("E")
+        self.assertTrue(self.names.SHOW_EXT)
+        self.assertEqual(m.calls, [(False, True)])
+        self.assertEqual(m.notice, "extensions on")
+        m.key("E")
+        self.assertEqual(m.notice, "extensions off")
+
+    def test_label_width_follows(self):
+        m = self.model()
+        before = m.label_width
+        m.key("N")
+        self.assertEqual(m.label_width, max(len("zzzzzzz.gb"), m.header_width(0)))
+        self.assertNotEqual(before, m.label_width)
+
+    def test_filter_kept_and_matches_new_labels(self):
+        m = self.model()
+        m.key("/")
+        for c in "xxxxxxx.g":
+            m.key(c)
+        m.key("enter")
+        self.assertEqual(m.vis, [])
+        m.key("N")
+        self.assertEqual(m.query, "xxxxxxx.g")
+        self.assertEqual(m.vis, [2])
+
+    def test_search_text_is_matched_not_shown(self):
+        m = self.model(search=["", "kaeru", None])
+        m.key("/")
+        for c in "kaeru":
+            m.key(c)
+        self.assertEqual(m.vis, [1])
+        self.assertEqual(m.labels[1], "Why")
+
+    def test_without_relabel_n_and_e_do_nothing(self):
+        m = self.model(relabel=False)
+        m.key("N")
+        m.key("E")
+        self.assertFalse(self.names.SHOW_FILES)
+        self.assertFalse(self.names.SHOW_EXT)
+        self.assertEqual(m.labels, ["Zed", "Why", "Ex"])
+
+    def test_callers_hotkey_wins(self):
+        m = self.model(hotkeys=("N",))
+        self.assertEqual(m.key("N"), ("N", m.vis[m.cur]))
+        self.assertFalse(self.names.SHOW_FILES)
+
+    def test_not_while_typing_a_filter(self):
+        m = self.model()
+        m.key("/")
+        m.key("N")
+        self.assertEqual(m.query, "N")
+        self.assertFalse(self.names.SHOW_FILES)
+
+    def test_help_lists_the_keys_only_with_relabel(self):
+        m = self.model()
+        m.key("?")
+        self.assertTrue(any(l.startswith("N ") and "file names / scraped names" in l for l in m.help))
+        self.assertTrue(any(l.startswith("E ") and "file extensions on / off" in l for l in m.help))
+        m = self.model(relabel=False)
+        m.key("?")
+        self.assertFalse(any("file names / scraped names" in l for l in m.help))
