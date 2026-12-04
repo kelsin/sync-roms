@@ -110,6 +110,14 @@ class Device(helpers.DataDir):
         self.assertEqual(self.calls, [])
         self.assertEqual(self.asked, 0)
 
+    def test_raofflineproxy_follows_the_card_flag(self):
+        self.text = json.dumps({"apps": [entry("a"), entry("com.raofflineproxy", "RAOfflineProxy")]})
+        for flag, ids in ((True, {"a", "com.raofflineproxy"}), (False, {"a"})):
+            with self.subTest(flag):
+                store.write_cards({"card": {"raofflineproxy": flag}})
+                self.run_apply()
+                self.assertEqual(set(self.record()), ids)
+
     def test_declined_keeps_record(self):
         self.confirm = False
         self.run_apply()
