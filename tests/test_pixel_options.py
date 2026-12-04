@@ -26,6 +26,7 @@ def make_base(path):
     make_frames_base(path)
     synthetic(os.path.join(path, "skin", "extra-bar.png"), (40, 20), (2, 2, 30, 15))
     synthetic(os.path.join(path, "skin_1280x720", "extra-bar.png"), (60, 30), (3, 3, 45, 22))
+    shutil.copyfile(os.path.join(path, "config.json"), os.path.join(path, "config_1280x720.json"))  # a shipped size
 
 
 def setUpModule():
@@ -144,7 +145,13 @@ class PixelOptions(unittest.TestCase):
         self.assertIn("icons/sel/md.png", consoles)
         self.assertNotIn("icons/gba.png", consoles)  # a handheld, drawn the same in both
         self.assertIn("skin/ic-game-n.png", consoles)
-        self.assertFalse([r for r in consoles if r.rsplit("/", 1)[-1].startswith("config")])
+        self.assertIn("config.json", consoles)  # the screensaver's shelf differs: each variant points at its own
+        with open(os.path.join(variants, "consoles", "config.json")) as f, \
+                open(os.path.join(variants, "controllers", "config.json")) as g:
+            mine, theirs = json.load(f), json.load(g)
+        self.assertEqual((mine["screensaver"].pop("bgImage"), theirs["screensaver"].pop("bgImage")),
+                         ("screensaver/consoles-640x480.png", "screensaver/controllers-640x480.png"))
+        self.assertEqual(mine, theirs)
         for rel in consoles:  # the consoles copy is what the top level shows
             with open(os.path.join(variants, "consoles", *rel.split("/")), "rb") as f, \
                     open(os.path.join(self.built, *rel.split("/")), "rb") as g:
@@ -156,7 +163,18 @@ class PixelOptions(unittest.TestCase):
         self.assertIn("skin/extra-bar.png.tpl", found)  # a bar-gray skin file
         self.assertIn("skin_1280x720/extra-bar.png.tpl", found)
         self.assertNotIn("skin/ic-game-n.png.tpl", found)  # drawn by the build
-        self.assertTrue(all(r.startswith("skin") for r in found))
+        self.assertIn("screensaver/consoles-640x480.png.tpl", found)
+        self.assertIn("screensaver/controllers-640x480.png.tpl", found)
+        self.assertIn("screensaver/controllers-1280x720.png.tpl", found)
+        self.assertTrue(all(r.startswith(("skin", "screensaver/")) for r in found))
+
+    def test_shipped_sizes_keep_their_configs(self):
+        """Every top-level config_<W>x<H>.json is in each variant, so a variant switch keeps the shipped sizes'."""
+        sized = [f for f in os.listdir(self.built) if f.startswith("config_") and f.endswith(".json")]
+        self.assertTrue(sized)
+        for variant in pixel_options.VARIANTS:
+            found = os.listdir(os.path.join(self.built, "options", "variants", variant))
+            self.assertLessEqual(set(sized) | {"config.json"}, set(found), variant)
 
     def test_applying_controllers_nord_equals_legacy(self):
         with tempfile.TemporaryDirectory() as tmp:

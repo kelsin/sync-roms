@@ -81,10 +81,9 @@ def build(base_dir, out_dir):
                                           drawn=drawn if default else None)
         files = {variant: _files(folder) for variant, folder in builds.items()}
         paths = set().union(*files.values())
+        # the configs too: each points its screensaver at its own variant's shelf
         variant_files = sorted(
-            rel for rel in paths
-            if not (rel.rsplit("/", 1)[-1].startswith("config") and rel.endswith(".json"))
-            and len({_read(f[rel]) if rel in f else None for f in files.values()}) > 1)
+            rel for rel in paths if len({_read(f[rel]) if rel in f else None for f in files.values()}) > 1)
         options = os.path.join(builds[DEFAULT_VARIANT], "options")
         for variant in VARIANTS:
             for rel in variant_files:
