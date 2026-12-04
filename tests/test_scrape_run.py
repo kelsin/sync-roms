@@ -702,6 +702,19 @@ class FinalReviewTest(RunBase):
         self.assertNotIn("miximages", files)
         self.assertIn("miximages", scrape_state.nomedia()["gba/a.zip"])
 
+    def test_blank_marquee_is_kept(self):
+        self.put("gba/a.zip")
+        self.client.games["a.zip"] = game(1, "Alpha", media=("wheel",))
+        blank = io.BytesIO()
+        Image.new("RGBA", (64, 64), (0, 0, 0, 0)).save(blank, "PNG")
+        self.client.download = lambda url, dest, limit=None, stop=None: open(dest, "wb").write(blank.getvalue())
+        with tempfile.TemporaryDirectory() as tmp:
+            status, (_, _, files) = scrape_online.scrape_rom(
+                self.client, GBA, ("a.zip", 3, '"x-1"'), tmp, set(), scrape_online.threading.Event())
+        self.assertEqual(status, "done")
+        self.assertIn("marquees", files)
+        self.assertNotIn("marquees", scrape_state.nomedia().get("gba/a.zip", []))
+
     def test_real_video_and_manual_kept(self):
         self.put("gba/a.zip")
         self.client.games["a.zip"] = game(1, "Alpha", media=("video", "manuel"))

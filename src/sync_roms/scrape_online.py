@@ -207,6 +207,7 @@ RETRIES = 3  # times a rate-limited or transient request is tried again
 RETRY_WAIT = 10  # seconds before the first retry, doubled each time: 70 s in all, past a per-minute cap
 UNREACHABLE_STOP = 3  # ROMs in a row that can't reach ScreenScraper after their retries stop the run
 CREDENTIALS = ("screenscraper_user", "screenscraper_password")
+BLANK_TYPES = ("covers", "miximages", "titlescreens", "screenshots")  # the types ScreenScraper sends a blank template for
 # What one ROM's lookup and downloads can raise besides NotFound and QuotaExceeded: the client's own errors and
 # those it doesn't wrap (a read cut short, a timeout, a malformed media URL, an unsafe ROM path).
 ROM_ERRORS = (screenscraper.ApiError, OSError, ValueError, http.client.HTTPException)
@@ -457,7 +458,7 @@ def _scrape_rom(client, system, item, tmp, skip, stop, game_id):
                 failing.append((mtype, e))
                 continue
             ext = _media_ext(dest, mtype)
-            if ext in (".png", ".jpg", ".gif"):
+            if mtype in BLANK_TYPES and ext in (".png", ".jpg", ".gif"):
                 with open(dest, "rb") as f:
                     blank = blank_art.is_blank(f.read())
                 if blank:  # ScreenScraper's empty template: not a picture, so it is marked as not offered
