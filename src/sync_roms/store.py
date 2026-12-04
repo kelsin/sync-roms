@@ -268,8 +268,9 @@ def card_locked_games(entry, collections_by_id, excluded=None):
     """The games a card's collections add, then its current surprises (when Surprise is on),
     {system bucket: [{"title", "bucket", "from"}]}: one entry per key of a game (its bucket key, then its files),
     the first occurrence winning within a system. Ids that don't load and malformed games are skipped.
-    excluded: {system bucket: [keys]} whose keys a collection's games leave out (surprises are never left out)."""
-    from . import surprise  # surprise imports store
+    excluded: {system bucket: [keys]} whose keys a collection's games leave out (surprises are never left out).
+    Keys Kids Mode hides are left out of both."""
+    from . import kids, surprise  # both import store
     ids = entry.get("collections") if isinstance(entry, dict) else None
     locked, have = {}, {}
 
@@ -279,7 +280,7 @@ def card_locked_games(entry, collections_by_id, excluded=None):
             seen = locked.setdefault(parsed[0], [])
             keys = have.setdefault(parsed[0], set())
             for key in parsed[1]:
-                if key not in skip and key not in keys:
+                if key not in skip and key not in keys and not kids.is_hidden(key):
                     keys.add(key)
                     seen.append({"title": game.get("title"), "bucket": key, "from": label})
 
@@ -387,9 +388,10 @@ def load_manifest(card_names=(), keep_off=False):
 
 
 def listed(s):
-    """Bucket keys of the games a system lists, without the ignored ones."""
-    from . import ignore  # imported here: ignore uses this module
-    return [g["bucket"] for g in s.get("games", []) if g.get("bucket") and not ignore.is_ignored(g["bucket"])]
+    """Bucket keys of the games a system lists, without the ignored ones and those Kids Mode hides."""
+    from . import ignore, kids  # imported here: both use this module
+    return [g["bucket"] for g in s.get("games", []) if g.get("bucket") and not ignore.is_ignored(g["bucket"])
+            and not kids.is_hidden(g["bucket"])]
 
 
 def synced_keys(s):

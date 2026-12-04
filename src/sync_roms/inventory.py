@@ -129,17 +129,20 @@ def current():
 
 def version():
     """A value that changes whenever what the cache in use holds may have: a patch, or a cache read again or rebuilt.
-    None when there is no cache."""
+    None when there is no cache. It changes with what Kids Mode hides too."""
+    from . import kids  # kids imports store, which imports this module
     tree = current()
-    return tree and (tree, tree.version)
+    return tree and (tree, tree.version, kids.stamp())
 
 
 # --- Reads --------------------------------------------------------------------------------------------------------
 
-def _unignored(listing, prefix="", ignored=False):
-    """listing without the ignored ROMs (kept with ignored) and OS litter like .DS_Store (its keys are prefix + key)."""
+def _unignored(listing, prefix="", ignored=False, kids=True):
+    """listing without the ignored ROMs and the games Kids Mode hides (both kept with ignored; the hidden ones with
+    kids=False too) and OS litter like .DS_Store (its keys are prefix + key)."""
     from . import ignore  # imported here: ignore checks its own file through this module
-    hidden = frozenset() if ignored else ignore.keys()
+    from . import kids as kids_mode  # kids imports store, which imports this module
+    hidden = frozenset() if ignored else ignore.keys() | (kids_mode.hidden() if kids else frozenset())
     return {k: v for k, v in listing.items() if prefix + k not in hidden and not s3.junk(k)}
 
 
@@ -393,7 +396,7 @@ def relist(prefix):
     if current() is None:
         return
     s3.check_root()  # an unmounted share, not an empty folder
-    listing = _unignored(s3.list_sizes(prefix))
+    listing = _unignored(s3.list_sizes(prefix), kids=False)  # the cache keeps what Kids Mode hides
 
     def change(tree):
         old = tree.under(prefix)
