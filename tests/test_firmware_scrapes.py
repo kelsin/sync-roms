@@ -867,3 +867,90 @@ class SprucePico8Test(Pico8CartImageTest):
         jobs, entries = self.plan("onion", ["a.p8.png"])
         self.assertEqual(jobs, [("pico8/a.p8.png", os.path.join("ROMs", "pico8", "Imgs", "a.p8.png"))])
         self.assertEqual(entries["a.p8.png"]["image"], "./Imgs/a.p8.png")
+
+
+def png(color, size=(64, 64)):
+    """PNG bytes of a plain picture: black is blank, a bright colour isn't."""
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("RGB", size, color).save(out, "PNG")
+    return out.getvalue()
+
+
+BLACK, REAL = png((0, 0, 0)), png((200, 120, 40))
+
+
+class BlankMediaTest(unittest.TestCase):
+    """blank_media: the blank pictures on an ES-DE card that storage no longer has, which a sync deletes."""
+    GBA = {"bucket": "gba", "folders": {"esde": "gba", "emudeck": "gba", "spruce": "GBA"}}
+
+    def blank(self, layout, files, listing, systems=None):
+        """Paths (relative to the media root's parent, downloaded_media) blank_media returns, given card files
+        ({path under downloaded_media/<system>/: bytes}) and storage's scrapes/gba/ listing."""
+        with tempfile.TemporaryDirectory() as base:
+            es = os.path.join(base, "ES-DE")
+            systems = systems or [self.GBA]
+            root = os.path.dirname(scrape_plan.media_root_of(layout, systems[0], base, es))
+            for rel, data in files.items():
+                touch(os.path.join(root, systems[0]["folders"].get(layout, systems[0]["bucket"]), rel), data)
+            data = {s["bucket"]: (listing if s is systems[0] else {}, {}) for s in systems}
+            got = scrape_plan.blank_media(layout, systems, data, base, es)
+            return [os.path.relpath(p, root).replace(os.sep, "/") for p in got]
+
+    def test_blank_that_storage_lacks_is_swept(self):
+        for layout in ("esde", "emudeck"):
+            with self.subTest(layout=layout):
+                self.assertEqual(self.blank(layout, {"miximages/A.png": BLACK, "covers/A.png": BLACK}, {}),
+                                 ["gba/covers/A.png", "gba/miximages/A.png"])
+
+    def test_blank_that_storage_has_is_kept(self):
+        self.assertEqual(self.blank("esde", {"miximages/A.png": BLACK, "covers/A.png": BLACK},
+                                    {"scrapes/gba/miximages/A.png": 9}), ["gba/covers/A.png"])
+
+    def test_blank_kept_when_storage_has_that_type_in_another_format(self):
+        self.assertEqual(self.blank("esde", {"miximages/A.png": BLACK}, {"scrapes/gba/miximages/A.jpg": 9}), [])
+
+    def test_real_picture_storage_lacks_is_kept(self):
+        self.assertEqual(self.blank("esde", {"miximages/A.png": REAL}, {}), [])
+
+    def test_unreadable_card_picture_is_kept(self):
+        self.assertEqual(self.blank("esde", {"miximages/A.png": b"not a picture"}, {}), [])
+        real_read = scrape_plan.cardfs.read
+
+        def read(path):
+            if path.endswith("B.png"):
+                raise OSError("can't read")
+            return real_read(path)
+        with mock.patch.object(scrape_plan.cardfs, "read", read):
+            self.assertEqual(self.blank("esde", {"miximages/A.png": BLACK, "miximages/B.png": BLACK}, {}),
+                             ["gba/miximages/A.png"])
+
+    def test_subfolder_blank_is_swept(self):
+        self.assertEqual(self.blank("esde", {"miximages/hacks/B.png": BLACK, "miximages/hacks/C.png": BLACK},
+                                    {"scrapes/gba/miximages/hacks/C.png": 9}), ["gba/miximages/hacks/B.png"])
+
+    def test_only_the_picture_types_are_checked(self):
+        self.assertEqual(self.blank("esde", {"marquees/A.png": BLACK, "fanart/A.png": BLACK, "3dboxes/A.png": BLACK}, {}), [])
+
+    def test_blank_media_other_layouts_empty(self):
+        for layout in ("spruce", "knulli", "muos", "onion"):
+            with self.subTest(layout=layout):
+                self.assertEqual(scrape_plan.blank_media(layout, [self.GBA], {"gba": ({}, {})}, "/nowhere", "/nowhere/ES-DE"), [])
+
+    def test_systems_sharing_a_media_folder_are_judged_together(self):
+        """3ds and n3ds share ES-DE's n3ds folder: a picture either one's storage has stays."""
+        with tempfile.TemporaryDirectory() as base:
+            es = os.path.join(base, "ES-DE")
+            folder = os.path.join(es, "downloaded_media", "n3ds", "miximages")
+            touch(os.path.join(folder, "A.png"), BLACK)
+            touch(os.path.join(folder, "B.png"), BLACK)
+            data = {"3ds": ({"scrapes/3ds/miximages/A.png": 9}, {}), "n3ds": ({}, {})}
+            got = scrape_plan.blank_media("esde", [system_of("3ds"), system_of("n3ds")], data, base, es)
+        self.assertEqual([os.path.basename(p) for p in got], ["B.png"])
+
+    def test_scummvm_media_named_after_the_folder_is_matched_to_its_zip(self):
+        """ES-DE names an unpacked ScummVM game's media <stem>.scummvm.<ext>; storage keys them by the zip's stem."""
+        svm = {"bucket": "scummvm", "folders": {"esde": "scummvm"}}
+        self.assertEqual(self.blank("esde", {"miximages/Game.scummvm.png": BLACK, "miximages/Gone.scummvm.png": BLACK},
+                                    {"scrapes/scummvm/miximages/Game.png": 9}, systems=[svm]),
+                         ["scummvm/miximages/Gone.scummvm.png"])

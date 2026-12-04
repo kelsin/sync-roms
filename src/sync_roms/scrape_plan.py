@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
-from . import cardfs, downloads, frontend, inventory, m3u, portmaster, runtime, s3, scummvm_games, scummvm_unpack, shared, store, ui
+from . import blank_art, cardfs, downloads, frontend, inventory, m3u, portmaster, runtime, s3, scummvm_games, scummvm_unpack, shared, store, ui
 
 
 # --- Scraped data (media, metadata) --------------------------------
@@ -27,6 +27,7 @@ SPRUCE_TIERS = (("spruce", (640, 480)), ("spruce_med", (400, 300)), ("spruce_sma
 SPRUCE_TYPES = tuple(t for t, _ in SPRUCE_TIERS)
 SPRUCE_FOLDERS = ("Imgs", "Imgs_med", "Imgs_small")  # where each tier goes on a Spruce card
 BUCKET_MEDIA = MEDIA_TYPES | {ONION_TYPE, *SPRUCE_TYPES}
+BLANK_TYPES = ("covers", "miximages", "titlescreens", "screenshots")  # the types ScreenScraper sends a blank template for
 TEXT_FIELDS = ("name", "desc", "developer", "publisher", "genre", "players")
 
 
@@ -642,6 +643,36 @@ def stale_media(layout_name, systems, roms_dir, es_dir, base=None):
     if layout_name == "allium":  # Onion OS's lists of recent and favourite games, which Allium doesn't use
         stale += [path for f in ONION_ONLY_LISTS if cardfs.size(path := os.path.join(roms_dir, f)) is not None]
     return list(dict.fromkeys(stale))
+
+
+def blank_media(layout_name, systems, data, base, es_dir):
+    """ES-DE pictures on the card (BLANK_TYPES only) that storage has no picture of that type for and whose bytes are
+    blank: ScreenScraper's empty templates, since deleted from storage. systems: the synced ones; data: {bucket:
+    (listing, meta)} as build_scrape_plan gets it. Systems sharing a media folder are judged together; a file that
+    can't be read stays, and so does a folder of a system data lacks (what storage has is unknown)."""
+    if layout_name not in frontend.ESDE_LAYOUTS:
+        return []
+    indexes = defaultdict(list)
+    for s in systems:
+        indexes[media_root_of(layout_name, s, base, es_dir)].append(
+            scrape_index(data[s["bucket"]][0]) if s["bucket"] in data else None)
+    blank = []
+    for root, found in indexes.items():
+        if None in found:
+            continue
+        for mtype in BLANK_TYPES:
+            folder = os.path.join(root, mtype)
+            for rel, full in walk_files(folder) if cardfs.is_dir(folder) else []:
+                stem = os.path.splitext(rel)[0]
+                stems = {stem, stem.removesuffix(".scummvm")}  # an unpacked ScummVM game's media is named after its folder
+                if any(mtype in index.get(st, {}) for index in found for st in stems):
+                    continue
+                try:
+                    if blank_art.is_blank(cardfs.read(full)):
+                        blank.append(full)
+                except OSError:
+                    pass
+    return sorted(blank)
 
 
 def prune_empty_systems(layout_name, systems, roms_dir):

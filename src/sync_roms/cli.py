@@ -1280,10 +1280,14 @@ def list_kept(paths, what):
             print(ui.dim(f"     {path}"))
 
 
-def remove_stale_media(stale):
-    """Delete the media files left for ROMs that aren't on the card, saying so."""
+STALE_MEDIA = "media file(s) for ROMs that aren't on this card"
+BLANK_MEDIA = "blank picture(s) storage no longer has"
+
+
+def remove_stale_media(stale, what=STALE_MEDIA):
+    """Delete the media files left for ROMs that aren't on the card (or the others what names), saying so."""
     if stale:
-        print(ui.bold(f"\n🧹 Removing {len(stale)} media file(s) for ROMs that aren't on this card"))
+        print(ui.bold(f"\n🧹 Removing {len(stale)} {what}"))
         ui.print_head(stale, 5, indent=5)
     for path in stale:
         try:
@@ -1291,7 +1295,7 @@ def remove_stale_media(stale):
         except OSError as e:
             ui.failure(ui.red(f"  ❌ {path}: {e}"))
     if stale:
-        print(ui.green(f"🧹 Removed {len(stale)} media file(s) for ROMs that aren't on this card"))
+        print(ui.green(f"🧹 Removed {len(stale)} {what}"))
 
 
 def report_failures(failures):
@@ -2249,10 +2253,19 @@ def sync_card(args):
         if scrapes:
             stale_files = media_gone if guest else scrape_plan.stale_media(layout_name, manifest['systems'], roms_dir, stale_es_dir, base)
             if args.no_delete:
-                list_kept(stale_files, "media file(s) for ROMs that aren't on this card")
+                list_kept(stale_files, STALE_MEDIA)
             else:
                 stale_count = len(stale_files)
                 print(f"🧹 Media on the card for ROMs it doesn't have: {stale_count} file(s) to remove")
+            stale_set = set(stale_files)  # a stale blank picture is already counted there
+            blank_files = [] if guest else [p for p in scrape_plan.blank_media(layout_name, chosen, scraped["data"], base, es_dir)
+                                            if p not in stale_set]
+            if args.no_delete:
+                list_kept(blank_files, BLANK_MEDIA)
+            elif blank_files:
+                print(f"🧹 Blank pictures storage no longer has: {len(blank_files)} file(s) to remove")
+                for path in blank_files:
+                    print(f"  {ui.red('would delete')} {path}")
         if not guest:
             esde_steps(True)
         spruce_emu_step(True)
@@ -2400,7 +2413,7 @@ def sync_card(args):
     if clean_card and (pico8_wrote or prefixed or psvita_wrote):
         clean._clean_root = base
 
-    stale = []
+    stale, blank = [], []
     if scrapes:
         plan = build_plan(cardfs.exists, {path for _, path, _ in planned["jobs"]})  # media found current then still are
         scrape_todo = plan["jobs"]
@@ -2411,15 +2424,21 @@ def sync_card(args):
         cardfs.clear()
         if not guest:
             stale = scrape_plan.stale_media(layout_name, manifest["systems"], roms_dir, stale_es_dir, base)
+            stale_set = set(stale)  # a stale blank picture goes (or stays) with those
+            blank = [p for p in scrape_plan.blank_media(layout_name, chosen, scraped["data"], base, es_dir) if p not in stale_set]
         elif media_gone and not args.no_delete:  # a picture another ROM on the card still names stays (a ROM kept at the prompt too)
             swept = set(scrape_plan.stale_media(layout_name, systems, roms_dir, stale_es_dir, base))
             stale = [p for p in media_gone if p in swept]
         else:
             stale = media_gone
     if args.no_delete:
-        list_kept(stale, "media file(s) for ROMs that aren't on this card")
+        list_kept(stale, STALE_MEDIA)
     else:
         remove_stale_media(stale)
+    if args.no_delete:
+        list_kept(blank, BLANK_MEDIA)
+    else:
+        remove_stale_media(blank, BLANK_MEDIA)
     cardfs.clear()
     for folder in [] if args.no_delete or guest else scrape_plan.prune_empty_systems(layout_name, manifest["systems"], roms_dir):
         print(ui.green(f"🧹 Removed empty system folder {os.path.relpath(folder, base)}"))
