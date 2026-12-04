@@ -336,6 +336,91 @@ class Commands(helpers.Cmd):
             with self.subTest(argv=argv):
                 self.assertEqual(self.run_cmd(*argv)[0], 2)
 
+class Certs(helpers.Cmd):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(mock.patch.object(subprocess, "run", side_effect=AssertionError("real subprocess")))
+
+    def snapshot(self):
+        return sorted((d, tuple(sorted(f))) for d, _, f in os.walk(store.data_dir()))
+
+    def make_aged(self, host, days_ago):
+        past = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days_ago)
+        with mock.patch.object(local_ca, "_now", return_value=past):
+            local_ca.ensure_device_cert(host)
+
+    def test_lists_ca_and_certificates_and_changes_nothing(self):
+        local_ca.ensure_device_cert("fresh")
+        self.make_aged("old", local_ca.CERT_DAYS - 10)
+        before = self.snapshot()
+        code, out, _ = self.run_cmd("config", "certs")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.snapshot(), before)
+        lines = out.splitlines()
+        self.assertTrue(any(l.startswith("local CA") and "in 3" in l for l in lines), out)
+        fresh = next(l for l in lines if "fresh.local" in l)
+        old = next(l for l in lines if "old.local" in l)
+        self.assertRegex(fresh, r"\d{4}-\d\d-\d\d")
+        self.assertRegex(old, r"\d{4}-\d\d-\d\d")
+        self.assertNotIn("due for renewal", fresh)
+        self.assertIn("due for renewal", old)
+
+    def test_expired_certificate(self):
+        self.make_aged("gone", local_ca.CERT_DAYS + 5)
+        code, out, _ = self.run_cmd("config", "certs")
+        self.assertEqual(code, 0)
+        row = next(l for l in out.splitlines() if "gone.local" in l)
+        self.assertIn("expired 5 days ago", row)
+        self.assertNotIn("due for renewal", row)
+
+    def test_other_ca(self):
+        local_ca.ensure_device_cert("nova")
+        for name in (local_ca.CA_CERT, local_ca.CA_KEY):
+            os.remove(self.path(name))
+        local_ca.ensure_ca()
+        code, out, _ = self.run_cmd("config", "certs")
+        self.assertEqual(code, 0)
+        self.assertIn("not signed by the local CA", next(l for l in out.splitlines() if "nova.local" in l))
+
+    def test_damaged_certificate(self):
+        local_ca.ensure_device_cert("nova")
+        with open(local_ca.cert_paths("nova")[0], "w") as f:
+            f.write("garbage")
+        code, out, _ = self.run_cmd("config", "certs")
+        self.assertEqual(code, 0)
+        self.assertIn("can't be read", next(l for l in out.splitlines() if "nova.local" in l))
+
+    def test_half_a_ca_warns(self):
+        local_ca.ensure_ca()
+        os.remove(self.path(local_ca.CA_KEY))
+        code, out, err = self.run_cmd("config", "certs")
+        self.assertEqual(code, 0)
+        self.assertIn("Only one of", out + err)
+        self.assertNotIn("No local CA yet", out)
+
+    def test_damaged_ca_warns_and_lists_certificates(self):
+        local_ca.ensure_device_cert("nova")
+        with open(self.path(local_ca.CA_CERT), "w") as f:
+            f.write("garbage")
+        code, out, err = self.run_cmd("config", "certs")
+        self.assertEqual(code, 0)
+        self.assertIn("can't be read", err + out)
+        self.assertIn("not signed by the local CA", next(l for l in out.splitlines() if "nova.local" in l))
+
+    def test_one_day_is_singular(self):
+        self.make_aged("gone", local_ca.CERT_DAYS + 1)
+        self.assertIn("expired 1 day ago", self.run_cmd("config", "certs")[1])
+
+    def test_nothing_yet(self):
+        code, out, _ = self.run_cmd("config", "certs")
+        self.assertEqual(code, 0)
+        self.assertIn("No local CA yet", out)
+        self.assertIn("No device certificates yet", out)
+        self.assertFalse(os.path.exists(self.path("local-ca.crt")))
+
+    def test_takes_no_arguments(self):
+        self.assertEqual(self.run_cmd("config", "certs", "extra")[0], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

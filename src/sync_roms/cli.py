@@ -53,7 +53,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "install": ("", "brew install the 7z, unar, chdman and aria2c that `prepare` and big downloads use"),
     "cache": ("[update [--full]]", "show the storage cache every command reads file lists and sizes from, or update it"),
     "storage": ("clean", "delete macOS's ._ and .DS_Store files from storage"),
-    "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST|syncthing-login|ca|cert CARD|1password", "show the effective settings and where each comes from, or change one"),
+    "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST|syncthing-login|ca|cert CARD|certs|1password", "show the effective settings and where each comes from, or change one"),
     "guide": ("", "open the device setup guide (steps to finish a device by hand) in a browser"),
     "syncthing": ("[CARD]", "open a device's Syncthing web UI (https://<host>.local:8384) in a browser"),
     "doctor": ("", "check the AWS profile, storage access, tools and your data files"),
@@ -735,6 +735,7 @@ TOPICS = {
                                         the login's bcrypt hash as syncthing_gui (needs htpasswd)
   sync-roms config ca                   make the local CA (`.local` names only) and trust it here
   sync-roms config cert CARD            make the certificate for CARD's `<name>.local`
+  sync-roms config certs                list the local CA and saved certificates, with expiry
   sync-roms config 1password            add every device certificate's https://<name>.local:8384
                                         to the syncthing_gui_1password item (needs op)
 
