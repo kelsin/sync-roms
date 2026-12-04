@@ -91,6 +91,37 @@ class Build(unittest.TestCase):
         self.assertIs(config["systemSelectShowTextGridMode"], False)
         self.assertEqual(config["loadingScreens"], zelda.LOADING)
 
+    def test_screensaver_block(self):
+        self.assertEqual(zelda.SCREENSAVER, {
+            "bgImage": "screensaver.png", "bgColor": "#000000", "overlayOpacity": 0, "blur": 0, "screensaverTimeoutSec": 300,
+            "widgets": [{"type": "clock", "style": "analog", "x": 0.5, "y": 0.40, "fontSize": 144, "color": "#FFE599", "font": "HYLIA.TTF"},
+                        {"type": "date", "x": 0.5, "y": 0.82, "fontSize": 26, "color": "#FAF7DD", "font": "HYLIA.TTF"},
+                        {"type": "battery", "style": "pill", "x": 0.5, "y": 0.91, "fontSize": 20, "color": "#FFE599"}],
+            "clockLayouts": {"analog": [{"x": 0.5, "y": 0.40, "fontSize": 144}, {"x": 0.5, "y": 0.82, "fontSize": 26},
+                                        {"x": 0.5, "y": 0.91, "fontSize": 20}],
+                             "digital": [{"x": 0.5, "y": 0.42, "fontSize": 112}, {"x": 0.5, "y": 0.62, "fontSize": 28},
+                                         {"x": 0.5, "y": 0.74, "fontSize": 20}]}})
+
+    def test_screensaver_art_sizes(self):
+        for w, h in zelda.SCREENSAVER_SIZES:
+            with Image.open(os.path.join(DATA, "screensaver", f"screensaver-{w}x{h}.png")) as im:
+                self.assertEqual(im.size, (w, h))
+
+    def test_build_has_screensaver(self):
+        self.config(json.dumps({"name": "ToTK"}))
+        dest = zelda.build(self.base, self.out)
+        configs = [os.path.join(dest, "config.json")] + [
+            os.path.join(dest, "options", "variants", v[0], "config.json") for v in zelda.variants()]
+        for path in configs:
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["screensaver"], zelda.SCREENSAVER, path)
+        for w, h in zelda.SCREENSAVER_SIZES:
+            name = f"screensaver-{w}x{h}.png"
+            self.assertEqual(read(os.path.join(dest, name)), read(os.path.join(DATA, "screensaver", name)))
+            for v in zelda.variants():
+                self.assertFalse(os.path.exists(os.path.join(dest, "options", "variants", v[0], name)))
+        self.assertFalse(os.path.exists(os.path.join(dest, "screensaver.png")))
+
     def test_build_replaces_previous_output(self):
         self.config("{}")
         stray = os.path.join(self.out, "Zelda", "stray.txt")

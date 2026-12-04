@@ -36,9 +36,10 @@ class ZeldaArtPageTests(unittest.TestCase):
 
     def test_section_ids_and_counts(self):
         self.assertEqual([s["id"] for s in self.data["sections"]],
-                         ["icons", "systems", "menu", "collections", "apps", "titles"])
+                         ["icons", "systems", "menu", "collections", "apps", "titles", "screensaver"])
         want = {"icons": count("icons"), "systems": count("systems"), "collections": count("collections", "Imgs"),
-                "apps": len(zelda.APPS), "menu": len(zelda.CHARACTERS) * 2, "titles": len(zelda.PEOPLE)}
+                "apps": len(zelda.APPS), "menu": len(zelda.CHARACTERS) * 2, "titles": len(zelda.PEOPLE),
+                "screensaver": len(zelda.SCREENSAVER_SIZES)}
         self.assertEqual({k: len(v["items"]) for k, v in self.sec.items()}, want)
 
     def test_icon_item_lists_both_files(self):
@@ -104,6 +105,12 @@ class ZeldaArtPageTests(unittest.TestCase):
 
     def test_title_replaces(self):
         self.assertTrue(all(i["status"] == "replaces" for i in self.sec["titles"]["items"]))
+
+    def test_screensaver_items_are_added(self):
+        items = self.sec["screensaver"]["items"]
+        for (w, h), item in zip(zelda.SCREENSAVER_SIZES, items):
+            self.assertEqual(item["status"], "added")
+            self.assertEqual(item["files"], [{"path": f"screensaver-{w}x{h}.png", "size": [w, h]}])
 
     def test_apps_either(self):
         self.assertTrue(all(i["status"] == "either" for i in self.sec["apps"]["items"]))

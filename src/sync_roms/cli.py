@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
 from . import __version__, android, android_releases, azahar, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, names, picker, runtime, s3, scrape_plan, store
-from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, scummvm_compat, scummvm_games, scummvm_unpack, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_quests, spruce_retroarch, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
+from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, scummvm_compat, scummvm_games, scummvm_unpack, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_quests, spruce_retroarch, spruce_screensaver, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
 
@@ -2239,6 +2239,7 @@ def sync_card(args):
             spruce_themes.clear_copies(base, spruce_themes.stale_copies(base, theme_todo), True)
             spruce_themes.select(card, base, True)
             theme_options.write(card, base, theme_plan["names"], True)
+            spruce_screensaver.write(card, base, theme_plan["names"], device, True, keep=args.no_delete)
         if not guest:
             prune_drivers(True)
             prune_azahar(True)
@@ -2379,7 +2380,9 @@ def sync_card(args):
             store.update_card(card, spruce_themes_installed=theme_plan["installed"])
         theme_selected = spruce_themes.select(card, base, False)
         options_written = theme_options.write(card, base, theme_plan["names"], False)
-        if (theme_selected or options_written or themes_removed) and clean_card:
+        screensavers = []
+        failed += spruce_screensaver.write(card, base, theme_plan["names"], device, False, keep=args.no_delete, wrote=screensavers)
+        if (theme_selected or options_written or themes_removed or screensavers) and clean_card:
             clean._clean_root = base
     prefixed = 0
     for s in chosen:

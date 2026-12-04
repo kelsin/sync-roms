@@ -36,6 +36,19 @@ APPS = (  # the apps whose icons (icons/app/<name>.png, 70x70) are drawn here, t
     "updater", "usb", "zitch")
 GRID = {"systemSelectShowTextGridMode": False}  # the Grid list's pictures carry the system names, so no text under them
 LOADING = {"percent": {"x": 0.656, "y": 0.88}}  # spruceOS#2084's loading screen: the percent under the sword (ToTK's app_loading art), not on the Z
+SCREENSAVER_SIZES = ((640, 480), (720, 480), (720, 720), (752, 560), (480, 800), (960, 720), (1024, 768), (1280, 720))
+# the idle screen (spruceOS PyUI): a gold analog clock on dark Zonai swirls, bgImage the card's size of them (sync copies
+# the top-level screensaver-<W>x<H>.png to screensaver.png), widget values in 640x480 units
+SCREENSAVER = {
+    "bgImage": "screensaver.png", "bgColor": "#000000", "overlayOpacity": 0, "blur": 0, "screensaverTimeoutSec": 300,
+    "widgets": [{"type": "clock", "style": "analog", "x": 0.5, "y": 0.40, "fontSize": 144, "color": "#FFE599", "font": "HYLIA.TTF"},
+                {"type": "date", "x": 0.5, "y": 0.82, "fontSize": 26, "color": "#FAF7DD", "font": "HYLIA.TTF"},
+                {"type": "battery", "style": "pill", "x": 0.5, "y": 0.91, "fontSize": 20, "color": "#FFE599"}],
+    "clockLayouts": {"analog": [{"x": 0.5, "y": 0.40, "fontSize": 144}, {"x": 0.5, "y": 0.82, "fontSize": 26},
+                                {"x": 0.5, "y": 0.91, "fontSize": 20}],
+                     "digital": [{"x": 0.5, "y": 0.42, "fontSize": 112}, {"x": 0.5, "y": 0.62, "fontSize": 28},
+                                 {"x": 0.5, "y": 0.74, "fontSize": 20}]},
+}
 DEFAULT_VARIANT = "kelsin"  # the top-level files
 DEFAULT_TITLE = "bg-title-kelsin.png"  # its title picture
 
@@ -96,6 +109,7 @@ def build(base_dir, out_dir):
             config["collectionsEnabled"] = True  # PyUI's Show Collections, off when the theme doesn't set it
             config.update(GRID)
             config["loadingScreens"] = LOADING
+            config["screensaver"] = SCREENSAVER
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(config, f, indent=4, ensure_ascii=False)
     for folder in ("", "sel"):  # every icon drawn here replaces the base's, and adds the ones it lacks
@@ -108,6 +122,9 @@ def build(base_dir, out_dir):
     os.makedirs(apps, exist_ok=True)
     for name in APPS:
         shutil.copyfile(os.path.join(DATA, "apps", f"{name}.png"), os.path.join(apps, f"{name}.png"))
+    for w, h in SCREENSAVER_SIZES:
+        name = f"screensaver-{w}x{h}.png"
+        shutil.copyfile(os.path.join(DATA, "screensaver", name), os.path.join(dest, name))
     _write_options(dest)
     igm = {"name": STYLE, **IGM}
     if os.path.isfile(os.path.join(dest, IGM_FONT)):  # a missing font would only fall back to stock

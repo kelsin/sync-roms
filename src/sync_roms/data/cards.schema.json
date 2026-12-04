@@ -70,6 +70,19 @@
         "type": "array",
         "items": {"type": "string"}
       },
+      "spruce_screensavers": {
+        "description": "The screensaver.* files sync-roms wrote in a spruce card's Themes/<theme>/, by theme folder: each file's name and the sha256 of what was written",
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "required": ["file", "sha256"],
+          "properties": {
+            "file": {"type": "string", "pattern": "^screensaver\\.(png|jpg|jpeg|bmp|gif)$"},
+            "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          },
+          "additionalProperties": false
+        }
+      },
       "spruce_os_kept": {
         "description": "spruceOS 7z names that --no-delete kept at a spruce card's root; a later sync without it removes them",
         "type": "array",

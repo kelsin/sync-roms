@@ -182,7 +182,7 @@ class Build(helpers.StorageDir):
             with open(os.path.join(folder, file)) as f:
                 config = json.load(f)
             found = list(fonts(config))
-            self.assertEqual(len(found), 8, file)
+            self.assertEqual(len(found), 7, file)  # the base's screensaver (its clock font) is replaced, with no font
             self.assertEqual({entry["font"] for entry in found}, {font}, file)
             sizes = [v for entry in found for k, v in entry.items() if k in ("size", "grid1x4", "grid3x4")]
             self.assertEqual(len(sizes), 8, file)
