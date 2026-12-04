@@ -12,6 +12,7 @@ from . import ui
 
 _clean_root = None
 _eject_root = None  # the card to unmount once the run is over (see eject)
+_indexing_offered = set()  # the cards stop_indexing already handled this run, so the end-of-run tidy doesn't ask again
 DELETE_RETRIES = 2
 SKIPPED_FOLDERS = {".Spotlight-V100", ".fseventsd", ".Trashes"}  # macOS keeps these; no ._ files to delete in them
 
@@ -108,8 +109,22 @@ def spotlight_active(path):
     return "Indexing enabled" in r.stdout
 
 
+def stop_indexing(root):
+    """At the start of a sync (macOS only): turn Spotlight off for the card before anything is written to it, so it
+    doesn't index (and leave ._ files) while the sync runs. ^C skips it; the end-of-run tidy doesn't ask again."""
+    if sys.platform != "darwin" or not shutil.which("diskutil") or not card_disk(root):  # never the Mac's own disk
+        return
+    try:
+        _stop_indexing(root)
+    except KeyboardInterrupt:
+        print(ui.yellow("\n↩️  Skipped turning Spotlight off"))
+
+
 def _stop_indexing(root):
     """Turn Spotlight indexing off for the card and delete its index, if it is on (needs sudo, so asks first)."""
+    if root in _indexing_offered:
+        return
+    _indexing_offered.add(root)
     if not shutil.which("mdutil") or not spotlight_active(root):
         return
     cmd = f"sudo mdutil -i off {root} && sudo mdutil -X {root}"

@@ -112,8 +112,9 @@ TOPICS = {
               that off for every run)
 
   A run that wrote to the card (not --dry-run) creates .metadata_never_index in CARD, empties its
-  .fseventsd, and on a Mac deletes its ._ files (and offers sudo mdutil to turn Spotlight off, which
-  asks for your password).
+  .fseventsd, and on a Mac deletes its ._ files. On a Mac, a run (not --dry-run or --no-clean) first
+  offers sudo mdutil to turn Spotlight off when it is indexing the card (sudo asks for your
+  password), before anything is written to it.
 """,
     "games": """
   sync-roms games list -c, --card NAME [-j, --json]
@@ -1325,6 +1326,8 @@ def sync_card(args):
     base = os.path.abspath(os.path.expanduser(args.base_dir or os.getcwd()))
     if not os.path.isdir(base):
         ui.fail(f"{base} isn't a folder (is the card mounted?)\n   See sync-roms --help for the commands.", 2)
+    if not args.dry_run and not args.no_clean:  # first, so Spotlight doesn't index the card while the sync writes to it
+        clean.stop_indexing(base)
 
     tree = inventory.current()
     age = f"  ·  cache updated {inventory._ago(max(0, inventory._clock() - tree.updated))}" if tree and tree.updated else ""
