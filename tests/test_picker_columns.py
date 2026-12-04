@@ -425,10 +425,6 @@ class LayoutCache(unittest.TestCase):
         self.assertGreater(m.column_widths()[0], before[0])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class Relabel(unittest.TestCase):
     """N and E: the caller's relabel gives new labels, and the list keeps its row and filter."""
 
@@ -529,3 +525,7 @@ class Relabel(unittest.TestCase):
         m = self.model(relabel=False)
         m.key("?")
         self.assertFalse(any("file names / scraped names" in l for l in m.help))
+
+
+if __name__ == "__main__":
+    unittest.main()
