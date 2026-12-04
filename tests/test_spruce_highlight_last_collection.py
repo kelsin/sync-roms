@@ -39,7 +39,8 @@ class Base(unittest.TestCase):
             return f.read()
 
     def run_fixes(self, dry_run=False):
-        with mock.patch("sys.stdout", new=StringIO()) as out, mock.patch("sys.stderr", new=StringIO()) as err:
+        with mock.patch("sys.stdout", new=StringIO()) as out, mock.patch("sys.stderr", new=StringIO()) as err, \
+                mock.patch.object(spruce_fixes, "FIXES", (fix,)):  # the cards here have no other fix's files
             count = spruce_fixes.run("spruce", self.base, dry_run)
         cardfs.flush()
         lines = [x for x in (out.getvalue() + err.getvalue()).splitlines() if "Highlight last collection" in x]

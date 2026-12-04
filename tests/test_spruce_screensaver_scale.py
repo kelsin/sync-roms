@@ -1,6 +1,5 @@
 """spruce_fixes.screensaver_scale against copies of PyUI's default_theme_patcher.py (fixtures): spruceOS 4.6.0 and
-Development, and of the theme_patcher.py of 4.5.4 and 4.3.0 (which mixes CRLF and LF), each with spruceOS PR 2109
-applied (`<version>-patched`). Delete with the fix."""
+Development, each with spruceOS PR 2109 applied (`<version>-patched`). Delete with the fix."""
 import os
 import shutil
 import sys
@@ -16,7 +15,6 @@ from sync_roms.spruce_fixes import screensaver_scale as fix  # noqa: E402
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "spruce-screensaver-scale")
 REL = "main-ui/themes/default_theme_patcher.py"
-OLD_REL = "main-ui/themes/theme_patcher.py"
 URL = "https://github.com/spruceUI/spruceOS/pull/2109"
 
 
@@ -47,47 +45,18 @@ class ScreensaverScaleTests(unittest.TestCase):
         self.assertIn(URL, lines[0])
         return count, lines[0]
 
-    def assert_patches(self, version, rel=REL):
+    def assert_patches(self, version):
         self.card(version)
         count, line = self.run_fixes()
         self.assertEqual(count, 1)
         self.assertIn("applied to 1 file(s)", line)
-        self.assertEqual(self.read(rel=rel), self.read(f"{version}-patched", rel))
+        self.assertEqual(self.read(), self.read(f"{version}-patched"))
 
     def test_patches_4_6_0(self):
         self.assert_patches("4.6.0")
 
     def test_patches_development(self):
         self.assert_patches("development")
-
-    def test_patches_the_older_theme_patcher_of_4_5_4(self):
-        self.assert_patches("4.5.4", OLD_REL)
-
-    def test_patches_4_3_0_keeping_its_mixed_line_ends(self):
-        self.assert_patches("4.3.0", OLD_REL)
-
-    def test_older_theme_patcher_already_fixed_is_skipped(self):
-        self.card("4.5.4-patched")
-        count, line = self.run_fixes()
-        self.assertEqual(count, 0)
-        self.assertIn("the card's PyUI already has it", line)
-
-    def test_default_theme_patcher_wins_over_theme_patcher(self):
-        self.card("4.6.0")
-        self.card("4.5.4")  # 4.6.0 has a theme_patcher.py of its own; only the newer file is patched
-        count, _ = self.run_fixes()
-        self.assertEqual(count, 1)
-        self.assertEqual(self.read(), self.read("4.6.0-patched"))
-        self.assertEqual(self.read(rel=OLD_REL), self.read("4.5.4", OLD_REL))
-
-    def test_unknown_older_theme_patcher_is_a_mismatch(self):
-        self.card("4.5.4")
-        path = self.path(rel=OLD_REL)
-        with open(path, "wb") as f:
-            f.write(self.read("4.5.4", OLD_REL).replace(b"scaled_config = cls._scale_json_values(", b"scaled = x("))
-        count, line = self.run_fixes()
-        self.assertEqual(count, 0)
-        self.assertIn("theme_patcher.py isn't as expected", line)
 
     def test_already_fixed_is_skipped(self):
         self.card("development-patched")
@@ -117,12 +86,11 @@ class ScreensaverScaleTests(unittest.TestCase):
         self.assertEqual(count, 0)
         self.assertIn("skipped, PyUI isn't on the card", line)
 
-    def test_pyui_with_neither_patcher_is_skipped(self):
+    def test_pyui_without_default_theme_patcher_is_a_mismatch(self):
         os.makedirs(os.path.join(self.base, fix.ROOT, "main-ui", "themes"))
         count, line = self.run_fixes()
         self.assertEqual(count, 0)
-        self.assertIn("skipped, the card's PyUI doesn't scale theme configs", line)
-        self.assertNotIn("isn't as expected", line)
+        self.assertIn("default_theme_patcher.py isn't as expected", line)
 
     def test_dry_run_writes_nothing(self):
         self.card("4.6.0")
