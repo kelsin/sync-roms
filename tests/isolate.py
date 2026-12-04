@@ -43,8 +43,14 @@ if not os.environ.get(TEST_HOME_VAR):
     os.environ["AWS_SHARED_CREDENTIALS_FILE"] = os.path.join(_home, ".aws", "credentials")
 
 from sync_roms import store  # noqa: E402  (after the environment is cleared: runtime reads ROMS_* at import)
-from sync_roms import ignore, names, tags, tagui  # noqa: E402
+from sync_roms import github, ignore, names, tags, tagui  # noqa: E402
 
+
+def _offline_github(url, accept=None):
+    raise OSError(f"tests never reach GitHub ({url}): mock sync_roms.github")
+
+
+github.get = _offline_github  # a test without a mock sees GitHub as unreachable, so a sync never fetches a real release
 ignore._keys = frozenset()  # no test reads the ignore list from storage unless it calls ignore.reset()
 names._scraped = {s: {} for s in names.SYSTEMS}  # no test reads scraped names from storage unless it calls names.reset()
 tags._set(tags._empty())  # no tags: tests that need some put them in storage (helpers.storage_tags)
