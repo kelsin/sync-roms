@@ -7,7 +7,7 @@ import json
 import os
 import shutil
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 STYLE = "Zelda"
 BASE = "ToTK"
@@ -35,7 +35,8 @@ APPS = (  # the apps whose icons (icons/app/<name>.png, 70x70) are drawn here, t
     "recents", "restore", "retroarch", "retroexpert", "rtc", "scraper", "songo", "sftpgo", "syncthing", "themegallery",
     "updater", "usb", "zitch")
 GRID = {"systemSelectShowTextGridMode": False}  # the Grid list's pictures carry the system names, so no text under them
-LOADING = {"percent": {"x": 0.656, "y": 0.88}}  # spruceOS#2084's loading screen: the percent under the sword (ToTK's app_loading art), not on the Z
+LOADING_ART = (0.30, 0.72)  # the band, as fractions of a frame's height, the loading frames' art is fitted into: below PyUI's title line (centred at 25%) and above its count line (80%), spruceOS#2090
+LOADING = {"percent": {"x": 0.5, "y": 0.9}}  # the OTA screen's percent, centred under the count line (the shrunk art leaves no room beside it)
 SCREENSAVER_SIZES = ((640, 480), (720, 480), (720, 720), (752, 560), (480, 800), (960, 720), (1024, 768), (1280, 720))
 # the idle screen (spruceOS PyUI): a gold analog clock on dark Zonai swirls, bgImage the card's size of them (sync copies
 # the top-level screensaver-<W>x<H>.png to screensaver.png), widget values in 640x480 units
@@ -76,6 +77,37 @@ def variants():
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "themes", "zelda")
 
 
+def _fit_loading(dest):
+    """Shrink the art of each skin folder's five app_loading_0N.png frames into LOADING_ART's band, centred on where it
+    was horizontally, so PyUI's title and count text lines stay clear of it. Frames already in the band are left alone."""
+    names = [f"app_loading_0{n}.png" for n in range(1, 6)]
+    for folder in sorted(os.listdir(dest)):
+        path = os.path.join(dest, folder)
+        if not (folder == "skin" or folder.startswith("skin_")) or not all(os.path.isfile(os.path.join(path, n)) for n in names):
+            continue
+        frames = []
+        for name in names:
+            with Image.open(os.path.join(path, name)) as im:
+                frames.append((im.mode, im.convert("RGBA")))
+        background = frames[0][1].getpixel((0, 0))
+        boxes = [b for b in (ImageChops.difference(im, Image.new("RGBA", im.size, background)).getbbox(alpha_only=False) for _, im in frames) if b]
+        if not boxes:
+            continue
+        left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        right, bottom = max(b[2] for b in boxes), max(b[3] for b in boxes)
+        height = frames[0][1].height
+        band = round(LOADING_ART[0] * height), round(LOADING_ART[1] * height)
+        if band[0] <= top and bottom <= band[1]:
+            continue
+        scale = min(1, (band[1] - band[0]) / (bottom - top))
+        size = (max(1, round((right - left) * scale)), max(1, round((bottom - top) * scale)))
+        at = (round((left + right - size[0]) / 2), round((band[0] + band[1] - size[1]) / 2))
+        for name, (mode, im) in zip(names, frames):
+            out = Image.new("RGBA", im.size, background)
+            out.paste(im.crop((left, top, right, bottom)).resize(size, Image.LANCZOS), at)
+            out.convert(mode).save(os.path.join(path, name))
+
+
 def build(base_dir, out_dir):
     """Write <out_dir>/Zelda/ (replacing it): the base with the art laid over it, the default variant's files
     at the top level and every variant's own files in options/. Returns that path."""
@@ -85,6 +117,7 @@ def build(base_dir, out_dir):
     shutil.copytree(base_dir, dest)
     skin = os.path.join(dest, "skin")
     os.makedirs(skin, exist_ok=True)
+    _fit_loading(dest)
     title = DEFAULT_TITLE
     shutil.copyfile(os.path.join(DATA, title), os.path.join(skin, "bg-title.png"))
     preview = os.path.join(dest, "preview.png")
