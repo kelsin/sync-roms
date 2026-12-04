@@ -178,6 +178,7 @@ def install_card(base, name, dry_run, yes):
     entry["spruce_os"] = release
     entry.pop("boot_logos", None)  # App/BootLogo/Imgs/ was replaced
     entry.pop("spruce_themes_installed", None)  # Themes/ was deleted
+    entry.pop("spruce_screensavers", None)  # Themes/ was deleted
     entry.pop("spruce_os_kept", None)  # the 7z files --no-delete kept at the root were deleted
     cards[name] = entry
     if not store.write_cards(cards):

@@ -56,7 +56,7 @@ class SyncThemes(helpers.StorageDir):
     def saved(self):
         return store.load_cards().get("card") or {}
 
-    def sync(self, yes=True, dry_run=False, terminal=True, layout="spruce", free=10**9, extra=()):
+    def sync(self, yes=True, dry_run=False, terminal=True, layout="spruce", free=10**9, extra=(), device=None):
         argv = ["sync-roms", self.card] + (["--yes"] if yes else []) + (["--dry-run"] if dry_run else []) + list(extra)
         manifest = {**MANIFEST, "layouts": LAYOUTS, "systems": [{**SYSTEM, "folders": {"spruce": "GBA", "onion": "GBA"}}]}
         with contextlib.ExitStack() as st:
@@ -65,7 +65,7 @@ class SyncThemes(helpers.StorageDir):
                     (usersettings, {"ensure_bucket": lambda: None, "load_settings": lambda: dict(self.settings),
                                     "save_settings": self.save_settings}),
                     (store, {"load_manifest": lambda names=(): manifest}),
-                    (picker, {"saved_setup": lambda *a: (None, layout)}),
+                    (picker, {"saved_setup": lambda *a: (device, layout)}),
                     (cli, {"free_space": lambda path: free}),
                     (cli.clean, {"eject": lambda: None, "_clean_root": None}),
                     (cli.surprise, {"run_surprise": lambda *a, **k: [], "fill_surprises": lambda *a, **k: []}),
@@ -106,6 +106,23 @@ class SyncThemes(helpers.StorageDir):
         with open(path) as f:
             self.assertEqual(json.load(f)["palette"], "Nord")
         self.assertEqual(self.saved()["theme_options_written"], {"A": {"variant": "controllers", "palette": "Nord"}})
+
+    def test_screensaver_written_by_sync(self):
+        self.put(f"{PREFIX}A/screensaver-640x480.png", b"vga")
+        self.put(f"{PREFIX}A/screensaver-1280x720.png", b"hd")
+        device = {"id": "miyoo-a30", "name": "A30", "systems": ["gba"], "note": "", "resolution": "640x480"}
+        path = os.path.join(self.card, "Themes", "A", "screensaver.png")
+        self.assertEqual(self.sync(dry_run=True, device=device), 0, self.err.getvalue())
+        self.assertIn("would write Themes/A/screensaver.png (640x480)", self.out.getvalue())
+        self.assertFalse(os.path.exists(path))
+        self.assertEqual(self.sync(device=device), 0, self.err.getvalue())
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), b"vga")
+        self.assertEqual(self.saved()["spruce_screensavers"], {"A": "screensaver.png"})
+        self.assertEqual(self.clean_root, self.card)
+        self.assertEqual(self.sync(device=device), 0, self.err.getvalue())  # the theme copy leaves the card-only file
+        self.assertTrue(os.path.isfile(path))
+        self.assertNotIn("Screensaver", self.out.getvalue())
 
     def test_t_override_not_saved(self):
         store.update_card("card", spruce_theme="B")

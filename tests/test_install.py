@@ -114,7 +114,7 @@ class CardSetup(helpers.CardDir):
         super().setUp()
         store.update_card("card", device="full", layout="spruce", boot_logos=["a.png"],
                           spruce_themes_installed=["ART_BOOK_NEXT", "TechDweeb_BMO"],
-                          spruce_os_kept=["spruceV4.5.0.7z"])
+                          spruce_os_kept=["spruceV4.5.0.7z"], spruce_screensavers={"Zelda": "screensaver.png"})
         for d in ("App", "Roms/GBA", "Themes/ART_BOOK_NEXT", "Themes/TechDweeb_BMO"):
             os.makedirs(self.cp(d))
         helpers.touch(self.cp("App", "f"), b"12345")
@@ -242,6 +242,7 @@ class Run(CardSetup):
         self.assertNotIn("boot_logos", entry)
         self.assertNotIn("spruce_themes_installed", entry)
         self.assertNotIn("spruce_os_kept", entry)
+        self.assertNotIn("spruce_screensavers", entry)
         self.assertEqual(entry["spruce_os"], V46)
 
     def test_run_unreadable_archive_deletes_nothing(self):
