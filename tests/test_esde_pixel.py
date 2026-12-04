@@ -401,7 +401,7 @@ class GamelistView(unittest.TestCase):
             lists = [props for (tag, _), props in merged.items() if tag == "textlist"]
             self.assertEqual(len(lists), 1, ratio)
             images = [props for (tag, _), props in merged.items() if tag == "image"]
-            self.assertTrue(any(p.get("imageType") == "miximage" for p in images), ratio)
+            self.assertTrue(any(p.get("imageType") == "miximage,cover,screenshot" for p in images), ratio)
             fields = {props.get("metadata") for (tag, _), props in merged.items() if tag in ("text", "datetime")}
             for field in ("genre", "players", "releasedate", "rating"):
                 self.assertIn(field, fields, (ratio, field))

@@ -266,7 +266,7 @@ def gamelist_config():
     _sub(textlist, "indicators", "ascii")  # plain `*`, `#`, `>` in the pixel font
     _sub(textlist, "collectionIndicators", "ascii")
     art = _sub(view, "image", name="pixelArt")
-    _sub(art, "imageType", "miximage")
+    _sub(art, "imageType", "miximage,cover,screenshot")
     _sub(art, "interpolation", "linear")  # scraped pictures, shrunk to fit
     for field, kind, metadata in METADATA:
         text = _sub(view, "text", name=f"pixel{field}Label")
