@@ -215,11 +215,24 @@ class Sprites(PageSetup):
         with Image.open(io.BytesIO(base64.b64decode(sprites["snes"][len(prefix):]))) as got:
             want = render(build.systems("CONSOLES")["sfc"](), 1, "sel")
             self.assertEqual(got.size, want.size)
-            self.assertEqual(list(got.convert("RGBA").getdata()), list(want.getdata()))
+            self.assertEqual(got.convert("RGBA").tobytes(), want.tobytes())
 
     def test_every_system_has_a_sprite(self):
         buckets = {s["bucket"] for s in store.repo_json("systems")}
         self.assertEqual(set(collections_page.system_sprites(buckets)), buckets)
+
+    def test_sprite_files_are_the_pixel_pages(self):
+        from sync_roms import pixel_art_page
+        tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        sprites = collections_page.system_sprites({"snes", "msx", "msx2"}, str(tmp / "art"))
+        # one file per sprite, named as the pixel page names it, so the CDN key is the pixel page's
+        self.assertEqual(sprites, {"msx": "art/systems/msx.png", "msx2": "art/systems/msx.png",
+                                   "snes": "art/systems/sfc.png"})
+        self.assertEqual(sorted(os.listdir(tmp / "art" / "systems")), ["msx.png", "sfc.png"])
+        pixel_art_page.sprite_sections(str(tmp / "pixel"))
+        for name in ("msx.png", "sfc.png"):
+            ours = (tmp / "art" / "systems" / name).read_bytes()
+            self.assertIn(ours, [f.read_bytes() for f in (tmp / "pixel").rglob(name)], name)
 
     def test_page_data_has_one_sprite_per_used_system(self):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "A"},
@@ -227,6 +240,30 @@ class Sprites(PageSetup):
                          {"system": "gba", "bucket": "gba/c.zip", "title": "C"}])
         sprites = collections_page.page_data()["sprites"]
         self.assertEqual(sorted(sprites), ["gba", "snes"])
+
+
+class LocalSprites(PageSetup):
+
+    def setUp(self):
+        super().setUp()
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.enterContext(mock.patch.object(previews, "game_thumb", return_value=None))
+        self.path = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "collections", "index.html")
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "A"}])
+
+    def test_sprites_are_files_beside_the_page(self):
+        collections_page.write_page(self.path)
+        self.assertEqual(page_json(self.path)["sprites"], {"snes": "art/systems/sfc.png"})
+        self.assertTrue(os.path.exists(os.path.join(os.path.dirname(self.path), "art", "systems", "sfc.png")))
+
+    def test_a_changed_sprite_rewrites_the_local_page(self):
+        collections_page.write_page(self.path)
+        sprite = os.path.join(os.path.dirname(self.path), "art", "systems", "sfc.png")
+        with open(sprite, "wb") as f:
+            f.write(b"old drawing")
+        self.assertTrue(collections_page.update_page(self.path))
+        with open(sprite, "rb") as f:
+            self.assertNotEqual(f.read(), b"old drawing")
 
 
 def art_name(bucket, thumb):

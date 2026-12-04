@@ -249,6 +249,17 @@ class RomLinks(GamesPage):
             self.assertTrue(games_page.update_local(str(page), str(games), "../collections/"))
         self.assertIn("New", (games / "index.html").read_text(encoding="utf-8"))
 
+    def test_update_local_rewrites_when_a_sprite_changes(self):
+        self.listing(["snes/Game (USA).sfc"])
+        page = pathlib.Path(self.tmp.name) / "share" / "collections" / "index.html"
+        games = pathlib.Path(self.tmp.name) / "share" / "games"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(games_page.update_local(str(page), str(games), "../collections/"))
+            sprite = games / "art" / "systems" / "sfc.png"
+            sprite.write_bytes(b"old drawing")
+            self.assertTrue(games_page.update_local(str(page), str(games), "../collections/"))
+        self.assertNotEqual(sprite.read_bytes(), b"old drawing")
+
     def test_update_local_rewrites_when_a_game_picture_changes(self):
         from PIL import Image
         from sync_roms import store
@@ -299,7 +310,8 @@ class Template(GamesPage):
 
     def test_write_public_files(self):
         out = self.build()
-        self.assertEqual(sorted(os.listdir(out)), ["index.html", "page.css", "page.js"])
+        self.assertEqual(sorted(os.listdir(out)), ["art", "index.html", "page.css", "page.js"])
+        self.assertEqual(os.listdir(out / "art"), ["systems"])  # no game has a picture: only the sprite
         data = json.loads(DATA_BLOCK.search((out / "index.html").read_text(encoding="utf-8")).group(1))
         self.assertNotIn("art", data)
         self.assertNotIn("home", data)

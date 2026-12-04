@@ -145,21 +145,32 @@ def _game_arts(buckets, art_dir):
     return {b: results[b] for b in buckets}
 
 
-def system_sprites(systems):
-    """{system: `data:` URI of its Pixel console sprite} for those of systems the ES-DE Pixel theme draws: the sprite
-    as the pixel page shows it (one pixel per art pixel, PNG), embedded once per system for the title cards of games
-    with no picture."""
+def system_sprites(systems, art_dir=None):
+    """{system: picture} of its Pixel console sprite for those of systems the ES-DE Pixel theme draws, for the title
+    cards of games with no picture: a `data:` URI, or with art_dir a file `systems/<name>.png` written there (one per
+    sprite) and named `art/systems/<name>.png`. Each is the pixel page's file of that sprite, byte for byte and under
+    its name (its icon id, else its ES-DE name), so on the CDN it is the pixel page's picture."""
     from .custom_themes.esde import systems as esde_systems
     from .custom_themes.pixel.sprite import render
     folders = {s["bucket"]: s["folders"].get("esde") for s in store.repo_json("systems")}
     drawn = esde_systems.sprites("CONSOLES")
-    out = {}
+    out, made = {}, {}
     for system in sorted(systems):
-        draw = drawn.get(folders.get(system))
-        if draw:
+        name = folders.get(system)
+        if name not in drawn:
+            continue
+        stem = esde_systems.ICONS.get(name, name)
+        if stem not in made:
             png = io.BytesIO()
-            render(draw(), 1, "sel").save(png, "PNG")
-            out[system] = "data:image/png;base64," + base64.b64encode(png.getvalue()).decode("ascii")
+            render(drawn[name](), 1, "sel").save(png, "PNG")
+            if art_dir is None:
+                made[stem] = "data:image/png;base64," + base64.b64encode(png.getvalue()).decode("ascii")
+            else:
+                os.makedirs(os.path.join(art_dir, "systems"), exist_ok=True)
+                with open(os.path.join(art_dir, "systems", f"{stem}.png"), "wb") as f:
+                    f.write(png.getvalue())
+                made[stem] = f"art/systems/{stem}.png"
+        out[system] = made[stem]
     return out
 
 
@@ -252,7 +263,7 @@ def rom_base(public=False):
 
 
 def page_data(public=False, art_dir=None, strict=False):
-    """{"tags", "systems", "sprites", "collections"} for the page (sprites: system_sprites of its systems), collections in load_collections() order. public leaves the
+    """{"tags", "systems", "sprites", "collections"} for the page (sprites: system_sprites of its systems, files in art_dir with one), collections in load_collections() order. public leaves the
     games' storage paths out (the private page's games also get `urls`, parallel to `paths`, when `rom_base` is set); art_dir writes the pictures there as files (see _art) instead of embedding them. Storage
     that can't be reached leaves tags, sizes and scraped names out with a warning, or with strict raises (SystemExit
     or one of s3.ERRORS)."""
@@ -302,7 +313,7 @@ def page_data(public=False, art_dir=None, strict=False):
             out[-1]["export"] = collections._file_data(collection)
     return {"tags": {i: {"name": t["name"], "emoji": t["emoji"]} for i, t in defined.items()},
             "systems": {s: system_names.get(s, s) for s in sorted(used)},
-            "sprites": system_sprites(used),
+            "sprites": system_sprites(used, art_dir),
             "collections": out}
 
 
@@ -363,12 +374,17 @@ def render(data=None, games="games/index.html", art_dir=None):
     return fill(html, data)
 
 
-def _same_files(a, b):
-    """True when folders a and b hold the same files, subfolders left out, with the same bytes (a missing folder counts
-    as empty). The games' pictures in art/games/ are named by version, so the same page means the same ones: only the
-    collections' art (named by id) needs comparing."""
+def same_files(a, b):
+    """True when the art folders a and b hold the same files, `games/` left out, with the same bytes (a missing folder
+    counts as empty). The games' pictures in art/games/ are named by version, so the same page means the same ones:
+    only the collections' art (named by id) and the sprites in systems/ (named by system) need comparing."""
     def files(root):
-        return sorted(e.name for e in os.scandir(root) if e.is_file()) if os.path.isdir(root) else []
+        found = []
+        for d, subdirs, names in os.walk(root):
+            if d == root and "games" in subdirs:
+                subdirs.remove("games")
+            found += [os.path.relpath(os.path.join(d, n), root) for n in names]
+        return sorted(found)
     names = files(a)
     if names != files(b):
         return False
@@ -377,6 +393,7 @@ def _same_files(a, b):
             if x.read() != y.read():
                 return False
     return True
+
 
 
 MARKER = ".sync-roms-page"  # in every art/ and games/ folder the local pages write: only those are ever replaced
@@ -393,15 +410,18 @@ def check_ours(folder, allowed):
                 ui.fail(f"{folder} wasn't made by sync-roms and would be replaced: write the page somewhere else with --out")
 
 
-def _art_file(rel):
-    """True for a file the local page writes in its art/: `<id>-<kind>.webp` or `games/<hash>-<s|l>.webp`."""
+def art_file(rel):
+    """True for a file the local pages write in their art/: `<id>-<kind>.webp`, `games/<hash>-<s|l>.webp` or
+    `systems/<name>.png`."""
+    if rel.count("/") == 1 and rel.startswith("systems/"):
+        return rel.endswith(".png")
     return rel.endswith(".webp") and (rel.count("/") == 0 or (rel.count("/") == 1 and rel.startswith("games/")))
 
 
 def _write_local(path, games, only_if_changed):
     """Write the local page and its pictures (`art/` beside it, replaced whole); True when written."""
     folder = os.path.dirname(os.path.abspath(path))
-    check_ours(os.path.join(folder, "art"), _art_file)
+    check_ours(os.path.join(folder, "art"), art_file)
     os.makedirs(folder, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder) as staging:
         art_dir = os.path.join(staging, "art")
@@ -415,7 +435,7 @@ def _write_local(path, games, only_if_changed):
                     unchanged = f.read() == html
             except (OSError, ValueError):
                 unchanged = False
-            if unchanged and _same_files(art_dir, existing):
+            if unchanged and same_files(art_dir, existing):
                 return False
         shutil.rmtree(existing, ignore_errors=True)
         if os.path.isdir(art_dir):
