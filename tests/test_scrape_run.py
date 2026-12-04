@@ -687,6 +687,21 @@ class FinalReviewTest(RunBase):
         self.assertEqual(self.stored(), {"scrapes/gba/metadata.json"})
         self.assertEqual(self.metadata(), {"a.zip": {"name": "Alpha"}})
 
+    def test_blank_picture_is_not_kept_and_marked_nomedia(self):
+        self.put("gba/a.zip")
+        self.client.games["a.zip"] = game(1, "Alpha", media=("mixrbv2", "box-2D"))
+        blank = io.BytesIO()
+        Image.new("RGBA", (64, 64), (0, 0, 0, 0)).save(blank, "PNG")
+        bodies = {"http://media/1/mixrbv2": blank.getvalue(), "http://media/1/box-2D": image_bytes()}
+        self.client.download = lambda url, dest, limit=None, stop=None: open(dest, "wb").write(bodies[url])
+        with tempfile.TemporaryDirectory() as tmp:
+            status, (_, _, files) = scrape_online.scrape_rom(
+                self.client, GBA, ("a.zip", 3, '"x-1"'), tmp, set(), scrape_online.threading.Event())
+        self.assertEqual(status, "done")
+        self.assertIn("covers", files)
+        self.assertNotIn("miximages", files)
+        self.assertIn("miximages", scrape_state.nomedia()["gba/a.zip"])
+
     def test_real_video_and_manual_kept(self):
         self.put("gba/a.zip")
         self.client.games["a.zip"] = game(1, "Alpha", media=("video", "manuel"))
