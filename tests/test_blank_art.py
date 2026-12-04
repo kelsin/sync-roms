@@ -51,6 +51,16 @@ class IsBlankTests(unittest.TestCase):
     def test_jpeg_black_is_blank(self):
         self.assertTrue(blank_art.is_blank(encode(Image.new("RGB", (100, 100), (0, 0, 0)), "JPEG")))
 
+    def test_thin_bright_line_is_not_blank(self):
+        img = Image.new("RGB", (745, 745), (0, 0, 0))
+        ImageDraw.Draw(img).line([(0, 300), (744, 300)], fill=(255, 255, 255))
+        self.assertFalse(blank_art.is_blank(encode(img)))
+
+    def test_bright_pixels_under_transparency_ignored(self):
+        img = Image.new("RGBA", (64, 64), (255, 255, 255, 0))
+        ImageDraw.Draw(img).rectangle([10, 10, 19, 19], fill=(0, 0, 0, 255))
+        self.assertTrue(blank_art.is_blank(encode(img)))
+
 
 if __name__ == "__main__":
     unittest.main()
