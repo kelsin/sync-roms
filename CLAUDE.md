@@ -45,7 +45,7 @@ Ask before starting one (file names and total size), and leave no `.aria2` files
 
 `tools/dats.py` keeps the DATs in `os/dats/` so they are downloaded once: `fetch [SYSTEM ...] [--refresh] [--dry-run]` (Redump, arcade and the [T-En] Collection's fan-translation DATs from archive.org), `import PACK.zip [--dry-run]`, `list`. `tools/arcade_sets.py` reads `os/dats/arcade/` when it has the set's DAT, else downloads it.
 
-`tools/dat_names.py plan|apply [SYSTEM ...]` renames storage zips to their No-Intro name (`os/dats/no-intro/`) when it keeps the title and every tag and adds at least one (no `[…]` names, no PS Vita), matched by the CRC and size of each file in the zip; `apply` asks once, then moves the references and scrape state (`upload.move_references(..., same_bytes=True)`).
+`tools/dat_names.py plan|apply [SYSTEM ...]` renames storage zips to their No-Intro name (`os/dats/no-intro/`) when it keeps the title and every tag and adds at least one (no `[…]` names, no PS Vita), matched by the CRC and size of each file in the zip; fan translations (names with `[`) are renamed to their [T-En] Collection name (`os/dats/t-en/`) when the zip's files are exactly one entry's; `apply` asks once, then moves the references and scrape state (`upload.move_references(..., same_bytes=True)`).
 
 ## Commits and releases
 
