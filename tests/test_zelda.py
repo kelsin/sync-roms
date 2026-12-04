@@ -91,6 +91,52 @@ class Build(unittest.TestCase):
         self.assertIs(config["systemSelectShowTextGridMode"], False)
         self.assertEqual(config["loadingScreens"], zelda.LOADING)
 
+    def loading(self, box, mode="RGBA"):
+        """Five 640x480 frames with a white rectangle at box (frame 3's slightly off-white) and a black background frame."""
+        skin = os.path.join(self.base, "skin")
+        for n in range(1, 6):
+            im = Image.new("RGBA", (640, 480), (0, 0, 0, 255))
+            im.paste((250, 250, 250, 255) if n == 3 else (255, 255, 255, 255), box)
+            im.convert(mode).save(os.path.join(skin, f"app_loading_0{n}.png"))
+        Image.new("RGBA", (640, 480), (0, 0, 0, 255)).save(os.path.join(skin, "app_loading_bg.png"))
+
+    def art_box(self, path):
+        with Image.open(path) as im:
+            return im.size, im.mode, im.convert("L").getbbox()
+
+    def test_loading_art_fits_between_text_lines(self):
+        self.config(json.dumps({"name": "ToTK"}))
+        self.loading((253, 86, 388, 395))
+        dest = zelda.build(self.base, self.out)
+        top, bottom = round(zelda.LOADING_ART[0] * 480), round(zelda.LOADING_ART[1] * 480)
+        boxes = set()
+        for n in range(1, 6):
+            size, mode, box = self.art_box(os.path.join(dest, "skin", f"app_loading_0{n}.png"))
+            self.assertEqual((size, mode), ((640, 480), "RGBA"))
+            self.assertTrue(top <= box[1] and box[3] <= bottom, box)
+            boxes.add(box)
+        self.assertEqual(len(boxes), 1)
+        box = boxes.pop()
+        self.assertLessEqual(abs((box[0] + box[2]) / 2 - 320), 1)
+        self.assertEqual(read(os.path.join(dest, "skin", "app_loading_bg.png")),
+                         read(os.path.join(self.base, "skin", "app_loading_bg.png")))
+
+    def test_loading_art_already_in_band_is_untouched(self):
+        self.config(json.dumps({"name": "ToTK"}))
+        self.loading((280, 160, 360, 320))
+        dest = zelda.build(self.base, self.out)
+        for n in range(1, 6):
+            name = f"app_loading_0{n}.png"
+            self.assertEqual(read(os.path.join(dest, "skin", name)), read(os.path.join(self.base, "skin", name)))
+
+    def test_loading_art_keeps_frame_mode(self):
+        self.config(json.dumps({"name": "ToTK"}))
+        self.loading((253, 86, 388, 395), mode="RGB")
+        dest = zelda.build(self.base, self.out)
+        size, mode, box = self.art_box(os.path.join(dest, "skin", "app_loading_01.png"))
+        self.assertEqual((size, mode), ((640, 480), "RGB"))
+        self.assertLessEqual(box[3], round(zelda.LOADING_ART[1] * 480))
+
     def test_screensaver_block(self):
         self.assertEqual(zelda.SCREENSAVER, {
             "bgImage": "screensaver.png", "bgColor": "#000000", "overlayOpacity": 0, "blur": 0, "screensaverTimeoutSec": 300,
