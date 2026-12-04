@@ -10,8 +10,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
+import helpers  # noqa: E402
 from helpers import http_error  # noqa: E402
-from sync_roms import github, runtime, spruce_quests, ui  # noqa: E402
+from sync_roms import drivers, github, runtime, s3, spruce_quests, store, ui  # noqa: E402
 
 PREFIX = "os/spruceos/apps/"
 CONFIG = json.dumps({"label": "Quests", "icon": "quests.png", "pyuiEntry": "quests.app:run",
@@ -151,6 +152,113 @@ class Refresh(unittest.TestCase):
         self.assertEqual((self.downloads, self.names()), ([], []))
         self.assertIn("would store", self.out.getvalue())
         self.assertIn("v0.2.0", self.out.getvalue())
+
+
+def zip_with(marker, **extra):
+    return make_zip({**RELEASE, "App/Quests/config.json": json.dumps({"pyuiEntry": "quests.app:run", "m": marker}).encode(), **extra})
+
+
+class Install(helpers.CardDir):
+    FIELD = "quests_app"
+
+    def setUp(self):
+        super().setUp()
+        self.warned = []
+        self.refresh = self.enterContext(mock.patch.object(spruce_quests, "refresh"))
+        self.enterContext(mock.patch.object(drivers, "can_write", return_value=True))
+        self.enterContext(mock.patch.object(ui, "warn", self.warned.append))
+        store.update_card("c", layout="spruce")
+
+    real_refresh = staticmethod(spruce_quests.refresh)
+
+    def run_install(self, layout="spruce", dry_run=False):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.failures = spruce_quests.install("c", layout, self.card, dry_run)
+        return out.getvalue()
+
+    def config(self):
+        with open(self.cp("App", "Quests", "config.json")) as f:
+            return json.load(f)
+
+    def test_installs_newest(self):
+        for v in ("0.1.0", "0.10.0", "0.9.0"):
+            self.put(f"{PREFIX}Quests-v{v}.zip", zip_with(v))
+        self.run_install()
+        self.assertEqual((self.failures, self.config()["m"], self.recorded()), (0, "0.10.0", "Quests-v0.10.0.zip"))
+        self.assertTrue(os.path.isfile(self.cp("App", "Quests", "quests", "core", "board.py")))
+
+    def test_replaces_old_folder(self):
+        self.put(f"{PREFIX}Quests-v0.2.0.zip", zip_with("2"))
+        os.makedirs(self.cp("App", "Quests"))
+        with open(self.cp("App", "Quests", "stale.py"), "w") as f:
+            f.write("x")
+        os.makedirs(self.cp("Saves"))
+        with open(self.cp("Saves", "spruce-quests.json"), "w") as f:
+            f.write("mine")
+        store.update_card("c", quests_app="Quests-v0.1.0.zip")
+        self.run_install()
+        self.assertFalse(os.path.exists(self.cp("App", "Quests", "stale.py")))
+        self.assertEqual(self.config()["m"], "2")
+        with open(self.cp("Saves", "spruce-quests.json")) as f:
+            self.assertEqual(f.read(), "mine")
+
+    def test_same_zip_skipped(self):
+        self.put(f"{PREFIX}Quests-v0.2.0.zip", zip_with("2"))
+        self.run_install()
+        with mock.patch.object(s3, "download") as dl:
+            self.run_install()
+        dl.assert_not_called()
+
+    def test_reinstalls_when_missing(self):
+        self.put(f"{PREFIX}Quests-v0.2.0.zip", zip_with("2"))
+        store.update_card("c", quests_app="Quests-v0.2.0.zip")
+        self.run_install()
+        self.assertEqual(self.config()["m"], "2")
+
+    def test_other_layouts_untouched(self):
+        self.put(f"{PREFIX}Quests-v0.2.0.zip", zip_with("2"))
+        self.run_install(layout="onion")
+        self.assertEqual((self.failures, os.path.exists(self.cp("App"))), (0, False))
+        self.refresh.assert_not_called()
+
+    def test_nothing_in_storage(self):
+        self.run_install()
+        self.assertEqual((self.failures, os.path.exists(self.cp("App")), self.recorded()), (0, False, None))
+
+    def test_bad_zip_keeps_old(self):
+        self.put(f"{PREFIX}Quests-v0.2.0.zip", make_zip({**RELEASE, "Other/x": b"x"}))
+        os.makedirs(self.cp("App", "Quests"))
+        with open(self.cp("App", "Quests", "old.py"), "w") as f:
+            f.write("x")
+        store.update_card("c", quests_app="Quests-v0.1.0.zip")
+        self.run_install()
+        self.assertEqual((self.failures, len(self.warned)), (1, 1))
+        self.assertTrue(os.path.isfile(self.cp("App", "Quests", "old.py")))
+        self.assertFalse(os.path.exists(self.cp("App", ".Quests.new")))
+        self.assertEqual(self.recorded(), "Quests-v0.1.0.zip")
+
+    def test_dry_run(self):
+        self.put(f"{PREFIX}Quests-v0.2.0.zip", zip_with("2"))
+        out = self.run_install(dry_run=True)
+        self.assertIn("would install", out)
+        self.assertEqual((os.path.exists(self.cp("App")), self.recorded()), (False, None))
+        self.refresh.assert_called_once_with(True)
+
+    def test_refresh_only_with_write_access(self):
+        with mock.patch.object(drivers, "can_write", return_value=False):
+            self.run_install()
+        self.refresh.assert_not_called()
+        self.run_install()
+        self.refresh.assert_called_once_with(False)
+
+    def test_refresh_then_install_same_run(self):
+        for p in (mock.patch.object(github, "json", return_value=release("v0.3.0")),
+                  mock.patch.object(github, "get", return_value=io.BytesIO(zip_with("3")))):
+            self.enterContext(p)
+        self.enterContext(mock.patch.object(spruce_quests, "refresh", self.real_refresh))
+        self.run_install()
+        self.assertEqual((self.failures, self.config()["m"]), (0, "3"))
 
 
 def release(tag, asset="quests.zip"):

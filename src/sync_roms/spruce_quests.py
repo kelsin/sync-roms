@@ -9,7 +9,7 @@ import urllib.error
 import zipfile
 from pathlib import PurePosixPath
 
-from . import github, inventory, runtime, s3, ui
+from . import drivers, github, inventory, runtime, s3, store, ui
 
 REPO = "kelsin/spruce-quests"
 ASSET = "quests.zip"
@@ -81,3 +81,52 @@ def refresh(dry_run):
         _update(dry_run)
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, zipfile.BadZipFile, *s3.ERRORS) as e:
         ui.warn(f"Couldn't update the Quests app in storage: {e}")
+
+
+def _extract(z, folder):
+    for info in z.infolist():
+        if info.is_dir():
+            continue
+        rel = PurePosixPath(info.filename).relative_to(ROOT)
+        target = os.path.join(folder, *rel.parts)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with z.open(info) as src, open(target, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+
+
+def install(card, layout_name, base, dry_run):
+    """Keep the newest release in storage (with write access), then put it on a spruce card as App/Quests/, once per
+    zip. The failure count."""
+    if layout_name != "spruce":
+        return 0
+    if drivers.can_write():
+        refresh(dry_run)
+    listing = inventory.files(runtime.SPRUCE_APPS_PREFIX, sizes=False)
+    key = inventory.newest(listing, runtime.SPRUCE_APPS_PREFIX, PATTERN)
+    if not key:
+        return 0
+    name = key[len(runtime.SPRUCE_APPS_PREFIX):]
+    app = os.path.join(base, "App", "Quests")
+    if store.saved_card(card).get("quests_app") == name and os.path.isfile(os.path.join(app, "config.json")):
+        return 0
+    if dry_run:
+        print(ui.dim(f"🧪 Dry run: would install the Quests app {name} at {ROOT}"))
+        return 0
+    new = os.path.join(base, "App", ".Quests.new")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "quests.zip")
+            s3.download((key, path, listing[key]))
+            with zipfile.ZipFile(path) as z:
+                check(z)
+                shutil.rmtree(new, ignore_errors=True)
+                _extract(z, new)
+        shutil.rmtree(app, ignore_errors=True)
+        os.replace(new, app)
+    except (OSError, zipfile.BadZipFile, ValueError, *s3.ERRORS) as e:
+        ui.warn(f"Couldn't install the Quests app {name} on the card: {e}")
+        shutil.rmtree(new, ignore_errors=True)
+        return 1
+    store.update_card(card, quests_app=name)
+    print(f"🧭 Quests app {ui.green(name)} → {ROOT}")
+    return 0
