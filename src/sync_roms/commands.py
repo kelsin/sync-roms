@@ -785,6 +785,11 @@ def config_cmd(args):
             ui.fail("`config cert` takes one card name from cards.json, e.g. `sync-roms config cert Nova`", 2)
         from . import local_ca
         return local_ca.run_cert(name)
+    if args.action == "certs":
+        if name is not None:
+            ui.fail("`config certs` takes no arguments", 2)
+        from . import local_ca
+        return local_ca.run_certs()
     if args.action == "1password":
         if name is not None:
             ui.fail("`config 1password` takes no arguments", 2)
@@ -2071,7 +2076,7 @@ def build_parser():
     p = svsub.add_parser("serials", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=saves_serials)
 
     p = sub.add_parser("layouts", allow_abbrev=False); common(p, card=False); p.add_argument("layout_id", nargs="?"); p.add_argument("-j", "--json", action="store_true"); p.set_defaults(fn=layouts_cmd)
-    p = sub.add_parser("config", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["show", "path", "set", "unset", "import", "apply", "push", "syncthing-login", "ca", "cert", "1password"], nargs="?", default="show")
+    p = sub.add_parser("config", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["show", "path", "set", "unset", "import", "apply", "push", "syncthing-login", "ca", "cert", "certs", "1password"], nargs="?", default="show")
     p.add_argument("name", nargs="?"); p.add_argument("value", nargs="?"); p.set_defaults(fn=config_cmd)
     p = sub.add_parser("cache", allow_abbrev=False); common(p, card=False); p.add_argument("action", choices=["update"], nargs="?"); p.add_argument("-f", "--full", action="store_true"); p.set_defaults(fn=cache_cmd)
     storage = sub.add_parser("storage", add_help=False, allow_abbrev=False)
