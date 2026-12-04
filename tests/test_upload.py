@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import isolate  # noqa: E402,F401
+import isolate  # noqa: E402
 import argparse  # noqa: E402
 import helpers  # noqa: E402
 from helpers import StorageFolder  # noqa: E402
@@ -1101,7 +1101,8 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
         from sync_roms import names, scrape_state
         for reset in (inventory.reset, names.reset, scrape_state.reset):
             reset()
-            self.addCleanup(reset)
+        for cleanup in (inventory.reset, isolate.reset_names, scrape_state.reset):
+            self.addCleanup(cleanup)
         self.enterContext(mock.patch.object(runtime, "WORKERS", 1))
 
     def replace(self, local):

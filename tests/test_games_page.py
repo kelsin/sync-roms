@@ -11,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
+import isolate  # noqa: E402
 from sync_roms import collections, collections_page, games_page, inventory, names, s3, scrape_plan, tags, usersettings  # noqa: E402
 
 SEIKEN = "snes/Seiken Densetsu 3 (Japan) [T-En by X].zip"
@@ -32,7 +33,7 @@ class GamesPage(helpers.DataDir):
                                             lambda system, fresh=False: self.metadata.get(system, {})))
         self.enterContext(mock.patch.object(names, "_load", lambda system: {}))
         names.reset()
-        self.addCleanup(names.reset)
+        self.addCleanup(isolate.reset_names)
         self.listing([])
 
     def listing(self, keys):

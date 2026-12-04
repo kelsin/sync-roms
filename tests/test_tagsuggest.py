@@ -56,7 +56,7 @@ class Suggest(unittest.TestCase):
         tagsuggest.reset()
         self.addCleanup(tagsuggest.reset)
         names.reset()  # the lists show the scraped names in storage
-        self.addCleanup(setattr, names, "_scraped", isolate.NO_SCRAPED)
+        self.addCleanup(isolate.reset_names)
         return root
 
     def test_pool_includes_every_version_of_a_game(self):
