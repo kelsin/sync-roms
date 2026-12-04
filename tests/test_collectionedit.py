@@ -232,7 +232,7 @@ class Discs(unittest.TestCase):
         with mock.patch.object(picker, "filter_list", fake), mock.patch.object(ui, "ask", return_value=""), \
                 mock.patch.object(surprise, "past_keys", return_value={"gba/Ruby.zip"}):
             add_from_system(collection, lambda bucket: keys if bucket == "gba" else set(), toggle=collectionedit.toggle_filtered)
-        self.assertEqual(lists[1][1], ["Ruby.zip"])
+        self.assertEqual(lists[1][1], ["Ruby"])
         self.assertEqual("🎁 past surprises only · 1 of 2 shown (c clear filters)", lists[1][2])
         self.assertIn("c clear", lists[0][3])
         self.assertEqual([k for k, _ in lists[0][4]], ["s", "m", "p", "t", ".", "T", "c", "Q"])  # what ? lists
@@ -268,9 +268,9 @@ class Discs(unittest.TestCase):
                 mock.patch.object(cardedit, "pick_meta", pick_meta), mock.patch.object(cardedit, "Metadata", Meta), \
                 mock.patch.object(cardedit.metafilter, "matches", lambda m, w: m.get("genre") == w["genre"]):
             add_from_system(collection, lambda bucket: keys if bucket == "gba" else set(), toggle=collectionedit.toggle_filtered)
-        self.assertEqual(lists[1][1], ["Ruby.zip", "Zelda.zip"])
+        self.assertEqual(lists[1][1], ["Ruby", "Zelda"])
         self.assertIn("✅ 🔀 Mix", lists[1][2])
-        self.assertEqual(lists[2][1], ["Zelda.zip"])
+        self.assertEqual(lists[2][1], ["Zelda"])
         self.assertEqual(len(lists[3][1]), 3)
 
     def test_a_list_its_filters_empty_says_no_game_matches_and_names_the_tag_filter_once(self):
@@ -960,7 +960,7 @@ class Editor(DataDir):
         # open the collection, A, PlayStation: switch Crash on and press c, then switch FF7 on and Ctrl-C
         for key in ("A", "+"):
             with self.subTest(key=key):
-                confirms, ask = self.interrupted([RUBY], [0, 2], [(set(), key), ({"Crash.chd"}, "c"), ({"FF7.m3u"}, KeyboardInterrupt)])
+                confirms, ask = self.interrupted([RUBY], [0, 2], [(set(), key), ({"Crash"}, "c"), ({"FF7"}, KeyboardInterrupt)])
                 ask.assert_not_called()
                 self.assertEqual(len(confirms), 1)
                 self.assertEqual(self.read("collections/favs.json")["games"], [
@@ -969,7 +969,7 @@ class Editor(DataDir):
                     RUBY])
 
     def test_ctrl_c_in_the_all_systems_list_keeps_its_toggles(self):
-        confirms, ask = self.interrupted([RUBY], [0, 0], [(set(), "A"), ({"FF7.m3u"}, KeyboardInterrupt)])
+        confirms, ask = self.interrupted([RUBY], [0, 0], [(set(), "A"), ({"FF7"}, KeyboardInterrupt)])
         ask.assert_not_called()
         self.assertEqual(len(confirms), 1)
         self.assertEqual(self.read("collections/favs.json")["games"], [
@@ -981,7 +981,7 @@ class Editor(DataDir):
         for key, target, picker_name in (("s", tagui.TagFilter, "pick"), ("m", collectionedit.cardedit, "pick_meta")):
             with self.subTest(key=key), mock.patch.object(target, picker_name, side_effect=KeyboardInterrupt):
                 # open, A, PlayStation: Crash on, c; FF7 on, then the key whose picker gets Ctrl-C
-                confirms, ask = self.interrupted([RUBY], [0, 2], [(set(), "A"), ({"Crash.chd"}, "c"), ({"FF7.m3u"}, key)])
+                confirms, ask = self.interrupted([RUBY], [0, 2], [(set(), "A"), ({"Crash"}, "c"), ({"FF7"}, key)])
                 ask.assert_not_called()
                 self.assertEqual(len(confirms), 1)
                 self.assertEqual(self.read("collections/favs.json")["games"], [crash, ff7, RUBY])
@@ -992,7 +992,7 @@ class Editor(DataDir):
 
     def test_adding_games_asks_no_category(self):
         # FF7 on, Enter, then Ctrl-C at the next list of the collection
-        confirms, ask = self.interrupted([RUBY], [0, 2], [(set(), "A"), ({"FF7.m3u"}, None), (set(), KeyboardInterrupt)])
+        confirms, ask = self.interrupted([RUBY], [0, 2], [(set(), "A"), ({"FF7"}, None), (set(), KeyboardInterrupt)])
         ask.assert_not_called()
         self.assertEqual(len(confirms), 1)
         self.assertEqual(self.read("collections/favs.json")["games"],
@@ -1041,8 +1041,8 @@ class AllRows(unittest.TestCase):
     def test_all_rows_span_systems_with_plain_labels(self):
         shown, rows = self.rows()
         labels = [r[3] for r in rows]
-        self.assertEqual(labels, ["Crash.chd", "FF7.m3u", "Ruby.zip"])
-        self.assertFalse(any("FF7 (Disc 1).chd" in label for label in labels))
+        self.assertEqual(labels, ["Crash", "FF7", "Ruby"])
+        self.assertFalse(any("FF7 (Disc 1)" in label for label in labels))
         self.assertEqual([r[0] for r in rows], [shown["psx"], shown["psx"], shown["gba"]])
 
     def test_all_rows_skip_a_system_with_no_files(self):
@@ -1072,7 +1072,7 @@ class AllRows(unittest.TestCase):
 
         with mock.patch.object(picker, "filter_list", lambda t, labels, **k: seen.append((labels, k["filters"])) or k["session"]["sel"]):
             listedit.toggle_all("All", rows)
-        self.assertEqual(seen, [(["Ruby.zip"], "✅ 🔀 Mix · 1 of 3 shown (c clear filters)")])
+        self.assertEqual(seen, [(["Ruby"], "✅ 🔀 Mix · 1 of 3 shown (c clear filters)")])
 
     def test_toggle_all_turns_select_all_on_only_while_a_tag_filter_is_set(self):
         _, rows = self.rows()

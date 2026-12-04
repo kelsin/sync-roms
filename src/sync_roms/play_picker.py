@@ -144,7 +144,8 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False,
                    ("  " + (g.blocked or ("✓" if offline else _status(g))), "red" if g.blocked else "green"),
                    tag_cells[n] if taggable[n] else ("", "")] for n, g in enumerate(shown)]
         cols = gamecols.GameColumns([(g.system, g.title, g.key) for g in shown], extra_columns=COLUMNS,
-                                    extra_values=lambda i, col: _size(shown[i], local) if col == "size" else None)
+                                    extra_values=lambda i, col: _size(shown[i], local) if col == "size" else None,
+                                    display=False)
         listed = cols.kwargs(extras)
         if not shown:  # one locked row, so s and c still work (hotkeys need a row)
             listed.update(extras=[[("", "dim")] * (len(listed["columns"]) - 1)], sort_value=lambda i, col: None)

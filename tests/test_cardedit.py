@@ -9,9 +9,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from helpers import DataDir, feed_list, pilot_list, screen_lines, storage_tags  # noqa: E402
+from helpers import DataDir, feed_list, pilot_list, scraped_names, screen_lines, storage_tags  # noqa: E402
 from helpers import VITA_DLC as DLC, VITA_GAME as G, VITA_OTHER as H, VITA_UPDATE as NEW  # noqa: E402
-from sync_roms import budget, cardedit, collections, edit, gamemeta, inventory, picker, previews, s3, scummvm_compat, scummvm_games, store, surprise, tags, tagui, themeart, ui  # noqa: E402
+from sync_roms import budget, cardedit, collections, edit, gamemeta, inventory, names, picker, previews, s3, scummvm_compat, scummvm_games, store, surprise, tags, tagui, themeart, ui  # noqa: E402
 
 U = budget.Usage
 
@@ -151,6 +151,10 @@ def counted(kw, state):
 class Flow(DataDir):
     def setUp(self):
         super().setUp()
+        # labels with extensions, as E shows them: these lists hold files of one name (Ruby.zip, Ruby.sav) and pick
+        # their rows by label; the default labels are tested in test_games_list_shows_display_names_and_relabels
+        self.enterContext(mock.patch.object(names, "SHOW_EXT", True))
+        self.enterContext(mock.patch.object(names, "SHOW_FILES", False))
         self.files = {"gba/": {"gba/Emerald.zip": 3, "gba/Ruby.zip": 5, "gba/Ruby.sav": 1, "gba/Zelda.zip": 7},
                       "gb/": {"gb/Red.gb": 2}}
         self.cache = {}
@@ -597,7 +601,7 @@ class Flow(DataDir):
     def test_collection_view_picks_a_single_game_as_a_direct_pick(self):
         self.favs_two()
         self.card()
-        self.run_card(returns((cardedit.COLLECTIONS_KEY, 0)), returns(0), toggle("Zelda"), returns(None))
+        self.run_card(returns((cardedit.COLLECTIONS_KEY, 0)), returns(0), toggle("Zelda.zip"), returns(None))
         card = self.read("cards.json")["c"]
         self.assertEqual(card["games"]["gba"], [{"title": "Zelda", "bucket": "gba/Zelda.zip"}])
         self.assertNotIn("collections", card)
@@ -605,7 +609,7 @@ class Flow(DataDir):
     def test_collection_view_switching_off_a_whole_collection_game_excludes_it(self):
         self.favs_two()
         self.card(collections=["favs"])
-        self.run_card(returns((cardedit.COLLECTIONS_KEY, 0)), returns(0), toggle("Zelda"), returns(None))
+        self.run_card(returns((cardedit.COLLECTIONS_KEY, 0)), returns(0), toggle("Zelda.zip"), returns(None))
         card = self.read("cards.json")["c"]
         self.assertEqual(card["excluded"], {"gba": ["gba/Zelda.zip"]})
         self.assertEqual(card["collections"], ["favs"])
@@ -1334,6 +1338,33 @@ class Flow(DataDir):
         self.run_system(on_then_v, lambda labels, kw: kw["session"]["sel"])
         self.assertEqual(self.read("cards.json"), before)
 
+    def test_games_list_shows_display_names_and_relabels(self):
+        scraped_names(self, {"gba": {"Zelda.zip": "The Minish Cap"}})  # the default mode: no extensions
+        self.card()
+        _, calls = self.run_system(lambda labels, kw: kw["session"]["sel"])
+        labels, kw = calls[0][1], calls[0][2]
+        self.assertEqual(sorted(labels), ["Emerald", "Ruby", "Ruby", "The Minish Cap"])
+        at = labels.index("The Minish Cap")
+        self.assertEqual(kw["search"][at], "The Minish Cap\nZelda.zip")
+        names.toggle_files()
+        self.assertEqual(kw["relabel"]()[at], "Zelda")
+        names.toggle_ext()
+        self.assertEqual(sorted(kw["relabel"]()), ["Emerald.zip", "Ruby.sav", "Ruby.zip", "Zelda.zip"])
+        self.assertEqual(kw["sort_value"](at, "name"), store.sort_key("Zelda.zip"))
+
+    def test_variants_list_shows_display_names_and_relabels(self):
+        scraped_names(self, {"gb": {"Red.gb": "Pokemon Red"}})
+        names.SHOW_EXT = True  # as setUp has it, so Ruby.zip is told from Ruby.sav (put back after the test)
+        self.with_variants(self.RED, {"bucket": "psx/x.chd", "note": "PS1: x"})
+        self.card()
+        _, calls = self.run_system(lambda labels, kw: (cardedit.VARIANT_KEY, labels.index("Ruby.zip")),
+                                   returns(None), lambda labels, kw: kw["session"]["sel"])
+        labels, kw = calls[1][1], calls[1][2]
+        self.assertEqual(labels, ["Pokemon Red", "x.chd"])
+        self.assertEqual(kw["search"], ["Pokemon Red\nRed.gb", "x.chd"])
+        names.toggle_files()
+        self.assertEqual(kw["relabel"](), ["Red.gb", "x.chd"])
+
     def test_v_with_two_variants_opens_a_picker(self):
         self.with_variants(self.RED, {"bucket": "psx/x.chd", "note": "PS1: x"})
         self.card()
@@ -1343,7 +1374,7 @@ class Flow(DataDir):
                          "↳ 2 variants (v picks): GB: the original; PS1: x")
         title, labels, kw = calls[1]
         self.assertEqual(title, "Variants of Ruby")
-        self.assertEqual(labels, ["Red", "x"])
+        self.assertEqual(labels, ["Red.gb", "x.chd"])
         self.assertFalse(kw.get("multi"))
         self.assertIsNone(kw["cursor"])  # the top of the sorted list, not the caller's row 0
         self.assertEqual(store.card_games("c"), {"gb": [g("gb/Red.gb")]})
@@ -1382,9 +1413,9 @@ class Flow(DataDir):
                                        returns((cardedit.SET_KEY, 0)),  # s on Red, which the filter then hides
                                        returns(None), lambda labels, kw: kw["session"]["sel"])
         self.assertEqual([(c[1], c[2]["cursor"]) for c in calls[1:4]],
-                         [(["x", "y"], None),  # the top of the sorted list
-                          (["Red", "x", "y"], 2),  # still on y
-                          (["x", "y"], 0)])  # Red hidden: on x, the nearest
+                         [(["x.chd", "y.chd"], None),  # the top of the sorted list
+                          (["Red.gb", "x.chd", "y.chd"], 2),  # still on y
+                          (["x.chd", "y.chd"], 0)])  # Red hidden: on x, the nearest
 
     def test_games_pass_columns(self):
         self.card()
@@ -1405,7 +1436,7 @@ class Flow(DataDir):
         _, calls = self.run_system(lambda labels, kw: (cardedit.VARIANT_KEY, labels.index("Ruby.zip")),
                                    returns(None), lambda labels, kw: kw["session"]["sel"])
         labels, kw = calls[1][1], calls[1][2]
-        self.assertEqual(labels, ["Red", "x"])
+        self.assertEqual(labels, ["Red.gb", "x.chd"])
         ids = [c.id for c in kw["columns"]]
         self.assertEqual(ids[0], "name")
         self.assertEqual(ids[:5], ["name", "on", "system", "year", "note"])
@@ -2215,7 +2246,7 @@ class SetFlow(Flow):
         self.card()
         _, calls = self.run_set(returns([False, False]))
         title, labels, kw = calls[0]
-        self.assertEqual(labels, ["Red", "Ruby"])
+        self.assertEqual(labels, ["Red.gb", "Ruby.zip"])
         self.assertEqual(title, f"{themeart.collection_emoji(SET)} Pokemon on c — ✅ synced, ⬜ not, 💖 from a collection")
         self.assertEqual(kw["initial"], [False, False])
 
@@ -2225,7 +2256,7 @@ class SetFlow(Flow):
         self.card()
         _, calls = self.run_set(returns([False]))
         title, labels, kw = calls[0]
-        self.assertEqual(labels, ["Ruby"])
+        self.assertEqual(labels, ["Ruby.zip"])
         self.assertEqual(kw["filters"], "✅ 🔴 Pokemon · 1 of 2 shown (c clear filters)")
         self.assertIn(cardedit.SET_KEY, kw["hotkeys"])
         self.assertIn(cardedit.CLEAR_KEY, kw["hotkeys"])
@@ -2238,7 +2269,7 @@ class SetFlow(Flow):
         _, calls = self.run_set(returns((cardedit.CLEAR_KEY, None)), lambda labels, kw: kw["session"]["sel"])
         self.assertEqual(calls[0][1], [])
         self.assertIn("no games match the tag filter", calls[0][2]["filters"])
-        self.assertEqual(calls[1][1], ["Red", "Ruby"])
+        self.assertEqual(calls[1][1], ["Red.gb", "Ruby.zip"])
         self.assertEqual(calls[1][2]["filters"], "")
 
     def test_t_removing_the_required_tag_keeps_the_cursor_until_refresh(self):
@@ -2259,7 +2290,7 @@ class SetFlow(Flow):
             return cardedit.SET_KEY, None
         with mock.patch.object(cardedit.tagui, "edit_game_tags", side_effect=untag):
             _, calls = self.run_set(t_on_ruby, then_s, returns(None), lambda labels, kw: kw["session"]["sel"])
-        self.assertEqual(calls[0][1], ["Red", "Ruby"])
+        self.assertEqual(calls[0][1], ["Red.gb", "Ruby.zip"])
         self.assertEqual(calls[1][1], calls[0][1])  # the edited game stays until the next pass
         self.assertEqual(rows, [1])  # with the cursor on it
 
@@ -2274,13 +2305,13 @@ class SetFlow(Flow):
         _, calls = self.run_system(lambda labels, kw: (cardedit.VARIANT_KEY, labels.index("Ruby.zip")),
                                    returns(None), lambda labels, kw: kw["session"]["sel"])
         title, labels, kw = calls[1]
-        self.assertEqual(labels, ["x"])
+        self.assertEqual(labels, ["x.chd"])
         self.assertEqual(kw["filters"], "✅ 🔴 Pokemon · 1 of 2 shown (c clear filters)")
         self.assertIn("s", kw["hotkeys"])
 
     def test_toggling_a_game_with_files_picks_its_files_too(self):
         self.card()
-        changed, _ = self.run_set(toggle("Ruby"))
+        changed, _ = self.run_set(toggle("Ruby.zip"))
         self.assertTrue(changed)
         games = store.card_games("c")
         self.assertEqual({x["bucket"] for x in games["gba"]}, {"gba/Ruby.zip", "gba/Ruby.sav"})
@@ -2292,7 +2323,7 @@ class SetFlow(Flow):
 
         def step(labels, kw):
             self.assertTrue(kw["initial"][0])
-            return toggle("Red")(labels, kw)
+            return toggle("Red.gb")(labels, kw)
         self.run_set(step)
         self.assertEqual(store.card_excluded("c"), {"gb": ["gb/Red.gb"]})
 
@@ -2312,7 +2343,7 @@ class SetFlow(Flow):
         game_set = {**SET, "games": [*SET["games"], {"system": "psx", "bucket": "psx/X.chd"},
                                      {"system": "gba", "bucket": "gba/Gone.zip"}]}
         _, calls = self.run_set(returns([False, False]), game_set=game_set)
-        self.assertEqual(calls[0][1], ["Red", "Ruby"])
+        self.assertEqual(calls[0][1], ["Red.gb", "Ruby.zip"])
 
     def test_ctrl_c_keeps_the_toggles(self):
         self.card()
@@ -2391,7 +2422,7 @@ class SetFlow(Flow):
         self.card()
 
         def step(labels, kw):
-            self.assertEqual(labels, ["A (USA) (Disc 1)", "A (USA) (Disc 2)"])
+            self.assertEqual(labels, ["A (USA) (Disc 1).chd", "A (USA) (Disc 2).chd"])
             self.assertEqual(kw["links"], [[0, 1], [0, 1]])
             return [True, False]  # one row on: the whole game is
         self.run_set(step, game_set=discs, device=PSX_DEVICE)
@@ -2404,7 +2435,7 @@ class SetFlow(Flow):
         self.card()
 
         def step(labels, kw):
-            self.assertEqual(labels, ["A (USA)"])
+            self.assertEqual(labels, ["A (USA).m3u"])
             return [True]
         self.run_set(step, game_set=playlist, device=PSX_DEVICE)
         self.assertEqual(sorted(x["bucket"] for x in store.card_games("c")["psx"]), sorted(DISCS[:3]))
@@ -2428,10 +2459,10 @@ class SetFlow(Flow):
         self.card(games={"gba": [g("gba/Ruby.zip"), g("gba/Ruby.sav")]})
 
         def step(labels, kw):
-            self.assertEqual(kw["on_note"](labels.index("Red"), "x"),
+            self.assertEqual(kw["on_note"](labels.index("Red.gb"), "x"),
                              "Switch the game on and press Enter first, then add its note")
-            self.assertEqual(kw["on_note"](labels.index("Ruby"), "best one"), "Note saved")
-            self.assertEqual(kw["note_text"](labels.index("Ruby")), "best one")
+            self.assertEqual(kw["on_note"](labels.index("Ruby.zip"), "best one"), "Note saved")
+            self.assertEqual(kw["note_text"](labels.index("Ruby.zip")), "best one")
             return kw["session"]["sel"]
         self.assertTrue(self.run_set(step)[0])
         self.assertEqual(self.read("cards.json")["c"]["games"]["gba"],
@@ -2443,7 +2474,7 @@ class SetFlow(Flow):
         answers = []
 
         def step(labels, kw):
-            answers.append(kw["on_note"](labels.index("Red"), "x"))
+            answers.append(kw["on_note"](labels.index("Red.gb"), "x"))
             return kw["session"]["sel"]
         self.run_set(step)
         self.assertIn("directly", answers[0])
@@ -2454,10 +2485,10 @@ class SetFlow(Flow):
         self.card()
 
         def press_v(labels, kw):
-            return (cardedit.VARIANT_KEY, labels.index("Ruby"))
+            return (cardedit.VARIANT_KEY, labels.index("Ruby.zip"))
 
         def now_on(labels, kw):
-            self.assertTrue(kw["row_note"](labels.index("Ruby")).endswith("✅ on the card (v removes it)"))
+            self.assertTrue(kw["row_note"](labels.index("Ruby.zip")).endswith("✅ on the card (v removes it)"))
             return kw["session"]["sel"]
         changed, _ = self.run_set(press_v, now_on)
         self.assertTrue(changed)
@@ -2476,7 +2507,7 @@ class SetFlow(Flow):
             {"title": "Ruby", "system": "gba", "bucket": "gba/Ruby.zip"}]})
         with self.workers_run_at_once():
             self.run_card(returns((cardedit.COLLECTIONS_KEY, 0)), returns(0),
-                          lambda labels, kw: (cardedit.VARIANT_KEY, labels.index("Ruby")), look,
+                          lambda labels, kw: (cardedit.VARIANT_KEY, labels.index("Ruby.zip")), look,
                           self.same_as_fresh)
         self.assertEqual(store.card_games("c"), {"gba": [g("gba/Zelda.zip")], "gb": [g("gb/Red.gb")]})
         self.assertEqual(seen, [self.fresh(count=False)[0]])
@@ -2487,7 +2518,7 @@ class SetFlow(Flow):
 
         def step(labels, kw):
             self.assertEqual(kw["initial"], [True, False])
-            return toggle("Red", "Ruby")(labels, kw)
+            return toggle("Red.gb", "Ruby.zip")(labels, kw)
         self.assertTrue(self.run_set(step)[0])
         self.assertEqual(store.card_games("c"), {"gba": [g("gba/Ruby.sav"), g("gba/Zelda.zip")]})  # the save switched with Ruby
         self.assertEqual(store.card_excluded("c"), {"gb": ["gb/Red.gb"]})
@@ -2501,7 +2532,7 @@ class SetFlow(Flow):
         self.card()
         with mock.patch.object(store, "repo_json", lambda name: catalog[name]):
             _, calls = self.run_set(returns([True]), game_set=game_set, device={**DEVICE, "systems": ["psvita"]})
-        self.assertEqual(calls[0][1], ["G [PCSE00349] [USA] [NoNpDRM]"])
+        self.assertEqual(calls[0][1], ["G [PCSE00349] [USA] [NoNpDRM].zip"])
         self.assertEqual(store.card_games("c"), {"psvita": [g(G)]})
 
     def run_all(self, *steps, systems=(GBA, GB)):

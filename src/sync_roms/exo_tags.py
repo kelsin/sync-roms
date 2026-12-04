@@ -244,7 +244,7 @@ def run(torrents, dry_run=False):
         title = names.title(key)
         name = defs[ident]["name"] if kind == "tag" else cols[ident]["name"]
         rows.append(((name.casefold(), kind == "collection", store.sort_key(title), key), kind, ident,
-                     ({"bucket": "", "games": [{"bucket": key}]}, key, title, title)))
+                     ({"bucket": "", "games": [{"bucket": key}]}, key, title, edit.game_label(key))))
     rows.sort(key=lambda r: r[0])
     for n, row in enumerate(rows):  # each row has its own listing (named by its number, as the toggler keys them)
         row[3][0]["bucket"] = str(n)

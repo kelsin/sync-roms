@@ -108,7 +108,7 @@ def suggest_command(args):
         title = _title(key)
         for i in ids:
             rows.append(((defs[i]["name"].casefold(), s["name"].casefold(), store.sort_key(title), key),
-                         ({"bucket": str(len(rows)), "games": [{"bucket": key}]}, key, title, title), i))
+                         ({"bucket": str(len(rows)), "games": [{"bucket": key}]}, key, title, edit.game_label(key)), i))
     rows.sort(key=lambda r: r[0])  # each row has its own listing (named by its number, as the toggler keys them)
     edit.toggle_games("🏷️  Suggested tags — ✅ add it, ⬜ don't suggest it again", [r[1] for r in rows],
                       notes=False, tag_filter=False, extra_columns=[picker.Column("tag", "Tag", True, searchable=True)],

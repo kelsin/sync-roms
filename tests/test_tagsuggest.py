@@ -9,7 +9,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
-from sync_roms import commands, ignore, inventory, picker, shared, store, tags, tagsuggest, ui  # noqa: E402
+import isolate  # noqa: E402
+from sync_roms import commands, ignore, inventory, names, picker, shared, store, tags, tagsuggest, ui  # noqa: E402
 
 SYSTEMS = [{"name": "Nintendo NES", "bucket": "nes", "bios": {"files": []}}]
 GENRES = {"Shoot'em Up": ["shmups"], "Sports": ["sports"], "Sports / Football (Soccer)": ["sports", "soccer"],
@@ -54,6 +55,8 @@ class Suggest(unittest.TestCase):
         helpers.touch(os.path.join(root, "scrapes/nes/metadata.json"), json.dumps(METADATA))
         tagsuggest.reset()
         self.addCleanup(tagsuggest.reset)
+        names.reset()  # the lists show the scraped names in storage
+        self.addCleanup(setattr, names, "_scraped", isolate.NO_SCRAPED)
         return root
 
     def test_pool_includes_every_version_of_a_game(self):

@@ -910,7 +910,10 @@ def _toggle_variant(picks, key, title):
                                         extra_columns=[picker.Column("note", "Variant"), picker.Column("lang", "Lang"),
                                                        picker.Column("tags", "Tags")],
                                         lead_columns=[picker.Column("on", "")])
-            i = picker.filter_list(f"Variants of {title}", [names.title(v["bucket"]) for v in found],
+            buckets = [v["bucket"] for v in found]
+            i = picker.filter_list(f"Variants of {title}", [names.display(b) for b in buckets],
+                                   relabel=lambda: [names.display(b) for b in buckets],
+                                   search=[names.search_text(b) for b in buckets],
                                    **cols.kwargs([[(f"  {v['note']}", ""), languages.column(v["bucket"]), tag]
                                                   for v, tag in zip(found, tagui.column([v["bucket"] for v in found]))],
                                                  lead=[[("✅" if picks.on_card(v["bucket"]) else "⬜", "")] for v in found]),
@@ -1017,7 +1020,8 @@ def _games_pass(title, shown, picks, sps, files_of, start, work, capacity, to_fe
 
     try:
         result = picker.filter_list(
-            title, [r[3] for r in shown], multi=True, initial=[start[k] for k in keys], **cols.kwargs(extras), status=status,
+            title, edit.row_labels(shown), multi=True, initial=[start[k] for k in keys], **cols.kwargs(extras), status=status,
+            relabel=lambda: edit.row_labels(shown), search=[names.search_text(k) for k in keys],
             row_note=lambda i: edit.variant_line(keys[i], picks.variants, picks.parents, picks.system_names,
                                                  note_on_card, picks.plays),
             session=session, note_text=lambda i: edit.note_text(sp_of[i].games, keys[i]),

@@ -12,7 +12,7 @@ from textual import events
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import DataDir  # noqa: E402,F401  (re-exported: other test modules still import it from here)
-from helpers import feed_list, pilot_list, screen_lines, screen_text, shown_preview  # noqa: E402
+from helpers import feed_list, pilot_list, scraped_names, screen_lines, screen_text, shown_preview  # noqa: E402
 from helpers import VITA_DLC as DLC, VITA_GAME as G, VITA_UPDATE as NEW  # noqa: E402
 from sync_roms import edit, gamemeta, names, picker, runtime, s3, store, ui  # noqa: E402
 import textual._wait  # noqa: E402
@@ -82,20 +82,21 @@ class Helpers(unittest.TestCase):
             self.assertEqual([r[1] for r in edit.system_rows(s, {"mame/aaa.zip", "mame/zzz.zip"})],
                              ["mame/zzz.zip", "mame/aaa.zip"])
 
-    def test_system_rows_use_arcade_names(self):
-        s = {"bucket": "fbneo", "games": []}
-        with mock.patch.object(names, "_scraped", {"fbneo": {"1941j.zip": "1941: Counter Attack (Japan)"}}):
-            row = edit.system_rows(s, {"fbneo/1941j.zip"})[0]
+    def test_system_rows_show_scraped_names(self):
+        scraped_names(self, {"fbneo": {"1941j.zip": "1941: Counter Attack (Japan)"}})
+        row = edit.system_rows({"bucket": "fbneo", "games": []}, {"fbneo/1941j.zip"})[0]
         self.assertEqual(row[2], "1941: Counter Attack (Japan)")
-        self.assertEqual(row[3], "1941: Counter Attack (Japan) — 1941j.zip")
+        self.assertEqual(row[3], "1941: Counter Attack (Japan)")
         gba = edit.system_rows({"bucket": "gba", "games": [{"bucket": "gba/B.zip"}]}, {"gba/A.zip"})
-        self.assertEqual([r[3] for r in gba], ["A.zip", "B.zip  ⚠️ not in storage"])
+        self.assertEqual([r[3] for r in gba], ["A", "B  ⚠️ not in storage"])
 
-    def test_list_rows_keep_saved_title(self):
+    def test_list_rows_keep_saved_title_and_show_the_display_name(self):
+        scraped_names(self, {"fbneo": {"1941j.zip": "1941: Counter Attack (Japan)"}})
         s = {"bucket": "fbneo", "name": "FBNeo"}
         gs = {"games": [{"system": "fbneo", "bucket": "fbneo/1941j.zip", "title": "Mine"}]}
         rows = edit.list_rows(gs, {"fbneo": s}, lambda _s: {"fbneo/1941j.zip"})
         self.assertEqual(rows[0][2], "Mine")
+        self.assertEqual(rows[0][3], "1941: Counter Attack (Japan)")
 
     def test_list_rows_ignore_a_category(self):
         games = {"games": [{"title": "Z", "system": "gba", "bucket": "gba/Z.zip", "category": "First"},
@@ -468,6 +469,35 @@ class ListRows(unittest.TestCase):
         self.assertEqual([len(e) for e in kw["extras"]], [4, 4])  # then language and tag
         self.assertEqual(kw["sort_value"](1, "year"), None)
 
+    def test_toggle_games_relabels_in_each_names_mode(self):
+        scraped_names(self, {"fbneo": {"1941j.zip": "1941: Counter Attack (Japan)"}})
+        by = {"fbneo": {"name": "FBNeo", "bucket": "fbneo", "full_system": False, "games": []}}
+        listing = {"games": [{"system": "fbneo", "bucket": "fbneo/1941j.zip", "title": "Mine"},
+                             {"system": "fbneo", "bucket": "fbneo/gone.zip", "title": "Gone"}]}
+        rows = edit.list_rows(listing, by, lambda s: {"fbneo/1941j.zip"})
+        with mock.patch.object(picker, "filter_list", return_value=[False, False]) as fl:
+            edit.toggle_games("t", rows)
+        kw = fl.call_args.kwargs
+        self.assertEqual([r[1] for r in rows], ["fbneo/gone.zip", "fbneo/1941j.zip"])  # by stored title
+        self.assertEqual(fl.call_args.args[1], ["gone  ⚠️ not in storage", "1941: Counter Attack (Japan)"])
+        self.assertEqual(kw["search"], ["gone.zip", "1941: Counter Attack (Japan)\n1941j.zip"])
+        names.toggle_files()
+        self.assertEqual(kw["relabel"](), ["gone  ⚠️ not in storage", "1941j"])
+        names.toggle_ext()
+        self.assertEqual(kw["relabel"](), ["gone.zip  ⚠️ not in storage", "1941j.zip"])
+        self.assertEqual(kw["sort_value"](1, "name"), store.sort_key("1941j.zip"))
+        names.toggle_files()
+        self.assertEqual(kw["relabel"](), ["gone.zip  ⚠️ not in storage", "1941: Counter Attack (Japan)"])
+
+    def test_toggle_games_reopened_after_n_shows_the_new_mode(self):
+        scraped_names(self, {"fbneo": {"1941j.zip": "1941: Counter Attack (Japan)"}})
+        by = {"fbneo": {"name": "FBNeo", "bucket": "fbneo", "full_system": False, "games": []}}
+        rows = edit.list_rows({"games": [{"system": "fbneo", "bucket": "fbneo/1941j.zip"}]}, by, lambda s: set())
+        names.toggle_files()  # N pressed in an earlier list: the rows were made in the other mode
+        with mock.patch.object(picker, "filter_list", return_value=[False]) as fl:
+            edit.toggle_games("t", rows)
+        self.assertEqual(fl.call_args.args[1], ["1941j  ⚠️ not in storage"])
+
     def test_toggle_games_shows_variant_notes(self):
         by = list_systems()
         listing = {"name": "Mix", "games": [{"title": "A", "system": "gba", "bucket": "gba/A.zip"},
@@ -531,9 +561,9 @@ class VariantLine(unittest.TestCase):
                                     {"bucket": "psx/CT.chd", "note": "PS1: anime scenes"}]}
         parents = {"nds/CT.zip": {"bucket": "snes/CT.zip", "system": "snes", "title": "Chrono Trigger"},
                    "psx/CT.chd": {"bucket": "snes/CT.zip", "system": "snes", "title": "Chrono Trigger"}}
-        names = {"snes": "SNES", "nds": "Nintendo DS"}
+        system_names = {"snes": "SNES", "nds": "Nintendo DS"}
         one = {"snes/CT.zip": variants["snes/CT.zip"][:1]}
-        line = lambda key, v=variants, on=None: edit.variant_line(key, v, parents, names, on)  # noqa: E731
+        line = lambda key, v=variants, on=None: edit.variant_line(key, v, parents, system_names, on)  # noqa: E731
         self.assertEqual(line("snes/CT.zip", one), "↳ Variant: DS: adds the Lost Sanctum")
         self.assertEqual(line("snes/CT.zip", one, lambda b: False), "↳ Variant: DS: adds the Lost Sanctum (v adds it)")
         self.assertEqual(line("snes/CT.zip", one, lambda b: True),
@@ -541,7 +571,11 @@ class VariantLine(unittest.TestCase):
         self.assertEqual(line("snes/CT.zip", on=lambda b: False),
                          "↳ 2 variants (v picks): DS: adds the Lost Sanctum; PS1: anime scenes")
         self.assertEqual(line("snes/CT.zip"), "↳ Variants: DS: adds the Lost Sanctum; PS1: anime scenes")
-        self.assertEqual(line("nds/CT.zip"), "Variant of SNES — Chrono Trigger")
+        self.assertEqual(line("nds/CT.zip"), "Variant of SNES — CT")
+        scraped_names(self, {"snes": {"CT.zip": "Chrono Trigger (USA)"}})
+        self.assertEqual(line("nds/CT.zip"), "Variant of SNES — Chrono Trigger (USA)")
+        names.toggle_files()
+        self.assertEqual(line("nds/CT.zip"), "Variant of SNES — CT")
         self.assertEqual(line("gba/none.zip"), "")
         both = {"nds/CT.zip": [{"bucket": "x/Y.zip", "note": "n"}]}
         self.assertEqual(line("nds/CT.zip", both), "↳ Variant: n")
@@ -1156,7 +1190,7 @@ class NarrowRows(unittest.TestCase):
 class TagColumn(DataDir):
     """toggle_games shows the tag emoji of every row and t edits the highlighted row's tags."""
     S = {"name": "NES", "bucket": "nes", "games": []}
-    ROWS = [(S, "nes/A (USA).zip", "A", "A"), (S, "nes/B (USA).zip", "B", "B")]
+    ROWS = [(S, "nes/A (USA).zip", "A", "A (USA)"), (S, "nes/B (USA).zip", "B", "B (USA)")]
 
     def setUp(self):
         super().setUp()
@@ -1180,7 +1214,7 @@ class TagColumn(DataDir):
             self.assertIsNone(edit.toggle_games("t", self.ROWS))
         self.assertEqual(seen[1][0], seen[0][0])  # the same rows
         self.assertEqual(seen[1][1]["row"], 1)  # the cursor on the row t was pressed on
-        self.assertEqual(seen[1][0][seen[1][1]["row"]], "B")
+        self.assertEqual(seen[1][0][seen[1][1]["row"]], "B (USA)")
         seen = [kw for *_, kw in seen]
         self.assertEqual([e[-1] for e in seen[0]["extras"]], [("", ""), ("🐝", "")])
         self.assertIn("t", seen[0]["hotkeys"])
@@ -1261,13 +1295,13 @@ class TagColumn(DataDir):
         seen = []
         with mock.patch.object(picker, "filter_list", side_effect=lambda t, l, **kw: seen.append((l, kw)) or kw["session"]["sel"]):
             edit.toggle_games("t", self.ROWS)
-        self.assertEqual(seen[0][0], ["A", "B"])
+        self.assertEqual(seen[0][0], ["A (USA)", "B (USA)"])
         tagui.FILTER.required = {"x"}
         self.tags.change_game_tags("nes/A (USA).zip", remove=["x"])
         seen.clear()
         with mock.patch.object(picker, "filter_list", side_effect=lambda t, l, **kw: seen.append((l, kw)) or kw["session"]["sel"]):
             edit.toggle_games("t", self.ROWS, filters="mine")
-        self.assertEqual(seen[0][0], ["B"])
+        self.assertEqual(seen[0][0], ["B (USA)"])
         self.assertIn("✅ 🐝 X · 1 of 2 shown (c clear filters)", seen[0][1]["filters"])
         self.assertIn("mine", seen[0][1]["filters"])
         self.assertIn("s", seen[0][1]["hotkeys"])
@@ -1310,7 +1344,7 @@ class TagColumn(DataDir):
         self.assertEqual(seen[0][0], [])
         self.assertIn("✅ 🐝 X · 0 of 2 shown (c clear filters)", seen[0][1])
         self.assertIn("no games match the tag filter", seen[0][1])
-        self.assertEqual(seen[1], (["A", "B"], ""))
+        self.assertEqual(seen[1], (["A (USA)", "B (USA)"], ""))
 
     def test_the_banner_is_left_to_a_caller_that_takes_s_whatever_its_filters_line_says(self):
         tagui = edit.tagui
@@ -1337,7 +1371,7 @@ class TagColumn(DataDir):
         with mock.patch.object(picker, "filter_list", side_effect=lambda t, l, **kw: seen.append((l, kw)) or kw["session"]["sel"]):
             edit.toggle_games("t", self.ROWS, tag_filter=False)
             edit.toggle_games("t", self.ROWS)
-        self.assertEqual(seen[0][0], ["A", "B"])
+        self.assertEqual(seen[0][0], ["A (USA)", "B (USA)"])
         self.assertNotIn("s", seen[0][1]["hotkeys"])
         self.assertNotIn("c", seen[0][1]["hotkeys"])
         self.assertEqual(seen[0][1]["filters"], tagui.PAUSED)  # a filter is set: say it is paused here
