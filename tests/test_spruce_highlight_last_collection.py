@@ -30,6 +30,9 @@ class Base(unittest.TestCase):
         """Copy the fixture versions onto the card, later ones over earlier ones."""
         for version in versions:
             shutil.copytree(os.path.join(FIXTURES, version), self.base, dirs_exist_ok=True)
+        # The card's other PyUI fix finds its file, so it stays quiet
+        shutil.copytree(os.path.join(FIXTURES, "..", "spruce-screensaver-scale", "development-patched"), self.base,
+                        dirs_exist_ok=True)
 
     def path(self, rel, root=None):
         return os.path.join(root or os.path.join(self.base, fix.ROOT), *rel.split("/"))

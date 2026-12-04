@@ -122,7 +122,7 @@ class SyncThemes(helpers.StorageDir):
         self.assertEqual(self.clean_root, self.card)
         self.assertEqual(self.sync(device=device), 0, self.err.getvalue())  # the theme copy leaves the card-only file
         self.assertTrue(os.path.isfile(path))
-        self.assertNotIn("Screensaver", self.out.getvalue())
+        self.assertNotIn("Screensaver:", self.out.getvalue())
 
     def test_t_override_not_saved(self):
         store.update_card("card", spruce_theme="B")

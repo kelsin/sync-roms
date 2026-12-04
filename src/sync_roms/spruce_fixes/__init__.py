@@ -10,11 +10,11 @@ to remove one, delete its module, its list entry, its json entry, its test and i
 copies of a theme (`icons_<W>x<H>/`, `bg_<W>x<H>/`), which the fixes patch too."""
 import os
 
-from . import fds, highlight_last_collection, pokemini, pyui
+from . import fds, highlight_last_collection, pokemini, pyui, screensaver_scale
 from .. import cardfs, store, ui
 
 ABSENT = None
-FIXES = (pokemini, fds, highlight_last_collection)
+FIXES = (pokemini, fds, highlight_last_collection, screensaver_scale)
 
 
 class Mismatch(str):

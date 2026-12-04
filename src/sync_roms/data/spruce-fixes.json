@@ -10,5 +10,9 @@
   "highlight_last_collection": {
     "title": "Highlight last collection",
     "upstream": "https://github.com/spruceUI/spruceOS/pull/2070"
+  },
+  "screensaver_scale": {
+    "title": "Screensaver size",
+    "upstream": "https://github.com/spruceUI/spruceOS/pull/2109"
   }
 }
