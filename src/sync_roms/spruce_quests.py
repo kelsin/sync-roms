@@ -27,7 +27,9 @@ def check(z):
     """Raise ValueError unless every member is a plain path under App/Quests/ and config.json names a pyuiEntry."""
     for info in z.infolist():
         path = PurePosixPath(info.filename)
-        if path.is_absolute() or ".." in path.parts or path.parts[:2] != ("App", "Quests"):
+        if (path.is_absolute() or ".." in path.parts or path.parts[:2] != ("App", "Quests")
+                or any(":" in part or "\\" in part for part in path.parts)
+                or (not info.is_dir() and len(path.parts) <= 2)):
             raise ValueError(f"unexpected path {info.filename!r}")
         if (info.external_attr >> 16) & 0o170000 == 0o120000:
             raise ValueError(f"{info.filename!r} is a symlink")
@@ -69,7 +71,11 @@ def _update(dry_run):
         s3.put_file(runtime.SPRUCE_APPS_PREFIX + name, path)  # the new file first, so a failure never leaves storage without one
         old = sorted(k[len(runtime.SPRUCE_APPS_PREFIX):] for k in listed
                      if k.startswith(runtime.SPRUCE_APPS_PREFIX) and owns.fullmatch(k[len(runtime.SPRUCE_APPS_PREFIX):]))
-        errors = s3.delete_keys([runtime.SPRUCE_APPS_PREFIX + n for n in old]) if old else []
+        try:
+            errors = s3.delete_keys([runtime.SPRUCE_APPS_PREFIX + n for n in old]) if old else []
+        except (OSError, *s3.ERRORS) as e:
+            ui.warn(f"Couldn't delete the old Quests zip(s) {', '.join(old)} from storage: {e}")
+            errors = []
         for e in errors:
             ui.warn(f"Couldn't delete {e.get('Key')} from storage: {e.get('Message')}")
     print(f"🧭 Quests app: {', '.join(old) or 'none in storage'} → {name}")
@@ -113,6 +119,7 @@ def install(card, layout_name, base, dry_run):
         print(ui.dim(f"🧪 Dry run: would install the Quests app {name} at {ROOT}"))
         return 0
     new = os.path.join(base, "App", ".Quests.new")
+    old = os.path.join(base, "App", ".Quests.old")
     try:
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "quests.zip")
@@ -121,8 +128,17 @@ def install(card, layout_name, base, dry_run):
                 check(z)
                 shutil.rmtree(new, ignore_errors=True)
                 _extract(z, new)
-        shutil.rmtree(app, ignore_errors=True)
-        os.replace(new, app)
+        shutil.rmtree(old, ignore_errors=True)
+        had = os.path.isdir(app)
+        if had:
+            os.replace(app, old)
+        try:
+            os.replace(new, app)
+        except OSError:
+            if had:
+                os.replace(old, app)
+            raise
+        shutil.rmtree(old, ignore_errors=True)
     except (OSError, zipfile.BadZipFile, ValueError, *s3.ERRORS) as e:
         ui.warn(f"Couldn't install the Quests app {name} on the card: {e}")
         shutil.rmtree(new, ignore_errors=True)

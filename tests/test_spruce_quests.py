@@ -62,7 +62,10 @@ class Check(unittest.TestCase):
                "symlink": make_zip(RELEASE, symlink="App/Quests/link"),
                "no config": make_zip({k: v for k, v in RELEASE.items() if not k.endswith("config.json")}),
                "list config": make_zip({**RELEASE, "App/Quests/config.json": b"[]"}),
-               "no pyuiEntry": make_zip({**RELEASE, "App/Quests/config.json": b"{}"})}
+               "no pyuiEntry": make_zip({**RELEASE, "App/Quests/config.json": b"{}"}),
+               "colon": make_zip({**RELEASE, "App/Quests/C:/x": b"x"}),
+               "backslash": make_zip({**RELEASE, "App/Quests/a\\b": b"x"}),
+               "file named Quests": make_zip({"App/Quests": b"x"})}
         for label, body in bad.items():
             with self.subTest(label), self.assertRaises(ValueError):
                 check(body)
@@ -112,6 +115,16 @@ class Refresh(unittest.TestCase):
         self.assertEqual(self.warned, [])
         self.assertIn("Quests-v0.1.0.zip", self.out.getvalue())
         self.assertIn("Quests-v0.2.0.zip", self.out.getvalue())
+
+    def test_old_delete_failure_still_reports(self):
+        self.put("Quests-v0.1.0.zip")
+        with mock.patch.object(s3, "delete_keys", side_effect=OSError("nope")):
+            self.run_refresh()
+        self.assertEqual(len(self.warned), 1)
+        self.assertIn("Quests-v0.1.0.zip", self.warned[0])
+        self.assertIn("delete", self.warned[0])
+        self.assertIn("Quests-v0.1.0.zip → Quests-v0.2.0.zip", self.out.getvalue())
+        self.assertIn("Quests-v0.2.0.zip", self.names())
 
     def test_already_stored(self):
         self.put("Quests-v0.2.0.zip")
@@ -236,6 +249,26 @@ class Install(helpers.CardDir):
         self.assertEqual((self.failures, len(self.warned)), (1, 1))
         self.assertTrue(os.path.isfile(self.cp("App", "Quests", "old.py")))
         self.assertFalse(os.path.exists(self.cp("App", ".Quests.new")))
+        self.assertEqual(self.recorded(), "Quests-v0.1.0.zip")
+
+    def test_failed_replace_restores_old(self):
+        self.put(f"{PREFIX}Quests-v0.2.0.zip", zip_with("2"))
+        os.makedirs(self.cp("App", "Quests"))
+        with open(self.cp("App", "Quests", "old.py"), "w") as f:
+            f.write("x")
+        store.update_card("c", quests_app="Quests-v0.1.0.zip")
+        real = os.replace
+
+        def replace(src, dst):
+            if src.endswith(".Quests.new"):
+                raise OSError("boom")
+            return real(src, dst)
+        with mock.patch.object(os, "replace", replace):
+            self.run_install()
+        self.assertEqual((self.failures, len(self.warned)), (1, 1))
+        self.assertTrue(os.path.isfile(self.cp("App", "Quests", "old.py")))
+        self.assertFalse(os.path.exists(self.cp("App", ".Quests.new")))
+        self.assertFalse(os.path.exists(self.cp("App", ".Quests.old")))
         self.assertEqual(self.recorded(), "Quests-v0.1.0.zip")
 
     def test_dry_run(self):
