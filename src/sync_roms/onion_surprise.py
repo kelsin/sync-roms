@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 from pathlib import PurePosixPath
 
-from . import downloads, inventory, runtime, s3, store, surprise, ui
+from . import downloads, inventory, kids, runtime, s3, store, surprise, ui
 
 LAYOUT = "onion"
 PATTERN = r"Surprise-v\d+(\.\d+)*\.zip"
@@ -196,7 +196,7 @@ def write_list(card, layout_name, base, roms_dir, systems, dry_run):
     if surprise.enabled(entry) and store.card_flag(entry, "custom_collections"):
         folder_of = {s["bucket"]: s["folders"]["onion"] for s in systems if s["folders"].get("onion")}
         surprises = [x for x in entry.get("surprises") or () if isinstance(x, dict)
-                     and isinstance(x.get("system"), str) and isinstance(x.get("bucket"), str)]
+                     and isinstance(x.get("system"), str) and isinstance(x.get("bucket"), str) and not kids.is_hidden(x["bucket"])]
         wanted = lines(base, roms_dir, surprises, folder_of)
     path = os.path.join(roms_dir, "surprise.json")
     text = "".join(line + "\n" for line in wanted)

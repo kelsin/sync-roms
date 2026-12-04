@@ -9,7 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(__file__))
 import helpers  # noqa: E402
 
-from sync_roms import bbs, drivers, ignore, scrape_online, splore, store, ui  # noqa: E402
+from sync_roms import bbs, drivers, ignore, kids, scrape_online, splore, store, ui  # noqa: E402
 
 LINE = "| x-2 \t| x |123|Ann | 0 | 0 |My Game |\r\n"
 
@@ -269,6 +269,16 @@ class Run(Splore):
         self.held_copy("x-2.p8.png")
         self.run_splore()
         self.assertIsNone(self.games())
+
+    def test_splore_sees_hidden_carts(self):
+        store.write_cards({"c": {"layout": "spruce", "games": {}, "kids_mode": True}})
+        helpers.storage_tags(self, {"tags": {"adult": {"name": "Adult", "emoji": "🔞"}}, "declined": {},
+                                    "games": {"pico8/x-2.p8.png": {"tags": ["adult"]}}}, self.root)
+        self.held_copy(None)
+        with kids.active("c"), mock.patch.object(bbs, "add_carts", side_effect=AssertionError("uploaded")) as add:
+            self.assertTrue(kids.is_hidden("pico8/x-2.p8.png"))
+            self.assertEqual(self.run_splore()[0], 0)
+        add.assert_not_called()
 
     def test_held_cart_on_a_full_system_card_is_not_added(self):
         store.write_cards({"c": {"layout": "spruce", "games": {"pico8": {"full_system": True}}}})

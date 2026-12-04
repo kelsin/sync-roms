@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
-from . import __version__, android, android_releases, azahar, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, names, picker, runtime, s3, scrape_plan, store
+from . import __version__, android, android_releases, azahar, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, kids, m3u, names, picker, runtime, s3, scrape_plan, store
 from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, scummvm_compat, scummvm_games, scummvm_unpack, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_quests, spruce_retroarch, spruce_screensaver, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
@@ -1339,6 +1339,12 @@ def sync_card(args):
     age = f"  ·  cache updated {inventory._ago(max(0, inventory._clock() - tree.updated))}" if tree and tree.updated else ""
     print(ui.bold("🎮 sync-roms") + ui.dim(f"  {s3.access()}{age}"))
     card = store.card_name(base)
+    with kids.active(card):  # a Kids Mode card's adult games are hidden from the whole sync
+        return _sync_card(args, base, card)
+
+
+def _sync_card(args, base, card):
+    """sync_card from the card's name on."""
     print("📄 Reading the card's games list...")
     manifest = store.load_manifest([card])
     systems, layouts = manifest["systems"], manifest["layouts"]
@@ -1527,16 +1533,19 @@ def sync_card(args):
                 | unpacked_on_card(s, keys))
 
     relist()
+    hid = kids.hidden()  # what Kids Mode hid when the listings were made
     def reload_changes(stale=()):
         """Pick up the card's games as saved now: refresh the listings for the systems that changed.
         stale: system ids whose storage folder changed this run, refreshed too."""
-        nonlocal systems, saved
+        nonlocal systems, saved, hid
 
         def picks(s):
             return s.get("full_system"), store.listed(s)
         before = {s["bucket"]: picks(s) for s in systems}
         systems = synced(store.load_manifest([card])["systems"])  # with the card's games as they are saved now
-        changed = [s["bucket"] for s in systems if picks(s) != before.get(s["bucket"]) or s["bucket"] in stale]
+        changed = [s["bucket"] for s in systems if picks(s) != before.get(s["bucket"]) or s["bucket"] in stale
+                   or kids.hidden() != hid]  # the card editor turned Kids Mode on or off: every listing is stale
+        hid = kids.hidden()
         for bucket in changed:
             listings.pop(bucket, None)
         relist()
@@ -1549,18 +1558,19 @@ def sync_card(args):
         saved before: in cards.json, or in memory on a dry run. reload=False (from the card editor): only saved, so
         nothing prints or downloads under the editor; the sync reloads after it."""
         seed.clear()
-        for s in systems:
-            dest = os.path.join(roms_dir, s["folders"][layout_name])
-            found = {}
-            if cardfs.is_dir(dest):
-                keys = sorted(k for k in inventory.files(s["bucket"] + "/", sizes=False) if not k.endswith("/"))
-                folders = m3u.game_folders(keys) if disc_folders else None
-                unpacked = unpacked_where(s, keys)  # ScummVM games: on the card as their .scummvm file
-                named = guests.named(dest, keys, disc_dir, folders, unpacked)  # sizes only for these: a share is slow to stat
-                if named:
-                    sizes = inventory.stat(sorted(named))
-                    found = guests.recognized(dest, keys, sizes, disc_dir, folders, unpacked)
-            seed[s["bucket"]] = found
+        with kids.paused():  # a Kids Mode card's adult games are seeded too: hidden, never deleted, picks kept
+            for s in systems:
+                dest = os.path.join(roms_dir, s["folders"][layout_name])
+                found = {}
+                if cardfs.is_dir(dest):
+                    keys = sorted(k for k in inventory.files(s["bucket"] + "/", sizes=False) if not k.endswith("/"))
+                    folders = m3u.game_folders(keys) if disc_folders else None
+                    unpacked = unpacked_where(s, keys)  # ScummVM games: on the card as their .scummvm file
+                    named = guests.named(dest, keys, disc_dir, folders, unpacked)  # sizes only for these: a share is slow to stat
+                    if named:
+                        sizes = inventory.stat(sorted(named))
+                        found = guests.recognized(dest, keys, sizes, disc_dir, folders, unpacked)
+                seed[s["bucket"]] = found
         if args.dry_run:
             guests.apply_seed(systems, seed)
             listings.clear()
@@ -1581,7 +1591,8 @@ def sync_card(args):
             """Storage's pico8/ names (None when it can't be listed): a full system's picks don't change when carts are
             added, so this tells whether its listing needs refreshing."""
             try:
-                return set(inventory.files("pico8/", sizes=False))
+                with kids.paused():  # as splore.run sees it
+                    return set(inventory.files("pico8/", sizes=False))
             except s3.ERRORS:
                 return None
         before = held() if full else None
@@ -1647,6 +1658,8 @@ def sync_card(args):
             clean._clean_root = base
         return failed
 
+    if kids.enabled(store.saved_card(card)):
+        print("🧒 Kids mode: adult-tagged games are left out")
     chosen = [s for s in systems if available(s)]
     port_picks = []  # the picked port zips: PortMaster installs them from its autoinstall folder, never Roms/PORTS
     if portmaster.enabled(device, layout_name):
@@ -1654,7 +1667,8 @@ def sync_card(args):
         chosen = [s for s in chosen if s["bucket"] != portmaster.PORTS]
     deselected = []  # guest syncs: the seeded ROMs the card editor deselected, the only ROMs a guest sync deletes
     if guest:
-        picked = {s["bucket"]: set(available(s)) for s in systems}
+        # Kids Mode's hidden games aren't deselected: a guest sync leaves them as they are
+        picked = {s["bucket"]: set(available(s)) | (kids.hidden() & set(seed.get(s["bucket"], ()))) for s in systems}
         # x (systems_off) skips a system this sync, and a system no longer synced is never touched
         deselected = guests.deletions(seed, picked, store.systems_off(store.saved_card(card)) | (set(seed) - set(picked)),
                                       {k: v for s in systems for k, v in (unpacked_where(s, seed.get(s["bucket"], {})) or {}).items()})
@@ -2011,8 +2025,10 @@ def sync_card(args):
         card_colls = ([by_id[i] for i in listed_ids if i in by_id]
                       + [c for c in by_id.values() if c["id"] not in listed_ids
                          and any(g.get("bucket") in synced_keys for g in c["games"])]) if collections_on else []
+        # Kids Mode's hidden games are never in a collection, even when still on the card (--no-delete, a declined delete)
+        card_colls = [{**c, "games": [g for g in c["games"] if not kids.is_hidden(g.get("bucket"))]} for c in card_colls]
         surprises = [x for x in entry.get("surprises") or () if isinstance(x, dict)
-                     and isinstance(x.get("system"), str) and isinstance(x.get("bucket"), str)]
+                     and isinstance(x.get("system"), str) and isinstance(x.get("bucket"), str) and not kids.is_hidden(x["bucket"])]
         if collections_on and surprise.enabled(entry) and surprises:  # as saved now: the card editor may have changed them
             card_colls.append({"name": surprise.COLLECTION, "games": surprises})  # its art is added below
         owned = names("frontend_collections")
