@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -373,3 +374,44 @@ class Template(GamesPage):
         script = pathlib.Path(games_page.TEMPLATE_DIR) / "page.js"
         result = subprocess.run([node, "--check", str(script)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+INITIALS = {
+    "Wizardry VI - Bane of the Cosmic Forge (1990)": "W6",
+    "Final Fantasy VII": "FF7",
+    "Street Fighter II": "SF2",
+    "Dragon Quest XI": "DQ11",
+    "Super Mario Bros. 3": "SM3",
+    "The Elder Scrolls V": "ES5",
+    "Mega Man X": "MMX",
+    "Zork I: The Great Underground Empire": "Z1",
+    "Mario Kart 64": "MK",
+    "FIFA 98": "F9",  # 98 is no sequel number: its first two words
+    "Why Am I Dead at Sea": "WA",
+    "I Have No Mouth": "IH",
+    "Sonic CD": "SC",
+    "Wizardry - Inochi No Kusabi - Translated": "W",
+    "4roses": "4",
+    "(Unknown)": "U",
+}
+
+
+class TitleCardInitials(unittest.TestCase):
+    """The title card's initials (initials() in both page scripts, kept identical), run in node."""
+
+    def functions(self, page):
+        js = (pathlib.Path(store.REPO_DATA) / page / "page.js").read_text(encoding="utf-8")
+        start = js.index("  // A title's last word as a sequel number")
+        return js[start:js.index("  function titleCard(", start)]
+
+    def test_both_pages_share_the_function(self):
+        self.assertEqual(self.functions("games-page"), self.functions("collections-page"))
+
+    def test_initials(self):
+        node = shutil.which("node")
+        if not node or subprocess.run([node, "--version"], capture_output=True).returncode:
+            self.skipTest("no working node on PATH")
+        script = self.functions("games-page") + "\nconsole.log(JSON.stringify(%s.map(initials)));" % json.dumps(list(INITIALS))
+        result = subprocess.run([node, "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(dict(zip(INITIALS, json.loads(result.stdout))), INITIALS)

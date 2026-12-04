@@ -111,6 +111,8 @@ table.games { width: 100%; border-collapse: collapse; }
   .thumb.card { border-color: rgba(255, 255, 255, .08); background: linear-gradient(hsl(var(--hue) 28% 34%), hsl(var(--hue) 28% 25%)); }
 }
 .card-initials { font-weight: 800; font-size: 15px; line-height: 1; letter-spacing: .5px; text-shadow: 0 1px 0 rgba(0, 0, 0, .35); }
+.card-initials.c3 { font-size: 13px; letter-spacing: 0; }
+.card-initials.c4 { font-size: 11px; letter-spacing: 0; }
 .thumb .card-sprite { image-rendering: pixelated; max-width: calc(100% - 4px); }
 .title { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .badge {
