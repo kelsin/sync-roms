@@ -72,3 +72,11 @@ After `_media_ext`, a downloaded picture (`covers`, `miximages`, `titlescreens`,
 
 - Where the blank verdict is cached for `_image`. It can sit next to the preview cache, keyed like the thumbnail.
 - How `apply` calls `scrape_art` for just the touched ROMs.
+
+## Addendum: ES-DE cards (approved 2026-12-04)
+
+After `apply`, ES-DE and EmuDeck cards keep the old black `miximages/<ROM>.png`. Sync only copies files that are missing or have another size, and `stale_media` only removes media for ROMs that are gone. The Pixel and Zelda ES-DE themes show only `miximage`.
+
+- **Sweep (sync, `esde` and `emudeck`, not guest cards):** for each synced system, a card picture under the media root's `covers/`, `miximages/`, `titlescreens/` or `screenshots/` is deleted when storage's scrape index has no picture of that type for its stem and `blank_art.is_blank` says its bytes are blank. Only those candidates are read. The deletion goes through the existing stale-media path: `--no-delete` keeps the files and lists them, and `--dry-run` lists them. It has its own message, not "for ROMs that aren't on this card".
+- **Theme fallback:** in the Pixel (`custom_themes/esde/build.py`) and Zelda (`custom_themes/zelda_esde/build.py`) ES-DE themes, the game picture's `imageType` becomes `miximage,cover,screenshot`, so a game without a miximage shows its cover.
+- Knulli, ROCKNIX and Art Book Next are out of scope.
