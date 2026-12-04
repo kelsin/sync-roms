@@ -1114,8 +1114,8 @@ def edit_all(name, setup, systems, to_fetch=None, card_usages=None, pick_tags=Fa
         except s3.ERRORS as e:
             edit.note(ui.yellow(f"⚠️  Couldn't list {s['name']} in storage: {e}"))
             return False
-        games += [{"system": s["bucket"], "bucket": key, "title": title, "label": label}
-                  for _, key, title, label in listedit.system_rows({**s, "games": []}, in_storage)]
+        games += [{"system": s["bucket"], "bucket": key, "title": title}
+                  for _, key, title, _ in listedit.system_rows({**s, "games": []}, in_storage)]
     return edit_set(name, {"name": "All games", "games": games}, setup, to_fetch, card_usages, all_games=True, picks=picks,
                     pick_tags=pick_tags)
 
@@ -1124,8 +1124,7 @@ def edit_set(name, game_set, setup, to_fetch=None, card_usages=None, all_games=F
     """A card's games of one collection over every system it can play, in one list (its rows given by system, then
     title, the order ties keep in the list's sort, whose columns set the order shown), toggled as in edit_system; games
     not in storage are left out, a full system's are on and locked. Saves to cards.json when left; returns whether
-    anything changed. to_fetch, card_usages: as for edit_system. all_games: edit_all's list (its games carry their row
-    label): given by title then system, s narrows it by tags (pick_tags: picked before it opens; with none
+    anything changed. to_fetch, card_usages: as for edit_system. all_games: edit_all's list: given by title then system, s narrows it by tags (pick_tags: picked before it opens; with none
     picked it doesn't). picks: the CardPicks to edit, when the caller already made one."""
     cards = store.load_cards()
     picks = picks or cardpicks.CardPicks(name, setup, cards)
@@ -1150,9 +1149,7 @@ def edit_set(name, game_set, setup, to_fetch=None, card_usages=None, all_games=F
     rows = edit.list_rows({"games": [g for g in game_set["games"] if g.get("bucket") in files_of]},
                           playable, lambda _s: present)
     if all_games:
-        label_of = {g["bucket"]: g["label"] for g in game_set["games"]}
-        rows = sorted(((s, key, title, label_of[key]) for s, key, title, _ in rows),
-                      key=lambda r: (store.sort_key(r[2]), r[0]["name"].lower()))
+        rows = sorted(rows, key=lambda r: (store.sort_key(r[2]), r[0]["name"].lower()))
     listed = [r for r in rows if r[0]["bucket"] not in sps  # a shown playlist hides its discs
               or sps[r[0]["bucket"]].playlist_of.get(r[1]) not in files_of]
     gone, gone_note = scummvm_hidden(setup, sps, [r[1] for r in listed])
