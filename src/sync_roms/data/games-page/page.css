@@ -102,7 +102,18 @@ table.games { width: 100%; border-collapse: collapse; }
   background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; cursor: zoom-in;
 }
 .thumb img { max-width: 100%; max-height: 100%; display: block; }
-.thumb.none { cursor: default; color: var(--muted); font-size: 18px; }
+/* The title card of a game with no picture: initials and the system's Pixel sprite on the system's colour. */
+.thumb.card {
+  flex-direction: column; justify-content: space-evenly; cursor: default; color: #fff; border-color: rgba(0, 0, 0, .18);
+  background: linear-gradient(hsl(var(--hue) 34% 42%), hsl(var(--hue) 34% 32%));
+}
+@media (prefers-color-scheme: dark) {
+  .thumb.card { border-color: rgba(255, 255, 255, .08); background: linear-gradient(hsl(var(--hue) 28% 34%), hsl(var(--hue) 28% 25%)); }
+}
+.card-initials { font-weight: 800; font-size: 15px; line-height: 1; letter-spacing: .5px; text-shadow: 0 1px 0 rgba(0, 0, 0, .35); }
+.card-initials.c3 { font-size: 13px; letter-spacing: 0; }
+.card-initials.c4 { font-size: 11px; letter-spacing: 0; }
+.thumb .card-sprite { image-rendering: pixelated; max-width: calc(100% - 4px); }
 .title { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .badge {
   display: inline-block; margin-left: 6px; border: 1px solid var(--accent); color: var(--accent-text);

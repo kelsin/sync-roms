@@ -33,7 +33,7 @@ def _system_metadata(bucket):
 def page_data(art_dir=None, base=None, local=False):
     """The games page's data block (see docs/superpowers/specs/2026-11-29-games-page-design.md): the systems, tags,
     collections and genres as lists (systems and tags only those a game has), and a row per game that refers to them
-    by index. With art_dir, each game's pictures (96 and 300 px) are written in its `games/` (collections_page._game_arts)
+    by index; `sprites` is collections_page.system_sprites of its systems (files in art_dir with one). With art_dir, each game's pictures (96 and 300 px) are written in its `games/` (collections_page._game_arts)
     and named in `img` as `{"s": "art/games/<hash>-s.webp", "l": ...-l.webp}`, so art_dir is the page's `art/`. With base (the `rom_base` setting, local page only) each game also has `u`, the links to its files (a playlist's discs after it). Each game also has `f`, its file names for a tooltip: the storage keys (`<system>/<file>`) with base or local, else only the file names. Raises (SystemExit or one of s3.ERRORS) when storage can't be reached."""
     s3.check_root()
     defined = tags.all_tags()
@@ -106,6 +106,7 @@ def page_data(art_dir=None, base=None, local=False):
     games.sort(key=lambda g: g[:2])
 
     return {"systems": [[b, store.short_name(found[b][0])] for b in systems],
+            "sprites": collections_page.system_sprites(systems, art_dir),
             "tags": [[t, defined[t]["name"], defined[t]["emoji"]] for t in tag_ids],
             "collections": [[c["id"], c["name"]] for c in loaded],
             "genres": genres,
@@ -133,8 +134,9 @@ def write_local(page_path, games_dir=None, collections_url="../"):
 
 
 def update_local(page_path, games_dir, collections_url="../"):
-    """Build the local games page as write_local does, unless games_dir already holds exactly that index.html (pictures are
-    named by their image's version, so the same page means the same pictures). True when written (missing or out of date)."""
+    """Build the local games page as write_local does, unless games_dir already holds exactly that index.html and art/
+    (the games' pictures are named by their image's version, so the same page means the same ones; the sprites are
+    compared). True when written (missing or out of date)."""
     return _write(games_dir, collections_url, collections_page.rom_base() or None, only_if_changed=True, local=True)
 
 
@@ -145,7 +147,7 @@ def _write(out_dir, collections_url, base, local=False, only_if_changed=False):
             files[name] = f.read()
     if local:
         collections_page.check_ours(out_dir, lambda rel: rel in ("index.html", "page.css", "page.js") or (
-            rel.startswith("art/games/") and rel.count("/") == 2 and rel.endswith(".webp")))
+            rel.startswith("art/") and collections_page.art_file(rel[len("art/"):])))
     parent = os.path.dirname(os.path.abspath(out_dir))
     os.makedirs(parent, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent) as staging:
@@ -158,7 +160,7 @@ def _write(out_dir, collections_url, base, local=False, only_if_changed=False):
         if only_if_changed:
             try:
                 with open(os.path.join(out_dir, "index.html"), encoding="utf-8") as f:
-                    if f.read() == html:
+                    if f.read() == html and collections_page.same_files(art_dir, os.path.join(out_dir, "art")):
                         return False
             except (OSError, ValueError):
                 pass

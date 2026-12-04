@@ -1,6 +1,7 @@
 (function () {
   "use strict";
   var data = JSON.parse(document.getElementById("page-data").textContent);
+  var sprites = data.sprites || {};
   var tagDefs = data.tags || {};
   var systems = data.systems || {};
   var list = data.collections || [];
@@ -217,6 +218,55 @@
     return button;
   }
 
+  // A game with no picture gets a title card: its initials on a colour picked from its system's id, over the system's
+  // Pixel console sprite (data.sprites, one data: URI per system).
+  function systemHue(system) {
+    var h = 0;
+    for (var i = 0; i < system.length; i++) h = (h * 31 + system.charCodeAt(i)) >>> 0;
+    return h % 360;
+  }
+  // A title's last word as a sequel number: 1 to 20 in digits or Roman numerals (I, V and X), as digits; a lone X
+  // stays X (Mega Man X, Final Fantasy X). "" for any other word.
+  function sequel(word) {
+    if (word === "X") return "X";
+    var n = /^\d{1,2}$/.test(word) ? parseInt(word, 10) : 0;
+    var roman = /^(X{0,2})(IX|IV|V?I{0,3})$/.exec(word);
+    if (!n && roman && word) {
+      n = roman[1].length * 10 + {"": 0, I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9}[roman[2]];
+    }
+    return n >= 1 && n <= 20 ? String(n) : "";
+  }
+  // Up to two initials of the main title (before a " - ", ": ", "(" or "["; a leading The, A or An skipped), then its
+  // sequel number when its last word is one: Wizardry VI - Bane of the Cosmic Forge is W6, Final Fantasy VII FF7.
+  function initials(title) {
+    function words(text) {
+      return text.split(/[\s\-\u2013\u2014:_\/.,!?&+]+/).filter(function (w) { return /[\p{L}\p{N}]/u.test(w); });
+    }
+    var main = words(String(title).split(/\s[-\u2013\u2014]\s|:\s|[(\[]/)[0]);
+    if (!main.length) main = words(String(title));  // a title that is all brackets
+    if (main.length > 1 && /^(the|a|an)$/i.test(main[0])) main.shift();
+    var number = main.length > 1 ? sequel(main[main.length - 1]) : "";
+    if (number) main.pop();
+    var letters = main.slice(0, 2).map(function (w) { return w.match(/[\p{L}\p{N}]/u)[0]; }).join("").toUpperCase();
+    return (letters + number) || "?";
+  }
+  function titleCard(title, system) {
+    var card = el("span", "thumb card");
+    card.style.setProperty("--hue", systemHue(system || ""));
+    card.setAttribute("role", "img");
+    card.setAttribute("aria-label", "No box art for " + title);
+    var text = initials(title);
+    card.appendChild(el("span", text.length > 2 ? "card-initials c" + Math.min(text.length, 4) : "card-initials", text));
+    if (sprites[system]) {
+      var sprite = document.createElement("img");
+      sprite.className = "card-sprite";
+      sprite.alt = "";
+      sprite.src = sprites[system];
+      card.appendChild(sprite);
+    }
+    return card;
+  }
+
   var sortKey = "year", sortDir = 1;
   var bar = document.querySelector(".bar");
 
@@ -224,7 +274,7 @@
     var row = el("tr", "game");
     if (hasArt) {
       var artCell = el("td", "col-art");
-      var thumb = el("span", game.img ? "thumb" : "thumb none", game.img ? undefined : "\ud83c\udfae");
+      var thumb = game.img ? el("span", "thumb") : titleCard(game.title, game.system);
       if (game.img) {
         var small = document.createElement("img");
         small.loading = "lazy";
