@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Save ROM DAT files (Redump, No-Intro, arcade) in storage under `os/dats/`, so they are downloaded once.
+"""Save ROM DAT files (Redump, No-Intro, arcade, [T-En] Collection) in storage under `os/dats/`, so they are downloaded once.
 
-    uv run python tools/dats.py fetch [SYSTEM ...] [--refresh] [--dry-run]   Redump and arcade DATs, downloaded
+    uv run python tools/dats.py fetch [SYSTEM ...] [--refresh] [--dry-run]   Redump, arcade and [T-En] Collection DATs, downloaded
     uv run python tools/dats.py import PACK.zip [--dry-run]                  No-Intro DATs, from a daily pack zip
     uv run python tools/dats.py list                                         what storage holds per system
 
@@ -9,7 +9,8 @@ No-Intro's terms must be accepted by hand, so its pack (datomatic's daily downlo
 
 To update the DATs:
 
-    1. Redump and arcade: `fetch --refresh` downloads every DAT again and replaces only those whose bytes changed.
+    1. Redump, arcade and [T-En] Collection: `fetch --refresh` downloads every DAT again and replaces only those whose
+       bytes changed (the [T-En] DATs come from the newest pack in archive.org item `Retroplay-En-ROMs-2025`).
     2. No-Intro: on https://datomatic.no-intro.org (Download > Daily), set Type to "P/C" (Parent/Clone), check only
        "No-Intro" under Set, prepare and download the pack, then `import` the zip (`--dry-run` first shows which
        DAT each system gets). It keeps one DAT per system and replaces the older one.
@@ -83,6 +84,37 @@ NO_INTRO = {
 }
 
 
+T_EN_ITEM = "Retroplay-En-ROMs-2025"
+T_EN_METADATA = f"https://archive.org/metadata/{T_EN_ITEM}"
+T_EN_DOWNLOAD = f"https://archive.org/download/{T_EN_ITEM}/{{name}}"
+T_EN_PACK = re.compile(r"DATs/DATs \[T-En\] Collection - (\d{4}-\d\d-\d\d)\.zip")
+_C = r" \[T-En\] Collection"
+T_EN = {  # system id -> the stripped name of its [T-En] Collection DAT
+    "wonderswan": r"Bandai - WonderSwan" + _C, "wonderswancolor": r"Bandai - WonderSwan Color" + _C,
+    "msx": r"Microsoft - MSX" + _C, "msx2": r"Microsoft - MSX2" + _C,
+    "xbox": r"Microsoft - XBOX" + _C, "xbox360": r"Microsoft - XBOX 360" + _C,
+    "tg16": r"NEC - PC Engine" + _C, "tg-cd": r"NEC - PC Engine CD" + _C,
+    "pc98": r"NEC - PC-9801" + _C, "pcfx": r"NEC - PC-FX" + _C,
+    "nes": r"Nintendo - Famicom" + _C, "fds": r"Nintendo - Family Computer Disk System" + _C,
+    "gb": r"Nintendo - Game Boy" + _C, "sgb": r"Nintendo - Game Boy" + _C,
+    "gba": r"Nintendo - Game Boy Advance" + _C, "gbc": r"Nintendo - Game Boy Color" + _C,
+    "gc": r"Nintendo - GameCube" + _C, "wii": r"Nintendo - Wii" + _C,
+    "3ds": r"Nintendo - Nintendo 3DS" + _C, "n3ds": r"Nintendo - Nintendo 3DS" + _C,
+    "nds": r"Nintendo - Nintendo DS" + _C,
+    "n64": r"Nintendo - Nintendo 64" + _C, "n64dd": r"Nintendo - Nintendo 64DD" + _C,
+    "pokemini": r"Nintendo - Pokemon Mini" + _C, "snes": r"Nintendo - Super Famicom" + _C,
+    "virtualboy": r"Nintendo - Virtual Boy" + _C,
+    "3do": r"Panasonic - 3DO Interactive Multiplayer" + _C,
+    "dreamcast": r"Sega - Dreamcast" + _C, "gamegear": r"Sega - Game Gear" + _C,
+    "segacd": r"Sega - Mega CD" + _C, "genesis": r"Sega - Mega Drive" + _C, "saturn": r"Sega - Saturn" + _C,
+    "sg1000": r"Sega - SG-1000" + _C,
+    "mastersystem": r"Sega - Master System" + _C, "mark3": r"Sega - Master System" + _C,
+    "neogeocd": r"SNK - Neo Geo CD" + _C, "ngpc": r"SNK - Neo Geo Pocket Color" + _C,
+    "psx": r"Sony - PlayStation" + _C, "ps2": r"Sony - PlayStation 2" + _C, "ps3": r"Sony - PlayStation 3" + _C,
+    "psp": r"Sony - PlayStation Portable" + _C,
+}
+
+
 DATE = re.compile(r" \((\d{8}-\d{6})\)$")
 REDUMP_SUFFIX = re.compile(r"(?: - | )Datfile \(\d+\) \((\d{4}-\d\d-\d\d)[^)]*\)$")
 
@@ -101,6 +133,23 @@ def no_intro_name(file_name):
     if m:
         name = name[:m.start()]
     return re.sub(r" \(Parent-Clone\)$", "", name), date
+
+
+def t_en_name(file_name):
+    """A [T-En] Collection DAT's name without `.dat` and the trailing ` (<date>)`."""
+    name = re.sub(r"\.dat$", "", posixpath.basename(file_name), flags=re.I)
+    return re.sub(r" \([^()]*\)$", "", name)
+
+
+def newest_t_en_pack(files):
+    """The name of the newest DAT pack among an archive.org item's `files`, None when there is none."""
+    best = None
+    for f in files:
+        name = f.get("name") if isinstance(f, dict) else None
+        m = T_EN_PACK.fullmatch(name) if isinstance(name, str) else None
+        if m and (best is None or m.group(1) > best[0]):
+            best = (m.group(1), name)
+    return best[1] if best else None
 
 
 def dat_version(data):
@@ -226,12 +275,47 @@ def have(index, source, system):
     return sum(1 for e in index.values() if e["source"] == source and system in e["systems"])
 
 
+def fetch_t_en(wanted, index, touched, refresh, dry_run):
+    """Store the [T-En] Collection DATs of the wanted systems from the newest pack. Returns whether it failed."""
+    if not any(s in T_EN and (refresh or have(index, "t-en", s) == 0) for s in wanted):
+        return False
+    if dry_run:
+        print(f"would fetch t-en: {T_EN_METADATA}")
+        return False
+    try:
+        pack = newest_t_en_pack(json.loads(download(T_EN_METADATA)[0])["files"])
+        if not pack:
+            raise ValueError(f"no DAT pack in {T_EN_ITEM}")
+        raw, _ = download(T_EN_DOWNLOAD.format(name=urllib.parse.quote(pack)))
+        found = set()
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            for member in z.namelist():
+                if not member.lower().endswith(".dat"):
+                    continue
+                name = t_en_name(member)
+                systems = [s for s, p in T_EN.items() if re.fullmatch(p, name, re.I)]
+                if not any(s in wanted for s in systems):
+                    continue
+                found.update(systems)
+                key = f"os/dats/t-en/{name}.dat"
+                written = save(index, touched, key, read_member(z, member), "t-en", systems)
+                print(f"t-en: {'wrote' if written else 'unchanged'} {key}")
+        missing = sorted(s for s in wanted if s in T_EN and s not in found)
+        if missing:
+            ui.warn(f"t-en: no DAT for {', '.join(missing)} in {pack}")
+            return True
+    except (*s3.ERRORS, *BAD_DOWNLOAD, json.JSONDecodeError, KeyError, TypeError) as e:
+        ui.warn(f"t-en: {e}")
+        return True
+    return False
+
+
 def fetch(systems, refresh=False, dry_run=False):
-    """Download the Redump and arcade DATs of the systems (all when empty). Returns the exit code."""
-    wanted = list(systems) or [*REDUMP, *ARCADE]
-    unknown = [s for s in wanted if s not in REDUMP and s not in ARCADE]
+    """Download the Redump, arcade and [T-En] Collection DATs of the systems (all when empty). Returns the exit code."""
+    wanted = list(dict.fromkeys(systems or [*REDUMP, *ARCADE, *T_EN]))
+    unknown = [s for s in wanted if s not in REDUMP and s not in ARCADE and s not in T_EN]
     for s in unknown:
-        ui.warn(f"{s}: no Redump or arcade DAT for it")
+        ui.warn(f"{s}: no Redump, arcade or T-En DAT for it")
     index = read_index()
     failed = bool(unknown)
     touched = {}
@@ -273,6 +357,7 @@ def fetch(systems, refresh=False, dry_run=False):
         except (*s3.ERRORS, *BAD_DOWNLOAD) as e:
             ui.warn(f"{system}: {e}")
             failed = True
+    failed = fetch_t_en(wanted, index, touched, refresh, dry_run) or failed
     if touched:
         write_index(touched)
     return 1 if failed else 0
@@ -330,7 +415,7 @@ def import_pack(pack, dry_run=False):
 
 def list_dats():
     index = read_index()
-    for source, systems in (("redump", REDUMP), ("no-intro", NO_INTRO), ("arcade", ARCADE)):
+    for source, systems in (("redump", REDUMP), ("no-intro", NO_INTRO), ("arcade", ARCADE), ("t-en", T_EN)):
         for system in systems:
             found = [f"{k} ({e['version'] or '?'})" for k, e in sorted(index.items())
                      if e["source"] == source and system in e["systems"]]
@@ -341,7 +426,7 @@ def list_dats():
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("fetch", help="download the Redump and arcade DATs")
+    p = sub.add_parser("fetch", help="download the Redump, arcade and [T-En] Collection DATs")
     p.add_argument("systems", nargs="*", metavar="SYSTEM")
     p.add_argument("--refresh", action="store_true", help="download again, replacing a DAT whose bytes changed")
     p.add_argument("--dry-run", action="store_true")

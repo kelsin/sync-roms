@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+import urllib.parse
 import zipfile
 from unittest import mock
 
@@ -124,12 +125,37 @@ class ImportClash(Import):
         self.assertEqual(self.index().keys(), {"os/dats/no-intro/Nintendo - Game Boy.dat"})
 
 
+GB = "Nintendo - Game Boy [T-En] Collection (2026-09-08).dat"
+T_EN_FILES = [{"name": "DATs/DATs [T-En] Collection - 2026-09-08.zip"},
+              {"name": "DATs/DATs [T-En] Collection - 2026-09-20.zip"}, {"name": "other.zip"}]
+GB_DAT = b'<?xml version="1.0"?><datafile><header><name>GB</name><version>2026-09-08</version></header>' \
+         b'<machine name="a"/></datafile>'
+
+
+def t_en_pack_url(name):
+    return dats.T_EN_DOWNLOAD.format(name=urllib.parse.quote(name))
+
+
+def t_en_route(url, files=T_EN_FILES):
+    """What archive.org serves for the T-En metadata and the newest pack, None for any other URL."""
+    if url == dats.T_EN_METADATA:
+        return json.dumps({"files": files}).encode(), ""
+    if url == t_en_pack_url("DATs/DATs [T-En] Collection - 2026-09-20.zip"):
+        return zipped({GB: GB_DAT,
+                       "Casio - Loopy [T-En] Collection (2026-07-29).dat": XML,
+                       "Sony - PlayStation [T-En] Collection (2026-09-18).dat": XML}), ""
+    return None
+
+
 class Fetch(Storage):
     PSX = "Sony - PlayStation - Datfile (1) (2026-06-15 11-55-46).dat"
     BIOS = "Sony - PlayStation - BIOS Datfile (24) (2016-10-21).dat"
 
     def fake(self, url):
         self.calls.append(url)
+        served = t_en_route(url)
+        if served:
+            return served
         if url.endswith("/psx/"):
             return zipped({self.PSX: XML}), ""
         if url.endswith("/psx-bios/"):
@@ -152,16 +178,24 @@ class Fetch(Storage):
         entry = self.index()["os/dats/redump/Sony - PlayStation.dat"]
         self.assertEqual(entry, {"source": "redump", "systems": ["psx"], "version": "20260101"})
         self.assertEqual(self.index()["os/dats/redump/Sony - PlayStation - BIOS.dat"]["version"], "2026-02-02")
-        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(len(self.calls), 4)
         self.assertEqual(self.fetch("psx"), 0)
-        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(len(self.calls), 4)
+
+    def test_default_fetch_lists_each_system_once(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(dats.ui, "warn"):
+            dats.fetch([], dry_run=True)
+        lines = [line for line in out.getvalue().splitlines() if line.startswith("would fetch psx:")]
+        self.assertEqual(len(lines), len(set(lines)))
+        self.assertEqual(len([line for line in lines if line.endswith("/psx/")]), 1)
 
     def test_refresh_rewrites_only_changes(self):
         self.fetch("psx")
         path = os.path.join(self.root.name, "os/dats/redump/Sony - PlayStation.dat")
         before = os.stat(path).st_mtime_ns
         self.fetch("psx", refresh=True)
-        self.assertEqual(len(self.calls), 4)
+        self.assertEqual(len(self.calls), 8)
         self.assertEqual(os.stat(path).st_mtime_ns, before)
 
     def test_index_keeps_entries_added_meanwhile(self):
@@ -209,8 +243,95 @@ class Fetch(Storage):
         with mock.patch.object(dats.ui, "warn") as warn:
             self.assertEqual(self.fetch("ps2", "psx"), 1)
         self.assertTrue(warn.called)
-        self.assertTrue(all(c[0][0].startswith("ps2:") for c in warn.call_args_list))
+        self.assertTrue(all(c[0][0].startswith(("ps2:", "t-en:")) for c in warn.call_args_list))
         self.assertEqual(self.stored("os/dats/redump/Sony - PlayStation.dat"), XML)
+
+
+class TEn(Storage):
+    KEY = "os/dats/t-en/Nintendo - Game Boy [T-En] Collection.dat"
+
+    def setUp(self):
+        super().setUp()
+        self.calls = []
+        self.files = T_EN_FILES
+        self.body = None
+        self.enterContext(mock.patch.object(dats, "download", self.fake))
+
+    def fake(self, url):
+        self.calls.append(url)
+        if self.body is not None and url == dats.T_EN_METADATA:
+            return self.body, ""
+        served = t_en_route(url, self.files)
+        if served:
+            return served
+        raise OSError("no route")
+
+    def fetch(self, *systems, **kw):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return dats.fetch(list(systems), **kw)
+
+    def test_t_en_name(self):
+        self.assertEqual(dats.t_en_name("x/" + GB), "Nintendo - Game Boy [T-En] Collection")
+
+    def test_newest_t_en_pack(self):
+        self.assertEqual(dats.newest_t_en_pack(T_EN_FILES), "DATs/DATs [T-En] Collection - 2026-09-20.zip")
+        self.assertIsNone(dats.newest_t_en_pack([]))
+
+    def test_t_en_stores_mapped_dats_without_date(self):
+        self.assertEqual(self.fetch("gb"), 0)
+        self.assertEqual(self.stored(self.KEY), GB_DAT)
+        index = self.index()
+        self.assertEqual(index[self.KEY], {"source": "t-en", "systems": ["gb", "sgb"], "version": "2026-09-08"})
+        self.assertFalse(any("Loopy" in k for k in index))
+        self.assertFalse(any("Loopy" in k for k in os.listdir(os.path.join(self.root.name, "os/dats/t-en"))))
+        self.assertNotIn(t_en_pack_url("DATs/DATs [T-En] Collection - 2026-09-08.zip"), self.calls)
+
+    def test_t_en_only_system_is_known(self):
+        with mock.patch.object(dats.ui, "warn") as warn:
+            self.assertEqual(self.fetch("gb"), 0)
+        warn.assert_not_called()
+
+    def test_t_en_skips_when_stored_and_refreshes(self):
+        self.fetch("gb")
+        count = len(self.calls)
+        path = os.path.join(self.root.name, self.KEY)
+        before = os.stat(path).st_mtime_ns
+        self.assertEqual(self.fetch("gb"), 0)
+        self.assertEqual(len(self.calls), count)
+        self.assertEqual(self.fetch("gb", refresh=True), 0)
+        self.assertEqual(len(self.calls), count + 2)
+        self.assertEqual(os.stat(path).st_mtime_ns, before)
+
+    def test_t_en_dry_run(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(dats.fetch(["gb"], dry_run=True), 0)
+        self.assertEqual(self.calls, [])
+        self.assertIn("t-en", out.getvalue())
+
+    def test_t_en_no_pack_warns(self):
+        for files, body in (([], None), (None, b"not json")):
+            self.files = files if files is not None else T_EN_FILES
+            self.body = body
+            with mock.patch.object(dats.ui, "warn") as warn:
+                self.assertEqual(self.fetch("gb"), 1)
+            self.assertTrue(warn.call_args[0][0].startswith("t-en:"))
+            self.assertIsNone(self.stored(self.KEY))
+            self.assertFalse(os.path.exists(os.path.join(self.root.name, "os/dats/t-en")))
+
+    def test_t_en_pack_without_a_wanted_dat_warns(self):
+        with mock.patch.object(dats.ui, "warn") as warn:
+            self.assertEqual(self.fetch("gba"), 1)
+        self.assertIn("t-en: no DAT for gba in DATs/DATs [T-En] Collection - 2026-09-20.zip",
+                      [c[0][0] for c in warn.call_args_list])
+
+    def test_list_shows_t_en(self):
+        self.fetch("gb")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            dats.list_dats()
+        self.assertIn(f"t-en gb: {self.KEY} (2026-09-08)", out.getvalue())
+        self.assertIn("t-en nes: missing", out.getvalue())
 
 
 class GithubDate(Storage):

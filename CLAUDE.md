@@ -43,9 +43,9 @@ Ask before starting one (file names and total size), and leave no `.aria2` files
 
 `tools/arcade_sets.py plan` lists, from each set's DAT, the real games (no BIOS, bootlegs, hacks, prototypes or demos; clones and regions kept) of the `mame` (MAME 2003-Plus), `fbneo` and `arcade` (MAME 0.139) folders that storage lacks, the BIOS zips they need for `BIOS/<system>/` (the `bios.rom_files` lists) and the files to clean; `clean` deletes the latter only with `--apply`.
 
-`tools/dats.py` keeps the DATs in `os/dats/` so they are downloaded once: `fetch [SYSTEM ...] [--refresh] [--dry-run]`, `import PACK.zip [--dry-run]`, `list`. `tools/arcade_sets.py` reads `os/dats/arcade/` when it has the set's DAT, else downloads it.
+`tools/dats.py` keeps the DATs in `os/dats/` so they are downloaded once: `fetch [SYSTEM ...] [--refresh] [--dry-run]` (Redump, arcade and the [T-En] Collection's fan-translation DATs from archive.org), `import PACK.zip [--dry-run]`, `list`. `tools/arcade_sets.py` reads `os/dats/arcade/` when it has the set's DAT, else downloads it.
 
-`tools/dat_names.py plan|apply [SYSTEM ...]` renames storage zips to their No-Intro name (`os/dats/no-intro/`) when it keeps the title and every tag and adds at least one (no `[…]` names, no PS Vita), matched by the CRC and size of each file in the zip; `apply` asks once, then moves the references and scrape state (`upload.move_references(..., same_bytes=True)`).
+`tools/dat_names.py plan|apply [SYSTEM ...]` renames storage zips to their No-Intro name (`os/dats/no-intro/`) when it keeps the title and every tag and adds at least one (no `[…]` names, no PS Vita), matched by the CRC and size of each file in the zip; fan translations (names with `[`) are renamed to their [T-En] Collection name (`os/dats/t-en/`) when the zip's files are exactly one entry's; `apply` asks once, then moves the references and scrape state (`upload.move_references(..., same_bytes=True)`).
 
 ## Commits and releases
 
@@ -87,7 +87,7 @@ Only one storage layout is supported; don't add support for others. Repo data an
 | `ports/` | PortMaster port zips, the `ports` system (never files in a card's `Roms/PORTS`: PortMaster installs them) | `ports download` |
 | `os/3ds/` | `install/<file>.cia` (3DS updates and DLC to install in Azahar) and `sd/<title ID>/<path>` (a game's files for Azahar's emulated SD card, title ID 16 uppercase hex) | by hand, `tools/unzip_storage_roms.py` |
 | `os/portmaster/` | `runtimes/<name>.squashfs` (PortMaster runtimes, aarch64 only) and `gamedata/<port folder>/` (the user's own game files for a port, laid out as inside the port's folder) | `ports download` (runtimes), by hand (game data) |
-| `os/dats/` | `redump/<name>.dat`, `no-intro/<name>.dat` and `arcade/<system>.dat` (`mame`, `fbneo`, `arcade`), the DATs `tools/` reads, and `index.json` (`{storage key: {"source", "systems", "version"}}`) | `tools/dats.py fetch` (Redump, arcade), `tools/dats.py import` (a No-Intro daily pack downloaded from datomatic) |
+| `os/dats/` | `redump/<name>.dat`, `no-intro/<name>.dat`, `arcade/<system>.dat` (`mame`, `fbneo`, `arcade`) and `t-en/<name> [T-En] Collection.dat` (the [T-En] Collection's fan-translation DATs), the DATs `tools/` reads, and `index.json` (`{storage key: {"source", "systems", "version"}}`) | `tools/dats.py fetch` (Redump, arcade, T-En from archive.org), `tools/dats.py import` (a No-Intro daily pack downloaded from datomatic) |
 
 ### Reading and writing storage
 

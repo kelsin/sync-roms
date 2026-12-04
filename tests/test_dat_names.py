@@ -20,6 +20,11 @@ def game(name, data, upper=False, size=None):
     return f'<game name="{name}"><rom name="{name}.gb" size="{size or len(data)}" crc="{crc}"/></game>\n'
 
 
+def machine(name, *files):
+    roms = "".join(f'<rom name="{n}" size="{len(d)}" crc="%08x"/>' % zlib.crc32(d) for n, d in files)
+    return f'<machine name="{name}">{roms}</machine>\n'
+
+
 class Pure(unittest.TestCase):
     def test_split_name(self):
         self.assertEqual(dn.split_name("Astro Robo Sasa (Japan) (Rev 1)"), ("Astro Robo Sasa", ["Japan", "Rev 1"]))
@@ -56,6 +61,15 @@ class Dats(helpers.StorageDir):
     def dat(self, *games):
         self.put("os/dats/no-intro/GB.dat", DAT.format(games="".join(games)).encode())
         return dn.load_dat("os/dats/no-intro/GB.dat")
+
+    def t_en(self, *machines):
+        self.put("os/dats/t-en/GB.dat", DAT.format(games="".join(machines)).encode())
+        return dn.load_t_en(["os/dats/t-en/GB.dat"])
+
+    def tplan(self, *machines):
+        t_en = self.t_en(*machines)
+        inventory.reset()
+        return dn.plan("gb", self.dat(), t_en)
 
     def plan(self, *games):
         inventory.reset()
@@ -165,6 +179,86 @@ class Dats(helpers.StorageDir):
         self.put("gb/Deadeus.gb", b"d")
         self.assertEqual(self.plan(game("Deadeus (World)", b"d")), ([], []))
 
+    def test_load_dat_reads_machines(self):
+        self.put("os/dats/no-intro/M.dat", DAT.format(games=machine("X (USA)", ("x.gb", b"x"))).encode())
+        self.assertEqual(list(dn.load_dat("os/dats/no-intro/M.dat").values()), [{"X (USA)"}])
+
+    def test_load_t_en_leaves_out_docs_and_empty(self):
+        got = self.t_en(machine("_GB [T-En] Docs", ("d.txt", b"d")), '<machine name="Discs"/>\n',
+                        machine("X [T-En by A v1] [n]", ("a.gb", b"a"), ("b.gb", b"bb")))
+        self.assertEqual(got, {frozenset({(zlib.crc32(b"a"), 1), (zlib.crc32(b"bb"), 2)}):
+                               {"X [T-En by A v1] [n]"}})
+
+    def test_load_t_en_reads_game_entries(self):
+        got = self.t_en(game("X [T-En by A v1] [n]", b"a"))
+        self.assertEqual(got, {frozenset({(zlib.crc32(b"a"), 1)}): {"X [T-En by A v1] [n]"}})
+
+    def test_zip_that_cannot_match_is_not_opened(self):
+        self.put("gb/Plain (USA).zip", b"not a zip")
+        t_en = self.t_en(machine("X [T-En by A v1] [n]", ("x.gb", b"x")))
+        inventory.reset()
+        self.assertEqual(dn.plan("gb", {}, t_en), ([], []))
+
+    def test_t_en_renames_relocalized(self):
+        self.zip("gb/X (USA) [T-En by A v1.0] [Relocalized].zip", {"x.gb": b"x"})
+        self.assertEqual(self.tplan(machine("X (USA) [T-En by A v1.0] [Retranslated]", ("x.gb", b"x"))),
+                         ([("X (USA) [T-En by A v1.0] [Relocalized].zip",
+                            "X (USA) [T-En by A v1.0] [Retranslated].zip")], []))
+
+    def test_t_en_needs_the_whole_file_set(self):
+        self.zip("gb/X [T-En by A v1].zip", {"x.gb": b"x"})
+        self.assertEqual(self.tplan(machine("X [T-En by A v1] [n]", ("x.gb", b"x"), ("y.gb", b"y"))), ([], []))
+        os.remove(os.path.join(self.root, "gb/X [T-En by A v1].zip"))
+        self.zip("gb/Y [T-En by A v1].zip", {"x.gb": b"x", "y.gb": b"y"})
+        self.assertEqual(self.tplan(machine("Y [T-En by A v1] [n]", ("x.gb", b"x"))), ([], []))
+
+    def test_t_en_exact_name_kept(self):
+        self.zip("gb/x (usa) [t-en by a v1.0].zip", {"x.gb": b"x"})
+        self.assertEqual(self.tplan(machine("X (USA) [T-En by A v1.0]", ("x.gb", b"x"))), ([], []))
+
+    def test_t_en_several_names_skipped(self):
+        self.zip("gb/X [T-En by A v1].zip", {"x.gb": b"x"})
+        renames, skipped = self.tplan(machine("X [T-En by A v1] [p]", ("x.gb", b"x")),
+                                      machine("X [T-En by A v1] [q]", ("x.gb", b"x")))
+        self.assertEqual(renames, [])
+        self.assertEqual(skipped[0][0], "X [T-En by A v1].zip")
+        self.assertIn("X [T-En by A v1] [p]", skipped[0][1])
+        self.assertIn("X [T-En by A v1] [q]", skipped[0][1])
+
+    def test_t_en_ignores_names_without_bracket(self):
+        self.zip("gb/X.zip", {"x.gb": b"x"})
+        self.assertEqual(self.tplan(machine("X [T-En by A v1]", ("x.gb", b"x"))), ([], []))
+
+    def test_t_en_two_zips_one_name(self):
+        self.zip("gb/A [T-En by Z v1] [B].zip", {"a.gb": b"a"})
+        self.zip("gb/A [T-En by Z v1] [C].zip", {"a.gb": b"a"})
+        renames, skipped = self.tplan(machine("A [T-En by Z v1] [D]", ("a.gb", b"a")))
+        self.assertEqual(renames, [("A [T-En by Z v1] [B].zip", "A [T-En by Z v1] [D].zip")])
+        self.assertEqual(skipped, [("A [T-En by Z v1] [C].zip", "already in storage: A [T-En by Z v1] [D].zip")])
+
+    def test_t_en_dats_and_system_with_only_t_en(self):
+        self.put("os/dats/index.json", b'{"os/dats/no-intro/GB.dat": {"source": "no-intro", "systems": ["gb"]}, '
+                 b'"os/dats/t-en/C.dat": {"source": "t-en", "systems": ["gbc"]}}')
+        self.dat()
+        self.put("os/dats/t-en/C.dat", DAT.format(games=machine("X [T-En by A v1] [n]", ("x.gb", b"x"))).encode())
+        self.assertEqual(dn.t_en_dats(), {"gbc": ["os/dats/t-en/C.dat"]})
+        self.zip("gbc/X [T-En by A v1].zip", {"x.gb": b"x"})
+        code, out = self.cmd("plan")
+        self.assertEqual(code, 0)
+        self.assertIn("gbc/", out)
+        self.assertIn("gbc/X [T-En by A v1].zip → X [T-En by A v1] [n].zip", out)
+        self.assertIn("gb/", out)
+
+    def test_unknown_system_names_both_sources(self):
+        self.dat()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                inventory.reset()
+                dn.main(["plan", "nes"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("No No-Intro or T-En DAT in storage for: nes", err.getvalue())
+
     def cmd(self, *argv, confirm=None):
         """(exit code, stdout) of main(argv); a SystemExit's code stands for the return value."""
         inventory.reset()
@@ -220,8 +314,8 @@ class Dats(helpers.StorageDir):
         self.dat(game("Deadeus (World)", b"d"))
         real = dn.plan
 
-        def late(system, dat):
-            result = real(system, dat)
+        def late(system, dat, t_en=None):
+            result = real(system, dat, t_en)
             self.put("gb/Deadeus (World).zip", b"someone else's")  # ignored or added since the cache was built
             return result
         with mock.patch.object(dn, "plan", late):

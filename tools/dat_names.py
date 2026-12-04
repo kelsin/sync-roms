@@ -3,7 +3,8 @@
 
 A zip is renamed to a DAT game's name when every file in it matches that game by CRC and size, and its own name is
 the same title with only some of the game's (...) tags: a bare `Deadeus.zip` becomes `Deadeus (World) (Aftermarket).zip`.
-Names that are already exact, retitled, or fan translations (`[`) are left alone.
+Names that are already exact or retitled are left alone. A zip whose name has `[` (a fan translation) is renamed to a
+[T-En] Collection name when its files are exactly that entry's files and only one entry fits.
 """
 import argparse
 import io
@@ -42,11 +43,11 @@ def qualifies(stem, dat_name):
     return title == dat_title and set(tags) < set(dat_tags)
 
 
-def no_intro_dats():
-    """{system: [DAT storage keys, sorted]} from the index, psvita left out."""
+def dat_keys(source):
+    """{system: [DAT storage keys, sorted]} of the index entries from source, psvita left out."""
     found = {}
     for key, entry in dats.read_index().items():
-        if entry.get("source") != "no-intro":
+        if entry.get("source") != source:
             continue
         for system in entry.get("systems", []):
             if system != "psvita":
@@ -54,11 +55,19 @@ def no_intro_dats():
     return {system: sorted(keys) for system, keys in found.items()}
 
 
+def no_intro_dats():
+    return dat_keys("no-intro")
+
+
+def t_en_dats():
+    return dat_keys("t-en")
+
+
 def load_dat(key):
-    """{(crc32, size): {game names}} from a No-Intro DAT."""
+    """{(crc32, size): {game names}} from a DAT, its <game> and <machine> entries."""
     out = {}
     root = ET.fromstring(s3.get_text(key).encode())
-    for game in root.iter("game"):
+    for game in (*root.iter("game"), *root.iter("machine")):
         name = game.get("name")
         for rom in game.iter("rom"):
             crc, size = rom.get("crc"), rom.get("size")
@@ -73,6 +82,28 @@ def load_dats(keys):
     for key in keys:
         for rom, names in load_dat(key).items():
             out.setdefault(rom, set()).update(names)
+    return out
+
+
+def load_t_en(keys):
+    """{frozenset of (crc32, size): {entry names}} from [T-En] Collection DATs, docs (`_...`) and empty entries left out."""
+    out = {}
+    for key in keys:
+        root = ET.fromstring(s3.get_text(key).encode())
+        for machine in (*root.iter("game"), *root.iter("machine")):
+            name = machine.get("name")
+            if not name or name.startswith("_"):
+                continue
+            files = set()
+            for rom in machine.iter("rom"):
+                crc, size = rom.get("crc") or "", rom.get("size") or ""
+                if len(crc) == 8 and size.isdigit():
+                    try:
+                        files.add((int(crc, 16), int(size)))
+                    except ValueError:
+                        pass
+            if files:
+                out.setdefault(frozenset(files), set()).add(name)
     return out
 
 
@@ -116,7 +147,7 @@ def members(key, size):
         return [(i.CRC, i.file_size) for i in z.infolist() if not i.is_dir()]
 
 
-def plan(system, dat):
+def plan(system, dat, t_en=None):
     """(renames [(old file name, new file name)], skipped [(file name, reason)]), both sorted by old name."""
     prefix = f"{system}/"
     listing = inventory.files(prefix, sizes=True)
@@ -131,6 +162,9 @@ def plan(system, dat):
         name = key[len(prefix):]
         if "/" in name or not name.lower().endswith(".zip"):
             continue
+        stem = name[:-4]
+        if ("[" in stem and not t_en) or ("[" not in stem and not dat):
+            continue
         try:
             found = members(key, listing[key])
         except UNREADABLE as e:
@@ -138,11 +172,13 @@ def plan(system, dat):
             continue
         if not found:
             continue
-        names = set.intersection(*(dat.get(m, set()) for m in found))
-        stem = name[:-4]
+        if "[" in stem:
+            names = set(t_en.get(frozenset(found), set())) if t_en else set()
+        else:
+            names = set.intersection(*(dat.get(m, set()) for m in found))
         if s3.name_key(stem) in {s3.name_key(n) for n in names}:
             continue
-        names = sorted(n for n in names if qualifies(stem, n))
+        names = sorted(names if "[" in stem else (n for n in names if qualifies(stem, n)))
         if not names:
             continue
         if len(names) > 1:
@@ -199,17 +235,20 @@ def main(argv=None):
     if problem:
         print(problem, file=sys.stderr)
         return 1
-    keys = no_intro_dats()
-    unknown = [s for s in args.systems if s not in keys]
+    keys, t_keys = no_intro_dats(), t_en_dats()
+    known = sorted(set(keys) | set(t_keys))
+    unknown = [s for s in args.systems if s not in known]
     if unknown:
-        ui.fail(f"No No-Intro DAT in storage for: {' '.join(unknown)}", 2)
+        ui.fail(f"No No-Intro or T-En DAT in storage for: {' '.join(unknown)}", 2)
     plans = []
-    for system in args.systems or sorted(keys):
+    for system in args.systems or known:
+        read = keys.get(system, []) + t_keys.get(system, [])
         try:
-            dat = load_dats(keys[system])
+            dat = load_dats(keys.get(system, []))
+            t_en = load_t_en(t_keys.get(system, []))
         except (ET.ParseError, ValueError, *s3.ERRORS) as e:
-            ui.fail(f"Can't read {', '.join(keys[system])}: {e}", 1)
-        renames, skipped = plan(system, dat)
+            ui.fail(f"Can't read {', '.join(read)}: {e}", 1)
+        renames, skipped = plan(system, dat, t_en)
         print(ui.bold(f"{system}/: {len(renames)} rename(s), {len(skipped)} skipped"))
         for old, new in renames:
             print(f"  {system}/{old} → {new}")
