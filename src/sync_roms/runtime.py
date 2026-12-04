@@ -24,3 +24,4 @@ MUOS_PREFIX = "os/muOS/"  # RAOfflineProxy for muOS cards in storage
 KNULLI_PREFIX = "os/knulli/"  # RAOfflineProxy's install script for Knulli cards in storage (next to the Knulli images)
 ROCKNIX_PREFIX = "os/rocknix/"  # RAOfflineProxy's install script for ROCKNIX cards in storage
 SPRUCE_PREFIX = "os/spruceos/"  # spruceOS release 7z files for spruce cards in storage; the newest is staged at the card root for EZ Updater
+SPRUCE_APPS_PREFIX = "os/spruceos/apps/"  # spruceOS apps (the Quests app zip) in storage, installed on spruce cards
