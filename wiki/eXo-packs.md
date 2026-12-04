@@ -77,7 +77,7 @@ A game in `ignored.json` (the ROMs [`scrape review`](Scraping) ignores) is never
 
 #### After the import
 
-When games were uploaded it offers to [scrape](Scraping) them (for eXoScummVM, eXoWin3x, eXoWin9x and eXoAppleIIGS, eXo's own titles, descriptions and covers then fill in what ScreenScraper doesn't know), then, for eXoDOS and eXoScummVM, to suggest [tags](#tags-exo-tags). Run again right after, it says `Nothing to do ✨` and asks nothing.
+When games were uploaded it offers to [scrape](Scraping) them (for eXoDOS, eXoScummVM, eXoWin3x, eXoWin9x and eXoAppleIIGS, eXo's own titles, descriptions and covers then fill in what ScreenScraper doesn't know, and give a game with no cover eXo's; a cover already there is kept), then, for eXoDOS and eXoScummVM, to suggest [tags](#tags-exo-tags). Run again right after, it says `Nothing to do ✨` and asks nothing.
 
 Exits 1 when a download or upload failed, 2 without `aria2c` or ScummVM, 3 when storage can't be read or written or a file doesn't fit on the disk.
 
