@@ -185,7 +185,7 @@ def edit_one(tag_id, systems, keys_of):
         else:
             entry = {"bucket": "", "games": [{"bucket": k} for k in keys]}
             # by title, then key: only the order ties keep in the list's sort, whose columns set the order shown
-            rows = sorted(((entry, k, names.title(k), names.title(k)) for k in kept), key=lambda r: (store.sort_key(r[2]), r[1]))
+            rows = sorted(((entry, k, names.title(k), edit.game_label(k)) for k in kept), key=lambda r: (store.sort_key(r[2]), r[1]))
             if place.get("added"):  # back from adding: on the first game added
                 at = next(i for i, r in enumerate(rows) if r[1] in place["added"])
                 place = {"keys": [r[1] for r in rows], "session": {"row": at}}

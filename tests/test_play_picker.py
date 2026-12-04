@@ -69,6 +69,18 @@ class PlayPickerTest(helpers.DataDir):
         self.assertIn("Keen", text)
         self.assertNotIn("Doom", text)
 
+    def test_typing_matches_the_zip_name_of_a_scraped_title(self):
+        seen = []
+
+        async def script(pilot):
+            await pilot.press("/", *"monkey1")
+            seen.append("\n".join(helpers.screen_text(pilot.app)))
+            await pilot.press("escape", "escape", "q")
+        run(script, games=[G("scummvm", "scummvm/monkey1.zip", "monkey1", "The Secret of Monkey Island", None, None),
+                           game("dos", "Keen")])
+        self.assertIn("The Secret of Monkey Island", seen[0])
+        self.assertNotIn("Keen", seen[0])
+
     def test_query_prefills(self):
         seen = []
 

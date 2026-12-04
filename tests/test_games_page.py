@@ -11,7 +11,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
-from sync_roms import collections, collections_page, games_page, inventory, names, s3, scrape_plan, tags, usersettings  # noqa: E402
+import isolate  # noqa: E402
+from sync_roms import collections, collections_page, games_page, inventory, names, s3, scrape_plan, store, tags, usersettings  # noqa: E402
 
 SEIKEN = "snes/Seiken Densetsu 3 (Japan) [T-En by X].zip"
 TAGS = {"rpg": {"name": "RPG", "emoji": "🗡️"}, "action": {"name": "Action", "emoji": "💥"}}
@@ -30,9 +31,9 @@ class GamesPage(helpers.DataDir):
         self.metadata = {}
         self.enterContext(mock.patch.object(scrape_plan, "load_metadata",
                                             lambda system, fresh=False: self.metadata.get(system, {})))
-        self.enterContext(mock.patch.object(names, "_load", lambda system: {}))
+        self.enterContext(mock.patch.object(names, "_resolve", lambda system, entry: ({}, None, False, None)))
         names.reset()
-        self.addCleanup(names.reset)
+        self.addCleanup(isolate.reset_names)
         self.listing([])
 
     def listing(self, keys):
@@ -50,6 +51,12 @@ class GamesPage(helpers.DataDir):
         data = games_page.page_data()
         self.assertEqual(data["systems"], [["psx", "PlayStation"]])
         self.assertEqual(data["games"], [{"t": "G", "s": 0, "f": ["G.m3u", "G (Disc 1).chd", "G (Disc 2).chd"]}])
+
+    def test_preloads_the_names_of_every_system_but_ports(self):
+        self.listing(["snes/Kept.zip"])
+        with mock.patch.object(names, "preload") as preload:
+            games_page.page_data()
+        preload.assert_called_once_with([s["bucket"] for s in store.repo_json("systems") if s["bucket"] != "ports"])
 
     def test_ignored_left_out(self):
         self.listing(["snes/Kept.zip"])  # inventory.files already left the ignored snes/Gone.zip out

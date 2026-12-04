@@ -129,7 +129,7 @@ def toggle_games(title, rows, hotkeys=(), hint=None, place=None, filters="", key
 def _toggle_games(title, rows, hotkeys, hint, place, filters, key_help, select_all, notes, extra_columns=(),
                   extra_cells=None, extra_values=None):
     """Multi-select over rows of (system, bucket key, game title, label); adds/removes games in each system in place.
-    Returns (key pressed or None, its row's index).
+    Returns (key pressed or None, its row's index). The labels shown are row_labels(rows), made again after N or E.
 
     Rows of a full system are shown on and locked: its whole storage folder is synced.
     hotkeys/hint/key_help: extra keys the list offers (the hint line to show, and the (keys, what they do) pairs ?
@@ -152,6 +152,7 @@ def _toggle_games(title, rows, hotkeys, hint, place, filters, key_help, select_a
         return have[s["bucket"]]
 
     initial = [lock or key in listed(s) for lock, (s, key, _, _) in zip(locked, rows)]
+    keys = [key for _, key, _, _ in rows]
     variants, parents = tags.variant_index()
     system_names = {s["bucket"]: store.short_name(s) for s in store.repo_json("systems")}
     session = {"sel": list(initial)}
@@ -163,14 +164,15 @@ def _toggle_games(title, rows, hotkeys, hint, place, filters, key_help, select_a
                                 extra_values=extra_values)
     interrupted = False
     try:
-        state = picker.filter_list(title, [label for *_, label in rows], multi=True, initial=initial, locked=locked,
+        state = picker.filter_list(title, row_labels(rows), multi=True, initial=initial, locked=locked,
                                    locked_note=[FULL_SYSTEM_NOTE if lock else "" for lock in locked], hint=hint, key_help=key_help,
                                    note_text=(lambda i: note_text(rows[i][0]["games"], rows[i][1])) if notes else None,
                                    on_note=(lambda i, text: save_note(rows[i][0]["games"], rows[i][1], text)) if notes else None,
                                    hotkeys=(*hotkeys, tagui.TAG_KEY, tagui.REPEAT_KEY), session=session, filters=filters,
                                    row_note=lambda i: variant_line(rows[i][1], variants, parents, system_names),
-                                   select_all=select_all, **cols.kwargs(extras), tag_info=tagui.summary([r[1] for r in rows]),
-                                   **previews.game_pane([key for _, key, _, _ in rows]))
+                                   select_all=select_all, **cols.kwargs(extras), tag_info=tagui.summary(keys),
+                                   relabel=lambda: row_labels(rows), search=[names.search_text(k) for k in keys],
+                                   **previews.game_pane(keys))
     except KeyboardInterrupt:  # Ctrl-C: the toggles made so far are applied, then the caller gets the Ctrl-C
         interrupted, state = True, session["sel"]
     pressed, at = state if isinstance(state, tuple) else (None, None)
@@ -195,18 +197,28 @@ def _toggle_games(title, rows, hotkeys, hint, place, filters, key_help, select_a
     return pressed, at
 
 
+NOT_IN_STORAGE = "  ⚠️ not in storage"
+
+
+def game_label(key, missing=False):
+    """A game row's label: names.display of its key (scraped name or file name, as N and E set), then a warning when
+    storage lacks the game."""
+    return names.display(key) + (NOT_IN_STORAGE if missing else "")
+
+
+def row_labels(rows):
+    """The labels of rows (system, bucket key, title, label) in the current names mode, each keeping its row's
+    warning: the lists' labels at the start and their relabel after N or E, from the same rows."""
+    return [game_label(key, label.endswith(NOT_IN_STORAGE)) for _, key, _, label in rows]
+
+
 def system_rows(s, in_bucket):
     """Rows for toggle_games over every file of a system's storage folder (Vita DLC and updates only if listed)
-    plus any listed game that isn't in it, sorted by title (an arcade set's or PICO-8 cart's scraped name)."""
+    plus any listed game that isn't in it, sorted by title (its scraped name, else its file name)."""
     listed = {g["bucket"] for g in s["games"] if g.get("bucket")}
-
-    def label(k, title):
-        path = k.split("/", 1)[1]
-        return (path if title == store.key_title(k) else f"{title} — {path}") \
-            + ("" if k in in_bucket else "  ⚠️ not in storage")
-
     titled = [(k, names.title(k)) for k in in_bucket | listed if not vita.is_extra(k) or k in listed]
-    return [(s, k, title, label(k, title)) for k, title in sorted(titled, key=lambda r: (store.sort_key(r[1]), r[0]))]
+    return [(s, k, title, game_label(k, k not in in_bucket))
+            for k, title in sorted(titled, key=lambda r: (store.sort_key(r[1]), r[0]))]
 
 
 def edit_card_system(card, bucket, setup):
@@ -218,7 +230,8 @@ def edit_card_system(card, bucket, setup):
 
 def list_rows(listing, by_bucket, bucket_keys):
     """Rows for one games list (a collection, a tag's games), by system and title: the order ties keep in the list's
-    sort (its columns set the order shown).
+    sort (its columns set the order shown). A row keeps the game's stored title but is labelled like any game list
+    (game_label), so it follows N and E.
 
     Entries for unknown systems are skipped."""
     rows, seen = [], set()
@@ -230,9 +243,8 @@ def list_rows(listing, by_bucket, bucket_keys):
         seen.add(key)
         title = g.get("title") or names.title(key)
         have = bucket_keys(s)
-        warn = "" if s.get("full_system") or all(k in have for k in [key] + list(g.get("files", []))) \
-            else "  ⚠️ not in storage"
-        rows.append((s, key, title, f"{title}{warn}"))
+        missing = not s.get("full_system") and not all(k in have for k in [key] + list(g.get("files", [])))
+        rows.append((s, key, title, game_label(key, missing)))
     return sorted(rows, key=lambda r: (r[0]["name"].lower(), store.sort_key(r[2])))
 
 
@@ -266,7 +278,7 @@ def variant_line(key, variants, parents, system_names, on=None, plays=None):
         return f"↳ Variant: {found[0]['note']}{tail}"
     parent = parents.get(key)
     if parent:
-        return f"Variant of {system_names.get(parent['system'], parent['system'])} — {parent['title']}"
+        return f"Variant of {system_names.get(parent['system'], parent['system'])} — {names.display(parent['bucket'])}"
     return ""
 
 

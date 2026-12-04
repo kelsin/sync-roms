@@ -280,6 +280,19 @@ def storage_tags(test, data, root=None):
     return root
 
 
+def scraped_names(test, data):
+    """Make names read scraped names from data ({system: {ROM path: name}}, every other system none) and show them in
+    the default mode (scraped names, no extensions), the names state as it was put back after the test."""
+    from sync_roms import names
+
+    class Scraped(isolate._NoScrapedNames):
+        def __getitem__(self, system):
+            return data.get(system, {})
+    test.enterContext(mock.patch.object(names, "_scraped", Scraped()))
+    test.enterContext(mock.patch.object(names, "SHOW_FILES", False))
+    test.enterContext(mock.patch.object(names, "SHOW_EXT", False))
+
+
 class Isolated(RealDataDirGuard):
     """Runs cli.sync() with a given argv and settings.json, leaving the process-wide settings as they were."""
 

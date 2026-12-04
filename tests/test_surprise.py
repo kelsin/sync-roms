@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
 import isolate  # noqa: E402,F401
 from helpers import VITA_DLC as DLC, VITA_GAME as G, VITA_UPDATE as NEW  # noqa: E402
-from sync_roms import cardedit, picker, scummvm_compat, scummvm_games, store, surprise, tags, usersettings  # noqa: E402
+from sync_roms import cardedit, names, picker, scummvm_compat, scummvm_games, store, surprise, tags, usersettings  # noqa: E402
 
 GBA = {"bucket": "gba", "bios": {"files": ["gba_bios.bin"]}}
 IN = ["Super Mario Advance (USA, Europe).zip", "Castlevania - Aria of Sorrow (USA).zip",
@@ -331,6 +331,21 @@ class Step(StorageCase):
         self.assertEqual(store.load_cards()["SD"]["surprises"], got)
         self.assertEqual([h["bucket"] for h in surprise.load_history()], [g["bucket"] for g in got if g not in current])
         self.assertEqual(edits, ["SD"])
+
+    def test_the_review_shows_display_names_and_relabels(self):
+        helpers.scraped_names(self, {"gba": {"G0 (USA).zip": "Game Zero"}})
+        current = [self.surprise("gba", 0), self.surprise("gb", 1)]
+        self.card(surprises=current)
+        lists = []
+        with self.patched(filter_list=lambda title, labels, **kw: lists.append((labels, kw)) or [True, True]):
+            surprise.run_surprise("SD", (None, "esde"), self.chosen(), True, False)
+        labels, kw = lists[0]
+        self.assertEqual(labels, ["Game Zero", "G1 (USA)"])
+        self.assertEqual(kw["search"], ["Game Zero\nG0 (USA).zip", "G1 (USA).gb"])
+        names.toggle_files()
+        names.toggle_ext()
+        self.assertEqual(kw["relabel"](), ["G0 (USA).zip", "G1 (USA).gb"])
+        self.assertEqual(kw["sort_value"](0, "name"), store.sort_key("G0 (USA).zip"))
 
     def test_interactive_replaces_all_unless_kept(self):
         current = [self.surprise("gba", i) for i in range(5)] + [self.surprise("gb", i) for i in range(5)]

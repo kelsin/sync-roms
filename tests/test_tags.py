@@ -71,6 +71,12 @@ class Reads(helpers.StorageFolder):
         self.assertEqual(parents[v]["system"], "nes")
         self.assertEqual(parents[v]["title"], "A (USA)")
 
+    def test_variant_index_preloads_the_parents_systems(self):
+        from unittest import mock
+        with mock.patch.object(tags.names, "preload") as preload:
+            tags.variant_index()
+        preload.assert_called_once_with(["nes"])  # B has no variants, so only A's system
+
 
 class Writes(helpers.StorageFolder):
     def setUp(self):

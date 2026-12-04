@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import isolate  # noqa: E402,F401
+import isolate  # noqa: E402
 import argparse  # noqa: E402
 import helpers  # noqa: E402
 from helpers import StorageFolder  # noqa: E402
@@ -1101,7 +1101,8 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
         from sync_roms import names, scrape_state
         for reset in (inventory.reset, names.reset, scrape_state.reset):
             reset()
-            self.addCleanup(reset)
+        for cleanup in (inventory.reset, isolate.reset_names, scrape_state.reset):
+            self.addCleanup(cleanup)
         self.enterContext(mock.patch.object(runtime, "WORKERS", 1))
 
     def replace(self, local):
@@ -1130,9 +1131,9 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
         self.replace({"New (USA).gba": b"X" * 5})
         self.assertFalse(os.path.exists(os.path.join(self.root, old)))
         card = self.read_data("cards.json")["c"]
-        self.assertEqual(card["games"]["gba"], [{"title": "New (USA)", "bucket": new}])
+        self.assertEqual(card["games"]["gba"], [{"title": "Old", "bucket": new}])  # the scraped name moved with it
         self.assertEqual(card["excluded"], {"gba": [new]})
-        self.assertEqual(card["surprises"], [{"system": "gba", "bucket": new, "title": "New (USA)"}])
+        self.assertEqual(card["surprises"], [{"system": "gba", "bucket": new, "title": "Old"}])
         self.assertEqual(self.read_data("collections", "mine.json")["games"][0]["bucket"], new)
         with open(os.path.join(self.root, tags.KEY), encoding="utf-8") as f:
             data = tags.parse(f.read())
@@ -1144,6 +1145,16 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
         self.assertEqual(self.read_json("scrapes/gba/matches.json"), {"New (USA).gba": 123})
         scrape_state.reset()
         self.assertEqual(scrape_state.manual_match("gba", "New (USA).gba"), 123)
+
+    def test_a_scraped_name_loaded_before_the_rename_moves_with_it(self):
+        from sync_roms import names
+        old, new = "gba/Old (USA).gba", "gba/Newer (USA).gba"
+        self.put(old, b"X" * 5)
+        self.put("scrapes/gba/metadata.json", b'{"Old (USA).gba": {"name": "Scraped"}}')
+        self.write_data("cards.json", data={"c": {"games": {"gba": [{"title": "Scraped", "bucket": old}]}}})
+        self.assertEqual(names.title(old), "Scraped")  # gba's names loaded earlier in the run
+        self.replace({"Newer (USA).gba": b"X" * 5})
+        self.assertEqual(self.read_data("cards.json")["c"]["games"]["gba"], [{"title": "Scraped", "bucket": new}])
 
     def test_replace_moves_references_with_same_bytes(self):
         self.put("gba/Old (USA).gba", b"X" * 5)

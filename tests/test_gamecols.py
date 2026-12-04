@@ -36,6 +36,27 @@ class GameColumnsTests(unittest.TestCase):
         self.assertEqual(kw["sort_value"](0, "name"), store.sort_key("A"))
         self.assertEqual(kw["sort_value"](1, "year"), None)
 
+    def test_name_sort_follows_the_names_mode(self):
+        from helpers import scraped_names
+        from sync_roms import names
+        scraped_names(self, {"snes": {"b.sfc": "Zelda"}})
+        with mock.patch.object(gamemeta.Metadata, "get", meta({})):
+            cols = gamecols.GameColumns([("snes", "Stored", "snes/b.sfc"), ("snes", "Chrono", None)])
+        self.assertEqual(cols.sort_value(0, "name"), store.sort_key("Zelda"))
+        self.assertEqual(cols.sort_value(1, "name"), store.sort_key("Chrono"))
+        names.toggle_files()
+        self.assertEqual(cols.sort_value(0, "name"), store.sort_key("b"))
+        names.toggle_ext()
+        self.assertEqual(cols.sort_value(0, "name"), store.sort_key("b.sfc"))
+        self.assertEqual(cols.sort_value(1, "name"), store.sort_key("Chrono"))
+
+    def test_name_sort_can_keep_the_title(self):
+        from helpers import scraped_names
+        scraped_names(self, {"snes": {"b.sfc": "Zelda"}})
+        with mock.patch.object(gamemeta.Metadata, "get", meta({})):
+            cols = gamecols.GameColumns([("snes", "Stored", "snes/b.sfc")], display=False)
+        self.assertEqual(cols.sort_value(0, "name"), store.sort_key("Stored"))
+
     def test_years_fill_in_on_poll(self):
         state = {"index": None}
         with mock.patch.object(gamemeta.Metadata, "get", meta(lambda: state["index"])):

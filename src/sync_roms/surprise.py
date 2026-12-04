@@ -307,7 +307,9 @@ def run_surprise(card_name, setup, chosen_systems, interactive, dry_run, to_fetc
                                         extra_columns=[picker.Column("size", "Size", True, descending=True), picker.Column("tags", "Tags")],
                                         extra_values=lambda i, col: size_bytes[i] if col == "size" else None)
             states = picker.filter_list("\U0001F381 Surprises: keep ✅ or replace ⬜ (Enter to confirm)",
-                                        [x.get("title") or x["bucket"] for x in current],
+                                        [names.display(k) for k in keys],
+                                        relabel=lambda: [names.display(k) for k in keys],
+                                        search=[names.search_text(k) for k in keys],
                                         multi=True, initial=[False] * len(current), diff_marks=False,
                                         hotkeys=(tagui.TAG_KEY,), hint="Space toggle · Enter done · t tags",
                                         key_help=[tagui.KEY_HELP], session=session,

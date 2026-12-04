@@ -39,6 +39,7 @@ def page_data(art_dir=None, base=None, local=False):
     defined = tags.all_tags()
     loaded = collections.load_collections()
     found = {}  # bucket -> (system, rows, playlist groups, metadata)
+    names.preload([system["bucket"] for system in store.repo_json("systems") if system["bucket"] != "ports"])
     for system in store.repo_json("systems"):
         if system["bucket"] == "ports":
             continue

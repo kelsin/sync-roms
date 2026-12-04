@@ -96,11 +96,14 @@ REQUEST_WAIT = 0.1  # longest the session's main thread waits for the worker in 
 QUIT_AFTER = 1  # seconds after that Ctrl-C from which another one quits; sooner, it is the same press (a double tap, a held key)
 
 
+RELABEL_HELP = [("N", "file names / scraped names"), ("E", "file extensions on / off")]
+
+
 def help_lines(multi, hint, hidden_count=False, has_note=False, key_help=None, select_all=True, esc_asks=False,
-               has_locked=False, sortable=False):
+               has_locked=False, sortable=False, relabel=False):
     """Every key a filter_list accepts, then this screen's own keys: key_help's (keys, what they do) pairs, or else
     the hint's entries (less the ones this list already describes). A key key_help describes is listed only there.
-    sortable: the list has sortable columns (o and O)."""
+    sortable: the list has sortable columns (o and O). relabel: the list has N and E (RELABEL_HELP), listed last."""
     lines = ["j/k ↑/↓ ^N/^P   move", "g/G             top / bottom", "^D/^U           half page",
              "^F/^B PgDn/PgUp page",
              "/               filter (Enter or Tab keeps it, Esc clears it)",
@@ -121,6 +124,8 @@ def help_lines(multi, hint, hidden_count=False, has_note=False, key_help=None, s
         lines.append("z               show / hide hidden rows")
     lines.append("?               this help")
     if key_help:
+        key_help = [*key_help, *RELABEL_HELP * relabel]
+
         def keys(text):
             return set(re.split(r"[/ ]", text)) - {""}
         described = set().union(*(keys(k) for k, _ in key_help))
@@ -128,8 +133,8 @@ def help_lines(multi, hint, hidden_count=False, has_note=False, key_help=None, s
         return lines + ["", "This screen:"] + [f"{k:<15} {what}" for k, what in key_help]
     generic = ("/ filter", "? help", "j/k ")
     extra = [e for e in hint.split(" · ") if e and not e.startswith(generic)] if hint else []
-    if extra:
-        lines += ["", "This screen:"] + ["  " + e for e in extra]
+    if extra or relabel:
+        lines += ["", "This screen:"] + ["  " + e for e in extra] + [f"{k:<15} {what}" for k, what in RELABEL_HELP * relabel]
     return lines
 
 
@@ -367,7 +372,8 @@ class _ListModel:
     def __init__(self, title, labels, multi, initial, hint, cursor, extras, locked, locked_note, hotkeys, note_text,
                  on_note, esc_asks, hidden, status, diff_marks, session, poll, links, on_hotkey, preview=None, row_note=None,
                  key_help=None, filters="", preview_width=None, select_all=True, outside=(0, 0), on_revert=None,
-                 tag_info=None, columns=None, sort_value=None, sort=None, pinned=None):
+                 tag_info=None, columns=None, sort_value=None, sort=None, pinned=None, relabel=None, search=None):
+        self.relabel, self.search = relabel, search
         self.tag_info, self.width, self.scroll, self.scroll_row = tag_info, 80, 0, None
         self.tag_block, self.tag_line = [], ""  # the highlighted game's tags: a line each, or all on one scrolling line
         self.preview, self.row_note, self.key_help, self.filters = preview, row_note, key_help, filters
@@ -385,16 +391,12 @@ class _ListModel:
         self.sorted = None  # (what the order was worked out from, each row's place in it, the rows in that order)
         self.laid_out = None  # layout's (gaps, leads, widths), until extras may have changed
         self.name_keys = {}  # row -> store.sort_key of its label, for the rows sort_value gives no name
-        searched = [j - 1 for j, c in enumerate(columns or ()) if j and c.searchable]
-        self.lowered = ["\n".join([l, *(extras[i][j][0].strip() for j in searched if extras and len(extras[i]) > j)])
-                        .casefold() for i, l in enumerate(labels)]
         self.start = list(initial) if initial is not None else [False] * len(labels)
         self.locked = locked or [False] * len(labels)
         self.hidden = hidden or [False] * len(labels)
         self.hidden_count = sum(self.hidden)
-        marked = multi or any(self.locked)  # each label then follows a 3-cell mark (✅ or 🔒 and a space)
-        self.label_width = max([ui.cell_width(l) for l in labels] + ([self.header_width(0)] if columns else []),
-                               default=0) + (3 if marked else 0)
+        self.marked = multi or any(self.locked)  # each label then follows a 3-cell mark (✅ or 🔒 and a space)
+        self.from_labels()
         self.session = {} if session is None else session
         self.state = list(self.session["sel"]) if "sel" in self.session else list(self.start)
         self.view_mode = self.session.get("view_mode", 0)  # multi: 0 all rows, 1 only rows that are on, 2 only rows changed
@@ -413,6 +415,34 @@ class _ListModel:
         self.vis = list(range(len(labels)))  # a sorted list starts on row cursor, wherever it sorts (None: the top)
         self.reset = cursor is None  # the cursor was put on the top: update doesn't follow a row
         self.update()
+
+    def from_labels(self):
+        """Work out what comes from the labels (their search text, widest cell, name sort keys, sorted order and
+        layout), at the start and after relabel gave new ones."""
+        labels, extras = self.labels, self.extras
+        searched = [j - 1 for j, c in enumerate(self.columns or ()) if j and c.searchable]
+        self.lowered = ["\n".join([l, *(extras[i][j][0].strip() for j in searched if extras and len(extras[i]) > j),
+                                   *([self.search[i]] if self.search and self.search[i] else [])]).casefold()
+                        for i, l in enumerate(labels)]
+        self.label_width = max([ui.cell_width(l) for l in labels] + ([self.header_width(0)] if self.columns else []),
+                               default=0) + (3 if self.marked else 0)
+        self.name_keys, self.sorted, self.laid_out = {}, None, None
+
+    def toggle_names(self, k):
+        """N or E: flip names' file-name or extension mode and take the caller's new labels, the highlighted row staying
+        highlighted. Returns the notice."""
+        from . import names
+        if k == "N":
+            names.toggle_files()
+            notice = "file names" if names.SHOW_FILES else "scraped names"
+        else:
+            names.toggle_ext()
+            notice = "extensions on" if names.SHOW_EXT else "extensions off"
+        if self.vis:
+            self.restore = self.vis[self.cur]
+        self.labels = list(self.relabel())
+        self.from_labels()
+        return notice
 
     def header_width(self, j):
         """Cells of column j's header, with room for the sort mark of a sortable one."""
@@ -717,11 +747,14 @@ class _ListModel:
             return hot, (vis[cur] if vis else None)
         if moved is not None:
             self.cur = moved
+        elif k in ("N", "E") and self.relabel:
+            self.notice = self.toggle_names(k)
         elif k == "/":
             self.typing, self.qpos = True, len(self.query)
         elif k == "?":
             self.help = help_lines(self.multi, self.hint, self.hidden_count, bool(self.on_note), self.key_help,
-                                   self.select_all, self.esc_asks, any(self.locked), bool(self.sortable))
+                                   self.select_all, self.esc_asks, any(self.locked), bool(self.sortable),
+                                   bool(self.relabel))
         elif k in ("escape", "q", "ctrl+g"):
             if self.query:
                 self.query, self.qpos = "", 0
@@ -1774,7 +1807,7 @@ def filter_list(title, labels, multi=False, initial=None, hint="", cursor=None, 
                 hotkeys=(), note_text=None, on_note=None, esc_asks=True, hidden=None, status=None, diff_marks=True,
                 session=None, poll=None, links=None, on_hotkey=None, preview=None, row_note=None, key_help=None, filters="",
                 preview_width=None, select_all=True, outside=(0, 0), on_revert=None, tag_info=None, columns=None,
-                sort_value=None, sort=None, pinned=None):
+                sort_value=None, sort=None, pinned=None, relabel=None, search=None):
     """Modal list: vim keys for moving and acting, Emacs keys for editing the filter.
 
     Normal mode: j/k ↑/↓ ^N/^P move · g/G top/bottom · ^D/^U half page · ^F/^B/PgUp/PgDn/^V page · / filter ·
@@ -1838,6 +1871,11 @@ def filter_list(title, labels, multi=False, initial=None, hint="", cursor=None, 
     caller's; only the order rows are shown in changes.
     pinned: optional per-label flags; those rows (actions like "➕ New tag") go after all others, in the caller's order,
     whatever the sort.
+    relabel: optional callable() -> the labels again (same rows, same order) in the current names mode (names.display).
+    It makes N (file names / scraped names) and E (file extensions on / off) keys: each flips the process-wide mode,
+    then the list takes the new labels, works out everything from them again (search text, widths, the Name sort) and
+    keeps the highlighted row and the filter. A hotkey of the same letter wins.
+    search: optional per-label text (or None) the `/` filter also matches, never drawn.
     """
     if preview and not _in_session():  # a session asks the terminal once, before its app starts
         _app_class()  # first: it sets up Textual's environment
@@ -1846,7 +1884,7 @@ def filter_list(title, labels, multi=False, initial=None, hint="", cursor=None, 
     return _run(_ListModel(title, labels, multi, initial, hint, cursor, extras, locked, locked_note, hotkeys, note_text,
                            on_note, esc_asks, hidden, status, diff_marks, session, poll, links, on_hotkey, preview, row_note,
                            key_help, filters, preview_width, select_all, outside, on_revert, tag_info, columns,
-                           sort_value, sort, pinned))
+                           sort_value, sort, pinned, relabel, search))
 
 
 PLACE = ("row", "query", "view_mode", "top")  # the session entries carry_place keeps

@@ -144,7 +144,8 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False,
                    ("  " + (g.blocked or ("✓" if offline else _status(g))), "red" if g.blocked else "green"),
                    tag_cells[n] if taggable[n] else ("", "")] for n, g in enumerate(shown)]
         cols = gamecols.GameColumns([(g.system, g.title, g.key) for g in shown], extra_columns=COLUMNS,
-                                    extra_values=lambda i, col: _size(shown[i], local) if col == "size" else None)
+                                    extra_values=lambda i, col: _size(shown[i], local) if col == "size" else None,
+                                    display=False)
         listed = cols.kwargs(extras)
         if not shown:  # one locked row, so s and c still work (hotkeys need a row)
             listed.update(extras=[[("", "dim")] * (len(listed["columns"]) - 1)], sort_value=lambda i, col: None)
@@ -178,7 +179,7 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False,
                                  filters=" · ".join(p for p in parts if p),
                                  locked=[bool(g.blocked) for g in shown] or [True],
                                  locked_note=[g.blocked or "" for g in shown] or [NO_MATCH], hint=HINT,
-                                 key_help=KEY_HELP,
+                                 key_help=KEY_HELP, search=[g.stem for g in shown],
                                  tag_info=None if offline or not shown else (lambda i: info(i) if taggable[i] else []),
                                  **listed)
         if shown and session.get("row") is not None:

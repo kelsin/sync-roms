@@ -2,7 +2,7 @@
 system's scraped metadata arrives."""
 import os
 
-from . import gamemeta, picker, store
+from . import gamemeta, names, picker, store
 
 NO_YEAR = "  —"
 
@@ -10,14 +10,16 @@ NO_YEAR = "  —"
 class GameColumns:
     """rows: (system bucket, title, bucket key or None) per list row. A None key is a save's game: its year is that of
     the one metadata entry whose ROM file stem equals the title. extra_values(i, col_id): sort values of the caller's
-    own columns (extra_columns, shown after Year; lead_columns, shown between Name and System)."""
+    own columns (extra_columns, shown after Year; lead_columns, shown between Name and System). display: the Name
+    sort follows names.display of a row's key (what game lists show, so it changes with N and E), else the title;
+    False for a list that labels its rows otherwise."""
 
-    def __init__(self, rows, extra_columns=(), extra_values=None, lead_columns=()):
-        names = {s["bucket"]: store.short_name(s) for s in store.repo_json("systems")}
+    def __init__(self, rows, extra_columns=(), extra_values=None, lead_columns=(), display=True):
+        short = {s["bucket"]: store.short_name(s) for s in store.repo_json("systems")}
         self.rows, self.extra_columns, self.extra_values = list(rows), list(extra_columns), extra_values
-        self.lead_columns = list(lead_columns)
-        self.systems = [names.get(bucket, bucket) for bucket, _, _ in self.rows]
-        self.names = [store.sort_key(title) for _, title, _ in self.rows]
+        self.lead_columns, self.display = list(lead_columns), display
+        self.systems = [short.get(bucket, bucket) for bucket, _, _ in self.rows]
+        self.names = {}  # (names.SHOW_FILES, names.SHOW_EXT) -> each row's Name sort key in that mode
         self.casefolded = [s.casefold() for s in self.systems]
         self.years = [None] * len(self.rows)
         self.shown = None  # the extras lists handed to filter_list, which poll updates in place
@@ -74,12 +76,20 @@ class GameColumns:
 
     def sort_value(self, i, col_id):
         if col_id == "name":
-            return self.names[i]
+            return self.name_keys()[i]
         if col_id == "system":
             return self.casefolded[i] or None  # a row with no known system sorts last
         if col_id == "year":
             return self.years[i]
         return self.extra_values(i, col_id) if self.extra_values else None
+
+    def name_keys(self):
+        """Each row's Name sort key in the current names mode, worked out once per mode."""
+        mode = (names.SHOW_FILES, names.SHOW_EXT)
+        if mode not in self.names:
+            self.names[mode] = [store.sort_key(names.display(key) if key and self.display else title)
+                                for _, title, key in self.rows]
+        return self.names[mode]
 
     def kwargs(self, extras=None, poll=None, lead=None):
         """filter_list's columns, extras, sort, sort_value and poll arguments. lead: each row's lead_columns cells."""
