@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
 from . import __version__, android, android_releases, azahar, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, m3u, names, picker, runtime, s3, scrape_plan, store
-from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, scummvm_compat, scummvm_games, scummvm_unpack, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_retroarch, spruce_screensaver, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
+from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, scummvm_compat, scummvm_games, scummvm_unpack, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_quests, spruce_retroarch, spruce_screensaver, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
 
@@ -53,7 +53,7 @@ SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "install": ("", "brew install the 7z, unar, chdman and aria2c that `prepare` and big downloads use"),
     "cache": ("[update [--full]]", "show the storage cache every command reads file lists and sizes from, or update it"),
     "storage": ("clean", "delete macOS's ._ and .DS_Store files from storage"),
-    "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST|syncthing-login|ca|cert CARD|1password", "show the effective settings and where each comes from, or change one"),
+    "config": ("show|path|set NAME VALUE|unset NAME|import [CARD]|apply [CARD]|push USER@HOST|syncthing-login|ca|cert CARD|certs|1password", "show the effective settings and where each comes from, or change one"),
     "guide": ("", "open the device setup guide (steps to finish a device by hand) in a browser"),
     "syncthing": ("[CARD]", "open a device's Syncthing web UI (https://<host>.local:8384) in a browser"),
     "doctor": ("", "check the AWS profile, storage access, tools and your data files"),
@@ -112,8 +112,9 @@ TOPICS = {
               that off for every run)
 
   A run that wrote to the card (not --dry-run) creates .metadata_never_index in CARD, empties its
-  .fseventsd, and on a Mac deletes its ._ files (and offers sudo mdutil to turn Spotlight off, which
-  asks for your password).
+  .fseventsd, and on a Mac deletes its ._ files. On a Mac, a run (not --dry-run or --no-clean) first
+  offers sudo mdutil to turn Spotlight off when it is indexing the card (sudo asks for your
+  password), before anything is written to it.
 """,
     "games": """
   sync-roms games list -c, --card NAME [-j, --json]
@@ -735,6 +736,7 @@ TOPICS = {
                                         the login's bcrypt hash as syncthing_gui (needs htpasswd)
   sync-roms config ca                   make the local CA (`.local` names only) and trust it here
   sync-roms config cert CARD            make the certificate for CARD's `<name>.local`
+  sync-roms config certs                list the local CA and saved certificates, with expiry
   sync-roms config 1password            add every device certificate's https://<name>.local:8384
                                         to the syncthing_gui_1password item (needs op)
 
@@ -1325,6 +1327,8 @@ def sync_card(args):
     base = os.path.abspath(os.path.expanduser(args.base_dir or os.getcwd()))
     if not os.path.isdir(base):
         ui.fail(f"{base} isn't a folder (is the card mounted?)\n   See sync-roms --help for the commands.", 2)
+    if not args.dry_run and not args.no_clean:  # first, so Spotlight doesn't index the card while the sync writes to it
+        clean.stop_indexing(base)
 
     tree = inventory.current()
     age = f"  ·  cache updated {inventory._ago(max(0, inventory._clock() - tree.updated))}" if tree and tree.updated else ""
@@ -1606,9 +1610,9 @@ def sync_card(args):
             reload_changes()
 
     def install_apps(dry_run, wrote=None):
-        """Put PICO-8 (wrote, a list, gets what it put), the Surprise app and RAOfflineProxy on the card. The failure count."""
+        """Put PICO-8 (wrote, a list, gets what it put), the Surprise app, the Quests app and RAOfflineProxy on the card. The failure count."""
         return (pico8.run(card, layout_name, base, dry_run, wrote) + onion_surprise.install(card, layout_name, base, dry_run, keep=args.no_delete)
-                + raofflineproxy.install(card, layout_name, base, dry_run))
+                + spruce_quests.install(card, layout_name, base, dry_run) + raofflineproxy.install(card, layout_name, base, dry_run))
 
     spruce_staged = []  # the spruceOS 7z staged this sync, for the reminder at the end
     port_waiting = []  # the ports waiting for game data, for the summary at the end
@@ -1790,8 +1794,8 @@ def sync_card(args):
     if layout_name == "esde" and not guest:
         android_releases.update(args.dry_run)  # the tracked APKs, kept up to date in storage first
     apk_jobs = ([(k, os.path.join(apk_dir, k[len(runtime.APKS_PREFIX):]), size) for k, size in sorted(inventory.files(runtime.APKS_PREFIX, sizes=False).items())
-                 if not k.endswith("/") and (store.card_flag(store.saved_card(card), "raofflineproxy")
-                                             or not raofflineproxy.APK_NAME.fullmatch(os.path.basename(k)))] if layout_name == "esde" and not guest else [])
+                 if not k.endswith("/") and not raofflineproxy.APK_NAME.fullmatch(os.path.basename(k))]  # Obtainium installs RAOfflineProxy
+                if layout_name == "esde" and not guest else [])
     apk_jobs = downloads.with_sizes(apk_jobs)
     if layout_name == "esde" and not guest:
         apk_jobs += [(k, os.path.join(base, os.path.basename(k)), size) for k, size in inventory.stat_one(runtime.OBTAINIUM_LIST).items()]

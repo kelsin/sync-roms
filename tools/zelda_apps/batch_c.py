@@ -90,6 +90,13 @@ def accentcolor(a):
     a.dot(0, 0, 2.2)
 
 
+def quests(a):
+    """A quest scroll: parchment between two rollers, an exclamation mark on it."""
+    a.out(rr(-30, -32, 30, -22, 5), rr(-30, 22, 30, 32, 5), line((-24, -22), (-24, 22)), line((24, -22), (24, 22)))
+    a.out(rpoly([(-4, -15), (4, -15), (2, 5), (-2, 5)], 1))
+    a.dot(0, 12, 3.2)
+
+
 def updater(a):
     """An up arrow in a ring."""
     a.out(circ(0, 0, 34), rpoly([(0, -22), (-14, -6), (-6, -6), (-6, 20), (6, 20), (6, -6), (14, -6)], 1.5))
@@ -129,5 +136,5 @@ def netplay(a):
     a.det(arc(0, 10, 9, 200, 340), arc(0, 10, 15, 210, 330), arc(0, 10, 21, 220, 320))
 
 
-DRAWINGS = {f.__name__: f for f in (accentcolor, buttonreader, netplay, retroarch, retroexpert, rtc, scraper, songo, sftpgo, syncthing, themegallery,
+DRAWINGS = {f.__name__: f for f in (accentcolor, buttonreader, netplay, quests, retroarch, retroexpert, rtc, scraper, songo, sftpgo, syncthing, themegallery,
                                     updater, usb, zitch)}

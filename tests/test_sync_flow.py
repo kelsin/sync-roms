@@ -230,6 +230,47 @@ class CleanDirsTest(unittest.TestCase):
         calls, _ = self.run_clean(lambda p: ["/x/._a"], tty=True, yes=False)
         self.assertTrue([c for c in calls if c[0] == "sudo"])
 
+    def stop_then_clean(self, disk):
+        """clean.stop_indexing on a card (on a disk, or on the Mac's own one with disk None), then the end-of-run tidy
+        of the same card: the sudo commands each ran."""
+        calls = []
+        with tempfile.TemporaryDirectory() as root, contextlib.ExitStack() as st:
+            st.enter_context(mock.patch.object(clean, "_clean_root", root))
+            st.enter_context(mock.patch.object(clean.sys, "platform", "darwin"))
+            st.enter_context(mock.patch.object(clean.shutil, "which", lambda n: "/usr/bin/" + n))
+            st.enter_context(mock.patch.object(clean, "card_disk", lambda p: disk))
+            st.enter_context(mock.patch.object(clean, "delete_appledouble", lambda p: []))
+            st.enter_context(mock.patch.object(clean, "spotlight_active", lambda p: True))
+            st.enter_context(mock.patch.object(clean.subprocess, "run", lambda *a, **k: calls.append(a[0]) or mock.Mock(returncode=0)))
+            st.enter_context(mock.patch.object(clean.sys.stdin, "isatty", lambda: True))
+            st.enter_context(mock.patch.object(ui, "ASSUME_YES", False))
+            st.enter_context(mock.patch.object(ui, "confirm", lambda *a, **k: True))
+            st.enter_context(mock.patch.object(clean, "_indexing_offered", set()))
+            captured(clean.stop_indexing, root)
+            stopped = [c for c in calls if c[0] == "sudo"]
+            captured(clean.clean_dirs)
+        return stopped, [c for c in calls if c[0] == "sudo"][len(stopped):]
+
+    def test_spotlight_is_turned_off_first_and_not_offered_again_at_the_end(self):
+        first, last = self.stop_then_clean("disk4")
+        self.assertEqual([c[2] for c in first], ["-i", "-X"])
+        self.assertEqual(last, [])
+
+    def test_the_first_offer_leaves_the_macs_own_disk_to_the_end_tidy(self):
+        first, last = self.stop_then_clean(None)
+        self.assertEqual(first, [])
+        self.assertEqual([c[2] for c in last], ["-i", "-X"])
+
+    def test_sync_turns_spotlight_off_before_reading_the_card(self):
+        for dry_run, no_clean, wanted in ((False, False, True), (True, False, False), (False, True, False)):
+            with self.subTest(dry_run=dry_run, no_clean=no_clean), tempfile.TemporaryDirectory() as root, \
+                    mock.patch.object(clean, "stop_indexing") as stop, \
+                    mock.patch.object(cli.store, "card_name", side_effect=lambda b: self.assertEqual(stop.called, wanted) or sys.exit(9)), \
+                    self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+                cli.sync_card(mock.Mock(base_dir=root, dry_run=dry_run, no_clean=no_clean))
+            if wanted:
+                stop.assert_called_once_with(root)
+
     def test_quiet_shows_the_sudo_command_with_its_question(self):
         with mock.patch.object(ui, "QUIET", True), contextlib.redirect_stderr(io.StringIO()) as err:
             _, out = self.run_clean(lambda p: [], tty=True, yes=False)

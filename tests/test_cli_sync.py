@@ -523,31 +523,18 @@ class SyncSmokeTest(DataDir):
                 self.run_sync(False, patches=patches, args=args)
                 self.assertEqual(got, expected)
 
-    def test_raofflineproxy_apk_is_left_out_when_the_card_has_it_off(self):
-        for flag, expected in ((True, ["os/android/APKs/Obtainium.apk", "os/android/APKs/RAOfflineProxy-v3.apk"]), (False, ["os/android/APKs/Obtainium.apk"])):
+    def test_raofflineproxy_apk_is_never_copied(self):
+        for flag in (True, False, None):  # Obtainium installs it, whatever the card's setting
             got = []
             apks = {"os/android/APKs/": 0, "os/android/APKs/Obtainium.apk": 5, "os/android/APKs/RAOfflineProxy-v3.apk": 6}
             patches = ((cli, {"free_space": lambda path: 10**9}),
-                       (store, {"load_cards": lambda: type("AnyCard", (dict,), {"get": lambda self, k, d=None: {"raofflineproxy": flag}})()}),
+                       (store, {"load_cards": lambda: type("AnyCard", (dict,), {"get": lambda self, k, d=None: None if flag is None else {"raofflineproxy": flag}})()}),
                        (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: (got.extend(j[0] for j in todo) if label == "Android" else None) or 0}),
                        (cli.s3, {"list_sizes": lambda prefix, sizes=True: apks if prefix == "os/android/APKs/" else list_sizes(prefix)}),
                        (cli.ui, {"choose": lambda q, *a, **k: "n"}))
             with self.subTest(flag):
                 self.run_sync(False, patches=patches)
-                self.assertEqual(got, expected)
-
-    def test_raofflineproxy_apk_is_copied_for_a_missing_or_malformed_card_entry(self):
-        apks = {"os/android/APKs/": 0, "os/android/APKs/Obtainium.apk": 5, "os/android/APKs/RAOfflineProxy-v3.apk": 6}
-        for entry in (None, [], "", 0):  # no entry in cards.json, or one that isn't an object: the setting is on
-            got = []
-            patches = ((cli, {"free_space": lambda path: 10**9}),
-                       (store, {"load_cards": lambda: type("AnyCard", (dict,), {"get": lambda self, k, d=None: entry})()}),
-                       (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: (got.extend(j[0] for j in todo) if label == "Android" else None) or 0}),
-                       (cli.s3, {"list_sizes": lambda prefix, sizes=True: apks if prefix == "os/android/APKs/" else list_sizes(prefix)}),
-                       (cli.ui, {"choose": lambda q, *a, **k: "n"}))
-            with self.subTest(entry=entry):
-                self.run_sync(False, patches=patches)
-                self.assertEqual(got, ["os/android/APKs/Obtainium.apk", "os/android/APKs/RAOfflineProxy-v3.apk"])
+                self.assertEqual(got, ["os/android/APKs/Obtainium.apk"])
 
     ZIP = "pico-8_0.2.7_raspi.zip"
 

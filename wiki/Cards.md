@@ -38,7 +38,7 @@ A card is a folder name (the card root's name) with a remembered device, layout 
 | `spruce_theme` | `spruce` cards: the current PyUI theme (a folder name from storage's `os/spruceos/themes/`), picked in the card editor's `S` menu; synced when storage has it and set as the card's selected theme |
 | `spruce_themes_installed` | written by sync: the theme folders it installed on a `spruce` card, the only ones it removes when they are no longer synced |
 | `spruce_os_kept` | written by sync: the spruceOS 7z files `--no-delete` kept at a `spruce` card's root, which the next sync without it removes |
-| `frontend_collections`, `drivers`, `azahar_installs`, `pico8`, `surprise_app`, `raofflineproxy_app`, `spruce_os`, `spruce_emu` | written by sync: the collections, driver zips, 3DS update and DLC CIAs, PICO-8 zip, Surprise app, RAOfflineProxy file and spruceOS file it put on the card, so each is copied once and only sync's own files are replaced or removed |
+| `frontend_collections`, `drivers`, `azahar_installs`, `pico8`, `surprise_app`, `raofflineproxy_app`, `quests_app`, `spruce_os`, `spruce_emu` | written by sync: the collections, driver zips, 3DS update and DLC CIAs, PICO-8 zip, Surprise app, RAOfflineProxy file, Quests app and spruceOS file it put on the card, so each is copied once and only sync's own files are replaced or removed |
 
 ## Guest cards (`--guest`)
 

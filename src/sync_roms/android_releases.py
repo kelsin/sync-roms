@@ -1,4 +1,4 @@
-"""Android APKs (and the Obtainium emulation pack) kept at their newest release in storage's os/android/APKs/."""
+"""Android APKs (only Obtainium) kept at their newest release in storage's os/android/APKs/."""
 import http.client
 import json
 import os

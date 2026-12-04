@@ -290,3 +290,55 @@ def run_1password():
         print(ui.dim("No device certificates yet: `sync-roms config cert CARD` makes one"))
         return 0
     return 0 if onepassword.add_websites(hosts) else 1
+
+
+def _left(cert):
+    """(expiry date text, time-left text, expired) of a certificate, in whole days."""
+    secs = (cert.not_valid_after_utc - _now()).total_seconds()
+    days = int(abs(secs) // 86400)
+    unit = "day" if days == 1 else "days"
+    when = "today" if days == 0 else f"in {days} {unit}" if secs >= 0 else f"expired {days} {unit} ago"
+    return cert.not_valid_after_utc.date().isoformat(), when, secs < 0
+
+
+def run_certs():
+    """`config certs`: list the CA and every saved device certificate with when each expires. Reads only."""
+    crt, key = _paths()
+    ca, problem = None, None
+    if os.path.exists(crt) != os.path.exists(key):
+        problem = f"Only one of {crt} and {key} exists: restore the other, or move this one away to make a new CA"
+    else:
+        try:
+            loaded = load()
+            ca = loaded[0] if loaded else None
+        except (ValueError, OSError) as e:
+            problem = str(e)
+    if problem:
+        ui.warn(problem)
+    elif ca is None:
+        print(ui.dim("No local CA yet: `sync-roms config ca` makes one"))
+    hosts = saved_hosts()
+    width = max([len("local CA")] + [len(f"{h}.local") for h in hosts])
+    if ca is not None:
+        date, when, expired = _left(ca)
+        print(f"{'local CA':<{width}}  {date}  {when}" + (f"  {ui.red('expired')}" if expired else "") + f"  {ui.dim(_paths()[0])}")
+    if not hosts:
+        print(ui.dim("No device certificates yet: `sync-roms config cert CARD` makes one"))
+        return 0
+    for host in hosts:
+        label = f"{host}.local"
+        try:
+            cert = x509.load_pem_x509_certificate(_read(cert_paths(host)[0]))
+        except (ValueError, OSError):
+            print(f"{label:<{width}}  {ui.red("can't be read")}")
+            continue
+        date, when, expired = _left(cert)
+        notes = []
+        if expired:
+            notes.append(ui.red("expired"))
+        elif cert.not_valid_after_utc - _now() <= datetime.timedelta(days=RENEW_DAYS):
+            notes.append(ui.yellow("due for renewal"))
+        if ca is None or not _issued_by(cert, ca):
+            notes.append(ui.yellow("not signed by the local CA"))
+        print(f"{label:<{width}}  {date}  {when}" + "".join(f"  {n}" for n in notes))
+    return 0
