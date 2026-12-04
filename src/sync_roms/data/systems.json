@@ -1740,6 +1740,7 @@
     "media": "cartridge",
     "generation": 5,
     "ratio": "4:3",
+    "screenscraper": 122,
     "folders": {
       "esde": "n64dd",
       "knulli": "n64dd",
