@@ -22,6 +22,7 @@ sync-roms edit
    - `c` clears every filter. Filters on different fields, the tag filter and `/` all combine, and the filter line shows what is active.
    - `v` on a game puts one of its variants on other systems (listed on the highlighted row) on the card, or takes it off.
    - `w` writes a note on a picked game.
+   - `N` shows file names instead of scraped names (again to go back) and `E` shows or hides file extensions, in every game list of the editors until you quit: games show their scraped name (`scrapes/<system>/metadata.json`, else the file name) by default, with no extension. `/` finds a game by its scraped name or its file name in either mode.
 4. **When you leave the menu**, device, layout and device-system changes are summarized, then **save**, **keep editing** (`Esc` too), **discard**, or **list every change**. Nothing is uploaded.
 
 While an editor is busy between two lists (the screen says `Working...`), `Ctrl-C` takes effect when that step ends: the editor then stops as it does for `Ctrl-C` in a list. Another `Ctrl-C` a second or more later, with the step still running, quits at once, and unsaved changes in the open editor are lost (the screen says when; a double press or a held key counts as one). The same goes for the tag and collection editors.
