@@ -144,6 +144,32 @@ class Tool(helpers.StorageDir):
         scrape_state.reset()
         self.assertEqual(scrape_state.nomedia()["gba/A.gba"], ["miximages", "videos"])
 
+    def test_apply_keeps_art_made_from_a_real_cover(self):
+        self.put("gba/E.gba", b"rom")
+        self.put("scrapes/gba/covers/E.png", REAL)
+        self.put("scrapes/gba/miximages/E.png", BLANK)
+        self.put("scrapes/gba/onion/E.png", REAL)
+        code, out = self.cmd("apply")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(self.exists("scrapes/gba/miximages/E.png"))
+        self.assertTrue(self.exists("scrapes/gba/covers/E.png"))
+        self.assertTrue(self.exists("scrapes/gba/onion/E.png"))
+        self.assertFalse(self.exists("scrapes/gba/onion/A.png"))
+
+    def test_apply_keeps_art_of_a_blank_title_screen(self):
+        self.put("gba/F.gba", b"rom")
+        self.put("scrapes/gba/titlescreens/F.png", BLANK)
+        self.put("scrapes/gba/onion/F.png", REAL)
+        code, out = self.cmd("plan")
+        self.assertIn("titlescreens: 1", out)
+        self.assertIn("onion: 1", out)  # A's only
+        code, out = self.cmd("apply")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(self.exists("scrapes/gba/titlescreens/F.png"))
+        self.assertTrue(self.exists("scrapes/gba/onion/F.png"))
+        scrape_state.reset()
+        self.assertEqual(scrape_state.nomedia()["gba/F.gba"], ["titlescreens"])
+
     def test_apply_rechecks_bytes_before_delete(self):
         real = ba.find_blanks
 
@@ -167,6 +193,12 @@ class Tool(helpers.StorageDir):
             self.assertEqual(f.read(), REAL)
         self.assertEqual(self.read_json("scrapes/dos/metadata.json"), {"Game (1990).zip": {"name": "Game"}})
         self.assertTrue(self.exists("scrapes/gba/miximages/A.png"))  # only the named systems
+        self.assertEqual(self.asked.call_args.args[0], "Fill the eXo covers in storage?")
+
+    def test_question_leaves_out_the_fill_with_none_to_do(self):
+        code, out = self.cmd("apply", "gba")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.asked.call_args.args[0], "Delete 3 blank picture(s) and 1 box art file(s) in storage?")
 
     def test_nothing_to_do(self):
         for rom in ("A", "B", "C"):

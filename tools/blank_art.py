@@ -69,10 +69,17 @@ def find_blanks(systems):
 
 
 def art_keys(system, blanks, listing):
-    """The listed Onion and Spruce box art keys of the blanks' ROM stems, sorted."""
-    stems = {scrape_plan.media_entry(key)[0] for key in blanks}
+    """The listed Onion and Spruce box art keys made from a blank, sorted: a stem's art is made from the first of
+    scrape_plan.ONION_ART it has, so only a stem whose source is among the blanks loses its art."""
+    blanks = set(blanks)
+    index = scrape_plan.scrape_index(listing)
     base = f"{scrape_plan.SCRAPES}/{system}"
-    return sorted(key for stem in stems for kind, ext in ART if (key := f"{base}/{kind}/{stem}{ext}") in listing)
+    found = []
+    for stem in {scrape_plan.media_entry(key)[0] for key in blanks}:
+        source = next((index[stem][t][0] for t in scrape_plan.ONION_ART if t in index.get(stem, {})), None)
+        if source in blanks:
+            found += [key for kind, ext in ART if (key := f"{base}/{kind}/{stem}{ext}") in listing]
+    return sorted(found)
 
 
 def exo_packs(systems, stack):
@@ -86,7 +93,7 @@ def exo_packs(systems, stack):
         meta = exo_import.EXO_META.get(system)
         rel = "/".join(meta.images if meta else exo_import.SCUMMVM_IMAGES)
         keys = (f"os/exo/{stem}/{rel}" for stem in stems)
-        key = next((k for k in keys if inventory.stat_one(k)), None)
+        key = next((k for k in keys if inventory.stat_one(k)), None)  # several holding it: the first, on purpose
         if key is None:
             print(ui.dim(f"{system}/: no os/exo/*/{rel} in storage, so no eXo covers"))
             continue
@@ -154,14 +161,14 @@ def mark_lost(system, deleted):
     return count
 
 
-def apply_system(system, blanks, art):
-    """Delete the blanks still blank and their stems' box art. Returns (deleted blank keys, deleted art count, error
-    count)."""
+def apply_system(system, blanks, listing):
+    """Delete the blanks still blank and the box art made from them. Returns (deleted blank keys, deleted art count,
+    error count)."""
     with ThreadPoolExecutor(WORKERS) as ex:
         still = [key for key, ok in zip(blanks, ex.map(_blank, blanks)) if ok]
     if len(still) < len(blanks):
         print(ui.yellow(f"  {system}/: {len(blanks) - len(still)} picture(s) no longer blank, left"))
-    art = art_keys(system, still, set(art))
+    art = art_keys(system, still, listing)
     deleted = []
     try:
         errors = s3.delete_keys(still + art, deleted) if still else []
@@ -199,7 +206,8 @@ def main(argv=None):
         ui.fail(f"No {scrape_plan.SCRAPES}/<system>/ in storage for: {' '.join(unknown)}", 2)
     systems = args.systems or known
     blanks = find_blanks(systems)
-    arts = {s: art_keys(s, keys, scrape_plan.scrape_listing(s)) for s, keys in blanks.items()}
+    listings = {s: scrape_plan.scrape_listing(s) for s in blanks}
+    arts = {s: art_keys(s, keys, listings[s]) for s, keys in blanks.items()}
     for system, keys in blanks.items():
         show(system, keys, arts[system])
     with contextlib.ExitStack() as stack:
@@ -216,13 +224,15 @@ def main(argv=None):
         if not n_blank and not fills:
             print("Nothing to do")
             return 0
-        question = (f"Delete {n_blank} blank picture(s) and {n_art} box art file(s) and fill the eXo covers "
-                    "in storage?")
+        parts = [f"delete {n_blank} blank picture(s) and {n_art} box art file(s)"] if n_blank else []
+        parts += ["fill the eXo covers"] if fills else []
+        question = " and ".join(parts) + " in storage?"
+        question = question[0].upper() + question[1:]
         if not args.yes and not ui.confirm(question, default=False):
             return 0
         failed, touched, marked, deleted_blanks, deleted_art = 0, set(), 0, 0, 0
         for system, keys in blanks.items():
-            gone, art_gone, errors = apply_system(system, keys, arts[system])
+            gone, art_gone, errors = apply_system(system, keys, listings[system])
             failed += errors
             if gone or art_gone:
                 touched.add(system)
