@@ -10,7 +10,7 @@ import argparse
 import json
 import sys
 
-from sync_roms import inventory, scrape_online, scrape_review, scrape_state, screenscraper, usersettings
+from sync_roms import inventory, scrape_online, scrape_state, screenscraper, usersettings
 
 
 class QuotaWatch:
@@ -56,7 +56,7 @@ def main():
         if code == 0 and (opts.dry_run or scrape_state.manual_match(d["system"], d["rom"]) == game):
             matched.append(key)
             if not opts.dry_run:
-                scrape_review._clear(key)
+                scrape_state.clear_reviewed([key])
         else:
             failed.append(key)
         if client.quota_hit:
