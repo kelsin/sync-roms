@@ -31,7 +31,7 @@ PEOPLE = (("kelsin", "Kelsin", "bg-title-kelsin.png"), ("james", "James", "bg-ti
 EXTRA_ICONS = ("atomiswave", "jaguar", "pc98", "saturn")  # system icons the base theme lacks: drawn here like the others, and added to the theme
 APPS = (  # the apps whose icons (icons/app/<name>.png, 70x70) are drawn here, the ones the Pixel theme draws
     "SSH", "accentcolor", "backup", "bootlogo", "buttonreader", "cheevos", "emufresh", "ereader", "expertappswitch", "file", "firmwareupdate", "fnkey",
-    "gallery", "gamelist", "iconfresh", "led", "menuswitch", "moonlight", "netplay", "pico8", "portmaster", "ppsspp", "random",
+    "gallery", "gamelist", "iconfresh", "led", "menuswitch", "moonlight", "netplay", "pico8", "portmaster", "ppsspp", "quests", "random",
     "recents", "restore", "retroarch", "retroexpert", "rtc", "scraper", "songo", "sftpgo", "syncthing", "themegallery",
     "updater", "usb", "zitch")
 GRID = {"systemSelectShowTextGridMode": False}  # the Grid list's pictures carry the system names, so no text under them
