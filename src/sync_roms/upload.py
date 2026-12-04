@@ -340,6 +340,7 @@ def move_references(bucket, renames, same_bytes=False):
         moved = {new: meta.pop(old) for old, new in renames if old in meta}
         if moved:
             s3.put_text(scrape_plan.metadata_key(bucket), scrape_plan.dump_json({**meta, **moved}))
+            names.reset()  # names loaded earlier in the run still have the old paths
 
     def media():
         """Media are named after the ROM's stem: a stem another ROM still uses (or one a ROM already has) stays put."""

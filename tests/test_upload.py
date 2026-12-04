@@ -1146,6 +1146,16 @@ class ReplaceMovesReferencesTest(helpers.StorageDir):
         scrape_state.reset()
         self.assertEqual(scrape_state.manual_match("gba", "New (USA).gba"), 123)
 
+    def test_a_scraped_name_loaded_before_the_rename_moves_with_it(self):
+        from sync_roms import names
+        old, new = "gba/Old (USA).gba", "gba/Newer (USA).gba"
+        self.put(old, b"X" * 5)
+        self.put("scrapes/gba/metadata.json", b'{"Old (USA).gba": {"name": "Scraped"}}')
+        self.write_data("cards.json", data={"c": {"games": {"gba": [{"title": "Scraped", "bucket": old}]}}})
+        self.assertEqual(names.title(old), "Scraped")  # gba's names loaded earlier in the run
+        self.replace({"Newer (USA).gba": b"X" * 5})
+        self.assertEqual(self.read_data("cards.json")["c"]["games"]["gba"], [{"title": "Scraped", "bucket": new}])
+
     def test_replace_moves_references_with_same_bytes(self):
         self.put("gba/Old (USA).gba", b"X" * 5)
         with mock.patch.object(upload, "move_references") as move:
