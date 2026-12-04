@@ -182,6 +182,14 @@ class Fetch(Storage):
         self.assertEqual(self.fetch("psx"), 0)
         self.assertEqual(len(self.calls), 4)
 
+    def test_default_fetch_lists_each_system_once(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(dats.ui, "warn"):
+            dats.fetch([], dry_run=True)
+        lines = [line for line in out.getvalue().splitlines() if line.startswith("would fetch psx:")]
+        self.assertEqual(len(lines), len(set(lines)))
+        self.assertEqual(len([line for line in lines if line.endswith("/psx/")]), 1)
+
     def test_refresh_rewrites_only_changes(self):
         self.fetch("psx")
         path = os.path.join(self.root.name, "os/dats/redump/Sony - PlayStation.dat")
@@ -235,7 +243,7 @@ class Fetch(Storage):
         with mock.patch.object(dats.ui, "warn") as warn:
             self.assertEqual(self.fetch("ps2", "psx"), 1)
         self.assertTrue(warn.called)
-        self.assertTrue(all(c[0][0].startswith("ps2:") for c in warn.call_args_list))
+        self.assertTrue(all(c[0][0].startswith(("ps2:", "t-en:")) for c in warn.call_args_list))
         self.assertEqual(self.stored("os/dats/redump/Sony - PlayStation.dat"), XML)
 
 
@@ -310,6 +318,12 @@ class TEn(Storage):
             self.assertTrue(warn.call_args[0][0].startswith("t-en:"))
             self.assertIsNone(self.stored(self.KEY))
             self.assertFalse(os.path.exists(os.path.join(self.root.name, "os/dats/t-en")))
+
+    def test_t_en_pack_without_a_wanted_dat_warns(self):
+        with mock.patch.object(dats.ui, "warn") as warn:
+            self.assertEqual(self.fetch("gba"), 1)
+        self.assertIn("t-en: no DAT for gba in DATs/DATs [T-En] Collection - 2026-09-20.zip",
+                      [c[0][0] for c in warn.call_args_list])
 
     def test_list_shows_t_en(self):
         self.fetch("gb")

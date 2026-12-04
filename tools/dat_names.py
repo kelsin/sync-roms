@@ -64,7 +64,7 @@ def t_en_dats():
 
 
 def load_dat(key):
-    """{(crc32, size): {game names}} from a No-Intro DAT."""
+    """{(crc32, size): {game names}} from a DAT, its <game> and <machine> entries."""
     out = {}
     root = ET.fromstring(s3.get_text(key).encode())
     for game in (*root.iter("game"), *root.iter("machine")):
@@ -90,7 +90,7 @@ def load_t_en(keys):
     out = {}
     for key in keys:
         root = ET.fromstring(s3.get_text(key).encode())
-        for machine in root.iter("machine"):
+        for machine in (*root.iter("game"), *root.iter("machine")):
             name = machine.get("name")
             if not name or name.startswith("_"):
                 continue
@@ -162,6 +162,9 @@ def plan(system, dat, t_en=None):
         name = key[len(prefix):]
         if "/" in name or not name.lower().endswith(".zip"):
             continue
+        stem = name[:-4]
+        if ("[" in stem and not t_en) or ("[" not in stem and not dat):
+            continue
         try:
             found = members(key, listing[key])
         except UNREADABLE as e:
@@ -169,7 +172,6 @@ def plan(system, dat, t_en=None):
             continue
         if not found:
             continue
-        stem = name[:-4]
         if "[" in stem:
             names = set(t_en.get(frozenset(found), set())) if t_en else set()
         else:

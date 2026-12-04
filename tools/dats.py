@@ -287,6 +287,7 @@ def fetch_t_en(wanted, index, touched, refresh, dry_run):
         if not pack:
             raise ValueError(f"no DAT pack in {T_EN_ITEM}")
         raw, _ = download(T_EN_DOWNLOAD.format(name=urllib.parse.quote(pack)))
+        found = set()
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
             for member in z.namelist():
                 if not member.lower().endswith(".dat"):
@@ -295,9 +296,14 @@ def fetch_t_en(wanted, index, touched, refresh, dry_run):
                 systems = [s for s, p in T_EN.items() if re.fullmatch(p, name, re.I)]
                 if not any(s in wanted for s in systems):
                     continue
+                found.update(systems)
                 key = f"os/dats/t-en/{name}.dat"
                 written = save(index, touched, key, read_member(z, member), "t-en", systems)
                 print(f"t-en: {'wrote' if written else 'unchanged'} {key}")
+        missing = sorted(s for s in wanted if s in T_EN and s not in found)
+        if missing:
+            ui.warn(f"t-en: no DAT for {', '.join(missing)} in {pack}")
+            return True
     except (*s3.ERRORS, *BAD_DOWNLOAD, json.JSONDecodeError, KeyError, TypeError) as e:
         ui.warn(f"t-en: {e}")
         return True
@@ -306,7 +312,7 @@ def fetch_t_en(wanted, index, touched, refresh, dry_run):
 
 def fetch(systems, refresh=False, dry_run=False):
     """Download the Redump, arcade and [T-En] Collection DATs of the systems (all when empty). Returns the exit code."""
-    wanted = list(systems) or [*REDUMP, *ARCADE, *T_EN]
+    wanted = list(dict.fromkeys(systems or [*REDUMP, *ARCADE, *T_EN]))
     unknown = [s for s in wanted if s not in REDUMP and s not in ARCADE and s not in T_EN]
     for s in unknown:
         ui.warn(f"{s}: no Redump, arcade or T-En DAT for it")

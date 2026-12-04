@@ -189,6 +189,16 @@ class Dats(helpers.StorageDir):
         self.assertEqual(got, {frozenset({(zlib.crc32(b"a"), 1), (zlib.crc32(b"bb"), 2)}):
                                {"X [T-En by A v1] [n]"}})
 
+    def test_load_t_en_reads_game_entries(self):
+        got = self.t_en(game("X [T-En by A v1] [n]", b"a"))
+        self.assertEqual(got, {frozenset({(zlib.crc32(b"a"), 1)}): {"X [T-En by A v1] [n]"}})
+
+    def test_zip_that_cannot_match_is_not_opened(self):
+        self.put("gb/Plain (USA).zip", b"not a zip")
+        t_en = self.t_en(machine("X [T-En by A v1] [n]", ("x.gb", b"x")))
+        inventory.reset()
+        self.assertEqual(dn.plan("gb", {}, t_en), ([], []))
+
     def test_t_en_renames_relocalized(self):
         self.zip("gb/X (USA) [T-En by A v1.0] [Relocalized].zip", {"x.gb": b"x"})
         self.assertEqual(self.tplan(machine("X (USA) [T-En by A v1.0] [Retranslated]", ("x.gb", b"x"))),
@@ -241,13 +251,12 @@ class Dats(helpers.StorageDir):
 
     def test_unknown_system_names_both_sources(self):
         self.dat()
-        code, _ = self.cmd("plan", "nes")
-        self.assertEqual(code, 2)
         err = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-            with self.assertRaises(SystemExit):
+            with self.assertRaises(SystemExit) as raised:
                 inventory.reset()
                 dn.main(["plan", "nes"])
+        self.assertEqual(raised.exception.code, 2)
         self.assertIn("No No-Intro or T-En DAT in storage for: nes", err.getvalue())
 
     def cmd(self, *argv, confirm=None):
