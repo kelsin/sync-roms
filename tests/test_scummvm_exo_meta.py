@@ -81,7 +81,7 @@ class FillTest(helpers.StorageDir):
 
     def test_fills_only_what_screenscraper_missed(self):
         before = self.read_json("scrapes/scummvm/metadata.json")[BRAIN]
-        self.assertEqual(scummvm_exo_meta.fill(self.pack, [BRAIN, FANTASY, CHEST], False), 2)
+        self.assertEqual(scummvm_exo_meta.fill(self.pack, [BRAIN, FANTASY, CHEST], False), 3)
         meta = self.read_json("scrapes/scummvm/metadata.json")
         self.assertEqual(meta[BRAIN], before)
         self.assertEqual(meta[FANTASY]["name"], "Fantasy Quest")
@@ -91,16 +91,44 @@ class FillTest(helpers.StorageDir):
             self.assertEqual(f.read(), b"box")
         with open(os.path.join(self.root, "scrapes/scummvm/covers/Inside the Chest (DOS).png"), "rb") as f:
             self.assertEqual(f.read(), b"chest")
-        self.assertFalse(os.path.exists(os.path.join(self.root, "scrapes/scummvm/covers/Island of Dr. Brain (Floppy DOS).jpg")))
+        with open(os.path.join(self.root, "scrapes/scummvm/covers/Island of Dr. Brain (Floppy DOS).jpg"), "rb") as f:
+            self.assertEqual(f.read(), b"brain")
         scrape_state.reset()
         self.assertNotIn(f"scummvm/{CHEST}", scrape_state.notgames())
 
     def test_dry_run_writes_nothing(self):
-        self.assertEqual(scummvm_exo_meta.fill(self.pack, [BRAIN, FANTASY, CHEST], True), 2)
+        self.assertEqual(scummvm_exo_meta.fill(self.pack, [BRAIN, FANTASY, CHEST], True), 3)
         self.assertEqual(list(self.read_json("scrapes/scummvm/metadata.json")), [BRAIN])
         self.assertFalse(os.path.exists(os.path.join(self.root, "scrapes/scummvm/covers")))
         scrape_state.reset()
         self.assertIn(f"scummvm/{CHEST}", scrape_state.notgames())
+
+    def test_fill_adds_cover_to_existing_entry(self):
+        self.assertEqual(scummvm_exo_meta.fill(self.pack, [BRAIN], False), 1)
+        self.assertEqual(self.read_json("scrapes/scummvm/metadata.json")[BRAIN], {"name": "Island of Dr. Brain", "desc": "from ScreenScraper"})
+        with open(os.path.join(self.root, "scrapes/scummvm/covers/Island of Dr. Brain (Floppy DOS).jpg"), "rb") as f:
+            self.assertEqual(f.read(), b"brain")
+
+    def test_fill_keeps_existing_cover(self):
+        self.put("scrapes/scummvm/covers/Island of Dr. Brain (Floppy DOS).png", b"mine")
+        inventory.reset()
+        self.assertEqual(scummvm_exo_meta.fill(self.pack, [BRAIN], False), 0)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "scrapes/scummvm/covers/Island of Dr. Brain (Floppy DOS).jpg")))
+
+    def test_fill_existing_entry_without_exo_cover_is_left(self):
+        path = os.path.join(self.root, "scrapes/scummvm/metadata.json")
+        meta = {"Nope (DOS).zip": {"name": "SS Name"}}
+        self.put("scrapes/scummvm/metadata.json", json.dumps(meta).encode())
+        inventory.reset()
+        before = os.stat(path).st_mtime_ns
+        self.assertEqual(scummvm_exo_meta.fill(self.pack, ["Nope (DOS).zip"], False), 0)
+        self.assertEqual(os.stat(path).st_mtime_ns, before)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "scrapes/scummvm/covers")))
+
+    def test_dos_exo_meta(self):
+        self.assertEqual(exo_import.EXO_META["dos"], exo_import.ExoMeta(
+            ("Content", "XODOSMetadata.zip"), ("xml/all/MS-DOS.xml",),
+            ("Images/MS-DOS/Box - Front/", "Images/MS-DOS/Screenshot - Game Title/")))
 
     def test_zip_unknown_to_exo_is_left_alone(self):
         self.assertEqual(scummvm_exo_meta.fill(self.pack, ["Other (DOS).zip"], False), 0)

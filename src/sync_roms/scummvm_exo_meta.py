@@ -53,8 +53,9 @@ def cover(names, stem, title=None, folders=FOLDERS):
 
 
 def fill(pack, zips, dry_run, xmls=XMLS, folders=FOLDERS, images=None, system=scummvm_games.BUCKET):
-    """Give each zip with no metadata.json entry, or a non-game result, eXo's entry and cover (scrapes/scummvm/covers/).
-    One read and one write of metadata.json. Returns how many zips were filled. `xmls`, `folders` (picture folders, best
+    """Give each zip with no metadata.json entry, or a non-game result, eXo's entry and cover (scrapes/scummvm/covers/);
+    a zip with an entry but no cover gets eXo's cover only, its entry untouched. One read and one write of metadata.json
+    (only when an entry changed). Returns how many zips got an entry or a cover. `xmls`, `folders` (picture folders, best
     first), `images` (the zip, default `pack.images`) and `system` (the scrape folder) default to ScummVM's."""
     with zipfile.ZipFile(images or pack.images) as z:
         names = z.namelist()
@@ -65,28 +66,39 @@ def fill(pack, zips, dry_run, xmls=XMLS, folders=FOLDERS, images=None, system=sc
         s3.check_root()
         have = scrape_plan.load_metadata(system, fresh=True)
         notgames = scrape_state.notgames()
-        todo = {}
+        covered = scrape_plan.scrape_index(scrape_plan.scrape_listing(system))
+        todo, art = {}, {}
         for rom in zips:
-            entry = exo.get(os.path.splitext(rom)[0].casefold())
-            if entry and (rom not in have or f"{system}/{rom}" in notgames):
+            stem = os.path.splitext(rom)[0]
+            entry = exo.get(stem.casefold())
+            if not entry:
+                continue
+            if rom not in have or f"{system}/{rom}" in notgames:
                 todo[rom] = entry
-        if dry_run or not todo:
-            return len(todo)
+            elif "covers" not in covered.get(stem, {}):
+                art[rom] = entry
+        if not todo and not art:
+            return 0
+        member = {rom: cover(names, os.path.splitext(rom)[0], entry.get("name"), folders)
+                  for rom, entry in {**art, **todo}.items()}
+        found = set(todo) | {rom for rom in art if member[rom]}
+        if dry_run or not found:
+            return len(found)
         jobs = []
         with tempfile.TemporaryDirectory() as tmp:
-            for n, (rom, entry) in enumerate(sorted(todo.items())):
+            for n, (rom, name) in enumerate(sorted((r, m) for r, m in member.items() if m)):
                 stem = os.path.splitext(rom)[0]
-                member = cover(names, stem, entry.get("name"), folders)
-                if member:
-                    path = os.path.join(tmp, f"{n}{os.path.splitext(member)[1]}")
-                    with z.open(member) as src, open(path, "wb") as dst:
-                        dst.write(src.read())
-                    jobs.append((f"{scrape_plan.SCRAPES}/{system}/covers/{stem}{os.path.splitext(member)[1].lower()}",
-                                 path, os.path.getsize(path)))
-            for rom, entry in todo.items():
-                have[rom] = {**entry, **have.get(rom, {})}
-            s3.put_text(scrape_plan.metadata_key(system), scrape_plan.dump_json(have))
+                path = os.path.join(tmp, f"{n}{os.path.splitext(name)[1]}")
+                with z.open(name) as src, open(path, "wb") as dst:
+                    dst.write(src.read())
+                jobs.append((f"{scrape_plan.SCRAPES}/{system}/covers/{stem}{os.path.splitext(name)[1].lower()}",
+                             path, os.path.getsize(path)))
+            if todo:
+                for rom, entry in todo.items():
+                    have[rom] = {**entry, **have.get(rom, {})}
+                s3.put_text(scrape_plan.metadata_key(system), scrape_plan.dump_json(have))
             if jobs and upload.run_uploads(jobs, quiet=True):
                 print(ui.yellow("  ⚠️  some eXo covers didn't upload"))
-    scrape_state.clear_reviewed({f"{system}/{rom}" for rom in todo})
-    return len(todo)
+    if todo:
+        scrape_state.clear_reviewed({f"{system}/{rom}" for rom in todo})
+    return len(found)

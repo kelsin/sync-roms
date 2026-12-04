@@ -44,6 +44,8 @@ class ExoMeta(NamedTuple):
 
 
 EXO_META = {  # what `scummvm_exo_meta.fill` reads, per pack kind (names as in the real zips)
+    "dos": ExoMeta(("Content", "XODOSMetadata.zip"), ("xml/all/MS-DOS.xml",),
+                   ("Images/MS-DOS/Box - Front/", "Images/MS-DOS/Screenshot - Game Title/")),
     "windows3x": ExoMeta(("Content", "XOWin3xMetadata.zip"), ("xml/Windows 3x.xml",),
                          ("Images/Windows 3x/Box - Front/", "Images/Windows 3x/Screenshot - Game Title/")),
     "windows9x": ExoMeta(("Content", "XOWin9xMetadata.zip"), ("xml/Windows 9x.xml",),
@@ -57,7 +59,7 @@ class Pack(NamedTuple):
     kind: str  # "dos", "scummvm", "windows3x" or "apple2gs"
     games: str  # the folder of the game zips
     metadata: str  # the zip holding each game's !dos folder (dos, windows3x), or utilSVM.zip with scummvm.txt (scummvm)
-    images: str | None = None  # Content/XO<...>Metadata.zip (scummvm, windows3x, apple2gs), when the pack has it
+    images: str | None = None  # Content/XO<...>Metadata.zip (dos, scummvm, windows3x, apple2gs), when the pack has it
     bucket: str = BUCKET
     meta_dir: str = DOS
     conf_prefix: str | None = dosbox_conf.PREFIX
