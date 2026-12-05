@@ -32,7 +32,8 @@ and, for `--ref`, the outlines from the Art Book Next archive in storage's `os/e
 change. Run the tests after: `uv run python tools/run_tests.py`.
 
 A new icon in `icons/` needs a card: add it to `ICON_SYSTEMS` with the drawing to use (or, with no outline, a new `NAMES`
-entry and a drawing), then regenerate.
+entry and a drawing, or a `NAMES` entry and an `ALIASES` entry when it shares another system's drawing, so its card
+gets its own title), then regenerate.
 
 ## ES-DE-only cards
 

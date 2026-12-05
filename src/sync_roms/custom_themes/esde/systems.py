@@ -20,7 +20,7 @@ ICONS = {
     "megaduck": "megaduck", "naomi": "naomi", "naomi2": "naomi", "naomigd": "naomi", "openbor": "openbor",
     "pico8": "pico", "pokemini": "poke", "ports": "ports", "psx": "ps", "psp": "psp", "satellaview": "satella",
     "scummvm": "scummvm", "sufami": "sufami", "supervision": "supervision", "tic80": "tic", "quake": "quake",
-    "msx": "msx", "msx2": "msx", "c64": "c64", "gamate": "gamate", "dos": "dos",
+    "msx": "msx", "msx2": "msx", "c64": "c64", "gamate": "gamate", "dos": "dos", "pcfx": "pcfx",
     # stand-ins until real art is drawn: apple2gs shows the C64, windows3x and windows9x the DOS sprite
     "apple2gs": "c64", "windows3x": "dos", "windows9x": "dos",
 }

@@ -1,6 +1,8 @@
 """Pixel sprites for more ES-DE systems missing from the Spruce set: CONSOLES and CONTROLLERS keyed by ES-DE name.
 
-Not in build.BATCHES, so the Spruce themes don't change; esde/systems.py maps them through EXTRA.
+Not in build.BATCHES, so the Spruce themes don't change; esde/systems.py maps them through EXTRA. The PC-FX pair is
+the exception: pixel/extras.py draws it as the Spruce `pcfx` icon, so it is left out of both dicts and ES-DE reaches it
+through ICONS.
 """
 from .arcade import HEART, _panel
 from .handhelds import face, plus
@@ -505,7 +507,7 @@ def emulators():
     return s
 
 
-CONSOLES = {"3do": threedo_console, "cdimono1": cdi_console, "pcfx": pcfx_console,
+CONSOLES = {"3do": threedo_console, "cdimono1": cdi_console,
             "atarijaguarcd": jaguarcd_console, "arcadia": arcadia_console, "gamecom": gamecom,
             "uzebox": uzebox_console, "model2": model2_board, "model3": model3_cab, "stv": stv_board,
             "triforce": triforce_box, "type-x": typex_box, "daphne": daphne_cab, "lowresnx": lowresnx, "lutro": lutro,
@@ -513,7 +515,7 @@ CONSOLES = {"3do": threedo_console, "cdimono1": cdi_console, "pcfx": pcfx_consol
 # Jaguar CD: an add-on that sits on a Jaguar and uses its pad, so the existing Jaguar pad is the honest one
 # Game.com: the handheld is its own controller, so both kinds draw it (as the PSP does)
 # Uzebox: takes SNES pads in its two ports, so the existing Super Famicom pad is the honest one
-CONTROLLERS = {"3do": threedo_pad, "cdimono1": cdi_pad, "pcfx": pcfx_pad, "atarijaguarcd": jaguar_pad,
+CONTROLLERS = {"3do": threedo_pad, "cdimono1": cdi_pad, "atarijaguarcd": jaguar_pad,
                "arcadia": arcadia_pad, "gamecom": gamecom, "uzebox": sfc_pad, "model2": model2_stick,
                "model3": model3_stick, "stv": stv_stick, "triforce": triforce_stick, "type-x": typex_stick,
                "daphne": daphne_stick, "lowresnx": lowresnx, "lutro": lutro,
