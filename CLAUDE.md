@@ -227,7 +227,7 @@ Rules for tagged games:
 - A list whose hidden rows would be acted on unseen opts out of it with `tag_filter=False` (the tag editor's own games and its add-from-a-system lists, a collection's own games, the `tags suggest` review) and says `tag filter paused here`.
 - `T` bulk-tags the rows on screen: those the tag filter, the `/` search and the `V` view leave (`picker.on_screen`).
 - Surprise picks only games with any of the tags in the `surprise_tags` setting, or in a card's own `surprise_tags` (card editor S menu), which wins; with neither it has no limit.
-- Kids Mode (a card's `kids_mode`) hides every game tagged `adult` on that card, like an ignored ROM, while its editor or sync runs.
+- Kids Mode (a card's `kids_mode`) hides every game tagged `adult` on that card, like an ignored ROM, while its editor or sync runs, and a sync removes them from the card.
 - `sync-roms check` notes tags with no games, one count per system of its untagged games (the pool `tags suggest` uses), `genre-tags.json` ids that aren't tags and a card's leftover `"sets"` key, and, per system, scraped games whose genre contains "Adult" but lack the `adult` tag (only when an `adult` tag exists).
 
 ### Scraped names and metadata
