@@ -87,7 +87,7 @@ For one command:
 | `-S`, `--size SIZE` | `cards new`, `cards set` | The card's size as people read it (`256`, `512GB`, `1TB`), shown by `cards list` and on sync |
 | `-c`, `--card NAME` | `games` | The card whose games to change (required) |
 | `-r`, `--replace` | `upload`, `scrape art` | `upload`: make the storage folder match `DIR`. `scrape art`: remake the art files that already exist |
-| `-s`, `--system ID` | `diff`, `scrape`, `scrape missing`, `scrape art` | `diff`: the system to compare with, instead of the picker. `scrape`, `scrape missing`, `scrape art`: only that storage folder (the same as `scrape SYSTEM`) |
+| `-s`, `--system ID` | `upload`, `diff`, `scrape`, `scrape missing`, `scrape art` | `upload`: the system to upload to and `diff`: the system to compare with, instead of the picker. `scrape`, `scrape missing`, `scrape art`: only that storage folder (the same as `scrape SYSTEM`) |
 | `-O`, `--for onion\|spruce\|both` | `scrape art` | Which art to make (default both) |
 | `-w`, `--workers N` | `scrape art` | How many sources to download at once (default: your CPU count); conversion always uses one process per core |
 | `-A`, `--all` | `scrape`, `scrape missing`, `cards list` | Every ROM in storage, not only the games your cards reference; with `cards list`, guest cards too |

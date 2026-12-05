@@ -277,10 +277,16 @@ def upload_command(args):
     from . import chd
     chd.chd_command(argparse.Namespace(dir=folder, dry_run=args.dry_run), from_upload=True)  # unzip and convert first
     systems = sorted(store.load_manifest()["systems"], key=lambda s: s["name"].lower())
-    guess = store.guess_system(systems, folder)
-    i = picker.filter_list("☁️  Which system are you uploading?", [f"{s['name']}  ({s['bucket']}/)" for s in systems],
-                    cursor=guess or 0, hint="/ filter · j/k move · Enter continue · Esc cancel",
-                    preview=lambda k: previews.system(systems[k]))
+    names = [s["bucket"] for s in systems]
+    if args.system:  # scripts name the system: no picker
+        if args.system not in names:
+            ui.fail(f"Unknown system {args.system!r}. Known: {', '.join(names[:8])}, … (see systems.json)", 2)
+        i = names.index(args.system)
+    else:
+        guess = store.guess_system(systems, folder)
+        i = picker.filter_list("☁️  Which system are you uploading?", [f"{s['name']}  ({s['bucket']}/)" for s in systems],
+                               cursor=guess or 0, hint="/ filter · j/k move · Enter continue · Esc cancel",
+                               preview=lambda k: previews.system(systems[k]))
     if i is None:
         print(ui.yellow("👋 Cancelled."))
         return 0

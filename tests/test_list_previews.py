@@ -48,7 +48,7 @@ class ListPreviews(unittest.TestCase):
                     mock.patch.object(picker, "filter_list", fake), mock.patch("builtins.print"), \
                     mock.patch.object(os.path, "isdir", return_value=True):
                 if module is upload:
-                    upload.upload_command(mock.Mock(dir="/x"))
+                    upload.upload_command(mock.Mock(dir="/x", system=None))
                 else:
                     diff.diff_command(mock.Mock(dir="/x", system=None, json=False))
             self.assertEqual(art(calls, 2), ["sys-gba", "sys-psx"], module.__name__)
