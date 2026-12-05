@@ -7,7 +7,7 @@ from unittest import mock
 import helpers  # noqa: F401  (imports isolate first)
 import test_cli_sync
 from helpers import DataDir, touch
-from sync_roms import cli, s3, store, ui
+from sync_roms import cli, s3, store, tags, ui
 
 GBA = {"name": "Game Boy Advance", "bucket": "gba", "folders": {"esde": "gba", "spruce": "GBA", "muos": "gba"}, "muos_catalogue": "Game Boy Advance",
        "bios": {"files": ["gba_bios.bin"]}, "games": []}
@@ -136,6 +136,18 @@ class GuestSyncTest(DataDir):
         self.assertTrue(os.path.exists(mine))
         self.assertFalse(os.path.exists(cover))
         self.assertTrue(os.path.exists(other))
+
+    def test_guest_kids_keeps_adult_files(self):
+        tags._set(tags.parse(tags.dump({"tags": {"adult": {"name": "Adult", "emoji": "🔞"}}, "declined": {},
+                                        "games": {"gba/Game.zip": {"tags": ["adult"]}}})))
+        self.addCleanup(tags._set, tags._empty())
+        self.save(guest=True, kids_mode=True)
+        game = self.card_file("ROMs/gba/Game.zip")
+        self.card_file("ROMs/nes/X.zip", b"x" * 3)
+        self.sync(yes=False, editor=lambda card, *a, **k: None)
+        self.assertEqual(self.picks(), {"gba": ["gba/Game.zip"], "nes": ["nes/X.zip"]})
+        self.assertTrue(os.path.exists(game))
+        self.assertNotIn("gba/Game.zip", self.job_keys())
 
     def test_guest_sync_keeps_the_media_of_a_deselected_rom_kept_at_the_prompt(self):
         self.save(guest=True)

@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import DataDir  # noqa: E402,F401  (re-exported: other test modules still import it from here)
 from helpers import feed_list, pilot_list, scraped_names, screen_lines, screen_text, shown_preview  # noqa: E402
 from helpers import VITA_DLC as DLC, VITA_GAME as G, VITA_UPDATE as NEW  # noqa: E402
-from sync_roms import edit, gamemeta, names, picker, runtime, s3, store, ui  # noqa: E402
+from sync_roms import edit, gamemeta, kids, names, picker, runtime, s3, store, ui  # noqa: E402
 import textual._wait  # noqa: E402
 
 _GRANULARITY = textual._wait.SLEEP_GRANULARITY
@@ -59,6 +59,11 @@ class Helpers(unittest.TestCase):
         self.assertEqual([r[1] for r in edit.system_rows(s, {G, DLC, NEW})], [DLC, G])
         s["games"] = []
         self.assertEqual([r[1] for r in edit.system_rows(s, {G, DLC, NEW})], [G])
+
+    def test_system_rows_skip_hidden(self):
+        s = {"bucket": "gba", "games": [{"bucket": "gba/A.zip"}, {"bucket": "gba/B.zip"}]}
+        with mock.patch.object(kids, "hidden", return_value=frozenset({"gba/B.zip"})):
+            self.assertEqual([r[3] for r in edit.system_rows(s, {"gba/A.zip"})], ["A"])  # not a "not in storage" row
 
     def test_sort_key_skips_leading_articles(self):
         titles = ["Lost Vikings 2", "The Lost Vikings", "An American Tail", "A Boy and His Blob", "Theme Park",

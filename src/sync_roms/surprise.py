@@ -8,7 +8,7 @@ import posixpath
 import random
 import re
 
-from . import budget, frontend, inventory, languages, m3u, names, picker, portmaster, previews, s3, scummvm_compat, scummvm_games, store, tagui, tags, ui, usersettings, vita
+from . import budget, frontend, inventory, kids, languages, m3u, names, picker, portmaster, previews, s3, scummvm_compat, scummvm_games, store, tagui, tags, ui, usersettings, vita
 
 SLOTS = 10
 RECOMMENDED_SHARE = 2 / 3
@@ -245,13 +245,15 @@ def _pools(chosen_systems, taken, tag_keys=None, layout_name=None):
 
 def _current(entry, chosen_systems, layout_name):
     """(systems' names by bucket, the entry's saved surprises that are on those systems), systems in excluded_systems(),
-    the card's own surprise_excluded_systems, the systems it has turned off (systems_off) and spruce's port zips left out."""
+    the card's own surprise_excluded_systems, the systems it has turned off (systems_off) and spruce's port zips left out,
+    and the surprises Kids Mode hides dropped."""
     excluded = excluded_systems() | card_excluded_systems(entry) | store.systems_off(entry)
     names = {s["bucket"]: s["name"] for s in chosen_systems
              if s["bucket"] not in excluded and not portmaster.skip(s, layout_name)}
     saved = entry.get("surprises")
     return names, [x for x in (saved if isinstance(saved, list) else ())
-                   if isinstance(x, dict) and x.get("system") in names and isinstance(x.get("bucket"), str)]
+                   if isinstance(x, dict) and x.get("system") in names and isinstance(x.get("bucket"), str)
+                   and not kids.is_hidden(x["bucket"])]
 
 
 def _size_column(entry, chosen_systems, current):

@@ -4,7 +4,7 @@ import os
 import shutil
 import tempfile
 
-from . import bbs, cardfs, drivers, ignore, inventory, names, s3, scrape_online, store, ui, usersettings
+from . import bbs, cardfs, drivers, ignore, inventory, kids, names, s3, scrape_online, store, ui, usersettings
 
 CACHE = ("Emu", "PICO8", ".lexaloffle", "pico-8")
 
@@ -178,6 +178,7 @@ def _add_to_card(card, added):
         store.update_card(card, games={**games, "pico8": entries + new})
 
 
+@kids.paused()  # it writes storage from storage's listings: a Kids Mode card's hidden carts must look held
 def run(card, base, pico8_dir, system, dry_run, keep=None):
     """Add the carts in a spruce card's Splore cache to storage's pico8/ (new carts and newer revisions), scrape the
     new ones and add them to the card's games, then rename the card's Splore-import copies (base: the card's root;

@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 from helpers import DataDir, feed_list, pilot_list, scraped_names, screen_lines, storage_tags  # noqa: E402
 from helpers import VITA_DLC as DLC, VITA_GAME as G, VITA_OTHER as H, VITA_UPDATE as NEW  # noqa: E402
-from sync_roms import budget, cardedit, collections, edit, gamemeta, inventory, names, picker, previews, s3, scummvm_compat, scummvm_games, store, surprise, tags, tagui, themeart, ui  # noqa: E402
+from sync_roms import budget, cardedit, collections, edit, gamemeta, inventory, kids, names, picker, previews, s3, scummvm_compat, scummvm_games, store, surprise, tags, tagui, themeart, ui  # noqa: E402
 
 U = budget.Usage
 
@@ -142,6 +142,11 @@ def flip(i):
     return step
 
 
+def open_gba(labels, kw):
+    """A system-list step that opens Game Boy Advance."""
+    return next(i for i, label in enumerate(labels) if "Game Boy Advance" in label)
+
+
 def counted(kw, state):
     """The card's file count a games list's status works out for state (the list doesn't show it)."""
     with mock.patch.object(cardedit, "status_of", lambda u, c, fetch=None, count=True: u.count):
@@ -213,7 +218,7 @@ class Flow(DataDir):
         self.card(size="1 GB")
         self.write_json("settings.json", {"surprise_excluded_systems": ["gone"], "bucket": "b"})
         names = [s["name"] for s in CATALOG["systems"]]
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(4), flip(0), returns(None), returns(None))
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(5), flip(0), returns(None), returns(None))
         self.assertTrue(calls[2][1] and all(calls[2][1][i] == names[i] for i in range(len(names))))
         self.assertEqual(self.read_settings()["surprise_excluded_systems"], sorted(["gone", CATALOG["systems"][0]["bucket"]]))
         self.assertEqual(self.read_settings()["bucket"], "b")
@@ -223,7 +228,7 @@ class Flow(DataDir):
         self.card(size="1 GB")
         first = CATALOG["systems"][0]
         self.write_json("settings.json", {"surprise_excluded_systems": [first["bucket"]]})
-        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(4), flip(0), returns(None), returns(None))
+        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(5), flip(0), returns(None), returns(None))
         self.assertNotIn("surprise_excluded_systems", self.read_settings())
 
     def playable(self):
@@ -232,7 +237,7 @@ class Flow(DataDir):
     def test_u_card_systems_saves_the_unchecked_ones_on_the_card_only(self):
         self.card(size="1 GB", surprise_excluded_systems=["gone"])
         first = self.playable()[0]
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(5), flip(0), returns(None), returns(None))
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(6), flip(0), returns(None), returns(None))
         self.assertEqual(calls[2][1], [s["name"] for s in self.playable()])
         self.assertEqual(self.read("cards.json")["c"]["surprise_excluded_systems"], sorted(["gone", first["bucket"]]))
         self.assertIsNone(self.read_settings().get("surprise_excluded_systems"))
@@ -240,14 +245,14 @@ class Flow(DataDir):
     def test_u_card_systems_all_checked_removes_the_field(self):
         first = self.playable()[0]
         self.card(size="1 GB", surprise_excluded_systems=[first["bucket"]])
-        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(5), flip(0), returns(None), returns(None))
+        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(6), flip(0), returns(None), returns(None))
         self.assertNotIn("surprise_excluded_systems", self.read("cards.json")["c"])
 
     def test_u_card_systems_keeps_a_system_the_card_and_the_global_setting_both_exclude(self):
         first = self.playable()[0]
         self.card(size="1 GB", surprise_excluded_systems=[first["bucket"]])
         self.write_json("settings.json", {"surprise_excluded_systems": [first["bucket"]]})
-        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(5),
+        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(6),
                       returns([True] * len(self.playable())), returns(None), returns(None))
         self.assertEqual(self.read("cards.json")["c"]["surprise_excluded_systems"], [first["bucket"]])
 
@@ -255,7 +260,7 @@ class Flow(DataDir):
         first = self.playable()[0]
         self.card(size="1 GB")
         self.write_json("settings.json", {"surprise_excluded_systems": [first["bucket"]]})
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(5),
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(6),
                               returns([True] * len(self.playable())), returns(None), returns(None))
         self.assertIn("off on every card", calls[2][1][0])
         self.assertFalse(calls[2][2]["initial"][0])
@@ -268,32 +273,32 @@ class Flow(DataDir):
     def test_settings_menu_has_the_tag_rows(self):
         self.card(size="1 GB")
         calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(None), returns(None))
-        self.assertEqual(calls[1][1][6:8], ["Tags Surprise picks from (every card)", "Tags Surprise picks from (this card)"])
+        self.assertEqual(calls[1][1][7:9], ["Tags Surprise picks from (every card)", "Tags Surprise picks from (this card)"])
 
     def test_u_tags_saves_the_checked_ones_for_every_card(self):
         self.card(size="1 GB")
         self.two_tags()
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(6), returns([False, True]), returns(None), returns(None))
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), returns([False, True]), returns(None), returns(None))
         self.assertEqual(calls[2][1], ["🐝 Abe", "⚡ Zed"])
         self.assertEqual(self.read_settings()["surprise_tags"], ["zed"])
-        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(6), returns([False, False]), returns(None), returns(None))
+        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), returns([False, False]), returns(None), returns(None))
         self.assertNotIn("surprise_tags", self.read_settings())
 
     def test_u_tags_esc_changes_nothing(self):
         self.card(size="1 GB")
         self.two_tags()
         self.write_json("settings.json", {"surprise_tags": ["zed"]})
-        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(6), returns(None), returns(None), returns(None))
+        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), returns(None), returns(None), returns(None))
         self.assertEqual(self.read_settings()["surprise_tags"], ["zed"])
 
     def test_u_card_tags_saves_on_the_card_only_and_none_removes_the_field(self):
         self.card(size="1 GB")
         self.two_tags()
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), returns([True, False]), returns(None), returns(None))
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(8), returns([True, False]), returns(None), returns(None))
         self.assertEqual(calls[2][2]["initial"], [False, False])
         self.assertEqual(self.read("cards.json")["c"]["surprise_tags"], ["abe"])
         self.assertIsNone(self.read_settings().get("surprise_tags"))
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), returns([False, False]), returns(None), returns(None))
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(8), returns([False, False]), returns(None), returns(None))
         self.assertEqual(calls[2][2]["initial"], [True, False])
         self.assertNotIn("surprise_tags", self.read("cards.json")["c"])
 
@@ -386,7 +391,7 @@ class Flow(DataDir):
         self.assertIn(cardedit.SETTINGS_KEY, kw["hotkeys"])
         self.assertNotIn("u", kw["hotkeys"])
         self.assertIn("S settings", cardedit.LIST_HINT)
-        self.assertIn(("S", "settings menu: Surprise, theme, collections and RAOfflineProxy on or off, and the systems Surprise may use"), kw["key_help"])
+        self.assertIn(("S", "settings menu: Surprise, theme, collections, RAOfflineProxy and Kids Mode on or off, and the systems Surprise may use"), kw["key_help"])
 
     def test_settings_menu_toggles_raofflineproxy_and_shifts_the_systems_entries(self):
         self.card()
@@ -402,9 +407,9 @@ class Flow(DataDir):
             self.assertEqual(seen[0][3], "🏆 RAOfflineProxy (RetroAchievements offline proxy app): on")
             self.assertEqual(seen[1][3], "🏆 RAOfflineProxy (RetroAchievements offline proxy app): off")
             self.assertNotIn("raofflineproxy", self.read("cards.json")["c"])  # on again: on is not stored
-            with mock.patch.object(picker, "filter_list", answers(4, None)):
-                cardedit.settings_menu("c", CATALOG["systems"], [])
             with mock.patch.object(picker, "filter_list", answers(5, None)):
+                cardedit.settings_menu("c", CATALOG["systems"], [])
+            with mock.patch.object(picker, "filter_list", answers(6, None)):
                 cardedit.settings_menu("c", CATALOG["systems"], [])
         every.assert_called_once()
         one.assert_called_once()
@@ -434,19 +439,19 @@ class Flow(DataDir):
     @mock.patch.object(cardedit.theme_options, "manifest", lambda name: None)  # storage has no options theme
     def test_settings_menu_sets_and_clears_spruce_theme(self):
         self.card(layout="spruce")
-        with mock.patch.object(picker, "filter_list", side_effect=[8, None]), \
+        with mock.patch.object(picker, "filter_list", side_effect=[9, None]), \
                 mock.patch.object(cardedit.spruce_themes, "pick_one", return_value="Mono") as pick:
             cardedit.settings_menu("c", CATALOG["systems"], [])
         self.assertEqual(self.read("cards.json")["c"]["spruce_theme"], "Mono")
         self.assertEqual(pick.call_args.args[1], None)
         seen = []
-        picks = iter([8, None])
+        picks = iter([9, None])
         with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(labels) or next(picks)), \
                 mock.patch.object(cardedit.spruce_themes, "pick_one", return_value=False):
             cardedit.settings_menu("c", CATALOG["systems"], [])
         self.assertEqual(seen[0][-2], "🎨 Spruce theme: Mono")
         self.assertEqual(self.read("cards.json")["c"]["spruce_theme"], "Mono")
-        with mock.patch.object(picker, "filter_list", side_effect=[8, None]), \
+        with mock.patch.object(picker, "filter_list", side_effect=[9, None]), \
                 mock.patch.object(cardedit.spruce_themes, "pick_one", return_value=None) as pick:
             cardedit.settings_menu("c", CATALOG["systems"], [])
         self.assertEqual(pick.call_args.args[1], "Mono")
@@ -823,6 +828,82 @@ class Flow(DataDir):
         calls = self.run_card(returns(None))
         self.assertIn("👤 guest", calls[0][0])
         self.assertIn(cardedit.GUEST_KEY, calls[0][2]["hotkeys"])
+
+    def tag_adult(self, *keys, variants=None):
+        """An adult tag on keys; variants: gba/Ruby.zip's variants, with Ruby tagged pk."""
+        games = {k: {"tags": ["adult"]} for k in keys}
+        if variants:
+            games["gba/Ruby.zip"] = {"tags": ["pk"], "variants": variants}
+        storage_tags(self, {"tags": {"adult": {"name": "Adult", "emoji": "🔞"}, "pk": {"name": "Pokemon", "emoji": "🔴"}},
+                            "games": games, "declined": {}})
+
+    def test_kids_menu_row_toggles(self):
+        self.card()
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(4), returns(None), returns(None))
+        self.assertEqual(calls[1][1][4], "🧒 Kids mode (hides adult-tagged games): off")
+        self.assertIs(self.read("cards.json")["c"]["kids_mode"], True)
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(4), returns(None), returns(None))
+        self.assertEqual(calls[1][1][4], "🧒 Kids mode (hides adult-tagged games): on")
+        self.assertNotIn("kids_mode", self.read("cards.json")["c"])
+
+    def test_kids_title_suffix(self):
+        self.card(guest=True, kids_mode=True)
+        calls = self.run_card(returns(None))
+        self.assertTrue(calls[0][0].endswith(" · 👤 guest · 🧒 kids mode"))
+        self.card()
+        self.assertNotIn("kids mode", self.run_card(returns(None))[0][0])
+
+    def test_kids_hides_adult_rows(self):
+        self.tag_adult("gba/Zelda.zip")
+        self.card(kids_mode=True, games={"gba": [g("gba/Ruby.zip"), g("gba/Zelda.zip")]})
+        shown = []
+
+        def games(labels, kw):
+            shown.extend(labels)
+            return toggle("Emerald.zip")(labels, kw)
+        self.run_card(open_gba, games, returns(None))
+        self.assertEqual(shown, ["Emerald.zip", "Ruby.sav", "Ruby.zip"])  # no Zelda, not even as not in storage
+        self.assertEqual([x["bucket"] for x in store.card_games("c")["gba"]],  # the hidden pick is kept
+                         ["gba/Emerald.zip", "gba/Ruby.zip", "gba/Zelda.zip"])
+
+    def test_kids_counts_skip_adult(self):
+        self.tag_adult("gba/Zelda.zip")
+        self.card(kids_mode=True, games={"gba": [g("gba/Ruby.zip"), g("gba/Zelda.zip")]})
+        with kids.active("c"):
+            usages = budget.system_usages(cardedit.card_entry("c", (DEVICE, "esde")), [GBA])
+            extras = cardedit.system_labels(store.saved_card("c"), [GBA], set(), usages, {})[1]
+        self.assertEqual(usages["gba"].count, 1)
+        self.assertEqual(extras[0][0], ("  🟡 1 picked", "green"))
+
+    def test_kids_collection_counts_skip_adult(self):
+        self.favs_two()
+        self.tag_adult("gba/Zelda.zip")
+        for on, have, count in ((False, "  1/2", "  🎮 2"), (True, "  ✅", "  🎮 1")):
+            self.card(games={"gba": [g("gba/Ruby.zip")]}, **({"kids_mode": True} if on else {}))
+            calls = self.run_card(returns((cardedit.COLLECTIONS_KEY, 0)), returns(None), returns(None))
+            self.assertEqual(calls[1][2]["extras"][0][1], (have, "cyan"))
+            self.assertEqual(calls[1][2]["extras"][0][3], (count, "dim"))
+
+    def test_kids_variant_hidden(self):
+        self.tag_adult("gb/Red.gb", variants=[self.RED])
+        self.card(kids_mode=True, games={"gba": [g("gba/Ruby.zip")]})
+        notes = []
+
+        def press_v(labels, kw):
+            notes.append(kw["row_note"](labels.index("Ruby.zip")))
+            return (cardedit.VARIANT_KEY, labels.index("Ruby.zip"))
+        self.run_card(open_gba, press_v, lambda labels, kw: kw["session"]["sel"], returns(None))
+        self.assertEqual(notes, [""])
+        self.assertEqual(store.card_games("c"), {"gba": [g("gba/Ruby.zip")]})
+
+    def test_kids_full_system_collection_hides_adult(self):
+        self.tag_adult("gba/Zelda.zip")
+        self.card(games={"gba": {"full_system": True}}, kids_mode=True)
+        coll = {"name": "Two", "games": [{"system": "gba", "bucket": "gba/Ruby.zip"}, {"system": "gba", "bucket": "gba/Zelda.zip"}]}
+        script = Script(lambda labels, kw: kw["session"]["sel"])
+        with kids.active("c"), mock.patch.object(picker, "filter_list", script), contextlib.redirect_stdout(io.StringIO()):
+            cardedit.edit_set("c", coll, (DEVICE, "esde"))
+        self.assertEqual(script.calls[0][1], ["Ruby.zip"])
 
     def test_s_picks_tags_then_opens_every_game_narrowed_to_them(self):
         self.card()

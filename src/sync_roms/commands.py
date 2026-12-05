@@ -13,7 +13,7 @@ import urllib.parse
 import webbrowser
 
 from . import collections as colls
-from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, knulli_conf, m3u, names, onepassword, pages_site, picker, runtime, s3, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
+from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, kids, knulli_conf, m3u, names, onepassword, pages_site, picker, runtime, s3, scrape_plan, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
@@ -460,8 +460,9 @@ def cards_list(args):
         if setup:
             # what a sync of the picks puts on the card (ROMs, the layout's scrapes, BIOS), from the size cache
             entry, systems = cardedit.card_entry(name, setup, cards), cardedit.can_play(manifest["systems"], setup)
-            usages = budget.system_usages(entry, systems)
-            usage = budget.card_usage(entry, systems, usages)
+            with kids.active(name):  # a Kids Mode card's counts leave its hidden games out
+                usages = budget.system_usages(entry, systems)
+                usage = budget.card_usage(entry, systems, usages)
             off = store.systems_off(entry)
             full = {b for b in usages if isinstance(games.get(b), dict) and games[b].get("full_system") and b not in off}
             picked = sum(u.count for b, u in usages.items() if b not in full)  # direct, set and collection games
@@ -469,7 +470,7 @@ def cards_list(args):
                      "layout": setup[1] if setup else None, "size": cards[name].get("size") if isinstance(cards[name], dict) else None,
                      "used": usage.bytes if usage else None, "sized": not usage.partial if usage else None,
                      "full_systems": len(full) if setup else None, "games": picked, "extras": extras,
-                     "guest": guest.is_guest(cards[name]),
+                     "guest": guest.is_guest(cards[name]), "kids": kids.enabled(cards[name]),
                      "surprise": surprise.enabled(cards[name]), "theme": store.card_flag(cards[name], "theme"),
                      "collections": store.card_flag(cards[name], "custom_collections"),
                      "raofflineproxy": store.card_flag(cards[name], "raofflineproxy"),
@@ -505,7 +506,7 @@ def cards_list(args):
     badges = lambda r: "".join(emoji if on else "  " for emoji, on in [("🎁", r["surprise"]), ("🎨", r["theme"]),
                                                                          ("💖", r["collections"]), ("🏆", r["raofflineproxy"]),
                                                                          ("🔄", r["syncthing"]),
-                                                                         ("👤", r["guest"])])
+                                                                         ("👤", r["guest"]), ("🧒", r["kids"])])
     ui.table([(r["name"], r["device"] or "(no device set)", r["layout"] or "", used(r), *picks(r), badges(r))
               for r in rows])
     if hidden:
@@ -993,6 +994,21 @@ def check_tags(problems, systems):
     return {where: listed} if listed else {}
 
 
+def adult_untagged(system):
+    """File names of the system's stored games whose scraped genre says adult but whose tags lack kids.TAG."""
+    try:
+        meta = scrape_plan.load_metadata(system)
+    except ValueError:
+        return []
+    marked = [f for f, e in meta.items() if isinstance(e, dict) and isinstance(e.get("genre"), str)
+              and "adult" in e["genre"].lower()]
+    if not marked:
+        return []
+    held = inventory.files(f"{system}/", sizes=False)
+    return sorted(f for f in marked if f"{system}/{f}" in held
+                  and kids.TAG not in tags.tags_of(tags.owner(f"{system}/{f}")))
+
+
 def check_tag_notices(systems):
     """Things worth knowing about the tags that don't make `check` fail, as strings: tags with no games, each
     system's count of untagged games (tagsuggest.untagged), genre-tags.json and surprise_tags ids that aren't tags and cards'
@@ -1006,7 +1022,20 @@ def check_tag_notices(systems):
     except (*s3.ERRORS, SystemExit) as e:  # SystemExit: ui.fail, e.g. no storage set (its error is printed)
         ui.warn(f"Couldn't count the untagged games ({'see the error above' if isinstance(e, SystemExit) else e})")
         counts = []
+    adult = []
+    try:
+        if kids.TAG in data["tags"]:
+            for s in systems:
+                lacking = adult_untagged(s["bucket"])
+                if lacking:
+                    shown = ", ".join(lacking[:5]) + (", ..." if len(lacking) > 5 else "")
+                    adult.append(f"{s['bucket']}: {len(lacking)} game(s) ScreenScraper calls Adults lack the "
+                                 f"{kids.TAG} tag: {shown}")
+    except (*s3.ERRORS, SystemExit) as e:
+        ui.warn(f"Couldn't check the scraped adult games ({'see the error above' if isinstance(e, SystemExit) else e})")
+        adult = []
     out += [f"{system}: {n} untagged games" for system, n in counts if n]
+    out += adult
     unknown = sorted({i for ids in store.repo_json("genre-tags").values() for i in ids} - set(data["tags"]))
     if unknown:
         out.append(f"genre-tags.json: {len(unknown)} tag id(s) aren't tags in tags.json: {', '.join(unknown)}")

@@ -15,9 +15,9 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 
-from sync_roms import budget, cli, clean, downloads, esde_pixel, esde_theme, esde_zelda, frontend, ignore, inventory, runtime, s3, scrape_plan, store, ui, usersettings  # noqa: E402
+from sync_roms import budget, cli, clean, downloads, esde_pixel, esde_theme, esde_zelda, frontend, ignore, inventory, kids, runtime, s3, scrape_plan, store, tags, ui, usersettings  # noqa: E402
 from sync_roms import collections as collections_mod  # noqa: E402
-from helpers import MANIFEST, list_sizes  # noqa: E402
+from helpers import MANIFEST, VITA_DLC, VITA_GAME, VITA_OTHER, VITA_UPDATE, list_sizes  # noqa: E402
 
 
 GAME = {"title": "Game", "system": "gba", "bucket": "gba/Game.zip"}
@@ -36,6 +36,14 @@ REAL_STALE_MEDIA = scrape_plan.stale_media
 REAL_LOAD_CARDS, REAL_SAVE_CARD, REAL_UPDATE_CARD = store.load_cards, store.save_card, store.update_card
 REAL_SAVED_SETUP = cli.picker.saved_setup
 SCRAPED = {"gba": ({"scrapes/gba/covers/Game.png": 5}, {"Game.zip": {"name": "The Game"}})}
+# Kids Mode: storage's gba/ and its tags, a.zip and g.m3u (with its disc) tagged adult
+KIDS_STORAGE = {"gba/a.zip": 5, "gba/b.zip": 5, "gba/g.m3u": 5, "gba/g (Disc 1).zip": 5}
+KIDS_TAGS = {"tags": {"adult": {"name": "Adult", "emoji": "🔞"}}, "declined": {},
+             "games": {"gba/a.zip": {"tags": ["adult"]}, "gba/g.m3u": {"tags": ["adult"], "files": ["gba/g (Disc 1).zip"]}}}
+KIDS_NOTICE = "🧒 Kids mode: adult-tagged games are left out"
+AB = {"id": "favs", "name": "Favs", "games": [{"system": "gba", "bucket": "gba/a.zip", "title": "A"},
+                                              {"system": "gba", "bucket": "gba/b.zip", "title": "B"}]}
+AB_PICKS = {"games": [{"bucket": "gba/a.zip"}, {"bucket": "gba/b.zip"}]}  # the gba games a card with AB gets
 
 
 def read_from(card_dir, *parts):
@@ -614,6 +622,102 @@ class SyncFlowTest(unittest.TestCase):
                       after=lambda d: os.path.exists(os.path.join(d, "ES-DE", "collections", "custom-Favs.cfg"))
                       and read_from(d, "ES-DE", "collections", "custom-Favs.cfg"))
         self.assertNotIn("Game.zip", self.after or "")
+
+    def kids_sync(self, system, on_card=(), kids_mode=True, cards=None, base=MANIFEST["systems"][0], storage=KIDS_STORAGE,
+                  data=KIDS_TAGS, **kw):
+        """A sync of a card (Kids Mode on unless kids_mode is False) whose only system is base (gba) with system's
+        fields, with storage holding storage, tags data and on_card (names) in the system's folder. self.jobs: the keys
+        downloaded."""
+        tags._set(tags.parse(tags.dump(data)))
+        self.addCleanup(tags._set, tags._empty())
+        self.jobs = []
+        listing = (lambda prefix, sizes=True: {k: v for k, v in storage.items() if k.startswith(prefix)})
+        return self.run_sync(
+            cards={**({"kids_mode": True} if kids_mode else {}), **(cards or {})},
+            manifest={**MANIFEST, "systems": [{**base, **system}]},
+            files=[os.path.join("ROMs", base["folders"]["esde"], n) for n in on_card],
+            extra=[(s3, "list_sizes", listing),
+                   (s3, "stat_sizes", lambda wanted: {k: storage[k] for k in wanted if k in storage}),
+                   (cli.downloads, "run_downloads", lambda todo, *a, **k: self.jobs.extend(k for k, _, _ in todo) or 0),
+                   *kw.pop("extra", ())], **kw)
+
+    @staticmethod
+    def would_delete(out):
+        return [os.path.basename(line.split("would delete ", 1)[1]) for line in out.splitlines() if "would delete " in line]
+
+    def test_adult_game_on_card_deleted(self):
+        _, out, _, _, _ = self.kids_sync(AB_PICKS, ["a.zip", "b.zip"], dry_run=True)
+        self.assertEqual(self.would_delete(out), ["a.zip"])
+        self.assertNotIn("missing", out.lower())
+        self.assertEqual(out.count(KIDS_NOTICE), 1)
+        _, out, _, _, _ = self.kids_sync(AB_PICKS, ["a.zip", "b.zip"], kids_mode=False, dry_run=True)
+        self.assertEqual(self.would_delete(out), [])
+        self.assertNotIn(KIDS_NOTICE, out)
+
+    def test_full_system_adult_file_deleted(self):
+        _, out, _, _, _ = self.kids_sync({"full_system": True}, ["a.zip"], dry_run=True)
+        self.assertEqual(self.would_delete(out), ["a.zip"])
+        self.kids_sync({"full_system": True})
+        self.assertEqual(sorted(self.jobs), ["gba/b.zip"])
+
+    def test_adult_collection_game_left_out(self):
+        self.kids_sync(AB_PICKS, ["a.zip", "b.zip"], cards={"collections": ["favs"]}, colls=[AB],
+                       after=lambda d: read_from(d, "ES-DE", "collections", "custom-Favs.cfg"))
+        self.assertNotIn("a.zip", self.after or "")
+        self.assertIn("b.zip", self.after or "")
+
+    def test_adult_surprise_left_out(self):
+        saved = [{"system": "gba", "bucket": f"gba/{n}", "title": n} for n in ("a.zip", "b.zip")]
+        self.kids_sync(AB_PICKS, ["a.zip", "b.zip"], cards={"surprises": saved},
+                       after=lambda d: read_from(d, "ES-DE", "collections", "custom-Surprise.cfg"))
+        self.assertEqual(self.after, "%ROMPATH%/gba/b.zip\n")
+
+    def test_multi_disc_adult_deleted(self):
+        _, out, _, _, _ = self.kids_sync({"full_system": True}, ["b.zip", "g.m3u", "g (Disc 1).zip"], dry_run=True)
+        self.assertEqual(sorted(self.would_delete(out)), ["g (Disc 1).zip", "g.m3u"])
+
+    def test_kids_mode_without_an_adult_tag_warns(self):
+        warning = 'Kids mode is on but tags.json has no "adult" tag: no games are hidden'
+        _, out, _, _, _ = self.kids_sync(AB_PICKS, ["a.zip", "b.zip"], data={**KIDS_TAGS, "tags": {}, "games": {}},
+                                         dry_run=True)
+        self.assertIn(warning, captured.err)
+        self.assertEqual(self.would_delete(out), [])
+        self.kids_sync(AB_PICKS, ["a.zip", "b.zip"], dry_run=True)
+        self.assertNotIn(warning, captured.err)
+
+    def test_full_vita_system_drops_adult_extras(self):
+        vita = {"name": "PlayStation Vita", "bucket": "psvita", "folders": {"esde": "psvita"}, "bios": {"files": []},
+                "games": []}
+        storage = {k: 5 for k in (VITA_GAME, VITA_DLC, VITA_UPDATE, VITA_OTHER)}
+        data = {**KIDS_TAGS, "games": {VITA_GAME: {"tags": ["adult"]}}}
+        names = [os.path.basename(k) for k in (VITA_GAME, VITA_DLC, VITA_UPDATE)]
+        _, out, _, _, _ = self.kids_sync({"full_system": True}, names, base=vita, storage=storage, data=data,
+                                         dry_run=True)
+        self.assertEqual(sorted(self.would_delete(out)), sorted(names))
+        self.kids_sync({"full_system": True}, base=vita, storage=storage, data=data)
+        self.assertEqual(self.jobs, [VITA_OTHER])
+
+    def test_toggle_in_editor_applies_to_this_sync(self):
+        def editor(card, *a, **k):  # the card editor turns Kids Mode on (edit_card makes its card active)
+            with kids.active(card):
+                store.load_cards()[card]["kids_mode"] = True
+            return []
+        for system in (AB_PICKS, {"full_system": True}):
+            with self.subTest(system=system):
+                _, out, _, _, _ = self.kids_sync(system, ["a.zip", "b.zip"], kids_mode=False, yes=False,
+                                                 extra=[(cli.surprise, "run_surprise", editor), (ui, "choose", lambda *a, **k: "y")],
+                                                 after=lambda d: sorted(os.listdir(os.path.join(d, "ROMs", "gba"))))
+                self.assertEqual(self.after, ["b.zip"])
+                self.assertEqual(out.count(KIDS_NOTICE), 1)
+
+    def test_no_delete_keeps_adult_but_not_in_collections(self):
+        self.kids_sync(AB_PICKS, ["a.zip", "b.zip"], cards={"collections": ["favs"]}, colls=[AB], args=["--no-delete"],
+                       after=lambda d: (os.path.exists(os.path.join(d, "ROMs", "gba", "a.zip")),
+                                        read_from(d, "ES-DE", "collections", "custom-Favs.cfg")))
+        kept, cfg = self.after
+        self.assertTrue(kept)
+        self.assertNotIn("a.zip", cfg or "")
+        self.assertIn("b.zip", cfg or "")
 
     def test_header_shows_the_cache_age(self):
         tree = inventory.Tree("s3://b", inventory._clock() - 7200, {"gba/Game.zip": 5}, {})

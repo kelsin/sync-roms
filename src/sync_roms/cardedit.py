@@ -2,7 +2,7 @@
 and each system's games with tag and scraped-metadata filters. Changes are saved to cards.json as they are made."""
 import queue
 
-from . import budget, cardpicks, collections as colls, edit, gamecols, guest, inventory, languages, listedit, metafilter, names, picker, previews, s3, scummvm_compat, spruce_syncthing, spruce_themes, store, surprise, tagui, tags, theme_options, themeart, ui, usersettings
+from . import budget, cardpicks, collections as colls, edit, gamecols, guest, inventory, kids, languages, listedit, metafilter, names, picker, previews, s3, scummvm_compat, spruce_syncthing, spruce_themes, store, surprise, tagui, tags, theme_options, themeart, ui, usersettings
 from .gamemeta import LOADING, Metadata, _spawn  # noqa: F401  (Metadata, LOADING: used here and by tests)
 
 FULL_KEY = "f"
@@ -29,7 +29,7 @@ LIST_KEYS = [("Enter", "the system's games"), ("f", "full system: every file in 
              ("a", "every game across this card's systems"),
              ("s", "narrow every game to tags (the filter stays on in every list), then list them"),
              ("c", "clear the tag filter"), ("l", "collections on this card"),
-             ("S", "settings menu: Surprise, theme, collections and RAOfflineProxy on or off, and the systems Surprise may use"),
+             ("S", "settings menu: Surprise, theme, collections, RAOfflineProxy and Kids Mode on or off, and the systems Surprise may use"),
              ("F", "guest card: a friend's card; syncs only copy ROMs, BIOS and scrapes (again to undo)"),
              ("D", "clear every pick and full system from the card")]
 KEEP_HINT = " · K keep"
@@ -303,11 +303,13 @@ def toggle_guest(name):
 
 @picker.one_app
 def edit_card(name, setup=None, to_fetch=None, card_match=None, on_guest=None):
-    """The card's system list (see _card_list); Q in one of its games lists leaves it, what was toggled saved."""
-    try:
-        return _card_list(name, setup, to_fetch, card_match, on_guest)
-    except edit.Quit:
-        return None
+    """The card's system list (see _card_list), the games Kids Mode hides left out while it runs; Q in one of its games
+    lists leaves it, what was toggled saved."""
+    with kids.active(name):
+        try:
+            return _card_list(name, setup, to_fetch, card_match, on_guest)
+        except edit.Quit:
+            return None
 
 
 def _card_list(name, setup, to_fetch, card_match, on_guest):
@@ -375,7 +377,8 @@ def _card_list(name, setup, to_fetch, card_match, on_guest):
         saved = store.load_cards().get(name)
         on = surprise.enabled(saved)
         i = picker.filter_list(f"💳 {name} — its systems (⭐ for the device) · 🎁 Surprise {'on' if on else 'off'}"
-                               + (" · 👤 guest" if guest.is_guest(saved) else ""),
+                               + (" · 👤 guest" if guest.is_guest(saved) else "")
+                               + (" · 🧒 kids mode" if kids.enabled(saved) else ""),
                                labels, extras=extras, cursor=pos, filters=tagui.banner(),
                                hotkeys=(FULL_KEY, OFF_KEY, ALL_KEY, SET_KEY, CLEAR_KEY, COLLECTIONS_KEY, SETTINGS_KEY, GUEST_KEY,
                                         CLEAR_ALL_KEY, *((KEEP_KEY,) if card_match else ())),
@@ -457,7 +460,7 @@ def card_status(name, setup, systems, to_fetch=None):
 
 
 def settings_menu(name, systems, playable):
-    """S in the system list: turn the card's Surprise, theme, custom collections or RAOfflineProxy on or off (a spruce card's Syncthing too), pick the systems
+    """S in the system list: turn the card's Surprise, theme, custom collections, RAOfflineProxy or Kids Mode on or off (a spruce card's Syncthing too), pick the systems
     Surprise may use on every card or on this card (playable: the systems the card can play) and, on a spruce card, its current theme
     and the variant and palette of each theme with options."""
     state = lambda on: "on" if on else "off"
@@ -474,6 +477,7 @@ def settings_menu(name, systems, playable):
             f"🎨 Theme (Art Book Next and Pixel for ES-DE, collection art): {state(store.card_flag(entry, 'theme'))}",
             f"💖 Collections (written to the frontend, Surprise's too): {state(store.card_flag(entry, 'custom_collections'))}",
             f"🏆 RAOfflineProxy (RetroAchievements offline proxy app): {state(store.card_flag(entry, 'raofflineproxy'))}",
+            f"🧒 Kids mode (hides adult-tagged games): {state(kids.enabled(entry))}",
             "Systems Surprise may use (every card)",
             "Systems Surprise may use (this card)",
             "Tags Surprise picks from (every card)",
@@ -489,19 +493,21 @@ def settings_menu(name, systems, playable):
         elif i in (1, 2, 3):
             toggle_flag(name, ("theme", "custom_collections", "raofflineproxy")[i - 1])
         elif i == 4:
-            pick_surprise_systems(systems)
+            toggle_kids(name)
         elif i == 5:
-            pick_card_surprise_systems(name, playable)
+            pick_surprise_systems(systems)
         elif i == 6:
-            pick_surprise_tags()
+            pick_card_surprise_systems(name, playable)
         elif i == 7:
+            pick_surprise_tags()
+        elif i == 8:
             pick_card_surprise_tags(name)
-        elif i == 8 and spruce:
-            pick_spruce_theme(name, current)
         elif i == 9 and spruce:
+            pick_spruce_theme(name, current)
+        elif i == 10 and spruce:
             toggle_syncthing(name)
-        elif i >= 10 and spruce:
-            theme = option_rows[i - 10][0]
+        elif i >= 11 and spruce:
+            theme = option_rows[i - 11][0]
             pick_theme_options(name, theme, manifests.get(theme))
 
 
@@ -589,6 +595,17 @@ def toggle_flag(name, field):
     store.set_card_flag(entry, field, not store.card_flag(entry, field))
     store.write_cards(cards)
     return store.card_flag(entry, field)
+
+
+def toggle_kids(name):
+    """Switch a card's Kids Mode on (kids_mode: true) or off (no field) and hide accordingly; returns the new state."""
+    on = not kids.enabled(store.saved_card(name))
+    if on:
+        store.update_card(name, kids_mode=True)
+    else:
+        store.drop_card_field(name, "kids_mode")
+    kids.refresh()
+    return on
 
 
 def toggle_syncthing(name):
@@ -710,7 +727,7 @@ def pick_collections(name, playable, card_status=None, setup=None):
     card = card_entry(name, setup) if setup else None
     labels, not_playable, playable_games, off_counts, sizes = [], [], [], [], []
     for c in found:
-        games = colls.collection_games(c)
+        games = [g for g in colls.collection_games(c) if not kids.is_hidden(g.get("bucket"))]
         on_card = [g for g in games if g.get("system") in playable]  # the systems the card syncs
         playable_games.append([g for g in on_card if g.get("system") not in off])
         off_counts.append(len(on_card) - len(playable_games[-1]))
@@ -1134,7 +1151,7 @@ def edit_set(name, game_set, setup, to_fetch=None, card_usages=None, all_games=F
     found, seen = [], set()  # [(system, bucket key, files)] of the playable games, in file order, each key once
     for g in game_set["games"]:
         s, key = playable.get(g.get("system")), g.get("bucket")
-        if s and key and key not in seen:
+        if s and key and key not in seen and not kids.is_hidden(key):  # a full system's would show locked on
             seen.add(key)
             found.append((s, key, list(g.get("files", []))))
     sps = {}  # {system bucket: SystemPicks} of the systems with listed games, but full ones

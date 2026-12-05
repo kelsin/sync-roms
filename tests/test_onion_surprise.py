@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import inventory, onion_surprise, store  # noqa: E402
+from sync_roms import inventory, kids, onion_surprise, store  # noqa: E402
 
 NO_EXEC_BITS = sys.platform == "win32"  # Windows files have no execute bits to check
 
@@ -374,6 +374,14 @@ class List(helpers.StorageDir):
         self.write()
         with open(os.path.join(self.roms, "surprise.json")) as f:
             self.assertEqual(f.read(), GOLDEN + "\n")
+
+    def test_write_list_skips_hidden_surprises(self):
+        self.emu("GBA", "../../Roms/GBA")
+        self.rom("GBA", "Golden Sun (USA).gba")
+        store.update_card("c", surprises=[self.surprise()])
+        with mock.patch.object(kids, "hidden", return_value=frozenset({"gba/Golden Sun (USA).gba"})):
+            self.write()
+        self.assertFalse(os.path.exists(os.path.join(self.roms, "surprise.json")))
 
     def test_write_list_of_a_malformed_card_entry_is_empty(self):
         store.write_cards({"c": ["junk"]})
