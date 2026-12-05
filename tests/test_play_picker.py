@@ -315,6 +315,27 @@ class PlayPickerTest(helpers.DataDir):
         with open(os.path.join(self.root, tags.KEY), encoding="utf-8") as f:
             self.assertEqual(f.read(), before)
 
+    def test_preview_shows_the_scraped_picture(self):
+        zork = G("if", "os/exo/eXoIF/eXo/eXoIF/Zork.zip", "Zork", "Zork", None, None)
+        seen = {}
+
+        def filter_list(title, labels, **kwargs):
+            seen.update(kwargs, labels=labels)
+            return None
+        with mock.patch.object(play_picker.picker, "filter_list", filter_list), \
+                mock.patch.object(play_picker.previews, "game_thumb", side_effect=lambda k: f"thumb:{k}") as thumb, \
+                mock.patch("sync_roms.inventory.tag", return_value="t1"):
+            play_picker.pick([GAMES[0], zork])
+            at = seen["labels"].index("Doom")
+            self.assertEqual(seen["preview"](at), "thumb:dos/Doom.zip")
+            self.assertIsNone(seen["preview"](seen["labels"].index("Zork")))  # no scrapes for IF games
+            self.assertIsNone(seen["preview"](len(seen["labels"])))
+            self.assertEqual(seen["preview_width"], play_picker.previews.GAME_WIDTH)
+            thumb.assert_called_once_with("dos/Doom.zip")
+            seen.clear()
+            play_picker.pick([GAMES[0]], offline=True)
+            self.assertNotIn("preview", seen)
+
     def test_i_installs_without_launching(self):
         with mock.patch.object(play_unpack, "install", return_value=True) as install, \
                 mock.patch.object(picker, "queue_note", return_value=True) as note, \
