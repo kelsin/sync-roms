@@ -1,8 +1,9 @@
 """The searchable list `play` picks a game from, like the other games lists: Name, System, Year, Size, status and Tags,
-narrowed by the s menu (system, tags, local only), with i (install), e (edit config), t (tags) and R (reset)."""
+narrowed by the s menu (system, tags, local only), with i (install), e (edit config), t (tags) and R (reset), and the
+highlighted game's scraped picture at the right, as in the editors' games lists."""
 import os
 
-from . import cardedit, gamecols, inventory, picker, play, play_edit, play_games, play_library, play_unpack, s3, store, tagui, ui
+from . import cardedit, gamecols, inventory, picker, play, play_edit, play_games, play_library, play_unpack, previews, s3, store, tagui, ui
 
 FILTER_KEY, RESET_KEY, INSTALL_KEY, EDIT_KEY = "s", "R", "i", "e"
 CONF_SYSTEMS = ("dos", "windows3x")  # the systems with a local play.conf to edit
@@ -56,6 +57,15 @@ def _at_terminal(action, *args) -> bool:
     if not done:
         ui.ask(play.BACK_TO_LIST)
     return done
+
+
+def _pane(shown, offline) -> dict:
+    """filter_list's picture arguments: the highlighted game's scraped picture (previews.game_thumb). None offline,
+    and none for UNTAGGED games, whose keys have no scrapes/<system>/ to look in."""
+    if offline:
+        return {}
+    return {"preview": lambda i: previews.game_thumb(shown[i].key)
+            if i < len(shown) and shown[i].system not in UNTAGGED else None, "preview_width": previews.GAME_WIDTH}
 
 
 def _names() -> dict[str, str]:
@@ -181,7 +191,7 @@ def pick(games: list[play_games.Game], query: str = "", offline: bool = False,
                                  locked_note=[g.blocked or "" for g in shown] or [NO_MATCH], hint=HINT,
                                  key_help=KEY_HELP, search=[g.stem for g in shown],
                                  tag_info=None if offline or not shown else (lambda i: info(i) if taggable[i] else []),
-                                 **listed)
+                                 **_pane(shown, offline), **listed)
         if shown and session.get("row") is not None:
             state["place"] = shown[session["row"]]
         if got is None:

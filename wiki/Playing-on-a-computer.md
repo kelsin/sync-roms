@@ -23,7 +23,7 @@ With a name that matches one game it starts at once. Otherwise a picker opens (i
 
 ### The picker
 
-Enter plays the highlighted game. The Size column shows 📦 the game's size in storage, or 💾 its size on this computer once it is installed; a ✓ marks an installed game and `⟳` one that changed in storage since.
+Enter plays the highlighted game. The Size column shows 📦 the game's size in storage, or 💾 its size on this computer once it is installed; a ✓ marks an installed game and `⟳` one that changed in storage since. The highlighted game's scraped picture shows at the right, as in the editors' games lists (none while storage can't be reached, and none for interactive fiction or DREAMM games).
 
 | Key | Does |
 | --- | --- |
