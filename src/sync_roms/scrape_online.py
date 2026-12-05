@@ -16,7 +16,7 @@ import zlib
 from collections import Counter, deque, namedtuple
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
-from . import ignore, inventory, runtime, s3, scrape_files, scrape_plan, scrape_state, screenscraper, store, ui, upload, usersettings
+from . import blank_art, ignore, inventory, runtime, s3, scrape_files, scrape_plan, scrape_state, screenscraper, store, ui, upload, usersettings
 
 CHUNK = 8 << 20
 
@@ -457,6 +457,13 @@ def _scrape_rom(client, system, item, tmp, skip, stop, game_id):
                 failing.append((mtype, e))
                 continue
             ext = _media_ext(dest, mtype)
+            if mtype in scrape_plan.BLANK_TYPES and ext in (".png", ".jpg", ".gif"):
+                with open(dest, "rb") as f:
+                    blank = blank_art.is_blank(f.read())
+                if blank:  # ScreenScraper's empty template: not a picture, so it is marked as not offered
+                    os.remove(dest)
+                    unusable.add(mtype)
+                    continue
             if ext:
                 files[mtype] = dest + ext
                 os.replace(dest, files[mtype])

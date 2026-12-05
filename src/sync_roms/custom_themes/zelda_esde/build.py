@@ -130,7 +130,7 @@ def gamelist_config(font_path):
     _sub(textlist, "fontPath", font_path)
     _sub(textlist, "lineSpacing", "1.5")
     art = _sub(view, "image", name="zeldaArt")
-    _sub(art, "imageType", "miximage")
+    _sub(art, "imageType", "miximage,cover,screenshot")
     _sub(art, "interpolation", "linear")
     for field, kind, metadata in METADATA:
         text = _sub(view, "text", name=f"zelda{field}Label")

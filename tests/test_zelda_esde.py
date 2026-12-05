@@ -67,6 +67,10 @@ class Build(unittest.TestCase):
             with Image.open(path) as img:
                 self.assertEqual(img.size, (336, 480), name)
 
+    def test_game_picture_falls_back_to_cover_then_screenshot(self):
+        root = ET.parse(os.path.join(self.dest, "theme.xml")).getroot()
+        self.assertIn("miximage,cover,screenshot", [el.text for el in root.iter("imageType")])
+
     def test_vertical_ratio_carousel_is_vertical(self):
         carousel = self.layout("5:3_vertical").find("view[@name='system']/carousel")
         self.assertEqual(carousel.findtext("type"), "vertical")

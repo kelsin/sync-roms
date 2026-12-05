@@ -889,6 +889,40 @@ class SyncSmokeTest(DataDir):
                     self.assertEqual(self.run_sync(dry_run, patches=patches), 0)
                     self.assertEqual(seen, [want])
 
+    def test_esde_sync_removes_blank_pictures_storage_no_longer_has(self):
+        """A blank miximage storage lacks goes; a real picture stays; --no-delete and --dry-run keep both."""
+        from PIL import Image
+
+        def png(color):
+            out = io.BytesIO()
+            Image.new("RGB", (64, 64), color).save(out, "PNG")
+            return out.getvalue()
+        media = os.path.join("ES-DE", "downloaded_media", "gba")
+        blank, real = os.path.join(media, "miximages", "Game.png"), os.path.join(media, "covers", "Game.png")
+
+        def prepare(card):
+            touch(os.path.join(card, "ROMs", "gba", "Game.zip"), b"x" * 5)
+            touch(os.path.join(card, blank), png((0, 0, 0)))
+            touch(os.path.join(card, real), png((200, 120, 40)))
+        for dry_run, args, gone in ((False, (), True), (False, ("--no-delete",), False), (True, (), False)):
+            with self.subTest(dry_run=dry_run, args=args):
+                left = []
+                self.assertEqual(self.run_sync(dry_run, prepare=prepare, args=args,
+                                               after=lambda card: left.extend(p for p in (blank, real) if os.path.exists(os.path.join(card, p)))), 0)
+                self.assertEqual(left, [real] if gone else [blank, real])
+                out = self.out.getvalue()
+                if gone:
+                    self.assertIn("🧹 Removing 1 blank picture(s) storage no longer has", out)
+                    self.assertIn("🧹 Removed 1 blank picture(s) storage no longer has", out)
+                elif args:
+                    self.assertIn("keeping 1 blank picture(s) storage no longer has", out)
+                else:
+                    self.assertIn("🧹 Blank pictures storage no longer has: 1 file(s) to remove", out)
+                    self.assertIn("would delete", out)
+                    self.assertIn(blank, out)
+                    self.assertIn("delete 0 local ROM(s) and 1 media file(s)", out)
+                self.assertNotIn(real, out)
+
     def card_rom(self, rel, size):
         """A prepare that puts a file of size bytes at ROMs/rel on the card, keeping the card's path in self.card."""
         def prepare(card):

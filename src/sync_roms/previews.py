@@ -1,13 +1,15 @@
 """Images the list editors show beside the highlighted row."""
+import atexit
 import bisect
 import io
+import json
 import os
 import shutil
 import tarfile
 import tempfile
 import threading
 
-from . import inventory, runtime, s3, scrape_plan, store, themeart
+from . import blank_art, inventory, runtime, s3, scrape_plan, store, themeart
 
 GAME_MEDIA = ("covers", "miximages", "titlescreens", "screenshots")
 GAME_WIDTH = 300  # px: a game's picture is drawn this wide, at the right of its list, between the borders (filter_list preview_width)
@@ -21,7 +23,91 @@ _LISTINGS = {}  # {cache folder: the file names in it, sorted}, listed once per 
 _listings_lock = threading.Lock()
 
 
+_blank = {}  # {image key: [version tag, blank]}, loaded from preview-cache/blank.json on first use
+_blank_state = {"loaded": False, "dirty": False, "registered": False}
+_blank_lock = threading.Lock()
+_fresh = threading.local()  # (image key, version tag, bytes) of the last picture read for a verdict, so game_thumb needn't read it again
+
+
+def _blank_path():
+    return os.path.join(store.cache_dir(), "preview-cache", "blank.json")
+
+
+def flush_blank():
+    """Write the blank verdicts to preview-cache/blank.json when any changed since they were loaded or last written."""
+    with _blank_lock:
+        if not _blank_state["dirty"]:
+            return
+        try:
+            os.makedirs(os.path.dirname(_blank_path()), exist_ok=True)
+            store.write_json(_blank_path(), _blank)
+            _blank_state["dirty"] = False
+        except OSError:
+            pass  # a cache: it is rebuilt
+
+
+def _blank_verdicts():
+    if not _blank_state["loaded"]:
+        _blank_state["loaded"] = True
+        try:
+            with open(_blank_path(), encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                _blank.update({k: v for k, v in loaded.items()
+                               if isinstance(v, list) and len(v) == 2 and isinstance(v[1], bool)})
+        except (OSError, ValueError):
+            pass
+        if not _blank_state["registered"]:
+            _blank_state["registered"] = True
+            atexit.register(flush_blank)
+    return _blank
+
+
+def _version_tag(image, size):
+    """The version tag of the storage image: its ETag when known, else s<size>, else (a storage folder with no cache)
+    the source file's own modification time and size, or None when that file is missing."""
+    known = inventory.known(image)
+    tag = known[1].strip('"') if known else (None if size is None else f"s{size}")
+    if not tag:
+        src = _source(image)
+        if src is None:
+            return None
+        tag = "m" + inventory.path_tag(src).replace(".", "")
+    return tag
+
+
+def _is_blank(image, size):
+    """Whether the storage image is ScreenScraper's blank template. The verdict is kept under the image's version tag;
+    a failed read or an unknown version counts as not blank (and is not kept)."""
+    try:
+        tag = _version_tag(image, size)
+    except (*s3.ERRORS, ValueError):
+        tag = None
+    with _blank_lock:
+        cached = _blank_verdicts().get(image)
+    if tag and cached and cached[0] == tag:
+        _fresh.read = (None, None, None)
+        return cached[1]
+    try:
+        data = _source_bytes(image)
+    except (*s3.ERRORS, ValueError):
+        return False
+    if data is None:
+        return False
+    blank = blank_art.is_blank(data)
+    _fresh.read = (image, tag, data)
+    if tag:
+        with _blank_lock:
+            _blank[image] = [tag, blank]
+            _blank_state["dirty"] = True
+    return blank
+
+
 def reset():
+    flush_blank()
+    with _blank_lock:
+        _blank.clear()
+        _blank_state["loaded"] = False
     _indexes.clear()
     _outlines.clear()
     with _listings_lock:
@@ -75,10 +161,11 @@ def _index(system):
 
 
 def _image(key):
-    """(key, size) of the scraped image of the game at bucket key, or None (size is None when the listing has none)."""
+    """(key, size) of the first scraped image of the game at bucket key that isn't blank, or None (size is None when
+    the listing has none)."""
     media = _index(key.split("/", 1)[0]).get(store.key_title(key), {})
     for kind in GAME_MEDIA:
-        if kind in media:
+        if kind in media and not _is_blank(*media[kind]):
             return media[kind]
     return None
 
@@ -126,20 +213,21 @@ def game_thumb(key):
         if not found:
             return None
         image, size = found
-        known = inventory.known(image)
-        tag = known[1].strip('"') if known else (None if size is None else f"s{size}")
+        tag = _version_tag(image, size)
         if not tag:
-            # no version known (a storage folder without a cache): the source file's own, so it is read once
-            src = _source(image)
-            if src is None:
-                return None
-            tag = "m" + inventory.path_tag(src).replace(".", "")
+            return None
         folder, name = os.path.split(s3.safe_join(os.path.join(store.cache_dir(), "preview-cache"), image))
         stem = os.path.splitext(name)[0]
         path = os.path.join(folder, f"{stem}.{tag}.webp")
         if os.path.exists(path):
             return path
-        data = _source_bytes(image)  # one read: Pillow's many small reads are each a slow round trip on a network share
+        data = None
+        held = getattr(_fresh, "read", (None, None, None))
+        if held[0] == image and held[1] == tag:
+            data = held[2]
+        _fresh.read = (None, None, None)
+        if data is None:
+            data = _source_bytes(image)  # one read: Pillow's many small reads are each a slow round trip on a network share
         if data is None:
             return None
         from PIL import Image  # textual-image depends on Pillow
