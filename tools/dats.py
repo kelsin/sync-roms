@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, HERE)
 
 import arcade_sets  # noqa: E402
-from sync_roms import __version__, runtime, s3, ui, usersettings  # noqa: E402
+from sync_roms import __version__, inventory, runtime, s3, ui, usersettings  # noqa: E402
 
 REDUMP_URL = "http://redump.org/datfile/{id}/"
 MAX_BYTES = 512 << 20
@@ -424,6 +424,13 @@ def list_dats():
 
 
 def main(argv=None):
+    try:
+        return _main(argv)
+    finally:
+        inventory.flush()  # its storage writes patched the storage cache in memory only
+
+
+def _main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("fetch", help="download the Redump, arcade and [T-En] Collection DATs")

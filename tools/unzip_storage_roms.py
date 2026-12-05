@@ -312,6 +312,13 @@ def run(bucket, todo, workers):
 
 
 def main(argv=None):
+    try:
+        return _main(argv)
+    finally:
+        inventory.flush()  # its storage writes patched the storage cache in memory only
+
+
+def _main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("systems", nargs="+", metavar="SYSTEM", help="storage system folder (e.g. 3ds)")
     parser.add_argument("--write", action="store_true", help="unzip and move the references (default: only list)")

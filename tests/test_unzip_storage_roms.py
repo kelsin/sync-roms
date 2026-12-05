@@ -109,6 +109,15 @@ class Split(helpers.StorageDir):
         self.assertIn(("3ds", [("Game B.zip", "Game B.cxi")]), calls)
         self.assertIn(("3ds", [("Solo.zip", "Solo.3ds")]), calls)
 
+    def test_write_saves_its_changes_to_the_storage_cache(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(full=True)
+        code, out = self.main("--write")
+        self.assertEqual(code, 0, out)
+        files = inventory.current().files
+        self.assertNotIn("3ds/Solo.zip", files)
+        self.assertIn("3ds/Solo.3ds", files)
+
     def test_dry_run_lists_splits_and_writes_nothing(self):
         code, out = self.main()
         self.assertEqual(code, 0)

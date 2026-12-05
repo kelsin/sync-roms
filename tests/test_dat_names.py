@@ -309,6 +309,17 @@ class Dats(helpers.StorageDir):
         self.moved.assert_called_once_with("gb", [("Deadeus.zip", "Deadeus (World) (Aftermarket).zip")],
                                            same_bytes=True)
 
+    def test_apply_saves_its_changes_to_the_storage_cache(self):
+        self.two_zips()
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(full=True)
+        code, _ = self.cmd("apply", confirm=True)
+        self.assertEqual(code, 0)
+        inventory.reset()
+        files = inventory.current().files
+        self.assertNotIn("gb/Deadeus.zip", files)
+        self.assertIn("gb/Deadeus (World) (Aftermarket).zip", files)
+
     def test_apply_never_overwrites_a_target_added_after_planning(self):
         self.zip("gb/Deadeus.zip", {"d.gb": b"d"})
         self.dat(game("Deadeus (World)", b"d"))

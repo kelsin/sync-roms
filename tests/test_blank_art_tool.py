@@ -135,6 +135,17 @@ class Tool(helpers.StorageDir):
         self.assertEqual(sorted(c.args[0].system for c in self.art.call_args_list), ["dos", "gba"])
         self.assertEqual(self.art.call_args.args[0].target, "both")
 
+    def test_apply_saves_its_changes_to_the_storage_cache(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(full=True)
+        code, out = self.cmd("apply")
+        self.assertEqual(code, 0, out)
+        inventory.reset()
+        files = inventory.current().files
+        self.assertNotIn("scrapes/gba/miximages/A.png", files)
+        self.assertNotIn("scrapes/gba/onion/A.png", files)
+        self.assertIn("scrapes/dos/covers/Game (1990).png", files)
+
     def test_apply_keeps_types_already_marked(self):
         scrape_state.mark_nomedia("gba", "A.gba", ["videos"])
         scrape_state.flush()
