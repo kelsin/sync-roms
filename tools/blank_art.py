@@ -189,6 +189,13 @@ def apply_system(system, blanks, listing):
 
 
 def main(argv=None):
+    try:
+        return _main(argv)
+    finally:
+        inventory.flush()  # its deletions and uploads patched the storage cache in memory only
+
+
+def _main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("plan", help="list the blank pictures and the eXo covers to fill").add_argument(
