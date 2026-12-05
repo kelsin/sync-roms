@@ -49,6 +49,8 @@ LABELS = {  # names where systems.json's short name is missing or too long for t
     "gba": "GBA", "gbc": "GB Color", "fds": "FDS", "ngp": "NGP", "ngpc": "NGP Color", "wsc": "WS Color",
     "pce": "TG-16", "pcecd": "TG-CD", "sgb": "Super GB", "sufami": "SuFami", "poke": "Pokemon Mini",
     "fairchild": "Channel F", "sgfx": "SuperGrafx", "supervision": "Supervision", "ws": "WonderSwan",
+    "3ds": "3DS", "coco": "CoCo", "dsi": "DSi", "fake08": "Fake-08", "fbneo": "FBNeo", "gamate": "Gamate", "gametank": "GameTank",
+    "j2me": "J2ME", "loopy": "Loopy", "mkxp-z": "MKXP-Z", "pcfx": "PC-FX", "vic20": "VIC-20",
 }
 
 
@@ -653,7 +655,113 @@ def d_scummvm(a):
     a.det(circ(-12, -6, 2.6), circ(0, -6, 2.6), circ(12, -6, 2.6))
 
 
+def abxy(a, x, y, d=3.8, r=1.7):
+    """Four face buttons in a diamond around (x, y)."""
+    for dx, dy in ((0, -d), (d, 0), (0, d), (-d, 0)):
+        a.btn(x + dx, y + dy, r)
+
+
+def draw_3ds(a):
+    a.out(rr(-34, -32, 34, 32, 5))
+    a.det(line((-34, 0), (34, 0)), line((-34, 2.5), (34, 2.5)), rr(-19, -27, 19, -5, 1.5), rr(-14, 7, 14, 28, 1.5),
+          circ(-24, 11, 4.5), circ(-24, 11, 2), dpad(-24, 23, 3.8))
+    abxy(a, 24, 15)
+
+
+def d_dsi(a):
+    a.out(rr(-31, -32, 31, 32, 2.5))
+    a.det(line((-31, 0), (-3.2, 0)), line((3.2, 0), (31, 0)), circ(0, 0, 3.2), rr(-17, -28, 17, -7, 1.5), rr(-14, 7, 14, 28, 1.5),
+          dpad(-23, 15, 4.2), circ(-23, 26, 2.2))
+    abxy(a, 23, 16)
+    a.dot(0, 0, 1)
+    a.dot(-25, -17, 1.3)
+    a.dot(25, -17, 1.3)
+
+
+def d_fbneo(a):
+    cab(a)
+    a.det(line((-2, -19), (-7, -19), (-7, -11)), line((-7, -15), (-3, -15)), line((2, -19), (2, -11)),
+          line((2, -19), *arc(5, -17, 2, -90, 90, 12)[0], (2, -15)), line((2, -15), *arc(5.5, -13, 2, -90, 90, 12)[0], (2, -11)))
+
+
+def d_gamate(a):
+    a.out(rr(-20, -33, 20, 33, 5))
+    a.det(rr(-16, -29, 16, -1, 2), rr(-11, -25, 11, -5, 1), dpad(-10, 12, 5.5), circ(4, 12, 3.2), circ(12.5, 12, 3.2),
+          rr(-8, 23, -2, 26, 1.4), rr(2, 23, 8, 26, 1.4))
+
+
+def d_gametank(a):
+    a.out(rr(-32, -12, 32, 22, 3), rpoly([(-11, -12), (-11, -33), (11, -33), (11, -12)], [0, 2.5, 2.5, 0]))
+    a.det(line((-11, -28.5), (11, -28.5)), rr(-7, -25, 7, -15, 1.5))
+    for y in range(-6, 15, 5):
+        a.det(line((-28, y), (-21, y)), line((21, y), (28, y)))
+    for x in (-10, 10):
+        a.det(rpoly([(x - 6, 2), (x + 6, 2), (x + 4.5, 8), (x - 4.5, 8)], 1.2))
+
+
+def d_j2me(a):
+    a.out(rr(-15, -33, 15, 33, 6))
+    a.det(line((-4, -29), (4, -29)), rr(-11, -25, 11, -8, 1.5), rr(-11, -3.5, -5, -0.5, 1), rr(5, -3.5, 11, -0.5, 1),
+          circ(0, -2, 3))
+    for row in range(4):
+        for col in range(3):
+            x, y = -8.5 + col * 8.5, 4 + row * 6
+            a.det(rr(x - 3, y, x + 3, y + 4, 1))
+
+
+def d_loopy(a):
+    """Seen from the front and above: a cartridge in the top slot, the seal lid at the right, the seal slot in front."""
+    a.out(rpoly([(-34, 3), (-28, -13), (-16, -13), (-16, -25), (6, -25), (6, -13), (28, -13), (34, 3), (34, 23), (-34, 23)],
+                [1, 3, 0, 2.5, 2.5, 0, 3, 1, 5, 5]))
+    a.det(line((-34, 3), (34, 3)), line((-16, -13), (-16, -7)), line((6, -13), (6, -7)), line((-19, -7), (9, -7)),
+          rr(-12, -22, 2, -15, 1.5), ell(-23, -3, 4, 2.5), rr(13, -9, 28, 0, 1.5), ell(20.5, -4.5, 4, 2.2), rr(-10, 10, 26, 14, 1.5))
+
+
+def draw_mkxp_z(a):
+    """A round shield with a sword behind it, the sword's parts drawn only outside the shield."""
+    u, v = (math.sqrt(0.5), -math.sqrt(0.5)), (math.sqrt(0.5), math.sqrt(0.5))
+
+    def p(t, s):
+        return (t * u[0] + s * v[0], t * u[1] + s * v[1])
+
+    R, w = 24, 4.5
+    t0 = math.sqrt(R * R - w * w)  # where the blade's edges meet the shield
+    grip = -39 + math.sqrt(3.2 ** 2 - 2.4 ** 2)  # where the grip's sides meet the pommel
+    a.out(circ(0, 0, R, 96), line(p(t0, -w), p(33, -w), p(40, 0), p(33, w), p(t0, w)),
+          line(p(-t0, -w), p(-29, -w)), line(p(-t0, w), p(-29, w)),
+          rpoly([p(-29, -12), p(-29, 12), p(-33, 12), p(-33, -12)], 1.5), circ(*p(-39, 0), 3.2),
+          line(p(-33, -2.4), p(grip, -2.4)), line(p(-33, 2.4), p(grip, 2.4)))
+    a.det(circ(0, 0, 19, 96), circ(0, 0, 5))
+    a.dot(0, 0, 1.5)
+    for i in range(8):
+        a.dot(13 * math.cos(math.pi * i / 4 + math.pi / 8), 13 * math.sin(math.pi * i / 4 + math.pi / 8), 1.1)
+
+
+def d_pcfx(a):
+    a.out(rr(-17, -33, 17, 33, 3))
+    a.det(line((-17, -19), (17, -19)), rpoly([(-4, -19), (-4, -25), (4, -25), (4, -19)], [0, 1, 1, 0]), line((-7, -19), (-7, 33)),
+          line((7, -19), (7, 33)), rr(-4, -15, 4, -9, 1), rr(-4, 12, 4, 15, 1), rr(-4, 19, 4, 22, 1))
+    a.btn(0, -3, 2)
+    a.btn(0, 4, 2)
+
+
+def d_coco(a):
+    kb_body(a, 34, 18)
+    a.det(line((-22, -14), (22, -14)), line((-22, -10.5), (22, -10.5)), rr(-30, -6, 30, 15, 1.5),
+          rr(-12, 9.5, 12, 12, 0.6))
+    a.keys(-27, 27, -3, 2, 4.4, 4, 1.6)
+
+
+def d_vic20(a):
+    kb_body(a, 34, 16)
+    a.det(line((-34, -8), (34, -8)))
+    a.keys(-31, 15, -4, 3)
+    for i in range(4):
+        a.det(rr(20, -4 + i * 4.5, 30, -1 + i * 4.5, 0.6))
+
+
 DRAW = {name[2:]: fn for name, fn in list(globals().items()) if name.startswith("d_")}
+DRAW.update({"3ds": draw_3ds, "fake08": d_pico, "mkxp-z": draw_mkxp_z})  # ids that aren't Python names, and a reused drawing
 
 
 # ---- rendering ----
