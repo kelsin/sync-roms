@@ -122,6 +122,15 @@ class CheckTagsTest(StorageDir):
         self.assertEqual(self.adult_notices({"gba/a.zip": {"tags": ["adult"]}}, genres), [])
         self.assertEqual(self.adult_notices({"gba/x.zip": {"tags": ["adult"], "files": ["gba/a.zip"]}}, genres), [])
 
+    def test_a_failed_adult_scan_keeps_the_untagged_counts(self):
+        self.put("gba/a.zip")
+        warnings = []
+        with mock.patch.object(commands, "adult_untagged", side_effect=OSError("share gone")), \
+                mock.patch.object(ui, "warn", warnings.append):
+            _, _, notices = self.check({"tags": {**TAG_DEFS, "adult": {"name": "Adult", "emoji": "🔞"}}, "games": {}})
+        self.assertIn("gba: 1 untagged games", notices)
+        self.assertEqual(warnings, ["Couldn't check the scraped adult games (share gone)"])
+
     def test_no_adult_note_without_an_adult_tag(self):
         self.put("gba/a.zip")
         self.put("scrapes/gba/metadata.json", json.dumps({"a.zip": {"genre": "Adults"}}).encode())

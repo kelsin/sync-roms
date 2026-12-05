@@ -1016,10 +1016,14 @@ def check_tag_notices(systems):
     data = tags.load()
     bare = sorted(set(data["tags"]) - {i for rec in data["games"].values() for i in rec["tags"]})
     out = [f"tags.json: {len(bare)} tag(s) have no games: {', '.join(bare)}"] if bare else []
-    adult = []
     try:
         covered = tagsuggest.covered_keys()
         counts = [(s["bucket"], tagsuggest.untagged(s, covered)) for s in systems]
+    except (*s3.ERRORS, SystemExit) as e:  # SystemExit: ui.fail, e.g. no storage set (its error is printed)
+        ui.warn(f"Couldn't count the untagged games ({'see the error above' if isinstance(e, SystemExit) else e})")
+        counts = []
+    adult = []
+    try:
         if kids.TAG in data["tags"]:
             for s in systems:
                 lacking = adult_untagged(s["bucket"])
@@ -1027,9 +1031,9 @@ def check_tag_notices(systems):
                     shown = ", ".join(lacking[:5]) + (", ..." if len(lacking) > 5 else "")
                     adult.append(f"{s['bucket']}: {len(lacking)} game(s) ScreenScraper calls Adults lack the "
                                  f"{kids.TAG} tag: {shown}")
-    except (*s3.ERRORS, SystemExit) as e:  # SystemExit: ui.fail, e.g. no storage set (its error is printed)
-        ui.warn(f"Couldn't count the untagged games ({'see the error above' if isinstance(e, SystemExit) else e})")
-        counts = []
+    except (*s3.ERRORS, SystemExit) as e:
+        ui.warn(f"Couldn't check the scraped adult games ({'see the error above' if isinstance(e, SystemExit) else e})")
+        adult = []
     out += [f"{system}: {n} untagged games" for system, n in counts if n]
     out += adult
     unknown = sorted({i for ids in store.repo_json("genre-tags").values() for i in ids} - set(data["tags"]))
