@@ -1,5 +1,6 @@
 """Pixel icons for the base theme's extra systems (not in IDS): SHARED/CONSOLES/CONTROLLERS like the other batches."""
 from .arcade import arcade_cab, arcade_stick, pico
+from .esde_extra import pcfx_console, pcfx_pad
 from .handhelds import face, plus
 from .others import cx40, joystick, keys
 from .sprite import Sprite
@@ -455,11 +456,11 @@ SHARED = {
 }
 CONSOLES = {
     "amiga": amiga_console, "coco": coco_console, "cpc": cpc_console, "dos": dos_console, "fbneo": arcade_cab,
-    "gametank": gametank_console, "loopy": loopy, "msu1": msu1_console, "msumd": msumd_console, "vdp": vdp_console,
-    "vic20": vic20_console, "x68000": x68000_console, "zxs": zxs_console,
+    "gametank": gametank_console, "loopy": loopy, "msu1": msu1_console, "msumd": msumd_console,
+    "pcfx": pcfx_console, "vdp": vdp_console, "vic20": vic20_console, "x68000": x68000_console, "zxs": zxs_console,
 }
 CONTROLLERS = {
     "amiga": amiga_mouse, "coco": coco_stick, "cpc": cpc_stick, "dos": dos_keyboard, "fbneo": arcade_stick,
-    "gametank": gametank_pad, "loopy": loopy_pad, "msu1": msu1_pad, "msumd": msumd_pad, "vdp": vdp_stick, "vic20": cx40,
-    "x68000": x68000_pad, "zxs": zxs_stick,
+    "gametank": gametank_pad, "loopy": loopy_pad, "msu1": msu1_pad, "msumd": msumd_pad,
+    "pcfx": pcfx_pad, "vdp": vdp_stick, "vic20": cx40, "x68000": x68000_pad, "zxs": zxs_stick,
 }
