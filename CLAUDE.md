@@ -97,7 +97,7 @@ Only one storage layout is supported; don't add support for others. Repo data an
 - Ask only `inventory.py` what storage holds (keys, sizes, a bucket's ETags); never call `s3.list_sizes`/`stat_sizes`/`list_with_etags`/`list_folders`/`list_litter` from elsewhere. It answers from `cache/storage-cache.json` (built by `sync-roms cache update`, patched by sync-roms's own writes in `s3.py`) and, without a cache of the storage in use, lists storage itself. `inventory.tag` (a file's ETag, or `<mtime_ns>-<size>` in a folder), `inventory.subfolders` and `shared.read` always read storage itself.
 - Before shared state is removed for a file the cache doesn't list (`scrape review`, `scrape clean`), `inventory.uncached` checks storage itself, so a file another machine added since the cache was built isn't taken for gone.
 - `s3.junk` files (macOS litter, `s3.litter`: `._*` AppleDouble files and `.DS_Store`; and `.part` files) are never listed, cached or synced. `storage clean` (`storage_clean.py`) deletes the litter from storage, found by `inventory.litter` (`s3.list_litter`: storage itself, a parallel walk of a folder skipping `clean.SKIPPED_FOLDERS`, or one bucket listing).
-- `inventory.py`'s reads and `store.listed` leave ignored ROMs out, so nothing above them sees them, except `inventory.files(..., ignored=True)`, for what owns storage's files (`exo import`: an ignored game is still its torrent's, recorded and deleted when dropped). Ignoring a ROM never deletes its file.
+- `inventory.py`'s reads and `store.listed` leave ignored ROMs out, so nothing above them sees them, except `inventory.files(..., ignored=True)`, for what owns storage's files (`exo import`: an ignored game is still its torrent's, recorded and deleted when dropped). Ignoring a ROM never deletes its file. On a Kids Mode card's editor and sync (`kids.py`) the same reads also leave out games whose `tags.json` record carries `adult` (the record's key and its `files`); `relist`, `uncached` and code that writes storage (Splore import, the guest reseed) still see them.
 - The shared JSON files (`ignored.json`, the scrape state in `scrape_state.py`, `variants-checked.json`, `tags.json`) go through `shared.py`: downloaded only when the storage tag differs from the local copy's (the ignore list once per run), and written by re-reading the storage file and applying only the write's own changes, so machines merge.
 - "Mirror" means the shared-file mirror, `~/.sync-roms/storage/` (those files at their storage path, their tags in `.tags.json`).
 - `store.py`, `inventory.py` and `s3.py` import some modules inside functions because those modules import them back: a top-level import there is a circular import.
@@ -196,6 +196,7 @@ Old personal sets in `sets/` (and any `sets/` folder in storage) are left on dis
 | `portmaster_data` | sync, `ports done` | `spruce` cards: sorted port folders whose game data sync copied, or the user said the card has; each is copied once and never again (`ports done --undo` forgets it). Absent when empty. |
 | `portmaster_staged` | sync | `spruce` cards: sorted names of the port zips and runtimes sync put in `autoinstall/`; only these are removed when no longer picked (kept with `--no-delete`). Absent when empty. |
 | `guest` | `--guest`, card editor's `F` | `true` on a guest card (a friend's card): its sync only copies ROMs, BIOS and scrapes, deletes only the recognized ROMs deselected that session, never overwrites a card file; hidden from `cards list` without `--all`. Absent otherwise. |
+| `kids_mode` | card editor's S menu | `true` on a Kids Mode card: adult-tagged games (and their discs) are hidden from its editor and sync (`kids.py`), and sync deletes them from the card; picks stay saved. Guest cards only hide them. Absent otherwise. |
 | `android_volume` | `saves stash`/`apply` | The SD card's Android volume id (`/storage/<id>`). |
 | `muos_storage` | by hand | `sd1` (default) or `sd2`: the mount (`/mnt/mmc` or `/mnt/sdcard`) written into a `muos` card's collection entries. |
 
@@ -226,7 +227,8 @@ Rules for tagged games:
 - A list whose hidden rows would be acted on unseen opts out of it with `tag_filter=False` (the tag editor's own games and its add-from-a-system lists, a collection's own games, the `tags suggest` review) and says `tag filter paused here`.
 - `T` bulk-tags the rows on screen: those the tag filter, the `/` search and the `V` view leave (`picker.on_screen`).
 - Surprise picks only games with any of the tags in the `surprise_tags` setting, or in a card's own `surprise_tags` (card editor S menu), which wins; with neither it has no limit.
-- `sync-roms check` notes tags with no games, one count per system of its untagged games (the pool `tags suggest` uses), `genre-tags.json` ids that aren't tags and a card's leftover `"sets"` key.
+- Kids Mode (a card's `kids_mode`) hides every game tagged `adult` on that card, like an ignored ROM, while its editor or sync runs.
+- `sync-roms check` notes tags with no games, one count per system of its untagged games (the pool `tags suggest` uses), `genre-tags.json` ids that aren't tags and a card's leftover `"sets"` key, and, per system, scraped games whose genre contains "Adult" but lack the `adult` tag (only when an `adult` tag exists).
 
 ### Scraped names and metadata
 
