@@ -85,6 +85,24 @@ def nds(p):  # Nintendo DS Lite, open
     p.o(28.5, 42, 1.3)  # Select
 
 
+def dsi(p):  # Nintendo DSi, open: squarer than the DS Lite, camera on the hinge, round power button
+    p.rr(-42, -48, 42, -7, 3)  # lid
+    p.rr(-19, -42, 19, -13, 1)  # top screen
+    for s in (-1, 1):  # speakers
+        for dy in (-34, -28, -22):
+            p.o(s * 31, dy, 1)
+    p.rr(-42, -7, 42, 7, 3, opaque=True)  # hinge
+    p.o(0, 0, 2.2)  # camera
+    p.rr(-42, 7, 42, 48, 3)  # base
+    p.rr(-17, 13, 17, 40, 1)  # touch screen
+    dpad(p, -30, 21, 6, 2.4)
+    p.o(-30, 39, 3.2)  # power
+    for dx, dy in ((0, -5.5), (5.5, 0), (0, 5.5), (-5.5, 0)):  # X, A, B, Y
+        p.o(30 + dx, 21 + dy, 2.3)
+    p.o(30, 35, 1.3)  # Start
+    p.o(30, 41, 1.3)  # Select
+
+
 def n3ds(p):  # Nintendo 3DS, open
     p.rr(-44, -48, 44, -5, 6)  # lid
     p.rr(-26, -42, 26, -11, 1)  # 3D screen
@@ -159,5 +177,5 @@ def switch(p):  # Nintendo Switch with Joy-Con attached
         p.fill(arc(41 + dx, -7 + dy, 1.8, 1.8, 0, 354))
 
 
-DRAWINGS = {"gb": gb, "gbc": gbc, "gba": gba, "gbah": gbah, "nds": nds, "n3ds": n3ds, "gameandwatch": gameandwatch,
-            "virtualboy": virtualboy, "pokemini": pokemini, "switch": switch}
+DRAWINGS = {"gb": gb, "gbc": gbc, "gba": gba, "gbah": gbah, "nds": nds, "dsi": dsi, "n3ds": n3ds,
+            "gameandwatch": gameandwatch, "virtualboy": virtualboy, "pokemini": pokemini, "switch": switch}

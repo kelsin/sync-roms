@@ -214,6 +214,17 @@ def vsmile(p):  # VTech V.Smile Baby playboard
     p.rr(-17, 2, 17, 26, 2)  # screen
 
 
+def loopy(p):  # Casio Loopy, front: cartridge standing left of centre, seal lid with its window, sticker slot
+    p.l([(-38, -12), (-38, -40), (-10, -40), (-10, -12)])  # cartridge
+    p.rr(-33, -35, -15, -20, 1.5)  # label
+    p.rr(-50, -12, 50, 28, 10)  # case
+    p.o(-38, 3, 4.2)  # power
+    p.rr(-28, 0, -20, 6, 1.5)  # reset
+    p.rr(6, -5, 40, 13, 3)  # seal lid
+    p.o(23, 4, 8, 4.5)  # its window
+    p.rr(-30, 17, 30, 21, 2)  # sticker slot
+
+
 DRAWINGS = {"arcade": arcade, "cps": cps, "fbneo": fbneo, "daphne": daphne, "mugen": mugen, "vpinball": vpinball,
             "pv1000": pv1000, "scv": scv, "crvision": crvision, "arcadia": arcadia, "astrocade": astrocade,
-            "multivision": multivision, "supracan": supracan, "vsmile": vsmile}
+            "multivision": multivision, "supracan": supracan, "vsmile": vsmile, "loopy": loopy}

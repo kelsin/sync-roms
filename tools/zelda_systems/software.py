@@ -306,7 +306,26 @@ def cavestory(p):  # Cave Story: a little pixel hero in a cap
     p.l([(x0 + 2 * s, y0 + 10 * s), (x0 + 10 * s, y0 + 10 * s)], 0)  # belt
 
 
+def mkxp_z(p):  # MKXP-Z, the RPG Maker XP engine: a round shield before two crossed swords
+    for s in (1, -1):  # tip at the top right, then at the top left
+
+        def at(t, w):  # t along the blade from the shield's middle, w across it
+            return (s * (t + w) * math.sqrt(0.5), (w - t) * math.sqrt(0.5))
+
+        p.pg([at(-31, -4), at(37, -4), at(46, 0), at(37, 4), at(-31, 4)], 0.8)  # blade
+        p.pg([at(-31, -12), at(-31, 12), at(-36, 12), at(-36, -12)], 1.5)  # crossguard
+        end = -47.5 + math.sqrt(3.6 ** 2 - 2.4 ** 2)  # where the grip's sides meet the pommel
+        p.l([at(-36, -2.4), at(end, -2.4)], 0)  # grip
+        p.l([at(-36, 2.4), at(end, 2.4)], 0)
+        p.o(*at(-47.5, 0), 3.6)  # pommel
+    p.o(0, 0, 25, opaque=True)  # shield
+    p.o(0, 0, 19)  # rim
+    p.o(0, 0, 6)  # boss
+    for x, y in ((12.5, 0), (-12.5, 0), (0, 12.5), (0, -12.5)):  # rivets
+        p.o(x, y, 1.3)
+
+
 DRAWINGS = {"dos": dos, "pc": pc, "windows": windows, "steam": steam, "epic": epic, "lutris": lutris,
             "desktop": desktop, "android": android, "kodi": kodi, "moonlight": moonlight,
             "flash": flash, "doom": doom, "quake": quake, "scummvm": scummvm, "ags": ags, "easyrpg": easyrpg,
-            "solarus": solarus, "stratagus": stratagus, "cavestory": cavestory}
+            "solarus": solarus, "stratagus": stratagus, "cavestory": cavestory, "mkxp-z": mkxp_z}
