@@ -710,31 +710,32 @@ def d_j2me(a):
 
 
 def d_loopy(a):
-    """Seen from the front and above: a cartridge in the top slot, the seal lid at the right, the seal slot in front."""
-    a.out(rpoly([(-34, 3), (-28, -13), (-16, -13), (-16, -25), (6, -25), (6, -13), (28, -13), (34, 3), (34, 23), (-34, 23)],
-                [1, 3, 0, 2.5, 2.5, 0, 3, 1, 5, 5]))
-    a.det(line((-34, 3), (34, 3)), line((-16, -13), (-16, -7)), line((6, -13), (6, -7)), line((-19, -7), (9, -7)),
-          rr(-12, -22, 2, -15, 1.5), ell(-23, -3, 4, 2.5), rr(13, -9, 28, 0, 1.5), ell(20.5, -4.5, 4, 2.2), rr(-10, 10, 26, 14, 1.5))
+    """From the front: a cartridge standing in the top slot, the eject button, the seal lid with its window and the long
+    sticker slot."""
+    a.out(rr(-34, -6, 34, 24, 7), rpoly([(-22, -6), (-22, -25), (0, -25), (0, -6)], [0, 2.5, 2.5, 0]))
+    a.det(rr(-18, -21, -4, -12, 1.5), circ(-24, 6, 3.6), rr(-15, 4, -10, 8, 1), rr(6, -1, 28, 12, 2),
+          ell(17, 5.5, 5.5, 3.5), rr(-22, 16, 22, 19.5, 1.5))
 
 
 def draw_mkxp_z(a):
-    """A round shield with a sword behind it, the sword's parts drawn only outside the shield."""
-    u, v = (math.sqrt(0.5), -math.sqrt(0.5)), (math.sqrt(0.5), math.sqrt(0.5))
+    """A round shield with two crossed swords behind it, the swords' parts drawn only outside the shield."""
+    R, w = 20, 3.4
+    t0 = math.sqrt(R * R - w * w)  # where a blade's edges meet the shield
+    grip = -36 + math.sqrt(2.8 ** 2 - 2 ** 2)  # where a grip's sides meet its pommel
+    for side in (1, -1):  # tip at the top right, then its mirror at the top left
 
-    def p(t, s):
-        return (t * u[0] + s * v[0], t * u[1] + s * v[1])
+        def p(t, s):
+            return (side * (t + s) * math.sqrt(0.5), (s - t) * math.sqrt(0.5))
 
-    R, w = 24, 4.5
-    t0 = math.sqrt(R * R - w * w)  # where the blade's edges meet the shield
-    grip = -39 + math.sqrt(3.2 ** 2 - 2.4 ** 2)  # where the grip's sides meet the pommel
-    a.out(circ(0, 0, R, 96), line(p(t0, -w), p(33, -w), p(40, 0), p(33, w), p(t0, w)),
-          line(p(-t0, -w), p(-29, -w)), line(p(-t0, w), p(-29, w)),
-          rpoly([p(-29, -12), p(-29, 12), p(-33, 12), p(-33, -12)], 1.5), circ(*p(-39, 0), 3.2),
-          line(p(-33, -2.4), p(grip, -2.4)), line(p(-33, 2.4), p(grip, 2.4)))
-    a.det(circ(0, 0, 19, 96), circ(0, 0, 5))
-    a.dot(0, 0, 1.5)
-    for i in range(8):
-        a.dot(13 * math.cos(math.pi * i / 4 + math.pi / 8), 13 * math.sin(math.pi * i / 4 + math.pi / 8), 1.1)
+        a.out(line(p(t0, -w), p(32, -w), p(38, 0), p(32, w), p(t0, w)),
+              line(p(-t0, -w), p(-26, -w)), line(p(-t0, w), p(-26, w)),
+              rpoly([p(-26, -9), p(-26, 9), p(-29.5, 9), p(-29.5, -9)], 1.2), circ(*p(-36, 0), 2.8),
+              line(p(-29.5, -2), p(grip, -2)), line(p(-29.5, 2), p(grip, 2)))
+    a.out(circ(0, 0, R, 96))
+    a.det(circ(0, 0, 15.5, 96), circ(0, 0, 4.5))
+    a.dot(0, 0, 1.4)
+    for x, y in ((11, 0), (-11, 0), (0, 11), (0, -11)):
+        a.dot(x, y, 1.1)
 
 
 def d_pcfx(a):
