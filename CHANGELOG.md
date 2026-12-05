@@ -1,5 +1,26 @@
 # Changelog
 
+## [7.3.0](https://github.com/kelsin/sync-roms/compare/v7.2.0...v7.3.0) (2026-12-05)
+
+
+### :video_game: Features
+
+* **cards:** add kids mode ([#841](https://github.com/kelsin/sync-roms/issues/841)) ([f412bf5](https://github.com/kelsin/sync-roms/commit/f412bf56d6a295fee3119e624f72f4ef1066906d))
+* **editors:** show scraped names in every game list ([#835](https://github.com/kelsin/sync-roms/issues/835)) ([bb9aeda](https://github.com/kelsin/sync-roms/commit/bb9aeda8426d842b87159b0a4fef003ad8f38340))
+* **pages:** show a title card for games with no picture ([#839](https://github.com/kelsin/sync-roms/issues/839)) ([4eb27b4](https://github.com/kelsin/sync-roms/commit/4eb27b485b710325da31f1066212a29a524a9bf4))
+* **play:** show the highlighted game's box art in the play list ([#843](https://github.com/kelsin/sync-roms/issues/843)) ([24f44ea](https://github.com/kelsin/sync-roms/commit/24f44ea886364a46bd625866711b47c6078dfbcb))
+* replace blank scraped art with exo covers and sweep it from es-de cards ([#840](https://github.com/kelsin/sync-roms/issues/840)) ([a98dc84](https://github.com/kelsin/sync-roms/commit/a98dc84fa1507ed31ada1e22575de6ccea825497))
+* **themes:** fit zelda's loading art between spruce's progress text lines ([#837](https://github.com/kelsin/sync-roms/issues/837)) ([770f331](https://github.com/kelsin/sync-roms/commit/770f331aefd0d500709f581ba30cc4b5e45b37b4))
+* **tools:** add t-en collection dats and rename translations to them ([#833](https://github.com/kelsin/sync-roms/issues/833)) ([cec3369](https://github.com/kelsin/sync-roms/commit/cec33698af979762083a0e054196024f3d27f9cb))
+* **upload:** add --system to upload without the picker ([#844](https://github.com/kelsin/sync-roms/issues/844)) ([e65d3dc](https://github.com/kelsin/sync-roms/commit/e65d3dccd4f6982be9b4ea1bb198cca266a18e1f))
+
+
+### :bug: Bug Fixes
+
+* **skills:** clear matched translations with scrape_state.clear_reviewed ([#838](https://github.com/kelsin/sync-roms/issues/838)) ([448e22a](https://github.com/kelsin/sync-roms/commit/448e22a9a125efc29e0f31d58ec489c7b68dcbee))
+* **systems:** add the 64dd screenscraper id ([#836](https://github.com/kelsin/sync-roms/issues/836)) ([f95245f](https://github.com/kelsin/sync-roms/commit/f95245f9704bf6892ca3526896020d9a33a1282f))
+* **tools:** save storage-writing tools' changes to the storage cache ([#842](https://github.com/kelsin/sync-roms/issues/842)) ([87af2aa](https://github.com/kelsin/sync-roms/commit/87af2aa52afdc0f50c8b6ef053210958719d50e5))
+
 ## [7.2.0](https://github.com/kelsin/sync-roms/compare/v7.1.0...v7.2.0) (2026-12-04)
 
 
