@@ -676,6 +676,15 @@ class SyncFlowTest(unittest.TestCase):
         _, out, _, _, _ = self.kids_sync({"full_system": True}, ["b.zip", "g.m3u", "g (Disc 1).zip"], dry_run=True)
         self.assertEqual(sorted(self.would_delete(out)), ["g (Disc 1).zip", "g.m3u"])
 
+    def test_kids_mode_without_an_adult_tag_warns(self):
+        warning = 'Kids mode is on but tags.json has no "adult" tag: no games are hidden'
+        _, out, _, _, _ = self.kids_sync(AB_PICKS, ["a.zip", "b.zip"], data={**KIDS_TAGS, "tags": {}, "games": {}},
+                                         dry_run=True)
+        self.assertIn(warning, captured.err)
+        self.assertEqual(self.would_delete(out), [])
+        self.kids_sync(AB_PICKS, ["a.zip", "b.zip"], dry_run=True)
+        self.assertNotIn(warning, captured.err)
+
     def test_full_vita_system_drops_adult_extras(self):
         vita = {"name": "PlayStation Vita", "bucket": "psvita", "folders": {"esde": "psvita"}, "bios": {"files": []},
                 "games": []}

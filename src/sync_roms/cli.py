@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
-from . import __version__, android, android_releases, azahar, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, kids, m3u, names, picker, runtime, s3, scrape_plan, store
+from . import __version__, android, android_releases, azahar, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, kids, m3u, names, picker, runtime, s3, scrape_plan, store, tags
 from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, scummvm_compat, scummvm_games, scummvm_unpack, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_quests, spruce_retroarch, spruce_screensaver, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
@@ -1660,6 +1660,8 @@ def _sync_card(args, base, card):
 
     if kids.enabled(store.saved_card(card)):
         print("🧒 Kids mode: adult-tagged games are left out")
+        if kids.TAG not in tags.load()["tags"]:  # unreadable or untagged: nothing would be hidden
+            ui.warn(f'Kids mode is on but tags.json has no "{kids.TAG}" tag: no games are hidden')
     chosen = [s for s in systems if available(s)]
     port_picks = []  # the picked port zips: PortMaster installs them from its autoinstall folder, never Roms/PORTS
     if portmaster.enabled(device, layout_name):
