@@ -13,7 +13,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 
-from sync_roms import s3, scrape_online, scrape_plan, screenscraper, store, ui, usersettings  # noqa: E402
+from sync_roms import inventory, s3, scrape_online, scrape_plan, screenscraper, store, ui, usersettings  # noqa: E402
 
 
 def changes(metadata):
@@ -28,6 +28,13 @@ def changes(metadata):
 
 
 def main(argv=None):
+    try:
+        return _main(argv)
+    finally:
+        inventory.flush()  # its storage writes patched the storage cache in memory only
+
+
+def _main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--write", action="store_true", help="write the changes (default: only print them)")
     args = parser.parse_args(argv)

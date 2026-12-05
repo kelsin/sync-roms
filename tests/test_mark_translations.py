@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -6,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 from helpers import ScriptDir, load_script  # noqa: E402
 
-from sync_roms import scrape_plan  # noqa: E402
+from sync_roms import inventory, scrape_plan  # noqa: E402
 
 _PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "mark_translations.py")
 mark_translations = load_script(_PATH)
@@ -53,6 +55,13 @@ class Main(ScriptDir):
         expected = dict(DATA, **{"A (T).zip": {"name": "A - Translated", "desc": "x", "translated": True}})
         self.assertEqual(self.read().decode(), scrape_plan.dump_json(expected))
 
+
+    def test_write_saves_its_change_to_the_storage_cache(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            inventory.update(full=True)
+        self.run_main(["--write"])
+        inventory.reset()
+        self.assertEqual(inventory.current().files[KEY], len(self.read()))
 
 def load_tests(loader, tests, pattern):
     """Marking translations in storage's scrapes is tooling that Windows users don't need."""

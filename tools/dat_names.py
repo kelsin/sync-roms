@@ -223,6 +223,13 @@ def apply_renames(system, renames):
 
 
 def main(argv=None):
+    try:
+        return _main(argv)
+    finally:
+        inventory.flush()  # its storage writes patched the storage cache in memory only
+
+
+def _main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     for name, text in (("plan", "list the renames and the zips left as they are"), ("apply", "rename after asking once")):

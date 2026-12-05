@@ -12,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
+from sync_roms import inventory  # noqa: E402
 
 TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools")
 dats = helpers.load_script(os.path.join(TOOLS, "dats.py"))
@@ -108,6 +109,15 @@ class Import(Storage):
             self.run_import(path)
         warn.assert_called_once()
         self.assertEqual(self.stored("os/dats/no-intro/Nintendo - Game Boy.dat"), b"new")
+
+    def test_main_saves_its_changes_to_the_storage_cache(self):
+        self.build()
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(dats.usersettings, "apply_settings"):
+            self.assertEqual(dats.main(["import", self.pack()]), 0)
+        inventory.reset()
+        files = inventory.current().files
+        self.assertIn("os/dats/no-intro/Nintendo - Game Boy.dat", files)
+        self.assertIn("os/dats/index.json", files)
 
 
 class ImportClash(Import):
