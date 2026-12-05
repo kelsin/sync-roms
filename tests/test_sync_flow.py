@@ -17,7 +17,7 @@ import isolate  # noqa: E402,F401
 
 from sync_roms import budget, cli, clean, downloads, esde_pixel, esde_theme, esde_zelda, frontend, ignore, inventory, kids, runtime, s3, scrape_plan, store, tags, ui, usersettings  # noqa: E402
 from sync_roms import collections as collections_mod  # noqa: E402
-from helpers import MANIFEST, list_sizes  # noqa: E402
+from helpers import MANIFEST, VITA_DLC, VITA_GAME, VITA_OTHER, VITA_UPDATE, list_sizes  # noqa: E402
 
 
 GAME = {"title": "Game", "system": "gba", "bucket": "gba/Game.zip"}
@@ -623,19 +623,21 @@ class SyncFlowTest(unittest.TestCase):
                       and read_from(d, "ES-DE", "collections", "custom-Favs.cfg"))
         self.assertNotIn("Game.zip", self.after or "")
 
-    def kids_sync(self, system, on_card=(), kids_mode=True, cards=None, **kw):
-        """A sync of a card (Kids Mode on unless kids_mode is False) whose gba entry has system's fields, with storage's
-        gba/ holding KIDS_STORAGE and on_card (names) in its gba folder. self.jobs: the keys downloaded."""
-        tags._set(tags.parse(tags.dump(KIDS_TAGS)))
+    def kids_sync(self, system, on_card=(), kids_mode=True, cards=None, base=MANIFEST["systems"][0], storage=KIDS_STORAGE,
+                  data=KIDS_TAGS, **kw):
+        """A sync of a card (Kids Mode on unless kids_mode is False) whose only system is base (gba) with system's
+        fields, with storage holding storage, tags data and on_card (names) in the system's folder. self.jobs: the keys
+        downloaded."""
+        tags._set(tags.parse(tags.dump(data)))
         self.addCleanup(tags._set, tags._empty())
         self.jobs = []
-        listing = (lambda prefix, sizes=True: dict(KIDS_STORAGE) if prefix == "gba/" else {})
+        listing = (lambda prefix, sizes=True: {k: v for k, v in storage.items() if k.startswith(prefix)})
         return self.run_sync(
             cards={**({"kids_mode": True} if kids_mode else {}), **(cards or {})},
-            manifest={**MANIFEST, "systems": [{**MANIFEST["systems"][0], **system}]},
-            files=[os.path.join("ROMs", "gba", n) for n in on_card],
+            manifest={**MANIFEST, "systems": [{**base, **system}]},
+            files=[os.path.join("ROMs", base["folders"]["esde"], n) for n in on_card],
             extra=[(s3, "list_sizes", listing),
-                   (s3, "stat_sizes", lambda wanted: {k: KIDS_STORAGE[k] for k in wanted if k in KIDS_STORAGE}),
+                   (s3, "stat_sizes", lambda wanted: {k: storage[k] for k in wanted if k in storage}),
                    (cli.downloads, "run_downloads", lambda todo, *a, **k: self.jobs.extend(k for k, _, _ in todo) or 0),
                    *kw.pop("extra", ())], **kw)
 
@@ -673,6 +675,18 @@ class SyncFlowTest(unittest.TestCase):
     def test_multi_disc_adult_deleted(self):
         _, out, _, _, _ = self.kids_sync({"full_system": True}, ["b.zip", "g.m3u", "g (Disc 1).zip"], dry_run=True)
         self.assertEqual(sorted(self.would_delete(out)), ["g (Disc 1).zip", "g.m3u"])
+
+    def test_full_vita_system_drops_adult_extras(self):
+        vita = {"name": "PlayStation Vita", "bucket": "psvita", "folders": {"esde": "psvita"}, "bios": {"files": []},
+                "games": []}
+        storage = {k: 5 for k in (VITA_GAME, VITA_DLC, VITA_UPDATE, VITA_OTHER)}
+        data = {**KIDS_TAGS, "games": {VITA_GAME: {"tags": ["adult"]}}}
+        names = [os.path.basename(k) for k in (VITA_GAME, VITA_DLC, VITA_UPDATE)]
+        _, out, _, _, _ = self.kids_sync({"full_system": True}, names, base=vita, storage=storage, data=data,
+                                         dry_run=True)
+        self.assertEqual(sorted(self.would_delete(out)), sorted(names))
+        self.kids_sync({"full_system": True}, base=vita, storage=storage, data=data)
+        self.assertEqual(self.jobs, [VITA_OTHER])
 
     def test_toggle_in_editor_applies_to_this_sync(self):
         def editor(card, *a, **k):  # the card editor turns Kids Mode on (edit_card makes its card active)

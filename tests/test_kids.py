@@ -79,6 +79,14 @@ class KidsTest(helpers.StorageFolder):
                 self.assertNotEqual(inventory.version(), on)
         self.assertEqual(inventory.version(), outside)
 
+    def test_version_ignores_cards_that_hide_nothing(self):
+        store.write_cards({"c": {"device": "full", "layout": "spruce"}, "d": {"device": "full", "layout": "spruce"}})
+        self.build()
+        outside = inventory.version()
+        for card in ("c", "d"):
+            with kids.active(card):
+                self.assertEqual(inventory.version(), outside)
+
     def test_listed_and_locked_drop_hidden(self):
         coll = {"name": "X", "games": [{"system": "gba", "bucket": "gba/a.zip", "title": "A"},
                                        {"system": "gba", "bucket": "gba/b.zip", "title": "B"}]}
@@ -99,6 +107,36 @@ class KidsTest(helpers.StorageFolder):
         self.put("gba/g.m3u", 4)
         with kids.active("c"):
             self.assertEqual(inventory.uncached(["gba/g.m3u"]), {"gba/g.m3u"})
+
+
+class KidsVitaTest(helpers.StorageFolder):
+    """An adult Vita game with its DLC and update, beside another game with its own DLC; card "c" is in kids mode."""
+    OTHER_DLC = "psvita/E [PCSE00001] [USA] [DLC-Y].zip"
+
+    def setUp(self):
+        super().setUp()
+        for key in (helpers.VITA_GAME, helpers.VITA_DLC, helpers.VITA_UPDATE, helpers.VITA_OTHER, self.OTHER_DLC):
+            self.put(key, 1)
+        helpers.storage_tags(self, {"tags": {"adult": {"name": "Adult", "emoji": "🔞"}}, "declined": {},
+                                    "games": {helpers.VITA_GAME: {"tags": ["adult"]}}}, self.root.name)
+        store.write_cards({"c": {"device": "full", "layout": "spruce", "kids_mode": True}})
+
+    def test_extras_of_a_hidden_game_are_hidden(self):
+        for cache in (False, True):
+            if cache:
+                self.build()
+            with self.subTest(cache=cache), kids.active("c"):
+                self.assertEqual(set(inventory.files("psvita/")), {helpers.VITA_OTHER, self.OTHER_DLC})
+                for key in (helpers.VITA_DLC, helpers.VITA_UPDATE):
+                    self.assertTrue(kids.is_hidden(key))
+                    self.assertIn(key, kids.hidden())
+                self.assertFalse(kids.is_hidden(self.OTHER_DLC))
+                self.assertEqual(store.listed({"games": [{"bucket": helpers.VITA_DLC}, {"bucket": self.OTHER_DLC}]}),
+                                 [self.OTHER_DLC])
+
+    def test_paused_hides_no_extras(self):
+        with kids.active("c"), kids.paused():
+            self.assertIn(helpers.VITA_DLC, inventory.files("psvita/"))
 
 
 if __name__ == "__main__":
