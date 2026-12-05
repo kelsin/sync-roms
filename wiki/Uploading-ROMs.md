@@ -1,6 +1,6 @@
 ## Uploading ROMs (`upload`)
 
-`sync-roms upload [DIR]` uploads the ROMs in `DIR` (default: the current directory) and its subfolders to the storage folder of one system, keeping the relative paths (`DIR/Disc/a.chd` becomes `<system>/Disc/a.chd`). It asks which system, with the cursor already on a guess: the system whose storage folder or frontend folder name (`gba`, `megadrive`, `ARCADE`...) is the name of `DIR` (the top of the list when none is). Esc cancels.
+`sync-roms upload [DIR]` uploads the ROMs in `DIR` (default: the current directory) and its subfolders to the storage folder of one system, keeping the relative paths (`DIR/Disc/a.chd` becomes `<system>/Disc/a.chd`). It asks which system, with the cursor already on a guess: the system whose storage folder or frontend folder name (`gba`, `megadrive`, `ARCADE`...) is the name of `DIR` (the top of the list when none is). Esc cancels. `--system ID` names the system instead (its storage folder, e.g. `gba`), with no question, for scripts.
 
 - Arcade ROMs go in the folder of their set (`mame`, `arcade` or `fbneo`): see [Arcade sets](Arcade-sets).
 - The eXo packs' games (DOS, Windows 3.x and 9x, ScummVM, Apple IIGS) come straight from their torrents instead: see [eXo packs](eXo-packs).

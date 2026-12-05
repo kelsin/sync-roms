@@ -290,7 +290,7 @@ class OverwriteListTest(unittest.TestCase):
             for name in names:
                 touch(root, name, 10)
                 touch(self.storage, f"gba/{name}", 20)
-            args = argparse.Namespace(dir=root, replace=replace, dry_run=True)
+            args = argparse.Namespace(dir=root, replace=replace, dry_run=True, system=None)
             with mock.patch.object(store, "load_manifest", lambda: {"systems": SYSTEMS}), \
                     mock.patch.object(upload.picker, "filter_list", lambda *a, **k: 0), \
                     mock.patch.object(inventory, "files", lambda prefix: {f"gba/{n}": 20 for n in names}), \
@@ -310,7 +310,7 @@ class OverwriteListTest(unittest.TestCase):
             with self.subTest(replace=replace), tempfile.TemporaryDirectory() as root:
                 touch(root, "new.gba", 10)
                 ask = mock.Mock(return_value=False)
-                args = argparse.Namespace(dir=root, replace=replace, dry_run=False)
+                args = argparse.Namespace(dir=root, replace=replace, dry_run=False, system=None)
                 with mock.patch.object(store, "load_manifest", lambda: {"systems": SYSTEMS}), \
                         mock.patch.object(upload.picker, "filter_list", lambda *a, **k: 0), \
                         mock.patch.object(inventory, "files", lambda prefix: {}), \
@@ -327,7 +327,7 @@ class UploadConfirmTest(unittest.TestCase):
     def run_upload(self, assume_yes, terminal, answer=""):
         with tempfile.TemporaryDirectory() as root:
             touch(root, "new.gba", 10)
-            args = argparse.Namespace(dir=root, replace=False, dry_run=False)
+            args = argparse.Namespace(dir=root, replace=False, dry_run=False, system=None)
             ran = mock.Mock(return_value=0)
             with mock.patch.object(store, "load_manifest", lambda: {"systems": SYSTEMS}), \
                     mock.patch.object(upload.picker, "filter_list", lambda *a, **k: 0), \
@@ -1083,13 +1083,42 @@ class UploadPreparesFirstTest(unittest.TestCase):
         from sync_roms import chd
         order = []
         with tempfile.TemporaryDirectory() as root:
-            args = argparse.Namespace(dir=root, replace=False, dry_run=True)
+            args = argparse.Namespace(dir=root, replace=False, dry_run=True, system=None)
             with mock.patch.object(chd, "chd_command", lambda a, from_upload=False: order.append(("prepare", a.dir, a.dry_run, from_upload))), \
                     mock.patch.object(store, "load_manifest", lambda: {"systems": SYSTEMS}), \
                     mock.patch.object(upload.picker, "filter_list", lambda *a, **k: order.append("pick") or None), \
                     contextlib.redirect_stdout(io.StringIO()):
                 upload.upload_command(args)
         self.assertEqual(order, [("prepare", os.path.abspath(root), True, True), "pick"])
+
+
+class UploadSystemFlagTest(unittest.TestCase):
+    def run_upload(self, system):
+        from sync_roms import chd
+        picked = []
+        with tempfile.TemporaryDirectory() as root:
+            args = argparse.Namespace(dir=root, replace=False, dry_run=True, system=system)
+            with mock.patch.object(chd, "chd_command", lambda a, from_upload=False: None), \
+                    mock.patch.object(store, "load_manifest", lambda: {"systems": SYSTEMS}), \
+                    mock.patch.object(upload.inventory, "files", lambda prefix: {}), \
+                    mock.patch.object(upload.picker, "filter_list", lambda *a, **k: picked.append(a) or None), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                upload.upload_command(args)
+        return picked, out.getvalue()
+
+    def test_system_uploads_there_without_the_picker(self):
+        picked, out = self.run_upload(SYSTEMS[-1]["bucket"])
+        self.assertEqual(picked, [])
+        self.assertIn(f"{SYSTEMS[-1]['bucket']}/", out)
+
+    def test_an_unknown_system_exits_2(self):
+        with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(io.StringIO()):
+            self.run_upload("not-a-system")
+        self.assertEqual(e.exception.code, 2)
+
+    def test_without_it_the_picker_asks(self):
+        picked, _ = self.run_upload(None)
+        self.assertEqual(len(picked), 1)
 
 
 class ReplaceMovesReferencesTest(helpers.StorageDir):

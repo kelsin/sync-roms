@@ -1994,7 +1994,7 @@ def build_parser():
     p = sub.add_parser("edit", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=edit_cmd)
     p = sub.add_parser("devices", allow_abbrev=False); common(p, card=False); p.add_argument("device_id", nargs="?"); p.add_argument("-j", "--json", action="store_true")
     p.set_defaults(fn=devices_cmd)
-    p = sub.add_parser("upload", allow_abbrev=False); common(p, card=False); p.add_argument("dir", nargs="?"); p.add_argument("-r", "--replace", action="store_true")
+    p = sub.add_parser("upload", allow_abbrev=False); common(p, card=False); p.add_argument("dir", nargs="?"); p.add_argument("-r", "--replace", action="store_true"); p.add_argument("-s", "--system")
     p.set_defaults(fn=upload_cmd)
     p = sub.add_parser("diff", allow_abbrev=False); common(p, card=False); p.add_argument("dir", nargs="?"); p.add_argument("-s", "--system"); p.add_argument("-j", "--json", action="store_true")
     p.set_defaults(fn=diff_cmd)
