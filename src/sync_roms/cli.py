@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
-from . import __version__, android, android_releases, azahar, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, kids, m3u, names, picker, runtime, s3, scrape_plan, store, tags
+from . import __version__, android, android_releases, azahar, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, kids, m3u, names, picker, psp_addons, runtime, s3, scrape_plan, store, tags
 from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, scummvm_compat, scummvm_games, scummvm_unpack, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_quests, spruce_retroarch, spruce_screensaver, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
@@ -1831,6 +1831,10 @@ def _sync_card(args, base, card):
                                                 if "3DS" in android.card_dirs(device["id"] if device else "full", layout_name, guest)
                                                 else ([], [], True))
     install_jobs, sd_jobs = downloads.with_sizes(install_jobs), downloads.with_sizes(sd_jobs)
+    # and the PSP games' add-ons (os/psp/<title>/) in PSP/
+    psp_dir = os.path.join(base, "PSP")
+    psp_jobs = (downloads.with_sizes(psp_addons.jobs([k for k, _, _ in rom_jobs], base))
+                if "PSP" in android.card_dirs(device["id"] if device else "full", layout_name, guest) else [])
     # and the suggested GPU drivers for the device's Adreno GPU, kept up to date in storage first, in a Drivers/ folder
     driver_entries = [] if guest else drivers.for_device(device, layout_name)
     drivers_dir = os.path.join(base, "Drivers")
@@ -1867,6 +1871,7 @@ def _sync_card(args, base, card):
     driver_todo = downloads.plan_downloads(driver_jobs)
     install_todo = downloads.plan_downloads(install_jobs)
     sd_todo = guests.new_files(downloads.plan_downloads(sd_jobs))  # the game writes there: a card file is never overwritten
+    psp_todo = guests.new_files(downloads.plan_downloads(psp_jobs))  # PPSSPP writes there too
     if not theme_plan:
         theme_todo = downloads.plan_downloads(theme_jobs)
     if guest:  # never overwrite a file on a friend's card
@@ -1983,7 +1988,7 @@ def _sync_card(args, base, card):
                f"{len(jobs) - len(todo)} already present"
                for icon, label, todo, jobs, always in (("💿", "ROMs", rom_todo, rom_jobs, True), ("🧠", "BIOS", bios_todo, bios_jobs, True),
                                                        ("🤖", "Android", apk_todo, apk_jobs, False), ("🖼️", "Bezels", bezel_todo, bezel_jobs, False), ("🎮", "Drivers", driver_todo, driver_jobs, False),
-                                                       ("📥", "3DS installs", install_todo, install_jobs, False), ("💾", "3DS SD data", sd_todo, sd_jobs, False),
+                                                       ("📥", "3DS installs", install_todo, install_jobs, False), ("💾", "3DS SD data", sd_todo, sd_jobs, False), ("💾", "PSP add-ons", psp_todo, psp_jobs, False),
                                                        ("🎨", "Themes", theme_todo, theme_jobs, False))
                if always or jobs]
     if unpack_todo:
@@ -2000,7 +2005,7 @@ def _sync_card(args, base, card):
     list_kept(kept_extras, "local ROM(s) no longer in the selection")
     if renames or card_moves:
         print(f"📦 Card files to rename or move instead of downloading: {ui.bold(str(len(renames) + len(card_moves)))}")
-    todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + install_todo + sd_todo + theme_todo + scrape_todo
+    todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + install_todo + sd_todo + psp_todo + theme_todo + scrape_todo
     size = saved.get("size")
 
     def space(free):
@@ -2236,7 +2241,7 @@ def _sync_card(args, base, card):
         plan_json = {
             "downloads": [{"kind": kind, "key": key, "path": path, "size": size or 0}
                           for kind, todo in (("rom", rom_todo), ("bios", bios_todo), ("android", apk_todo), ("bezel", bezel_todo), ("driver", driver_todo),
-                                          ("3ds_install", install_todo), ("3ds_sd", sd_todo),
+                                          ("3ds_install", install_todo), ("3ds_sd", sd_todo), ("psp_addon", psp_todo),
                                           ("theme", theme_todo), ("scrape", scrape_todo))
                           for key, path, size in todo],
             "delete": list(extras) + samples, "kept": kept_extras, "theme_remove": theme_plan["remove"] if theme_plan else [], "rename": [{"from": a, "to": b} for a, b in renames + [(p, j[1]) for p, j in card_moves]],
@@ -2368,7 +2373,7 @@ def _sync_card(args, base, card):
             theme_jobs = downloads.with_sizes(theme_plan["jobs"])
             theme_todo = spruce_themes.todo(theme_jobs)
         if picked is not None:
-            todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + install_todo + sd_todo + theme_todo + scrape_todo
+            todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + install_todo + sd_todo + psp_todo + theme_todo + scrape_todo
             print(f"🎨 Themes: {ui.bold(str(len(theme_todo)))} to download ({ui.human_size(total_bytes(theme_todo))}), "
                   f"{len(theme_jobs) - len(theme_todo)} already present"
                   + (f"; {len(theme_plan['remove'])} to remove" if theme_plan["remove"] else ""))
@@ -2401,6 +2406,8 @@ def _sync_card(args, base, card):
         failed += downloads.run_downloads(install_todo, "3DS installs", "📥", install_dir, failures)
     if sd_jobs:
         failed += downloads.run_downloads(sd_todo, "3DS SD data", "💾", sd_dir, failures)
+    if psp_jobs:
+        failed += downloads.run_downloads(psp_todo, "PSP add-ons", "💾", psp_dir, failures)
     # also when the card gets no drivers now (another device or layout): the ones sync copied before go
     if not guest:
         prune_drivers(False)
@@ -2490,7 +2497,7 @@ def _sync_card(args, base, card):
     if not failed and not args.no_eject and usersettings.load_settings().get("eject", True) is not False:
         clean._eject_root = base  # after the card tidy, which still needs it mounted
     failed_keys = {k for k, _ in failures}
-    got = [j for j in rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + install_todo + sd_todo + theme_todo + scrape_todo if j[0] not in failed_keys]
+    got = [j for j in rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + install_todo + sd_todo + psp_todo + theme_todo + scrape_todo if j[0] not in failed_keys]
     done = (f"downloaded {len(got)} file(s) ({ui.human_size(total_bytes(got))}) in {ui.eta(time.monotonic() - started)}"
             + (f"; {len(missing)} listed ROM(s) not in storage" if missing else ""))
     if failed:
