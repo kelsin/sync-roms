@@ -1,5 +1,17 @@
 # Changelog
 
+## [7.4.0](https://github.com/kelsin/sync-roms/compare/v7.3.0...v7.4.0) (2026-12-06)
+
+
+### :video_game: Features
+
+* **themes:** draw the missing spruce system art in pixel and zelda ([#846](https://github.com/kelsin/sync-roms/issues/846)) ([5f0aa88](https://github.com/kelsin/sync-roms/commit/5f0aa884b6e839969bee42c8629b709a0972b978))
+
+
+### :bug: Bug Fixes
+
+* **chd:** name a single-disc archive's output after the archive ([#845](https://github.com/kelsin/sync-roms/issues/845)) ([d104405](https://github.com/kelsin/sync-roms/commit/d104405d3f34e1724b1a4c8d7044c15000ac4e89))
+
 ## [7.3.0](https://github.com/kelsin/sync-roms/compare/v7.2.0...v7.3.0) (2026-12-05)
 
 
