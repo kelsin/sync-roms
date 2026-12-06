@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_emulators, android_handheld, android_mdns, android_ps2, android_releases, android_syncthing, apk, applied, bezels, dosbox_conf, inventory, obtainium, quests_history, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_emulators, android_handheld, android_mdns, android_ps2, android_quests, android_releases, android_syncthing, apk, applied, bezels, dosbox_conf, inventory, obtainium, quests_history, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
@@ -651,6 +651,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
             _apk_part(serial, target, tmp, True, failed)
             _obtainium_import(serial, target, True)
             android_mdns.apply(serial, target.card, True, failed)
+            android_quests.apply(serial, target.volume, True, failed)
             _proxy_part(serial, target, True, failed)
             ps2 = android_ps2.apply(serial, target, True, failed)
             android_emulators.apply(serial, target, True, failed, device_id)
@@ -669,6 +670,7 @@ def apply(target, layout, systems, dry_run, device_id=None):
         _apk_part(serial, target, tmp, False, failed)
         _obtainium_import(serial, target, False)
         android_mdns.apply(serial, target.card, False, failed)
+        android_quests.apply(serial, target.volume, False, failed)
         _proxy_part(serial, target, False, failed)
         ps2 = android_ps2.apply(serial, target, False, failed)
         android_emulators.apply(serial, target, False, failed, device_id)

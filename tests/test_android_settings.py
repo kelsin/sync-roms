@@ -431,9 +431,10 @@ class Apply(helpers.DataDir):
             with mock.patch.object(android_settings, "_apk_part", lambda *a: None), \
                     mock.patch.object(android_settings, "_obtainium_import", lambda *a: order.append("import")), \
                     mock.patch.object(android_settings.android_mdns, "apply", lambda *a: order.append(("mdns",) + a[1:3])), \
+                    mock.patch.object(android_settings.android_quests, "apply", lambda *a: order.append(("quests",) + a[1:3])), \
                     mock.patch.object(android_settings, "_proxy_part", lambda *a: order.append("proxy")):
                 self.assertEqual(self.run_apply(dry_run), 0)
-            self.assertEqual(order, ["import", ("mdns", "card", dry_run), "proxy"])
+            self.assertEqual(order, ["import", ("mdns", "card", dry_run), ("quests", TARGET.volume, dry_run), "proxy"])
 
     def test_apply_clears_old_installs_after_the_import(self):
         self.files[self.cfg_path] = RIGHT_CFG
