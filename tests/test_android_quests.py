@@ -6,7 +6,7 @@ from unittest import mock
 import helpers
 from sync_roms import adb, android, android_quests, ui
 
-SETTINGS = f"/storage/ABCD-1234/ES-DE/settings/es_settings.xml"
+SETTINGS = "/storage/ABCD-1234/ES-DE/settings/es_settings.xml"
 HEAD = '<?xml version="1.0"?>\n'
 OFF = HEAD + '<bool name="CustomEventScripts" value="false" />\n'
 ON = HEAD + android_quests.SCRIPTS_ON + "\n"
@@ -36,6 +36,10 @@ class Fake:
 
     def pull(self, serial, remote, local):
         self.pulls += 1
+        if isinstance(self.text, bytes):
+            with open(local, "wb") as f:
+                f.write(self.text)
+            return
         with open(local, "w") as f:
             f.write(self.text)
 
@@ -107,9 +111,15 @@ class Quests(helpers.DataDir):
 
     def test_writes_without_asking_when_esde_is_closed(self):
         fake = Fake()
-        _, _, asked = self.run_apply(fake)
+        out, _, asked = self.run_apply(fake)
         self.assertEqual((fake.pushed, asked), ([(SETTINGS, ON)], []))
         self.assertEqual(self.sets(fake), [])
+        self.assertIn("ES-DE custom event scripts = on", out)
+
+    def test_unreadable_settings_file_fails_only_quests(self):
+        out, failed, _ = self.run_apply(Fake(text=b"\xff\xfe not utf-8"))
+        self.assertIn("Quests:", out)
+        self.assertEqual(failed, ["Quests"])
 
     def test_running_esde_is_closed_after_confirm(self):
         fake = Fake(running=True)

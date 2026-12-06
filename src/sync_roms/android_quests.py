@@ -79,7 +79,7 @@ def apply(serial, volume, dry_run, failed):
             elif _write(serial, remote, tmp, text):
                 shown.append(entry)
         applied.show(shown, dry_run)
-    except adb.AdbError as e:
+    except (adb.AdbError, OSError, UnicodeDecodeError) as e:
         ui.warn(f"Quests: {e}")
         failed.append("Quests")
     finally:
