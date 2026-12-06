@@ -778,6 +778,60 @@ class SyncSmokeTest(DataDir):
         self.assertEqual(sorted((d["kind"], d["key"]) for d in plan["downloads"] if d["kind"].startswith("3ds")),
                          [("3ds_install", "os/3ds/install/Game Update.cia"), ("3ds_sd", "os/3ds/sd/0004000000123400/luma/x.bin")])
 
+    def psp_sync(self, layout="esde", device_id="rp5", prepare=None, dry_run=False, args=()):
+        """Sync a card with a PSP game while storage holds an add-on file for it; ({label: [(key, card rel path)]} of the
+        downloads run, game keys asked for)."""
+        got, asked = defaultdict(list), []
+        device = {"id": device_id, "name": device_id, "systems": ["psp"], "note": "", "firmwares": [layout]}
+        psp = {"name": "Sony PSP", "bucket": "psp", "folders": {layout: "psp"}, "bios": {"files": []},
+               "games": [{"bucket": "psp/Game (Japan).chd"}]}
+        layouts = {**MANIFEST["layouts"], "onion": {"label": "onion", "roms_dir": "Roms", "bios_dir": "BIOS"}}
+        card_dir = []
+
+        def jobs(keys, base):
+            asked.append(sorted(keys))
+            if "psp/Game (Japan).chd" not in keys:
+                return []
+            return [("os/psp/Game/GAME/X/a.bin", os.path.join(base, "PSP", "GAME", "X", "a.bin"), 3)]
+
+        def prep(card):
+            card_dir.append(card)
+            if prepare:
+                prepare(card)
+        patches = ((cli, {"free_space": lambda path: 10**9}),
+                   (store, {"load_manifest": lambda names=(): {**MANIFEST, "systems": [psp], "layouts": layouts, "devices": [device]}}),
+                   (cli.picker, {"saved_setup": lambda *a: (device, layout)}),
+                   (cli.s3, {"list_sizes": lambda prefix, sizes=True: {"psp/Game (Japan).chd": 5} if prefix == "psp/" else {}}),
+                   (cli.psp_addons, {"jobs": jobs}),
+                   (cli.downloads, {"run_downloads": lambda todo, label, icon, base, *a: got[label].extend(
+                       (j[0], os.path.relpath(j[1], card_dir[0])) for j in todo) or 0}),
+                   (cli.ui, {"choose": lambda q, *a, **k: "n"}))
+        self.run_sync(dry_run, prepare=prep, patches=patches, args=args)
+        return got, asked
+
+    def test_psp_addons_are_copied_on_android_esde_cards(self):
+        got, asked = self.psp_sync()
+        self.assertEqual(asked, [["psp/Game (Japan).chd"]])
+        self.assertEqual(got["PSP add-ons"], [("os/psp/Game/GAME/X/a.bin", os.path.join("PSP", "GAME", "X", "a.bin"))])
+        self.assertIn("💾 PSP add-ons:", self.out.getvalue())
+
+    def test_psp_addons_skip_guest_and_non_android_cards(self):
+        for layout, device_id, args in (("onion", "rp5", ()), ("esde", "windows-pc", ()), ("esde", "rp5", ("--guest",))):
+            with self.subTest(layout=layout, device=device_id, args=args):
+                got, asked = self.psp_sync(layout, device_id, args=args)
+                self.assertEqual((got["PSP add-ons"], asked), ([], []))
+                self.assertNotIn("PSP add-ons", self.out.getvalue())
+
+    def test_psp_addons_never_overwrite_a_card_file(self):
+        got, _ = self.psp_sync(prepare=lambda card: touch(os.path.join(card, "PSP", "GAME", "X", "a.bin"), b"changed by PPSSPP"))
+        self.assertEqual(got["PSP add-ons"], [])
+
+    def test_psp_dry_run_lists_addons_in_json(self):
+        self.psp_sync(dry_run=True, args=["--json"])
+        plan = json.loads(self.out.getvalue())
+        self.assertEqual([(d["kind"], d["key"]) for d in plan["downloads"] if d["kind"] == "psp_addon"],
+                         [("psp_addon", "os/psp/Game/GAME/X/a.bin")])
+
     def test_a_stale_recorded_3ds_install_is_removed(self):
         left = []
         _, _, updates = self.azahar_sync(saved=["Old.cia"],
