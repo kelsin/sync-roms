@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.5.0](https://github.com/kelsin/sync-roms/compare/v7.4.0...v7.5.0) (2026-12-06)
+
+
+### :video_game: Features
+
+* **psp:** copy psp add-ons to android cards ([#848](https://github.com/kelsin/sync-roms/issues/848)) ([0fe9c18](https://github.com/kelsin/sync-roms/commit/0fe9c18ed0802270726359f306fab5b0fd4b8372))
+
 ## [7.4.0](https://github.com/kelsin/sync-roms/compare/v7.3.0...v7.4.0) (2026-12-06)
 
 
