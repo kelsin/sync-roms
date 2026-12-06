@@ -41,7 +41,7 @@ LINE = {"n": ((255, 229, 153), 2.4, (225, 198, 128), 1.4, 0.8, 4), "s": ((255, 2
 # the colours, line widths and glow of the drawing: (outline, outline width, detail, detail width, glow strength, glow radius)
 
 LABELS = {  # names where systems.json's short name is missing or too long for the card
-    "32x": "32X", "5200": "Atari 5200", "7800": "Atari 7800", "amiga": "Amiga", "atari800": "Atari 800",
+    "32x": "32X", "5200": "Atari 5200", "7800": "Atari 7800", "amiga": "Amiga", "arcade": "Arcade", "atari800": "Atari 800",
     "c64": "C64", "col": "ColecoVision", "cpc": "Amstrad CPC", "dos": "DOS", "ffplay": "FFplay",
     "gw": "Game & Watch", "itv": "Intellivision", "mame": "MAME", "msu1": "MSU-1", "msumd": "MSU-MD",
     "ody": "Odyssey 2", "jaguar": "Jaguar", "pc98": "PC-98", "pico": "PICO-8", "satella": "Satellaview", "search": "Search", "vdp": "Videopac",
@@ -685,27 +685,33 @@ def d_fbneo(a):
 
 
 def d_gamate(a):
-    a.out(rr(-20, -33, 20, 33, 5))
-    a.det(rr(-16, -29, 16, -1, 2), rr(-11, -25, 11, -5, 1), dpad(-10, 12, 5.5), circ(4, 12, 3.2), circ(12.5, 12, 3.2),
-          rr(-8, 23, -2, 26, 1.4), rr(2, 23, 8, 26, 1.4))
+    """Landscape: the screen in the middle, the D-pad left of it under a speaker grille, B and A on a diagonal right of
+    it, Start and Select below it."""
+    a.out(rr(-35, -22, 35, 22, 8))
+    a.det(rr(-13, -18, 13, 8, 2), rr(-9.5, -14.5, 9.5, 4.5, 1), dpad(-24, 9, 5), circ(20.5, 8.5, 3), circ(27.5, 1, 3),
+          rr(-8, 13, -2, 16, 1.4), rr(2, 13, 8, 16, 1.4))
+    for y in (-14, -9, -4):
+        a.det(line((-28, y), (-20, y)))
 
 
 def d_gametank(a):
-    a.out(rr(-32, -12, 32, 22, 3), rpoly([(-11, -12), (-11, -33), (11, -33), (11, -12)], [0, 2.5, 2.5, 0]))
-    a.det(line((-11, -28.5), (11, -28.5)), rr(-7, -25, 7, -15, 1.5))
-    for y in range(-6, 15, 5):
-        a.det(line((-28, y), (-21, y)), line((21, y), (28, y)))
+    """A tall, hard-edged box: a cartridge standing in the top slot, vents down both sides, two controller ports at the
+    front bottom."""
+    a.out(rr(-26, -12, 26, 30, 1), rpoly([(-12, -12), (-12, -33), (12, -33), (12, -12)], [0, 1, 1, 0]))
+    a.det(line((-12, -29), (12, -29)), rr(-8, -25.5, 8, -15.5, 1))
+    for y in range(-6, 10, 5):
+        a.det(line((-22, y), (-16, y)), line((16, y), (22, y)))
     for x in (-10, 10):
-        a.det(rpoly([(x - 6, 2), (x + 6, 2), (x + 4.5, 8), (x - 4.5, 8)], 1.2))
+        a.det(rpoly([(x - 6, 18), (x + 6, 18), (x + 4.5, 24), (x - 4.5, 24)], 1.2))
 
 
 def d_j2me(a):
-    a.out(rr(-15, -33, 15, 33, 6))
-    a.det(line((-4, -29), (4, -29)), rr(-11, -25, 11, -8, 1.5), rr(-11, -3.5, -5, -0.5, 1), rr(5, -3.5, 11, -0.5, 1),
-          circ(0, -2, 3))
+    a.out(rr(-17, -33, 17, 33, 6))
+    a.det(line((-4, -29), (4, -29)), rr(-12, -25, 12, -8, 1.5), rr(-14, -3.5, -8.5, -0.5, 1), rr(8.5, -3.5, 14, -0.5, 1),
+          circ(0, -2, 2.8))
     for row in range(4):
         for col in range(3):
-            x, y = -8.5 + col * 8.5, 4 + row * 6
+            x, y = -9 + col * 9, 4 + row * 6
             a.det(rr(x - 3, y, x + 3, y + 4, 1))
 
 
@@ -748,9 +754,9 @@ def d_pcfx(a):
 
 def d_coco(a):
     kb_body(a, 34, 18)
-    a.det(line((-22, -14), (22, -14)), line((-22, -10.5), (22, -10.5)), rr(-30, -6, 30, 15, 1.5),
-          rr(-12, 9.5, 12, 12, 0.6))
-    a.keys(-27, 27, -3, 2, 4.4, 4, 1.6)
+    a.det(line((-22, -14), (22, -14)), line((-22, -10.5), (22, -10.5)), rr(-30, -6, 30, 15, 1.5))
+    a.keys(-27, 27, -3.5, 2, 7, 4, 2)
+    a.det(rr(-26, 8.5, -19, 12.5, 0.6), rr(-17, 8.5, 17, 12.5, 0.6), rr(19, 8.5, 26, 12.5, 0.6))  # a key, the space bar, a key
 
 
 def d_vic20(a):
