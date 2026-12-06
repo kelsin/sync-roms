@@ -330,6 +330,10 @@ def chd_archive(tools, cfg, path, report=None, scratch=None):
     The archive goes only once everything is done; None on success, else the error.
     report(fraction) gets 0-1 progress: UNPACKED once unpacked, then each disc converts its share of the rest."""
     folder = os.path.dirname(path)
+    stem = os.path.splitext(os.path.basename(path))[0]
+
+    def named(image, ext):  # a lone disc takes the archive's name; several keep their own
+        return os.path.join(folder, stem if lone else os.path.splitext(os.path.basename(image))[0]) + ext
 
     def disc(image):  # report for one disc of pairs, scaled to its share
         k = [i for i, _ in pairs].index(image)
@@ -360,12 +364,13 @@ def chd_archive(tools, cfg, path, report=None, scratch=None):
             images = [f for f in extracted if f.lower().endswith(".iso")]
             if not images:
                 return "no iso in the archive"
+            lone = len(images) == 1
             if cfg["mode"] == "xiso":
-                pairs = [(image, os.path.join(folder, os.path.basename(image))) for image in images]
+                pairs = [(image, named(image, ".iso")) for image in images]
                 error = convert_all(pairs, "two isos in the archive would make the same file",
                                     lambda image, out: make_xiso(tools, image, out, disc(image), disposable=True))
             else:
-                pairs = [(image, os.path.join(folder, os.path.splitext(os.path.basename(image))[0] + ".zar")) for image in images]
+                pairs = [(image, named(image, ".zar")) for image in images]
                 error = convert_all(pairs, "two isos in the archive would make the same .zar",
                                     lambda image, out: make_zar(tools, image, out, disc(image)))
         else:
@@ -373,11 +378,17 @@ def chd_archive(tools, cfg, path, report=None, scratch=None):
             kept = [f for f in extracted if f.lower().endswith((".chd", *cfg.get("keep", ())))]  # an archived chd is just unzipped
             if not images and not kept:
                 return "no disc image in the archive"
-            pairs = [(image, os.path.join(folder, os.path.splitext(os.path.basename(image))[0] + ".chd")) for image, _ in images]
+            chds = [f for f in kept if f.lower().endswith(".chd")]
+            lone = len(images) == 1 or (not images and len(chds) == 1)
+            old = os.path.splitext(os.path.basename(images[0][0] if images else chds[0] if lone else ""))[0].lower()
+            pairs = [(image, named(image, ".chd")) for image, _ in images]
             error = convert_all(pairs, "two discs in the archive would make the same .chd",
                                 lambda image, out: make_chd(tools, cfg, image, out, disc(image)), exists_ok=True)
             if not error:
-                error = move_flat([(f, os.path.join(folder, os.path.basename(f))) for f in kept])
+                def moved(f):  # the lone disc's side files (.dkey, .sbi) follow its new name
+                    base, ext = os.path.splitext(os.path.basename(f))
+                    return os.path.join(folder, stem + ext if lone and base.lower() == old else os.path.basename(f))
+                error = move_flat([(f, moved(f)) for f in kept])
         if error:
             return error
         os.remove(path)

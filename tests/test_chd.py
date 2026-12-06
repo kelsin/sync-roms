@@ -334,11 +334,11 @@ class ChdTest(unittest.TestCase):
                     thread.join()
             self.assertEqual(started, 1)  # on a case-insensitive volume both write one file: the second waits for the first
 
-    def test_two_archives_of_one_disc_name_keep_one(self):
-        self.touch("psx/Game (USA) (Rev 1).zip", "psx/Game (USA).zip")
+    def test_two_archives_of_one_name_keep_one(self):
+        self.touch("psx/Game (USA).zip", "psx/Game (USA).7z")
         psx = os.path.join(self.dir, "psx")
 
-        def fake_run(cmd, progress=None, tty=False):  # each archive's disc, and the chd made from it, hold the archive's name
+        def fake_run(cmd, progress=None, tty=False):  # each archive's disc, and the chd made from it, hold the archive's file name
             if cmd[0] == "7z":
                 with open(os.path.join(next(a for a in cmd if a.startswith("-o"))[2:], "Game (USA).cue"), "w") as f:
                     f.write(os.path.basename(cmd[-1]))
@@ -354,11 +354,11 @@ class ChdTest(unittest.TestCase):
                 mock.patch.object(external, "tool_output", info), contextlib.redirect_stdout(io.StringIO()) as out, \
                 contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(chd.chd_command(SimpleNamespace(dir=self.dir, dry_run=False)), 1)
-        kept = [n for n in os.listdir(psx) if n.endswith(".zip")]  # the jobs run in parallel: either archive may come second
+        kept = [n for n in os.listdir(psx) if n.endswith((".zip", ".7z"))]  # the jobs run in parallel: either archive may come second
         self.assertEqual(len(kept), 1)
         self.assertEqual(sorted(os.listdir(psx)), sorted(kept + ["Game (USA).chd"]))
         with open(os.path.join(psx, "Game (USA).chd")) as f:
-            self.assertEqual({f.read(), kept[0]}, {"Game (USA) (Rev 1).zip", "Game (USA).zip"})
+            self.assertEqual({f.read(), kept[0]}, {"Game (USA).zip", "Game (USA).7z"})
         self.assertIn(f"❌ psx/{kept[0]}: Game (USA).chd already exists and doesn't match this disc (kept)", out.getvalue())
         self.assertIn("1 converted, 1 failed", err.getvalue())
 
@@ -429,14 +429,14 @@ class ChdTest(unittest.TestCase):
             self.assertEqual(self.read("Game.zar"), first)
             os.remove(os.path.join(self.dir, "Game.zar"))
 
-    def test_two_archives_of_one_iso_name_keep_the_second_archive(self):
-        self.touch("A.zip", "B.zip")
-        jobs = [lambda n=n: chd.chd_archive(self.tools, XISO["chd"], os.path.join(self.dir, n)) for n in ("A.zip", "B.zip")]
+    def test_two_archives_of_one_name_keep_the_second_archive(self):
+        self.touch("Game.zip", "Game.7z")
+        jobs = [lambda n=n: chd.chd_archive(self.tools, XISO["chd"], os.path.join(self.dir, n)) for n in ("Game.zip", "Game.7z")]
         with mock.patch.object(external, "run_tool", self.racing_tools("Game.iso")):
             errors = self.race("make_xiso", *jobs)
         self.assertEqual(errors, [None, "Game.iso already exists"])
-        self.assertEqual(self.files(), ["B.zip", "Game.iso"])
-        self.assertEqual(self.read("Game.iso"), "A.zip")
+        self.assertEqual(self.files(), ["Game.7z", "Game.iso"])
+        self.assertEqual(self.read("Game.iso"), "Game.zip")
 
     def test_two_archives_extracting_one_file_name_keep_the_second_archive(self):
         self.touch("A.7z", "B.7z")
@@ -478,6 +478,45 @@ class ChdTest(unittest.TestCase):
         self.assertEqual(self.files(), ["Game.chd", "Game.dkey"])
         self.assertEqual([c[-2:] for c in fake.calls if c[1] == "createdvd"], [["-c", "zstd"]])
 
+    def test_single_disc_archive_gives_its_name_to_the_chd(self):
+        self.touch("Nice Name.zip")
+        with mock.patch.object(external, "run_tool", FakeTools(archive=["SLUS-00001.cue", "Game (Track 1).bin", "Game (Track 2).bin"])):
+            error = chd.chd_archive(self.tools, CD["chd"], os.path.join(self.dir, "Nice Name.zip"))
+        self.assertIsNone(error)
+        self.assertEqual(self.files(), ["Nice Name.chd"])
+
+    def test_single_disc_archive_renames_its_key_but_not_other_kept_files(self):
+        self.touch("Nice Name.zip")
+        with mock.patch.object(external, "run_tool", FakeTools(archive=["BLJM-60223.iso", "BLJM-60223.dkey", "BLJM-60223 Update.pkg"])):
+            error = chd.chd_archive(self.tools, PS3["chd"], os.path.join(self.dir, "Nice Name.zip"))
+        self.assertIsNone(error)
+        self.assertEqual(self.files(), ["BLJM-60223 Update.pkg", "Nice Name.chd", "Nice Name.dkey"])
+
+    def test_archive_of_two_discs_keeps_the_inner_names(self):
+        self.touch("Other.zip")
+        fake = FakeTools(archive=["Game (Disc 1).cue", "Game (Disc 1) (Track 1).bin", "Game (Disc 1) (Track 2).bin",
+                                  "Game (Disc 2).cue", "Game (Disc 2) (Track 1).bin", "Game (Disc 2) (Track 2).bin"])
+        with mock.patch.object(external, "run_tool", fake):
+            error = chd.chd_archive(self.tools, CD["chd"], os.path.join(self.dir, "Other.zip"))
+        self.assertIsNone(error)
+        self.assertEqual(self.files(), ["Game (Disc 1).chd", "Game (Disc 2).chd"])
+
+    def test_single_archived_chd_takes_the_archive_name(self):
+        self.touch("Nice Name.zip")
+        with mock.patch.object(external, "run_tool", FakeTools(archive=["SLUS-00001.chd"])):
+            error = chd.chd_archive(self.tools, CD["chd"], os.path.join(self.dir, "Nice Name.zip"))
+        self.assertIsNone(error)
+        self.assertEqual(self.files(), ["Nice Name.chd"])
+
+    def test_single_iso_archive_takes_the_archive_name_in_xiso_and_zar_modes(self):
+        for cfg, name in ((XISO, "Nice Name.iso"), (ZAR, "Nice Name.zar")):
+            self.touch("Nice Name.zip")
+            with mock.patch.object(external, "run_tool", FakeTools(archive=["abc.iso"])):
+                error = chd.chd_archive(self.tools, cfg["chd"], os.path.join(self.dir, "Nice Name.zip"))
+            self.assertIsNone(error)
+            self.assertEqual(self.files(), [name])
+            os.remove(os.path.join(self.dir, name))
+
     def test_psx_archive_keeps_its_sbi_libcrypt_file_beside_the_chd(self):
         psx = next(s for s in store.repo_json("systems") if s["bucket"] == "psx")
         self.touch("Game.zip")
@@ -501,7 +540,7 @@ class ChdTest(unittest.TestCase):
         with mock.patch.object(external, "run_tool", fake):
             error = chd.chd_archive(self.tools, PS3["chd"], os.path.join(self.dir, "Game.rar"))
         self.assertIsNone(error)
-        self.assertEqual(self.files(), ["Disc.chd", "Game.pkg"])
+        self.assertEqual(self.files(), ["Game.chd", "Game.pkg"])
 
     def test_failed_inner_archive_keeps_the_archive(self):
         self.touch("Game.rar")
