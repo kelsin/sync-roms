@@ -21,11 +21,11 @@ def _listing():
 
 def jobs(game_keys, card_base):
     """Download jobs (key, path, size) of the add-on files that belong to the games, into card_base/PSP, in key order,
-    each key once. A listing that can't be read warns and gives none."""
+    each key and card path once (the first key in sorted order). A listing that can't be read warns and gives none."""
     titles = {_title(k) for k in game_keys if k.startswith("psp/")}
     if not titles:
         return []
-    out = []
+    out, seen = [], set()
     try:
         listing = _listing()
     except s3.ERRORS as e:
@@ -33,6 +33,7 @@ def jobs(game_keys, card_base):
         return []
     for key, size in sorted(listing.items()):
         folder, _, rel = key[len(PREFIX):].partition("/")
-        if rel and any(t == folder or t.startswith(folder + " - ") for t in titles):
+        if rel and rel not in seen and any(t == folder or t.startswith(folder + " - ") for t in titles):
+            seen.add(rel)
             downloads.add_job(out, key, os.path.join(card_base, "PSP"), rel, size)
     return out

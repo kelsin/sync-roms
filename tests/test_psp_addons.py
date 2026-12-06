@@ -39,6 +39,12 @@ class Jobs(unittest.TestCase):
     def test_subfolder_rom_matches_by_file_name(self):
         self.assertEqual(psp_addons.jobs(["psp/Sub/God Eater Burst (Japan).chd"], "/card"), [B])
 
+    def test_overlapping_folders_give_each_card_path_once(self):
+        listing = {"os/psp/Foo/GAME/X/a.bin": 1, "os/psp/Foo - Bar/GAME/X/a.bin": 2}
+        self.files.side_effect = lambda prefix, sizes=True: dict(listing)
+        self.assertEqual(psp_addons.jobs(["psp/Foo - Bar (Japan).chd"], "/card"),
+                         [("os/psp/Foo - Bar/GAME/X/a.bin", os.path.join("/card", "PSP", "GAME", "X", "a.bin"), 2)])
+
     def test_litter_is_skipped(self):
         keys = ["psp/Queen's Gate - Spiral Chaos (Japan) [T-En by leecherboy v1.3.2].chd", "psp/God Eater Burst (Japan).chd"]
         self.assertEqual([k for k, _, _ in psp_addons.jobs(keys, "/card")],
