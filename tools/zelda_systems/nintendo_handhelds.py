@@ -104,9 +104,9 @@ def dsi(p):  # Nintendo DSi, open: squarer than the DS Lite, camera on the hinge
 
 
 def n3ds(p):  # Nintendo 3DS, open
-    p.rr(-44, -48, 44, -5, 6)  # lid
-    p.rr(-26, -42, 26, -11, 1)  # 3D screen
-    p.o(0, -45, 1)  # inner camera
+    p.rr(-44, -50, 44, -5, 6)  # lid
+    p.rr(-25, -38, 25, -10, 1)  # 3D screen
+    p.o(0, -44, 1)  # inner camera, above the screen
     p.rr(-44, -5, 44, 5, 4, opaque=True)  # hinge
     p.rr(-44, 5, 44, 48, 6)  # base
     p.rr(-19, 9, 19, 37, 1)  # touch screen

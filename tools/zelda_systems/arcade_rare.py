@@ -220,8 +220,8 @@ def loopy(p):  # Casio Loopy, front: cartridge standing left of centre, seal lid
     p.rr(-50, -12, 50, 28, 10)  # case
     p.o(-38, 3, 4.2)  # power
     p.rr(-28, 0, -20, 6, 1.5)  # reset
-    p.rr(6, -5, 40, 13, 3)  # seal lid
-    p.o(23, 4, 8, 4.5)  # its window
+    p.rr(6, -5, 36, 13, 3)  # seal lid
+    p.o(21, 4, 8, 4.5)  # its window
     p.rr(-30, 17, 30, 21, 2)  # sticker slot
 
 
