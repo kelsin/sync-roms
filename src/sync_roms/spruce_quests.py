@@ -11,7 +11,7 @@ from pathlib import PurePosixPath
 
 from . import drivers, github, inventory, runtime, s3, store, ui
 
-REPO = "kelsin/spruce-quests"
+REPO = "kelsin/quests"
 ASSET = "quests.zip"
 ROOT = "App/Quests"
 PATTERN = r"Quests-v\d+(\.\d+)*\.zip"
