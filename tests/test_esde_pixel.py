@@ -105,7 +105,14 @@ class Batches(unittest.TestCase):
         self.assert_drawn(["ps2", "ps3", "ps4", "psvita", "xbox", "xbox360", "xboxone"])
 
     def test_batch_5_drawn(self):
-        self.assert_drawn(["3do", "cdimono1", "pcfx", "atarijaguarcd", "arcadia", "gamecom", "uzebox"])
+        self.assert_drawn(["3do", "cdimono1", "atarijaguarcd", "arcadia", "gamecom", "uzebox"])
+
+    def test_pcfx_drawn_through_its_icon(self):
+        # batch 5's PC-FX drawing became the Spruce `pcfx` icon, so ES-DE reaches it through ICONS, not EXTRA
+        self.assertEqual(esde_systems.ICONS["pcfx"], "pcfx")
+        self.assertNotIn("pcfx", esde_systems.EXTRA)
+        for kind in ("CONSOLES", "CONTROLLERS"):
+            self.assertIs(esde_systems.sprites(kind)["pcfx"], pixel_build.systems(kind)["pcfx"], kind)
 
     def test_batch_6_drawn(self):
         self.assert_drawn(["model2", "model3", "stv", "triforce", "type-x", "daphne", "lowresnx", "lutro"])

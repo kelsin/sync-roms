@@ -1,4 +1,5 @@
-"""Western consoles, computers and their controllers: Atari, Xbox, 3DO, CD-i, Mattel, Coleco, GCE, Fairchild."""
+"""Western consoles, computers and their controllers: Atari, Xbox, 3DO, CD-i, Mattel, Coleco, GCE, Fairchild,
+GameTank."""
 from .common import arc, dpad, grille, mirror, pill, rounded
 
 
@@ -222,6 +223,20 @@ def channelf(p):  # Fairchild Channel F hand controller, front
     p.path(rounded([(-15, -38), (-14, -46), (-7, -50), (7, -50), (14, -46), (15, -38)], 4), True, True)  # cap
 
 
+def gametank(p):  # GameTank, front: a box with the cartridge standing in its top slot, two controller ports
+    p.l([(-15, -12), (-15, -44), (15, -44), (15, -12)])  # cartridge
+    p.l([(-15, -37), (15, -37)])  # grip
+    p.rr(-10, -32, 10, -18, 1.5)  # label
+    p.rr(-44, -12, 44, 30, 2.5)  # case
+    for s in (-1, 1):
+        for i in range(5):  # vents
+            y = -3 + i * 6
+            p.l([(s * 38, y), (s * 29, y)])
+        x = s * 13
+        p.pg([(x - 8, 12), (x + 8, 12), (x + 6, 20), (x - 6, 20)], 1.5)  # controller port
+    p.rr(-7, -5, 7, 1, 1.2)  # power switch
+
+
 DRAWINGS = {
     "atari2600": atari2600,
     "atari5200": atari5200,
@@ -239,4 +254,5 @@ DRAWINGS = {
     "colecovision": colecovision,
     "vectrex": vectrex,
     "channelf": channelf,
+    "gametank": gametank,
 }

@@ -57,10 +57,12 @@ NAMES = {
     "dos": "MS-DOS",
     "dragon32": "Dragon 32",
     "dreamcast": "Dreamcast",
+    "dsi": "Nintendo DSi",
     "easyrpg": "EasyRPG",
     "electron": "Acorn Electron",
     "emulators": "Emulators",
     "epic": "Epic Games Store",
+    "fake08": "Fake-08",
     "famicom": "Famicom",
     "fba": "FinalBurn Alpha",
     "fbneo": "FinalBurn Neo",
@@ -73,6 +75,7 @@ NAMES = {
     "gameandwatch": "Game & Watch",
     "gamecom": "Game.com",
     "gamegear": "Game Gear",
+    "gametank": "GameTank",
     "gb": "Game Boy",
     "gba": "Game Boy Advance",
     "gbah": "GBA Hacks",
@@ -89,6 +92,7 @@ NAMES = {
     "kodi": "Kodi",
     "laserdisc": "LaserDisc Games",
     "lcdgames": "LCD Games",
+    "loopy": "Casio Loopy",
     "lowresnx": "LowRes NX",
     "lutris": "Lutris",
     "lutro": "Lutro",
@@ -103,6 +107,7 @@ NAMES = {
     "megadrivejp": "Mega Drive",
     "megaduck": "Mega Duck",
     "mess": "MESS",
+    "mkxp-z": "MKXP-Z",
     "model2": "Sega Model 2",
     "model3": "Sega Model 3",
     "moonlight": "Moonlight",
@@ -230,6 +235,7 @@ ALIASES = {
     "cps1": "cps",
     "cps2": "cps",
     "cps3": "cps",
+    "fake08": "pico8",
     "fba": "fbneo",
     "fds": "famicom",
     "fm7": "fmtowns",
@@ -299,12 +305,14 @@ ICON_SYSTEMS = {
     "scummvm": "scummvm", "segacd": "segacd", "segasgone": "sg-1000", "sfc": "snes", "sgb": "sgb", "sgfx": "supergrafx",
     "sufami": "sufami", "supervision": "supervision", "tic": "tic80", "vb": "virtualboy", "vdp": "videopac", "ffplay": "ffplay", "search": "search", "wolf": "wolf3d", "msu1": "msu1", "msumd": "msumd",
     "vectrex": "vectrex", "ws": "wonderswan", "wsc": "wonderswancolor", "x68000": "x68000", "zxs": "zxspectrum",
+    "3ds": "n3ds", "coco": "coco", "dsi": "dsi", "fake08": "fake08", "fbneo": "fbneo", "gamate": "gamate",
+    "gametank": "gametank", "j2me": "j2me", "loopy": "loopy", "mkxp-z": "mkxp-z", "pcfx": "pcfx", "vic20": "vic20",
 }
 
 # The ES-DE systems the theme has no icon (so no card in systems/) for, and the drawing each card in esde-systems/ is made
 # from: ES-DE name -> drawing id (`mark3` is drawn in sega.py, `xboxone` in western_consoles.py).
 ESDE_SYSTEMS = {name: name for name in (
-    "pcfx daphne lowresnx lutro n64dd 3do uzebox atarijaguarcd cdimono1 gc mark3 model2 model3 n3ds ps2 ps3 ps4 psvita "
-    "stv switch triforce type-x wii wiiu xbox xbox360 xboxone arcadia gamate gamecom "
+    "daphne lowresnx lutro n64dd 3do uzebox atarijaguarcd cdimono1 gc mark3 model2 model3 ps2 ps3 ps4 psvita "
+    "stv switch triforce type-x wii wiiu xbox xbox360 xboxone arcadia gamecom "
     # ES-DE's special top-menu entries (esde_menu.py)
     "auto-allgames auto-favorites auto-lastplayed custom-collections androidapps androidgames emulators").split()}
