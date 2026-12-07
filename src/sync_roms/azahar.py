@@ -136,10 +136,10 @@ def _name_match(cia_name, game_name):
 
 def jobs(game_keys, card_base):
     """(install_jobs, sd_jobs, complete), download jobs (key, path, size) of the files that belong to the games: the
-    matching top-level os/3ds/install/*.cia (by title ID, or by title and region)
-    into card_base/3DS/Install/ and os/3ds/sd/<title ID>/<rel> into
-    card_base/3DS/sdmc/<rel>. Sizes come from the listing (None for a folder listing without them). complete is False
-    when a listing or a title ID couldn't be read (warned about), so the jobs may lack files that belong."""
+    matching top-level os/3ds/install/*.cia (by title ID, or by title and region) into card_base/3DS/Install/ and
+    os/3ds/sd/<title ID>/<rel> into card_base/3DS/sdmc/<rel>. Sizes come from the listing (None for a folder listing
+    without them). complete is False when a listing or a title ID couldn't be read (warned about), so the jobs may lack
+    files that belong."""
     games = [k for k in game_keys if k.split("/", 1)[0] in ("3ds", "n3ds") and os.path.splitext(k)[1].lower() in GAME_EXTS]
     if not games:
         return [], [], True
