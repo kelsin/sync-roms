@@ -163,6 +163,44 @@ class Jobs(unittest.TestCase):
             self.assertEqual(azahar.jobs(["3ds/Game.3ds"], "/card"), ([], [], False))
         warn.assert_called()
 
+    FE = "3ds/Fire Emblem If - Anya Oukoku (Japan) [T-En by Team If v4.3].3ds"
+    FE_DLC = "os/3ds/install/Fire Emblem If (Japan) (DLC) [T-En by Team If v4.3].cia"
+
+    def add(self, key, data):
+        self.data[key] = data
+        self.listing[key] = len(data)
+
+    def test_name_matches_a_shared_dlc(self):
+        self.add(self.FE, ncsd(0x000400000012DC00))
+        self.add(self.FE_DLC, cia(0x0004008C0017B700))
+        install, _, complete = azahar.jobs([self.FE], "/card")
+        self.assertIn(self.FE_DLC, [k for k, _, _ in install])
+        self.assertTrue(complete)
+
+    def test_name_match_needs_the_subtitle_separator(self):
+        self.add("3ds/Puyo Puyo Tetris (Japan).3ds", ncsd(0x000400000012DC00))
+        self.add("os/3ds/install/Puyo Puyo (Japan) (Update).cia", cia(0x0004000E00555500))
+        install, _, _ = azahar.jobs(["3ds/Puyo Puyo Tetris (Japan).3ds"], "/card")
+        self.assertNotIn("os/3ds/install/Puyo Puyo (Japan) (Update).cia", [k for k, _, _ in install])
+
+    def test_name_match_needs_the_same_region(self):
+        self.add(self.FE, ncsd(0x000400000012DC00))
+        self.add("os/3ds/install/Fire Emblem If (Europe) (DLC).cia", cia(0x0004008C0017B700))
+        install, _, _ = azahar.jobs([self.FE], "/card")
+        self.assertNotIn("os/3ds/install/Fire Emblem If (Europe) (DLC).cia", [k for k, _, _ in install])
+
+    def test_name_match_works_when_the_game_title_id_cant_be_read(self):
+        self.add(self.FE, b"junk")
+        self.add(self.FE_DLC, cia(0x0004008C0017B700))
+        install, _, _ = azahar.jobs([self.FE], "/card")
+        self.assertIn(self.FE_DLC, [k for k, _, _ in install])
+
+    def test_a_cia_matching_by_id_and_name_is_listed_once(self):
+        self.add("3ds/Game (Japan).3ds", ncsd(GAME))
+        self.add("os/3ds/install/Game (Japan) (Update).cia", cia(0x0004000E00197100))
+        install, _, _ = azahar.jobs(["3ds/Game (Japan).3ds"], "/card")
+        self.assertEqual([k for k, _, _ in install].count("os/3ds/install/Game (Japan) (Update).cia"), 1)
+
 
 class Prune(unittest.TestCase):
     def setUp(self):

@@ -1,6 +1,7 @@
 """3DS games' extras in storage, copied to an Android esde card for Azahar: update and DLC CIAs
 (os/3ds/install/*.cia -> 3DS/Install/) and a game's SD-card files (os/3ds/sd/<title ID>/<path> -> 3DS/sdmc/<path>).
-Files belong to a game when their title ID's last 8 hex digits equal the game's."""
+Files belong to a game when their title ID's last 8 hex digits equal the game's; install CIAs also by name (a DLC
+shared by several games has its own title ID)."""
 import json
 import os
 import struct
@@ -120,9 +121,23 @@ def _listing(prefix):
             if not k.endswith("/") and os.path.basename(k) != ".DS_Store" and "__MACOSX" not in k.split("/")}
 
 
+def _name(key):
+    """(title, region) of a file name: the part before the first ` (` and the first parenthesized part after it."""
+    name = os.path.basename(key)
+    title, sep, rest = name.partition(" (")
+    return (title if sep else os.path.splitext(name)[0]), rest.partition(")")[0]
+
+
+def _name_match(cia_name, game_name):
+    """Whether a CIA's (title, region) goes with a game's: the same region, and its title is the game's or its start
+    before ` - `."""
+    return cia_name[1] == game_name[1] and (game_name[0] == cia_name[0] or game_name[0].startswith(cia_name[0] + " - "))
+
+
 def jobs(game_keys, card_base):
     """(install_jobs, sd_jobs, complete), download jobs (key, path, size) of the files that belong to the games: the
-    matching top-level os/3ds/install/*.cia into card_base/3DS/Install/ and os/3ds/sd/<title ID>/<rel> into
+    matching top-level os/3ds/install/*.cia (by title ID, or by title and region)
+    into card_base/3DS/Install/ and os/3ds/sd/<title ID>/<rel> into
     card_base/3DS/sdmc/<rel>. Sizes come from the listing (None for a folder listing without them). complete is False
     when a listing or a title ID couldn't be read (warned about), so the jobs may lack files that belong."""
     games = [k for k in game_keys if k.split("/", 1)[0] in ("3ds", "n3ds") and os.path.splitext(k)[1].lower() in GAME_EXTS]
@@ -133,15 +148,14 @@ def jobs(game_keys, card_base):
         game_ids = _title_ids(sizes)
         complete = len(game_ids) == len(sizes)
         wanted = {tid[-8:] for tid in game_ids.values() if tid}
-        if not wanted:
-            return [], [], complete
+        names = [_name(k) for k in games]
         install, sd = [], []
         cias = {k: v for k, v in _listing(PREFIX_INSTALL).items()
                 if k.lower().endswith(".cia") and "/" not in k[len(PREFIX_INSTALL):]}
         ids = _title_ids({k: v for k, v in cias.items() if v is not None})
         complete = complete and len(ids) == len(cias)  # a CIA listed without a size can't be read either
         for k, size in sorted(cias.items()):
-            if (ids.get(k) or "")[-8:] in wanted:
+            if (ids.get(k) or "")[-8:] in wanted or any(_name_match(_name(k), n) for n in names):
                 downloads.add_job(install, k, os.path.join(card_base, "3DS", "Install"), k[len(PREFIX_INSTALL):], size)
         for k, size in sorted(_listing(PREFIX_SD).items()):
             tid, _, rel = k[len(PREFIX_SD):].partition("/")
