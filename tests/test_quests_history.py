@@ -107,6 +107,22 @@ class QuestsHistory(helpers.DataDir):
         with mock.patch.object(store, "saved_card", lambda c, cards=None: {}):
             self.assertEqual(quests_history.import_card("C", "spruce", base, False), 0)
 
+    def test_notes_are_printed(self):
+        base = self._card(v2("x", 1) + "\n")
+        out = io.StringIO()
+        with mock.patch.object(store, "saved_card", lambda c, cards=None: {}), contextlib.redirect_stdout(out):
+            quests_history.import_card("C", "spruce", base, False)
+        self.assertIn("Quests history: +1 new (1 total)", out.getvalue())
+        out = io.StringIO()
+        with mock.patch.object(store, "saved_card", lambda c, cards=None: {}), contextlib.redirect_stdout(out):
+            quests_history.import_card("C", "spruce", self._card(None), False)
+        self.assertIn("Quests history: no file on the card", out.getvalue())
+
+    def test_empty_first_merge_creates_no_file(self):
+        self.assertEqual(quests_history.merge(""), (0, 0))
+        self.assertFalse(os.path.exists(quests_history.PATH()))
+        self.assertEqual(quests_history.merge(v2("x", 1)), (1, 1))
+
     def test_import_android_pulls_and_merges(self):
         def pull(serial, remote, local):
             with open(local, "w") as f:
@@ -120,10 +136,10 @@ class QuestsHistory(helpers.DataDir):
         with mock.patch.object(adb, "pull", side_effect=err), tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(quests_history.import_android("S", tmp, False), 0)
 
-    def test_import_android_other_error_fails(self):
+    def test_import_android_other_error_warns_without_failing(self):
         with mock.patch.object(adb, "pull", side_effect=adb.AdbError("device offline")), \
                 tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()) as err:
-            self.assertEqual(quests_history.import_android("S", tmp, False), 1)
+            self.assertEqual(quests_history.import_android("S", tmp, False), 0)
         self.assertIn("Quests history: device offline", err.getvalue())
 
 

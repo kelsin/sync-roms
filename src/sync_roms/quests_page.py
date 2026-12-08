@@ -52,12 +52,12 @@ def _file_title(game):
 
 
 def page_data(art_dir=None, local=False):
-    """The Quests page's data block: `systems` ([bucket or ROM folder, name]), `sprites`, `devices` ([card, its
-    latest device name]), `types` ([id, label], those done), `summary` (`done`, credited `seconds`, `first` and
-    `last` completion, `types` and `devices` as [quests, seconds] by index), `quests` (newest first: `id`, `ty`, `s`,
+    """The Quests page's data block: `systems` ([bucket or ROM folder, name]), `sprites`, `devices` ([its index as a
+    string, its card's latest device name]: no card ids), `types` ([id, label], those done), `summary` (`done`, credited `seconds`, `first` and
+    `last` completion, `types` and `devices` as [quests, seconds] by index), `quests` (newest first: `ty`, `s`,
     `d`, `t`, `at`, `from`, `tg`, `cr` [[title, seconds]], `img`) and `games` (per game: `t`, `s`, `n` quests, `sec`
     credited, `last`, `img`; most credited first). With art_dir, the pictures of the games storage holds are written
-    in its `games/` as the games page does. local adds `f`, the quest's `game` path, for a tooltip. Raises
+    in its `games/` as the games page does. local adds `id` and `f`, the quest's id and `game` path, for a tooltip. Raises
     FileNotFoundError without a history file, and (SystemExit or one of s3.ERRORS) when storage can't be reached."""
     if not have_history():
         raise FileNotFoundError(quests_history.PATH())
@@ -125,8 +125,9 @@ def page_data(art_dir=None, local=False):
             if isinstance(c.get("game"), str):
                 credited.append((c["game"], seconds))
         system = system_of(r)
-        quest = {"id": r.get("id") if isinstance(r.get("id"), str) else None, "ty": type_index[r["type"]],
-                 "t": title_of(r.get("game"), r.get("title"))}
+        quest = {"ty": type_index[r["type"]], "t": title_of(r.get("game"), r.get("title"))}
+        if local:
+            quest["id"] = r.get("id") if isinstance(r.get("id"), str) else None
         if system:
             used_systems.add(system)
             quest["s"] = system
@@ -211,7 +212,7 @@ def page_data(art_dir=None, local=False):
 
     return {"systems": [[s, name(s)] for s in systems],
             "sprites": collections_page.system_sprites([s for s in systems if s in systems_by_bucket], art_dir),
-            "devices": [[c, latest[c][1]] for c in devices],
+            "devices": [[str(i), latest[c][1]] for i, c in enumerate(devices)],
             "types": [[t, known[t]] for t in type_ids],
             "summary": summary,
             "quests": quests,

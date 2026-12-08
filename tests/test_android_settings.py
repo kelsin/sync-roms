@@ -965,7 +965,7 @@ class Apply(helpers.DataDir):
     def test_quests_history_failure_fails_apply(self):
         self.files[self.cfg_path] = RIGHT_CFG
         self.quests_result = 1
-        self.assertEqual(self.run_apply(), 1)
+        self.assertEqual(self.run_apply(), 1)  # an OSError writing the merged file
 
     def test_android_non_utf8_opt_warns(self):
         self.files[self.cfg_path] = RIGHT_CFG

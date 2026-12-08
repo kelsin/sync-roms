@@ -63,6 +63,7 @@ def git_ls_tree(repo, ref):
 class SiteCase(helpers.Cmd):
     def setUp(self):
         super().setUp()
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.enterContext(mock.patch.dict(os.environ, GIT_ENV))
         self.enterContext(mock.patch.object(tags, "load", lambda: {"tags": {}, "games": {}, "declined": {}}))
         self.enterContext(mock.patch.object(inventory, "files", lambda prefix, sizes=True: {}))
@@ -163,8 +164,11 @@ class Site(SiteCase):
 
     def test_build_without_history_writes_no_quests_page(self):
         site = self.tmpdir()
-        pages_site.build(site, "kelsin")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            pages_site.build(site, "kelsin")
         self.assertFalse(os.path.exists(os.path.join(site, "quests")))
+        self.assertIn("Quests page not rebuilt", out.getvalue())
 
     def test_nav_links_quests_after_games(self):
         nav = pages_site._template("nav.js")

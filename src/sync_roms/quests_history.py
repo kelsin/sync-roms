@@ -62,7 +62,7 @@ def _merge(sources, write):
                 records.append(record)
                 added += 1
     records.sort(key=_sort_key)
-    if write and (added or not os.path.exists(PATH()) and records):
+    if write and added:
         text = "".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in records)
         if text != existing:
             os.makedirs(os.path.dirname(PATH()), exist_ok=True)
@@ -82,7 +82,7 @@ def card_source(base):
 
 def _report(text, dry_run):
     added, total = _merge([text], not dry_run)
-    ui.dim(f"Quests history: +{added} new ({total} total)" + (" (dry run)" if dry_run else ""))
+    print(ui.dim(f"Quests history: +{added} new ({total} total)" + (" (dry run)" if dry_run else "")))
 
 
 def import_card(card_name, layout, base, dry_run):
@@ -92,7 +92,7 @@ def import_card(card_name, layout, base, dry_run):
     try:
         text = card_source(base)
         if text is None:
-            ui.dim("Quests history: no file on the card")
+            print(ui.dim("Quests history: no file on the card"))
             return 0
         _report(text, dry_run)
     except OSError as e:
@@ -108,15 +108,15 @@ def import_android(serial, tmp, dry_run):
         adb.pull(serial, ANDROID_FILE, local)
         text = _read(local)
         if text is None:
-            ui.dim("Quests history: no file on the device")
+            print(ui.dim("Quests history: no file on the device"))
             return 0
         _report(text, dry_run)
     except adb.AdbError as e:
         if "No such file" in str(e) or "does not exist" in str(e):
-            ui.dim("Quests history: no file on the device")
+            print(ui.dim("Quests history: no file on the device"))
             return 0
         ui.warn(f"Quests history: {e}")
-        return 1
+        return 0
     except OSError as e:
         ui.warn(f"Quests history: {e}")
         return 1

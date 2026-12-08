@@ -92,7 +92,7 @@ class Mapping(QuestsPage):
             return {k: {"s": "art/games/x-s.webp", "l": "art/games/x-l.webp"} for k in keys}
 
         self.enterContext(mock.patch.object(collections_page, "_game_arts", arts))
-        quests = {q["id"]: q for q in self.data(art_dir=art_dir)["quests"]}
+        quests = {q["id"]: q for q in self.data(art_dir=art_dir, local=True)["quests"]}
         self.assertEqual(seen["keys"], ["gba/Alpha (USA).gba"])  # only what storage holds
         self.assertEqual(quests["a"]["t"], "Alpha Scraped")
         self.assertEqual(quests["a"]["img"], {"s": "art/games/x-s.webp", "l": "art/games/x-l.webp"})
@@ -105,7 +105,7 @@ class Mapping(QuestsPage):
                                       {"game": None, "system": "", "seconds": 5}]),
                      {"type": "game_time", "assigned_at": 1, "completed_at": 500, "game": "Roms/SFC/Old.sfc",
                       "system": "SFC", "title": None})
-        data = self.data()
+        data = self.data(local=True)
         new, old = data["quests"]
         self.assertEqual(new["t"], None)
         self.assertNotIn("s", new)
@@ -115,7 +115,7 @@ class Mapping(QuestsPage):
         self.assertEqual(data["systems"][old["s"]], ["snes", "SNES"])
         self.assertNotIn("d", old)  # v1: no card, no device
         self.assertEqual(old["cr"], [])
-        self.assertIsNone(old["id"])
+        self.assertIsNone(old["id"])  # local
 
     def test_system_quest_without_game_uses_its_folder(self):
         self.history(record("a", 1000, type="system_time", game=None, system="GBA", title=None, target=1200,
@@ -134,7 +134,7 @@ class Data(QuestsPage):
                                       {"game": "Roms/SFC/B.sfc", "system": "SFC", "seconds": 700}]),
                      record("c", 2000, card="card-2", device="nova", type="play_time", target=1800,
                             credited=[{"game": "Roms/GBA/A.gba", "system": "GBA", "seconds": 1800}]))
-        data = self.data()
+        data = self.data(local=True)
         summary = data["summary"]
         self.assertEqual(summary["done"], 3)
         self.assertEqual(summary["seconds"], 600 + 1300 + 1800)
@@ -143,8 +143,8 @@ class Data(QuestsPage):
         types = [t for t, _ in data["types"]]
         self.assertEqual(types, ["play_time", "game_time", "variety"])  # spec order, only those done
         self.assertEqual(summary["types"], [[1, 1800], [1, 600], [1, 1300]])
-        devices = [d for d, _ in data["devices"]]
-        self.assertEqual(summary["devices"], [[2, 1900] if d == "card-1" else [1, 1800] for d in devices])
+        devices = [n for _, n in data["devices"]]
+        self.assertEqual(summary["devices"], [[2, 1900] if n == "pocket" else [1, 1800] for n in devices])
         self.assertEqual([q["id"] for q in data["quests"]], ["b", "c", "a"])  # newest first
         b = data["quests"][0]
         self.assertEqual((b["at"], b["from"], b["tg"], types[b["ty"]]), (3000, 2900, {"count": 3, "per_game_s": 600},
@@ -153,14 +153,14 @@ class Data(QuestsPage):
     def test_device_is_latest_per_card(self):
         self.history(record("a", 1000, device="old-name"), record("b", 3000, device="new-name"),
                      record("c", 2000, device="middle"), record("d", 1500, card="card-2", device="other"))
-        data = self.data()
-        self.assertEqual(sorted(data["devices"]), [["card-1", "new-name"], ["card-2", "other"]])
+        data = self.data(local=True)
+        self.assertEqual(sorted(data["devices"]), [["0", "new-name"], ["1", "other"]])
         names = {q["id"]: data["devices"][q["d"]][1] for q in data["quests"]}
         self.assertEqual(names, {"a": "new-name", "b": "new-name", "c": "new-name", "d": "other"})
 
     def test_comeback_and_new_game_kept(self):
         self.history(record("a", 1000, type="comeback", target=1200), record("b", 2000, type="new_game", target=1200))
-        data = self.data()
+        data = self.data(local=True)
         self.assertEqual(data["types"], [["comeback", "Comeback"], ["new_game", "New game"]])
         self.assertEqual(sorted(q["id"] for q in data["quests"]), ["a", "b"])
 
@@ -173,10 +173,10 @@ class Data(QuestsPage):
     def test_unknown_type_ignored(self):
         self.history(record("a", 1000), record("b", 2000, type="weird", card="card-9", system="SFC",
                                                game="Roms/SFC/X.sfc"))
-        data = self.data()
+        data = self.data(local=True)
         self.assertEqual([q["id"] for q in data["quests"]], ["a"])
         self.assertEqual(data["summary"]["done"], 1)
-        self.assertEqual(data["devices"], [["card-1", "pocket"]])
+        self.assertEqual(data["devices"], [["0", "pocket"]])
         self.assertEqual(data["systems"], [["gba", "Game Boy Advance"]])
 
     def test_per_game_totals(self):
@@ -204,6 +204,14 @@ class Data(QuestsPage):
         self.assertNotIn("Alpha (USA).gba", text)
         local = json.dumps(self.data(local=True), ensure_ascii=False)
         self.assertIn("Roms/GBA/Alpha (USA).gba", local)  # the local page's tooltip
+
+    def test_public_page_has_no_card_ids_or_quest_ids(self):
+        self.history(record("quest-uuid-1", 1000, card="card-uuid-9"))
+        text = json.dumps(self.data(), ensure_ascii=False)
+        self.assertNotIn("card-uuid-9", text)
+        self.assertNotIn("quest-uuid-1", text)
+        self.assertEqual(self.data()["devices"], [["0", "pocket"]])
+        self.assertEqual(self.data()["quests"][0]["d"], 0)
 
     def test_unreachable_raises(self):
         self.history(record("a", 1000))

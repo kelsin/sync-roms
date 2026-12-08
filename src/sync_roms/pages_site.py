@@ -87,6 +87,8 @@ def build(site_dir, user, cdn=None, dry_run=False):
         _with_nav(os.path.join(quests_dir, "index.html"), "quests", user)
         if cdn:
             _offload(cdn, quests_dir, "art", dry_run)
+    else:
+        print(ui.dim("Quests page not rebuilt: no quests history on this machine (an earlier published one stays)"))
     pixel_art_page.write(os.path.join(site_dir, "pixel"))
     _with_nav(os.path.join(site_dir, "pixel", "index.html"), "pixel")
     if cdn:
