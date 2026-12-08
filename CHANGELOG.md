@@ -1,5 +1,15 @@
 # Changelog
 
+## [7.6.0](https://github.com/kelsin/sync-roms/compare/v7.5.0...v7.6.0) (2026-12-08)
+
+
+### :video_game: Features
+
+* **3ds:** match install cias to games by name too ([#850](https://github.com/kelsin/sync-roms/issues/850)) ([35a56fc](https://github.com/kelsin/sync-roms/commit/35a56fcba78de05c7d0f0d678daa4f435c5bb46f))
+* **devices:** add an xbox tier for Snapdragon 8 Gen 2 class Android devices ([#854](https://github.com/kelsin/sync-roms/issues/854)) ([3d7e025](https://github.com/kelsin/sync-roms/commit/3d7e0256d42396f291215fd547ee69fbdb597d74))
+* **quests:** import quests history and add quests page ([#853](https://github.com/kelsin/sync-roms/issues/853)) ([a318021](https://github.com/kelsin/sync-roms/commit/a3180215ab6ab5a613f0fa85bb5239c7194be015))
+* **tags:** add generation pseudo-tags ([#852](https://github.com/kelsin/sync-roms/issues/852)) ([5debd56](https://github.com/kelsin/sync-roms/commit/5debd56709cfa5608143970c2cc1467a25c2b314))
+
 ## [7.5.0](https://github.com/kelsin/sync-roms/compare/v7.4.0...v7.5.0) (2026-12-06)
 
 
