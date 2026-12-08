@@ -116,6 +116,14 @@
       "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube, Wii, 3DS and PS2 included. Switch and Vita included but game-dependent. Wii U and PS3 are compromised, so left off."
     },
     {
+      "id": "xbox",
+      "add": [
+        "xbox",
+        "xbox360"
+      ],
+      "note": "Snapdragon 8 Gen 2 class (Adreno 740) or better. Full speed through Dreamcast and Saturn; PSP at 4x. GameCube, Wii, 3DS and PS2 included. Switch, Vita, Xbox and Xbox 360 included but game-dependent. Wii U and PS3 are compromised, so left off."
+    },
+    {
       "id": "steam-deck",
       "add": [
         "atari800",
@@ -148,8 +156,6 @@
         "triforce",
         "type-x",
         "wiiu",
-        "xbox",
-        "xbox360",
         "gamate",
         "gamecom",
         "msx",
@@ -252,11 +258,11 @@
     },
     "anbernic-rg-477m": {
       "tier": "switch",
-      "note": "Dimensity 8300 is a step below the Snapdragon 8 Gen 2. The same list as the Retroid Pocket 6, with Switch, Vita and the heavier GameCube, Wii and PS2 titles game-dependent."
+      "note": "Dimensity 8300 is a step below the Snapdragon 8 Gen 2. The Retroid Pocket 6's list without Xbox and Xbox 360 (Mali GPU), with Switch, Vita and the heavier GameCube, Wii and PS2 titles game-dependent."
     },
     "anbernic-rg-477v": {
       "tier": "switch",
-      "note": "Dimensity 8300 is a step below the Snapdragon 8 Gen 2. The same list as the Retroid Pocket 6, with Switch, Vita and the heavier GameCube, Wii and PS2 titles game-dependent."
+      "note": "Dimensity 8300 is a step below the Snapdragon 8 Gen 2. The Retroid Pocket 6's list without Xbox and Xbox 360 (Mali GPU), with Switch, Vita and the heavier GameCube, Wii and PS2 titles game-dependent."
     },
     "anbernic-rg-503": {
       "tier": "nds",
@@ -270,19 +276,19 @@
     },
     "anbernic-rg-557": {
       "tier": "switch",
-      "note": "Dimensity 8300 is a step below the Snapdragon 8 Gen 2. The same list as the Retroid Pocket 6, with Switch, Vita and the heavier GameCube, Wii and PS2 titles game-dependent."
+      "note": "Dimensity 8300 is a step below the Snapdragon 8 Gen 2. The Retroid Pocket 6's list without Xbox and Xbox 360 (Mali GPU), with Switch, Vita and the heavier GameCube, Wii and PS2 titles game-dependent."
     },
     "anbernic-rg-55g1": {
       "tier": "saturn"
     },
     "ayaneo-konkr-pocket-fit": {
-      "tier": "switch"
+      "tier": "xbox"
     },
     "ayaneo-konkr-pocket-block": {
       "tier": "psp-n64-dc"
     },
     "ayaneo-pocket-ace": {
-      "tier": "switch"
+      "tier": "xbox"
     },
     "ayaneo-konkr-pocket-advance": {
       "tier": "psp-n64-dc"
@@ -294,13 +300,13 @@
       "tier": "psp-n64-dc"
     },
     "ayaneo-pocket-dmg": {
-      "tier": "switch"
+      "tier": "xbox"
     },
     "ayaneo-pocket-ds": {
-      "tier": "switch"
+      "tier": "xbox"
     },
     "ayaneo-pocket-evo": {
-      "tier": "switch"
+      "tier": "xbox"
     },
     "ayaneo-pocket-micro": {
       "tier": "psp-n64-dc"
@@ -312,16 +318,16 @@
       "tier": "psp-n64-dc"
     },
     "ayaneo-pocket-s": {
-      "tier": "switch"
+      "tier": "xbox"
     },
     "ayaneo-pocket-s-mini": {
-      "tier": "switch"
+      "tier": "xbox"
     },
     "ayaneo-pocket-s2": {
-      "tier": "switch"
+      "tier": "xbox"
     },
     "ayaneo-pocket-s2-pro": {
-      "tier": "switch"
+      "tier": "xbox"
     },
     "ayaneo-pocket-vert": {
       "tier": "switch"
@@ -330,20 +336,20 @@
       "tier": "saturn"
     },
     "ayn-odin-2": {
-      "tier": "switch",
-      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch and Vita included but game-dependent. Wii U and PS3 are compromised, so left off."
+      "tier": "xbox",
+      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox and Xbox 360 included but game-dependent. Wii U and PS3 are compromised, so left off."
     },
     "ayn-odin-2-mini": {
-      "tier": "switch",
-      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch and Vita included but game-dependent. Wii U and PS3 are compromised, so left off."
+      "tier": "xbox",
+      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox and Xbox 360 included but game-dependent. Wii U and PS3 are compromised, so left off."
     },
     "ayn-odin-2-portal": {
-      "tier": "switch",
-      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch and Vita included but game-dependent. Wii U and PS3 are compromised, so left off."
+      "tier": "xbox",
+      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox and Xbox 360 included but game-dependent. Wii U and PS3 are compromised, so left off."
     },
     "ayn-odin-3": {
-      "tier": "switch",
-      "note": "Faster than the Snapdragon 8 Gen 2, but the same list as the Retroid Pocket 6. Wii U and PS3 are still left off."
+      "tier": "xbox",
+      "note": "Faster than the Snapdragon 8 Gen 2, but the same list as the Retroid Pocket 6, with Xbox and Xbox 360 game-dependent. Wii U and PS3 are still left off."
     },
     "ayn-odin-lite": {
       "tier": "psp-n64-dc"
@@ -353,8 +359,8 @@
       "note": "Snapdragon 865. Full speed through Dreamcast, Saturn and PSP; GameCube, Wii, 3DS and PS2 included (heavy PS2 titles need tuning). Switch is compromised and Wii U and PS3 are unplayable, so left off."
     },
     "ayn-thor": {
-      "tier": "switch",
-      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch and Vita included but game-dependent. Wii U and PS3 are compromised, so left off."
+      "tier": "xbox",
+      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox and Xbox 360 included but game-dependent. Wii U and PS3 are compromised, so left off."
     },
     "magicx-zero40": {
       "tier": "nds",
@@ -396,8 +402,8 @@
       "tier": "wii-3ds"
     },
     "retroid-pocket-6": {
-      "tier": "switch",
-      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch and Vita included but game-dependent. Wii U and PS3 are compromised, so left off."
+      "tier": "xbox",
+      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox and Xbox 360 included but game-dependent. Wii U and PS3 are compromised, so left off."
     },
     "retroid-pocket-classic": {
       "tier": "saturn"
@@ -431,7 +437,7 @@
       "tier": "wii-3ds"
     },
     "retroid-pocket-nova": {
-      "tier": "switch",
+      "tier": "xbox",
       "note": "Same chip as the Retroid Pocket 6, so the same list."
     },
     "steam-deck": {
