@@ -125,22 +125,24 @@ def write_public(out_dir, collections_url="../"):
     _write(out_dir, collections_url, None)
 
 
-def write_local(page_path, games_dir=None, collections_url="../"):
+def write_local(page_path, games_dir=None, collections_url="../", quests_url=None):
     """Build the local games page in games_dir (default `games/` next to the collections page at page_path), linking to
-    the collections page at collections_url; with `rom_base` set each game links to its files there (see write_public; no
-    credit and no link home). Raises, as page_data does, when storage can't be reached."""
+    the collections page at collections_url and, when given, the local quests page at quests_url; with `rom_base` set
+    each game links to its files there (see write_public; no credit and no link home). Raises, as page_data does, when
+    storage can't be reached."""
     _write(games_dir or os.path.join(os.path.dirname(os.path.abspath(page_path)), "games"), collections_url,
-           collections_page.rom_base() or None, local=True)
+           collections_page.rom_base() or None, local=True, quests_url=quests_url)
 
 
-def update_local(page_path, games_dir, collections_url="../"):
+def update_local(page_path, games_dir, collections_url="../", quests_url=None):
     """Build the local games page as write_local does, unless games_dir already holds exactly that index.html and art/
     (the games' pictures are named by their image's version, so the same page means the same ones; the sprites are
     compared). True when written (missing or out of date)."""
-    return _write(games_dir, collections_url, collections_page.rom_base() or None, only_if_changed=True, local=True)
+    return _write(games_dir, collections_url, collections_page.rom_base() or None, only_if_changed=True, local=True,
+                  quests_url=quests_url)
 
 
-def _write(out_dir, collections_url, base, local=False, only_if_changed=False):
+def _write(out_dir, collections_url, base, local=False, only_if_changed=False, quests_url=None):
     files = {}
     for name in TEMPLATE_FILES:
         with open(os.path.join(TEMPLATE_DIR, name), encoding="utf-8") as f:
@@ -154,6 +156,8 @@ def _write(out_dir, collections_url, base, local=False, only_if_changed=False):
         art_dir = os.path.join(staging, "art")
         data = page_data(art_dir, base, local)  # before out_dir is emptied, so storage that can't be reached leaves the old page
         data["collections_page"] = collections_url
+        if quests_url:
+            data["quests_page"] = quests_url
         if not base:
             data["credit"] = {"text": collections_page.CREDIT_TEXT, "url": collections_page.CREDIT_URL}
         html = collections_page.fill(files["page.html"], data)

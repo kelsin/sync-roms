@@ -363,9 +363,10 @@ def fill(html, data):
     return html.replace('id="page-data">{}<', f'id="page-data">{block}<', 1)
 
 
-def render(data=None, games="games/index.html", art_dir=None):
+def render(data=None, games="games/index.html", art_dir=None, quests=None):
     """The page: the template with its style and script inlined and data (default page_data(art_dir=art_dir)) in its
-    data block. With art_dir the games' pictures are files there (`art/games/`, named in the data relative to the page)."""
+    data block. With art_dir the games' pictures are files there (`art/games/`, named in the data relative to the page);
+    quests, when given, is its link to the local quests page."""
     files = template_files()
     html = files["page.html"]
     html = html.replace('<link rel="stylesheet" href="page.css">', f"<style>\n{files['page.css']}</style>", 1)
@@ -373,6 +374,8 @@ def render(data=None, games="games/index.html", art_dir=None):
     if data is None:
         data = page_data(art_dir=art_dir)
         data["games"] = games  # the local games page next to it (games_page.write_local)
+        if quests:
+            data["quests"] = quests  # the local quests page (quests_page.write_local), only when it is built
     return fill(html, data)
 
 
@@ -420,14 +423,14 @@ def art_file(rel):
     return rel.endswith(".webp") and (rel.count("/") == 0 or (rel.count("/") == 1 and rel.startswith("games/")))
 
 
-def _write_local(path, games, only_if_changed):
+def _write_local(path, games, only_if_changed, quests=None):
     """Write the local page and its pictures (`art/` beside it, replaced whole); True when written."""
     folder = os.path.dirname(os.path.abspath(path))
     check_ours(os.path.join(folder, "art"), art_file)
     os.makedirs(folder, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder) as staging:
         art_dir = os.path.join(staging, "art")
-        html = render(games=games, art_dir=art_dir)
+        html = render(games=games, art_dir=art_dir, quests=quests)
         if os.path.isdir(art_dir):
             store.write_text(os.path.join(art_dir, MARKER), "")
         existing = os.path.join(folder, "art")
@@ -446,14 +449,15 @@ def _write_local(path, games, only_if_changed):
     return True
 
 
-def write_page(path, games="games/index.html"):
-    """Write the page to path (folders made, atomically) with its pictures in `art/` beside it; games is its link to the local games page."""
-    _write_local(path, games, False)
+def write_page(path, games="games/index.html", quests=None):
+    """Write the page to path (folders made, atomically) with its pictures in `art/` beside it; games is its link to the
+    local games page, quests (when given) to the local quests page."""
+    _write_local(path, games, False, quests)
 
 
-def update_page(path, games="games/index.html"):
+def update_page(path, games="games/index.html", quests=None):
     """Write the page unless path already holds exactly it and its pictures. True when written (missing or out of date)."""
-    return _write_local(path, games, True)
+    return _write_local(path, games, True, quests)
 
 
 def write_public(out_dir):

@@ -223,6 +223,7 @@ def _credited(record):
     return [c for c in credited if isinstance(c, dict)] if isinstance(credited, list) else []
 
 
+SITE_QUESTS = "../quests/index.html"  # the local quests page, as the site `site share` serves' other pages link to it
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "quests-page")
 TEMPLATE_FILES = ("page.html", "page.css", "page.js")
 
