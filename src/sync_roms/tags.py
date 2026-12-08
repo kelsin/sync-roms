@@ -9,6 +9,7 @@ machines editing different games merge. A record with no tags and no variants is
 (names.title), nor the system (the part of the key before the first "/")."""
 import copy
 import json
+import os
 import threading
 
 from . import m3u, names, s3, shared, store, usersettings
@@ -133,8 +134,18 @@ def tags_of(key):
 GENERATION_PREFIX = "gen-"
 
 
+_generation_cache = {}  # (mtime_ns, size) of systems.json -> {bucket: generation}
+
+
 def _generations():
-    return {sys["bucket"]: sys["generation"] for sys in store.repo_json("systems") if sys.get("generation")}
+    """{system folder: generation}, parsed again only when systems.json changes."""
+    st = os.stat(os.path.join(store.REPO_DATA, "systems.json"))
+    sig = (store.repo_json, st.st_mtime_ns, st.st_size)  # repo_json too: tests replace it
+    if sig not in _generation_cache:
+        _generation_cache.clear()
+        _generation_cache[sig] = {s["bucket"]: s["generation"] for s in store.repo_json("systems")
+                                  if s.get("generation")}
+    return _generation_cache[sig]
 
 
 def generation_tags():
@@ -145,7 +156,7 @@ def generation_tags():
 
 
 def generation_of(key):
-    """The generation (1 to 9) of the key's system folder, None when it has none."""
+    """The key's system's generation, None when it has none."""
     return _generations().get(key.split("/", 1)[0])
 
 
@@ -157,7 +168,7 @@ def view_tags():
 def view_tags_of(key):
     """tags_of(key) plus the game's generation tag, sorted. A file of a record uses its record's tags and its own
     system's generation."""
-    ids = set(tags_of(owner(key)))
+    ids = {i for i in tags_of(owner(key)) if not i.startswith(GENERATION_PREFIX)}
     gen = generation_of(key)
     if gen:
         ids.add(f"{GENERATION_PREFIX}{gen}")

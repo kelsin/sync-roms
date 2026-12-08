@@ -85,6 +85,19 @@ class Reads(helpers.StorageFolder):
         self.assertFalse(tags.matches("mame/x.zip", {"gen-3"}, ()))
         self.assertTrue(tags.matches("mame/x.zip", (), {"gen-3"}))
 
+    def test_stored_generation_ids_are_dropped_from_the_view(self):
+        helpers.storage_tags(self, {"tags": {}, "games": {"nes/G.zip": {"tags": ["gen-5"]}}, "declined": {}},
+                             root=self.root.name)
+        self.assertEqual(tags.view_tags_of("nes/G.zip"), ["gen-3"])
+
+    def test_matches_file_key_uses_owner_tags_and_own_generation(self):
+        helpers.storage_tags(self, {"tags": TAGS, "games": {"nes/P.zip": {"tags": ["cave"], "files": ["snes/P.sfc"]}},
+                                    "declined": {}}, root=self.root.name)
+        self.assertTrue(tags.matches("snes/P.sfc", {"cave", "gen-4"}, {"gen-3"}))
+
+    def test_generations_are_cached(self):
+        self.assertIs(tags._generations(), tags._generations())
+
     def test_stored_data_never_has_generation_ids(self):
         self.assertFalse(any(i.startswith("gen-") for i in tags.all_tags()))
         self.assertNotIn("gen-3", tags.tags_of(A))
