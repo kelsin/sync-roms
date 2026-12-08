@@ -7,7 +7,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
 import helpers  # noqa: E402
-from sync_roms import adb, android, android_settings, settings_apply, spruce_settings, spruce_wifi, steamos_settings, store, ui, usersettings  # noqa: E402
+from sync_roms import adb, android, android_settings, quests_history, settings_apply, spruce_settings, spruce_wifi, steamos_settings, store, ui, usersettings  # noqa: E402
 
 CATALOG = {"layouts": {"esde": {"roms_dir": "ROMs"}, "spruce": {"roms_dir": "Roms"}, "onion": {"roms_dir": "Roms"},
                        "emudeck": {"roms_dir": "Emulation/roms"}},
@@ -62,6 +62,24 @@ class Apply(helpers.Cmd):
         code, _, _ = self.run_cmd("config", "apply")
         self.assertEqual(code, 0)
         self.assertEqual(self.mode(cfg), "Casual")
+
+    def history(self, base):
+        with open(os.path.join(base, "Saves", "quests-history.jsonl"), "w") as f:
+            f.write(json.dumps({"v": 2, "id": "x", "completed_at": 1}) + "\n")
+
+    def test_apply_spruce_imports_quests_history(self):
+        base, _ = self.spruce()
+        self.history(base)
+        code, _, _ = self.run_cmd("config", "apply", base)
+        self.assertEqual(code, 0)
+        self.assertEqual([r["id"] for r in quests_history.load()], ["x"])
+
+    def test_apply_spruce_dry_run_skips_quests_history(self):
+        base, _ = self.spruce()
+        self.history(base)
+        code, _, _ = self.run_cmd("config", "apply", base, "--dry-run")
+        self.assertEqual(code, 0)
+        self.assertFalse(os.path.exists(quests_history.PATH()))
 
     def test_apply_spruce_dry_run_lists_all(self):
         base, cfg = self.spruce(value="Casual")

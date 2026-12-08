@@ -2,7 +2,7 @@
 or over adb to an Android device."""
 import os
 
-from . import adb, android, android_settings, applied, dosbox_conf, guest, knulli_conf, picker, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_syncthing, spruce_wifi, steamos_settings, store, ui
+from . import adb, android, android_settings, applied, dosbox_conf, guest, knulli_conf, picker, quests_history, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_syncthing, spruce_wifi, steamos_settings, store, ui
 
 
 def _mounted(card):
@@ -17,13 +17,14 @@ def _spruce(base, name, card, dry_run):
     if dry_run:
         applied.show(spruce_settings.entries(card, base) + spruce_wifi.entries(base, card) + spruce_syncthing.entries(card, base)
                      + spruce_hotkeys.entries(base) + spruce_retroarch.entries(base) + dosbox_conf.entries(base), True)
-        return 0
+        return quests_history.import_card(name, "spruce", base, True)
     failed = spruce_settings.install(name, "spruce", base, False)
     failed += spruce_wifi.install(name, "spruce", base, False)
     failed += spruce_syncthing.run(name, "spruce", base, False)
     failed += spruce_hotkeys.install(name, "spruce", base, False)
     failed += spruce_retroarch.install(name, "spruce", base, False)
     failed += dosbox_conf.install(name, "spruce", base, False)
+    failed += quests_history.import_card(name, "spruce", base, False)
     return failed
 
 
