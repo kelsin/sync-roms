@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import sys
@@ -120,8 +122,9 @@ class QuestsHistory(helpers.DataDir):
 
     def test_import_android_other_error_fails(self):
         with mock.patch.object(adb, "pull", side_effect=adb.AdbError("device offline")), \
-                tempfile.TemporaryDirectory() as tmp:
+                tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(quests_history.import_android("S", tmp, False), 1)
+        self.assertIn("Quests history: device offline", err.getvalue())
 
 
 if __name__ == "__main__":
