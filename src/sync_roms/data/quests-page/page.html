@@ -35,7 +35,7 @@
           <th>Game</th>
           <th class="col-system">System</th>
           <th class="col-num">Quests</th>
-          <th class="col-num">Time credited</th>
+          <th class="col-num" data-tip="Each quest's credited play, summed over quests: play that counted for two quests counts twice">Time credited (summed over quests)</th>
           <th class="col-date">Last quest</th>
         </tr></thead>
         <tbody id="game-rows"></tbody>
@@ -46,13 +46,13 @@
     <div class="stats">
       <div class="tablewrap">
         <table class="games breakdown">
-          <thead><tr><th>Type</th><th class="col-num">Quests</th><th class="col-num">Time credited</th></tr></thead>
+          <thead><tr><th>Type</th><th class="col-num">Quests</th><th class="col-num" data-tip="Each quest's credited play, summed over quests: play that counted for two quests counts twice">Time credited (summed over quests)</th></tr></thead>
           <tbody id="by-type"></tbody>
         </table>
       </div>
       <div class="tablewrap">
         <table class="games breakdown">
-          <thead><tr><th>Device</th><th class="col-num">Quests</th><th class="col-num">Time credited</th></tr></thead>
+          <thead><tr><th>Device</th><th class="col-num">Quests</th><th class="col-num" data-tip="Each quest's credited play, summed over quests: play that counted for two quests counts twice">Time credited (summed over quests)</th></tr></thead>
           <tbody id="by-device"></tbody>
         </table>
       </div>

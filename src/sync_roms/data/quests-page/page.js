@@ -210,7 +210,10 @@
   function list(rows) { return rows.map(function (r) { return r.name + " " + r.n.toLocaleString(); }).join(" · "); }
   var strip = document.getElementById("summary");
   strip.appendChild(stat("Quests done", (summary.done || 0).toLocaleString()));
-  strip.appendChild(stat("Time credited", duration(summary.seconds || 0)));
+  var summed = stat("Time credited", duration(summary.seconds || 0), "summed over quests");
+  summed.setAttribute("data-tip", "Each quest's credited play, summed over quests: play that counted for two quests counts twice");
+  summed.tabIndex = 0;
+  strip.appendChild(summed);
   strip.appendChild(stat("First quest", day(summary.first)));
   strip.appendChild(stat("Last quest", day(summary.last)));
   if (byType.length) strip.appendChild(stat("By type", count(byType.length, "type"), list(byType)));

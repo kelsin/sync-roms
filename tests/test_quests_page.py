@@ -61,6 +61,10 @@ class Mapping(QuestsPage):
         self.assertEqual(key("Roms/SFC/b.sfc", folders), "snes/b.sfc")
         self.assertEqual(key("Roms/MAME2003PLUS/c.zip", folders), "mame/c.zip")
         self.assertEqual(key("Roms/GBA/sub/d.gba", folders), "gba/sub/d.gba")
+        self.assertEqual(key("Roms/arcade/x.zip", folders), "arcade/x.zip")  # esde's arcade system
+        self.assertEqual(key("Roms/ARCADE/x.zip", folders), "fbneo/x.zip")  # spruce's ARCADE folder is fbneo
+        self.assertEqual(key("Roms/msx/x.rom", folders), "msx/x.rom")
+        self.assertEqual(key("roms/GBA/a.gba", folders), "gba/a.gba")  # the Roms part in any case
         for game in (None, "", "Roms/PORTS/p.sh", "Roms/ports/p.sh", "Roms/NOPE/x.zip", "Other/GBA/x.gba", "Roms/GBA",
                      "Roms/GBA/", 5):
             self.assertIsNone(key(game, folders), game)
@@ -153,6 +157,18 @@ class Data(QuestsPage):
         self.assertEqual(sorted(data["devices"]), [["card-1", "new-name"], ["card-2", "other"]])
         names = {q["id"]: data["devices"][q["d"]][1] for q in data["quests"]}
         self.assertEqual(names, {"a": "new-name", "b": "new-name", "c": "new-name", "d": "other"})
+
+    def test_comeback_and_new_game_kept(self):
+        self.history(record("a", 1000, type="comeback", target=1200), record("b", 2000, type="new_game", target=1200))
+        data = self.data()
+        self.assertEqual(data["types"], [["comeback", "Comeback"], ["new_game", "New game"]])
+        self.assertEqual(sorted(q["id"] for q in data["quests"]), ["a", "b"])
+
+    def test_credited_time_labelled_as_summed_over_quests(self):
+        js = (pathlib.Path(quests_page.TEMPLATE_DIR) / "page.js").read_text(encoding="utf-8")
+        html = (pathlib.Path(quests_page.TEMPLATE_DIR) / "page.html").read_text(encoding="utf-8")
+        self.assertIn("summed over quests", js)
+        self.assertEqual(html.count(">Time credited (summed over quests)<"), 3)  # the games and both breakdown tables
 
     def test_unknown_type_ignored(self):
         self.history(record("a", 1000), record("b", 2000, type="weird", card="card-9", system="SFC",

@@ -8,20 +8,21 @@ from . import collections_page, games_page, inventory, quests_history, s3, store
 
 # The quest types of the history format, in its order; records of any other type are left out of the page.
 TYPES = (("play_time", "Play time"), ("system_time", "System time"), ("game_time", "Game time"), ("bonus", "Bonus"),
-         ("variety", "Variety"), ("sampler", "Sampler"))
+         ("variety", "Variety"), ("sampler", "Sampler"), ("comeback", "Comeback"), ("new_game", "New game"))
 LAYOUTS = ("spruce", "esde")  # the layouts the Quests app runs on, whose ROM folders its `game` paths name
 
 
 def folder_buckets():
-    """{ROM folder name, casefolded: system bucket} of the spruce then esde layouts' folders; the first system with a
-    folder name wins, and `ports` is left out."""
+    """{ROM folder name: system bucket} of the spruce then esde layouts' folders, by exact name (spruce `ARCADE` is
+    fbneo, esde `arcade` the arcade system); the first system with a folder name wins, and `ports` is left out. Known
+    limit: a folder two systems share (spruce `MSX`: msx and msx2; esde `n3ds`: 3ds and n3ds) maps to the first."""
     out = {}
     systems = [s for s in store.repo_json("systems") if s["bucket"] != "ports"]
     for layout in LAYOUTS:
         for system in systems:
             folder = system["folders"].get(layout)
             if folder:
-                out.setdefault(folder.casefold(), system["bucket"])
+                out.setdefault(folder, system["bucket"])
     return out
 
 
@@ -31,9 +32,9 @@ def storage_key(game, folders):
     if not isinstance(game, str):
         return None
     parts = game.split("/", 2)
-    if len(parts) < 3 or parts[0] != "Roms" or not parts[2]:
+    if len(parts) < 3 or parts[0].casefold() != "roms" or not parts[2]:
         return None
-    bucket = folders.get(parts[1].casefold())
+    bucket = folders.get(parts[1])
     return f"{bucket}/{parts[2]}" if bucket else None
 
 
@@ -99,10 +100,10 @@ def page_data(art_dir=None, local=False):
         if not isinstance(folder, str) or not folder:
             game = record.get("game")
             parts = game.split("/") if isinstance(game, str) else []
-            folder = parts[1] if len(parts) > 2 and parts[0] == "Roms" else None
+            folder = parts[1] if len(parts) > 2 and parts[0].casefold() == "roms" else None
         if not folder:
             return None
-        return folders.get(folder.casefold(), folder)
+        return folders.get(folder, folder)
 
     latest = {}  # card -> (completed_at, device)
     for r in records:
