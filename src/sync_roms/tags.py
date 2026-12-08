@@ -130,6 +130,46 @@ def tags_of(key):
     return list(rec["tags"]) if rec else []
 
 
+GENERATION_PREFIX = "gen-"
+
+
+def _generations():
+    return {sys["bucket"]: sys["generation"] for sys in store.repo_json("systems") if sys.get("generation")}
+
+
+def generation_tags():
+    """{"gen-N": {"name", "emoji"}} for each console generation systems.json has: read-only pseudo-tags, never
+    stored."""
+    return {f"{GENERATION_PREFIX}{n}": {"name": f"Generation {n}", "emoji": f"{n}\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}"}
+            for n in sorted(set(_generations().values()))}
+
+
+def generation_of(key):
+    """The generation (1 to 9) of the key's system folder, None when it has none."""
+    return _generations().get(key.split("/", 1)[0])
+
+
+def view_tags():
+    """all_tags() overlaid by the generation pseudo-tags."""
+    return {**all_tags(), **generation_tags()}
+
+
+def view_tags_of(key):
+    """tags_of(key) plus the game's generation tag, sorted. A file of a record uses its record's tags and its own
+    system's generation."""
+    ids = set(tags_of(owner(key)))
+    gen = generation_of(key)
+    if gen:
+        ids.add(f"{GENERATION_PREFIX}{gen}")
+    return sorted(ids)
+
+
+def matches(key, required, excluded):
+    """Whether the game's view tags include every required tag and none of the excluded."""
+    have = set(view_tags_of(key))
+    return set(required) <= have and not set(excluded) & have
+
+
 def emoji_of(key):
     """The emoji of the game's tags, joined with no separator, in tag-name order; a file of a record counts as
     its game."""
@@ -139,9 +179,8 @@ def emoji_of(key):
 def defs_of(key):
     """The definitions ({"name", "emoji", "description"?, ...}) of the game's tags, in tag-name order; a file of a
     record counts as its game."""
-    data = load()
-    rec = data["games"].get(key) or data["games"].get(_owner.get(key))
-    defs = [data["tags"][i] for i in (rec["tags"] if rec else ()) if i in data["tags"]]
+    defs_all = view_tags()
+    defs = [defs_all[i] for i in view_tags_of(key) if i in defs_all]
     return sorted(defs, key=lambda t: t["name"].casefold())
 
 

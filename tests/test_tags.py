@@ -48,15 +48,47 @@ class Reads(helpers.StorageFolder):
         helpers.storage_tags(self, sample(), root=self.root.name)
 
     def test_emoji_of(self):
-        self.assertEqual(tags.emoji_of(A), "🐝🚀")
-        self.assertEqual(tags.emoji_of("nes/A (Disc 2).zip"), "🐝🚀")
-        self.assertEqual(tags.emoji_of("nes/none.zip"), "")
+        self.assertEqual(tags.emoji_of(A), "🐝3️⃣🚀")
+        self.assertEqual(tags.emoji_of("nes/A (Disc 2).zip"), "🐝3️⃣🚀")
+        self.assertEqual(tags.emoji_of("nes/none.zip"), "3️⃣")
+        self.assertEqual(tags.emoji_of("mame/none.zip"), "")
 
     def test_tags_of_and_record(self):
         self.assertEqual(tags.tags_of(A), ["cave", "shmups"])
         self.assertEqual(tags.tags_of("nes/none.zip"), [])
         self.assertIsNone(tags.record("nes/none.zip"))
         self.assertEqual(tags.record(B), {"tags": ["shmups"]})
+
+    def test_generation_tags(self):
+        gens = tags.generation_tags()
+        self.assertEqual(gens["gen-3"], {"name": "Generation 3", "emoji": "3️⃣"})
+        self.assertEqual(set(gens), {f"gen-{n}" for n in range(2, 9)})
+
+    def test_view_tags_of(self):
+        self.assertEqual(tags.view_tags_of(C), ["gen-4"])
+        self.assertEqual(tags.view_tags_of(A), ["cave", "gen-3", "shmups"])
+        self.assertEqual(tags.view_tags_of("nes/A (Disc 2).zip"), ["cave", "gen-3", "shmups"])
+        self.assertEqual(tags.view_tags_of("mame/x.zip"), [])
+        self.assertEqual(tags.generation_of("snes/x.sfc"), 4)
+        self.assertIsNone(tags.generation_of("mame/x.zip"))
+
+    def test_view_tags_override_a_stored_definition(self):
+        helpers.storage_tags(self, {"tags": {"gen-3": {"name": "Mine", "emoji": "x"}}, "games": {}, "declined": {}},
+                             root=self.root.name)
+        self.assertEqual(tags.view_tags()["gen-3"]["name"], "Generation 3")
+        self.assertEqual(tags.all_tags()["gen-3"]["name"], "Mine")
+
+    def test_matches(self):
+        self.assertTrue(tags.matches(C, {"gen-4"}, ()))
+        self.assertTrue(tags.matches("nes/A (Disc 2).zip", {"gen-3", "cave"}, ()))
+        self.assertFalse(tags.matches(A, {"gen-3"}, {"cave"}))
+        self.assertFalse(tags.matches("mame/x.zip", {"gen-3"}, ()))
+        self.assertTrue(tags.matches("mame/x.zip", (), {"gen-3"}))
+
+    def test_stored_data_never_has_generation_ids(self):
+        self.assertFalse(any(i.startswith("gen-") for i in tags.all_tags()))
+        self.assertNotIn("gen-3", tags.tags_of(A))
+        self.assertNotIn("gen-", tags.dump(tags.load()))
 
     def test_games_with(self):
         self.assertEqual(tags.games_with({"shmups"}, {"cave"}), {B})

@@ -113,9 +113,9 @@ class TagUi(Base):
         self.assertEqual([tagui.games(n) for n in (1, 2)], ["1 game", "2 games"])
 
     def test_column_rows(self):
-        self.assertEqual(tagui.column([A, B]), [("", ""), ("🚀", "")])
+        self.assertEqual(tagui.column([A, B]), [("3️⃣", ""), ("3️⃣🚀", "")])
         tags.change_game_tags(A, add=["cave", "shmups"])
-        self.assertEqual(tagui.column([A, B]), [("🐝🚀", ""), ("🚀", "")])
+        self.assertEqual(tagui.column([A, B]), [("🐝3️⃣🚀", ""), ("3️⃣🚀", "")])
         with mock.patch.object(tags, "emoji_of", return_value="12345678"):
             self.assertEqual(tagui.column([A]), [("12345678", "")])
 
@@ -123,13 +123,14 @@ class TagUi(Base):
         tags.define_tag("cave", {"name": "Cave", "emoji": "🐝", "description": "Cave shooters"})
         tags.change_game_tags(A, add=["cave", "shmups"])
         summary = tagui.summary([A, B, "nes/None.zip"])
-        self.assertEqual(summary(0), [("🐝", "Cave", "Cave shooters"), ("🚀", "Shmups", "")])
-        self.assertEqual(summary(1), [("🚀", "Shmups", "")])
-        self.assertEqual(summary(2), [])
+        self.assertEqual(summary(0), [("🐝", "Cave", "Cave shooters"), ("3️⃣", "Generation 3", ""),
+                                      ("🚀", "Shmups", "")])
+        self.assertEqual(summary(1), [("3️⃣", "Generation 3", ""), ("🚀", "Shmups", "")])
+        self.assertEqual(summary(2), [("3️⃣", "Generation 3", "")])
 
     def test_unknown_key_row(self):
         tags.change_game_tags("nes/Gone.zip", add=["cave"])
-        self.assertEqual(tagui.column(["nes/Gone.zip"]), [("🐝", "")])
+        self.assertEqual(tagui.column(["nes/Gone.zip"]), [("🐝3️⃣", "")])
 
     def test_edit_game_tags_saves(self):
         seen = []
