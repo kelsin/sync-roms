@@ -50,6 +50,8 @@ sync-roms games import list.txt --card SD         # - reads stdin
 
 Tags live in storage's `tags.json`, shared by everyone using that storage (each machine keeps a copy in `storage/` in the data folder, checked against storage once a run). A tag put on a game by another machine shows up after `sync-roms cache update`. Tags only help find games: they never put a game on a card.
 
+Generation pseudo-tags (`gen-2` to `gen-8`, "Generation N" with a digit emoji) are read-only: a game carries the one of its system's console generation, so they are not in `tags.json` and can't be edited. They work in the tag filter, in Surprise's tags and on the site pages (only those a listed game carries). Systems with no generation (arcade, computers, engines, fantasy consoles, ports) have none.
+
 `tags.json` is `{"tags": {...}, "games": {...}, "declined": {...}}`:
 
 ```json

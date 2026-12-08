@@ -64,7 +64,7 @@ def card_excluded_systems(entry):
 def chosen_tags(entry):
     """The tag ids Surprise picks from on this card: its surprise_tags when that names a tag, else the surprise_tags
     setting; None when neither limits it. Ids that aren't tags (deleted on another machine) are left out."""
-    defined = tags.all_tags()
+    defined = tags.view_tags()
     for ids in (entry.get("surprise_tags") if isinstance(entry, dict) else None,
                 usersettings.load_settings().get("surprise_tags")):
         found = {i for i in ids if isinstance(i, str) and i in defined} if isinstance(ids, list) else set()
@@ -215,9 +215,9 @@ def pick(pools, kept, need, recommended, recent, others_current, rng):
     return out
 
 
-def _pools(chosen_systems, taken, tag_keys=None, layout_name=None):
+def _pools(chosen_systems, taken, tag_ids=None, layout_name=None):
     """{system bucket: [units]} of the candidates in storage for the run's systems, full systems
-    included. Every unit sharing a key with taken is left out; with tag_keys, only units sharing a key with it stay; with
+    included. Every unit sharing a key with taken is left out; with tag_ids, only units with a key that has any of those tags (generation tags included) stay; with
     layout_name (a device's card), ScummVM games the layout's release can't run are left out. None when storage couldn't be listed."""
     try:
         folders = inventory.folders()
@@ -239,7 +239,7 @@ def _pools(chosen_systems, taken, tag_keys=None, layout_name=None):
             keys = [k for k in keys if k not in hide]
         found = units(s, keys, bios_names(s))
         pools[bucket] = [u for u in found if not taken.intersection(u)
-                         and (tag_keys is None or tag_keys.intersection(u))]
+                         and (tag_ids is None or any(tag_ids.intersection(tags.view_tags_of(k)) for k in u))]
     return pools
 
 
@@ -357,7 +357,7 @@ def fill_surprises(card_name, setup, chosen_systems, dry_run, rng=None, today=No
                       and enabled(other) and isinstance(other.get("surprises"), list)
                       for x in other["surprises"] if isinstance(x, dict)}
     limit = chosen_tags(entry)
-    pools = _pools(chosen_systems, taken, set().union(*(tags.games_with({t}, set()) for t in limit)) if limit else None,
+    pools = _pools(chosen_systems, taken, limit or None,
                    setup[1] if setup[0] else None)
     if pools is None:  # storage couldn't be listed: pick nothing
         return kept

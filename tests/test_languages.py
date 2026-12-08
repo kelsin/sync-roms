@@ -97,7 +97,7 @@ class EditorColumnsTest(unittest.TestCase):
             cardedit._games_pass("t", [(system, key, "Parappa", "Parappa")], picks, {}, {}, {key: True}, {}, None,
                                  None, {})
         self.assertEqual([e[2:] for e in seen["extras"]],  # after System, Year
-                         [[("", "dim")] * 2 + [("  \U0001F1EF\U0001F1F5", "dim")] + [("", "dim")] * 2 + [("", "")]])
+                         [[("", "dim")] * 2 + [("  \U0001F1EF\U0001F1F5", "dim")] + [("", "dim")] * 2 + [("5️⃣", "")]])
 
     def test_variant_picker_flag_extras(self):
         picks = types.SimpleNamespace(
@@ -111,7 +111,7 @@ class EditorColumnsTest(unittest.TestCase):
         with mock.patch.object(cardedit.picker, "filter_list", fake):
             cardedit._toggle_variant(picks, "gba/A.zip", "A")
         self.assertEqual([e[4:] for e in seen["extras"]],  # after the mark, System, Year and the note
-                         [[("  \U0001F1EF\U0001F1F5", "dim"), ("", "")], [("  \U0001F1FA\U0001F1F8", "dim"), ("", "")]])
+                         [[("  \U0001F1EF\U0001F1F5", "dim"), ("6️⃣", "")], [("  \U0001F1FA\U0001F1F8", "dim"), ("6️⃣", "")]])
 
     def test_toggle_games_flag_extras(self):
         system = {"bucket": "gba", "games": [{"bucket": "gba/Mother 3 (Japan).zip"}]}
@@ -123,7 +123,7 @@ class EditorColumnsTest(unittest.TestCase):
             return kw["initial"]
         with mock.patch.object(edit.picker, "filter_list", fake):
             edit.toggle_games("t", rows)
-        self.assertEqual([e[2:] for e in seen["extras"]], [[("  \U0001F1EF\U0001F1F5", "dim"), ("", "")]])  # after System, Year
+        self.assertEqual([e[2:] for e in seen["extras"]], [[("  \U0001F1EF\U0001F1F5", "dim"), ("6️⃣", "")]])  # after System, Year
 
 
 class Codes(unittest.TestCase):

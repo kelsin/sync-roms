@@ -113,9 +113,9 @@ class TagUi(Base):
         self.assertEqual([tagui.games(n) for n in (1, 2)], ["1 game", "2 games"])
 
     def test_column_rows(self):
-        self.assertEqual(tagui.column([A, B]), [("", ""), ("🚀", "")])
+        self.assertEqual(tagui.column([A, B]), [("3️⃣", ""), ("3️⃣🚀", "")])
         tags.change_game_tags(A, add=["cave", "shmups"])
-        self.assertEqual(tagui.column([A, B]), [("🐝🚀", ""), ("🚀", "")])
+        self.assertEqual(tagui.column([A, B]), [("🐝3️⃣🚀", ""), ("3️⃣🚀", "")])
         with mock.patch.object(tags, "emoji_of", return_value="12345678"):
             self.assertEqual(tagui.column([A]), [("12345678", "")])
 
@@ -123,13 +123,14 @@ class TagUi(Base):
         tags.define_tag("cave", {"name": "Cave", "emoji": "🐝", "description": "Cave shooters"})
         tags.change_game_tags(A, add=["cave", "shmups"])
         summary = tagui.summary([A, B, "nes/None.zip"])
-        self.assertEqual(summary(0), [("🐝", "Cave", "Cave shooters"), ("🚀", "Shmups", "")])
-        self.assertEqual(summary(1), [("🚀", "Shmups", "")])
-        self.assertEqual(summary(2), [])
+        self.assertEqual(summary(0), [("🐝", "Cave", "Cave shooters"), ("3️⃣", "Generation 3", ""),
+                                      ("🚀", "Shmups", "")])
+        self.assertEqual(summary(1), [("3️⃣", "Generation 3", ""), ("🚀", "Shmups", "")])
+        self.assertEqual(summary(2), [("3️⃣", "Generation 3", "")])
 
     def test_unknown_key_row(self):
         tags.change_game_tags("nes/Gone.zip", add=["cave"])
-        self.assertEqual(tagui.column(["nes/Gone.zip"]), [("🐝", "")])
+        self.assertEqual(tagui.column(["nes/Gone.zip"]), [("🐝3️⃣", "")])
 
     def test_edit_game_tags_saves(self):
         seen = []
@@ -183,6 +184,16 @@ class TagUi(Base):
                 self.assertIsNone(tagui._new_tag())
             define.assert_not_called()
             self.assertIn(said, self.notes[0])
+
+    def test_new_tag_refused_when_it_collides_with_a_generation_tag(self):
+        for name, emoji in (("Generation 3", "🎨"), ("Pixel", "3\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}"),
+                            ("Gen 3", "🎨")):
+            self.notes.clear()
+            with mock.patch.object(ui, "ask", side_effect=[name, emoji]), \
+                    mock.patch.object(tags, "define_tag") as define:
+                self.assertIsNone(tagui._new_tag())
+            define.assert_not_called()
+            self.assertEqual(len(self.notes), 1, name)
 
     def test_emoji_only_name_gets_its_own_message(self):
         calls = []
@@ -324,7 +335,7 @@ class TagFilterTest(unittest.TestCase):
 
     def test_pick_cycles_a_tag_off_required_excluded_off_on_the_same_row(self):
         f, seen = tagui.TagFilter(), []
-        answers = iter([1, 1, 1, None])
+        answers = iter([2, 2, 2, None])
 
         def fake(title, labels, **kw):
             seen.append((labels, kw.get("cursor"), set(f.required), set(f.excluded)))
@@ -332,11 +343,11 @@ class TagFilterTest(unittest.TestCase):
         with mock.patch.object(picker, "filter_list", fake):
             self.assertIsNone(f.pick({A, B, self.C}))
         none = "⬜ 🈳 No tags at all (1)"
-        self.assertEqual(seen[0][0], ["⬜ 🐝 Cave (1)", "⬜ 🚀 Shmups (2)", none])  # RPG has no game among the rows
-        self.assertEqual(seen[1][0], ["⬜ 🐝 Cave (1)", "✅ 🚀 Shmups (2)", "⬜ 🈳 No tags at all (replaces the ✅ tags)"])
-        self.assertEqual(seen[2][0], ["⬜ 🐝 Cave (0)", "🚫 🚀 Shmups (0)", none])  # the rows stay, the counts follow
-        self.assertEqual(seen[3][0], ["⬜ 🐝 Cave (1)", "⬜ 🚀 Shmups (2)", none])
-        self.assertEqual([s[1] for s in seen[1:]], [1, 1, 1])
+        self.assertEqual(seen[0][0], ["⬜ 🐝 Cave (1)", "⬜ 3️⃣ Generation 3 (3)", "⬜ 🚀 Shmups (2)", none])  # RPG has no game among the rows
+        self.assertEqual(seen[1][0], ["⬜ 🐝 Cave (1)", "⬜ 3️⃣ Generation 3 (2)", "✅ 🚀 Shmups (2)", "⬜ 🈳 No tags at all (replaces the ✅ tags)"])
+        self.assertEqual(seen[2][0], ["⬜ 🐝 Cave (0)", "⬜ 3️⃣ Generation 3 (1)", "🚫 🚀 Shmups (0)", none])  # the rows stay, the counts follow
+        self.assertEqual(seen[3][0], seen[0][0])
+        self.assertEqual([s[1] for s in seen[1:]], [2, 2, 2])
         self.assertEqual([(s[2], s[3]) for s in seen[1:]], [({"shmups"}, set()), (set(), {"shmups"}), (set(), set())])
         self.assertEqual((f.required, f.excluded), (set(), set()))
 
@@ -345,7 +356,7 @@ class TagFilterTest(unittest.TestCase):
         f.required = {"shmups"}
         with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(list(labels)) or None):
             f.pick({A, B, self.C})
-        self.assertEqual(seen, [["⬜ 🐝 Cave (1)", "✅ 🚀 Shmups (2)"]])
+        self.assertEqual(seen, [["⬜ 🐝 Cave (1)", "⬜ 3️⃣ Generation 3 (2)", "✅ 🚀 Shmups (2)"]])
 
     def test_untagged_keeps_only_games_with_no_tags_and_excludes_required_tags(self):
         f = tagui.TagFilter()
@@ -358,7 +369,7 @@ class TagFilterTest(unittest.TestCase):
 
     def test_pick_untagged_and_required_tags_clear_each_other(self):
         f, seen = tagui.TagFilter(), []
-        answers = iter([2, 0, None])  # no tags, then Cave required (clears it)
+        answers = iter([3, 0, None])  # no tags, then Cave required (clears it)
 
         def fake(title, labels, **kw):
             seen.append((list(labels), f.untagged, set(f.required)))
@@ -379,7 +390,7 @@ class TagFilterTest(unittest.TestCase):
         seen.clear()
         with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(labels)):
             f.pick({A, B, self.C})
-        self.assertEqual(seen, [["✅ 🐝 Cave (1)", "⬜ 🚀 Shmups (1)"]])  # only B is left, and it has Shmups too
+        self.assertEqual(seen, [["✅ 🐝 Cave (1)", "⬜ 3️⃣ Generation 3 (1)", "⬜ 🚀 Shmups (1)"]])  # only B is left, and it has Shmups too
 
     def test_pick_c_clears_and_reopens(self):
         f, calls = tagui.TagFilter(), []
@@ -392,13 +403,40 @@ class TagFilterTest(unittest.TestCase):
             return next(answers)
         with mock.patch.object(picker, "filter_list", fake):
             f.pick({A, B})
-        self.assertEqual(calls[1], ["⬜ 🐝 Cave (1)", "⬜ 🚀 Shmups (2)"])
+        self.assertEqual(calls[1], ["⬜ 🐝 Cave (1)", "⬜ 3️⃣ Generation 3 (2)", "⬜ 🚀 Shmups (2)"])
         self.assertEqual((f.required, f.excluded), (set(), set()))
+
+    GB, MAME = "gb/D (USA).gb", "mame/E.zip"
+
+    def test_generation_filter_requires_and_excludes_by_system_generation(self):
+        f = tagui.TagFilter()
+        keys = (A, B, self.C, "nes/A.sav", self.GB, self.MAME)
+        f.required = {"gen-3"}
+        self.assertEqual([k for k in keys if f.keep(k)], [A, B, self.C, "nes/A.sav"])
+        f.required, f.excluded = set(), {"gen-3"}
+        self.assertEqual([k for k in keys if f.keep(k)], [self.GB, self.MAME])
+        f.required, f.excluded = {"gen-3", "cave"}, set()
+        self.assertEqual([k for k in keys if f.keep(k)], [B])
+        self.assertTrue(f.active())
+        self.assertEqual(f.describe(), "✅ 🐝 Cave · ✅ 3️⃣ Generation 3")
+
+    def test_prune_keeps_generation_ids_and_drops_unknown_ones(self):
+        f = tagui.TagFilter()
+        f.required, f.excluded = {"gen-3", "gone"}, {"gen-4", "gen-9"}
+        f.prune()
+        self.assertEqual((f.required, f.excluded), ({"gen-3"}, {"gen-4"}))
+
+    def test_pick_lists_generation_tags_with_counts_and_no_tags_counts_stored_tags_only(self):
+        f, seen = tagui.TagFilter(), []
+        with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(list(labels))):
+            f.pick({A, B, self.C, self.GB, self.MAME})
+        self.assertEqual(seen, [["⬜ 🐝 Cave (1)", "⬜ 3️⃣ Generation 3 (3)", "⬜ 4️⃣ Generation 4 (1)", "⬜ 🚀 Shmups (2)",
+                                 "⬜ 🈳 No tags at all (3)"]])  # C, GB and MAME have no stored tags
 
     def test_pick_with_no_tag_among_the_rows_notes_it(self):
         f = tagui.TagFilter()
         with mock.patch.object(picker, "filter_list") as fl:
-            f.pick({self.C})
+            f.pick({"mame/C.zip"})  # no tag, and MAME has no generation
         fl.assert_not_called()
         self.assertEqual(self.notes, ["ℹ️  No tag has games among these."])
 
@@ -531,7 +569,7 @@ class TagPickerErgonomics(Base):
     def test_x_in_the_filter_picker_excludes_directly_and_again_clears(self):
         self.addCleanup(tagui.FILTER.clear)
         tagui.FILTER.clear()
-        script = iter([("x", 0), None])
+        script = iter([("x", 1), None])
         seen = []
 
         def fake(title, labels, **kw):
@@ -542,7 +580,7 @@ class TagPickerErgonomics(Base):
         self.assertEqual(tagui.FILTER.excluded, {"shmups"})
         self.assertIn("x", seen[0]["hotkeys"])
         self.assertIn("x", seen[0]["hint"])
-        script = iter([("x", 0), None])
+        script = iter([("x", 1), None])
         with mock.patch.object(picker, "filter_list", fake):
             tagui.FILTER.pick([A, B])
         self.assertEqual(tagui.FILTER.excluded, set())

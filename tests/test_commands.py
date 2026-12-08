@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import clean, cli, commands, downloads, inventory, names, runtime, store, ui, usersettings  # noqa: E402
+from sync_roms import clean, cli, commands, downloads, inventory, names, runtime, store, tags, ui, usersettings  # noqa: E402
 from helpers import Cmd, DataDir, StorageDir, storage_tags  # noqa: E402
 
 
@@ -157,6 +157,14 @@ class CheckTagsTest(StorageDir):
         _, _, notices = self.check({"tags": TAG_DEFS, "games": {"gba/A.zip": {"tags": ["rpg", "shmups"]}}})
         self.assertEqual(notices, ["settings.json: surprise_tags: 1 id(s) aren't tags in tags.json: old",
                                    "cards.json: c: surprise_tags: 1 id(s) aren't tags in tags.json: gone"])
+
+    def test_generation_ids_in_surprise_tags_are_not_noticed(self):
+        os.makedirs(self.data)
+        with open(os.path.join(self.data, "cards.json"), "w") as f:
+            json.dump({"c": {"surprise_tags": ["gen-3"]}}, f)
+        with mock.patch.object(tags, "generation_tags", lambda: {"gen-3": {"name": "Generation 3", "emoji": "3"}}):
+            _, _, notices = self.check({"tags": TAG_DEFS, "games": {"gba/A.zip": {"tags": ["rpg", "shmups"]}}})
+        self.assertFalse([n for n in notices if "surprise_tags" in n])
 
 
 class ConfigSetTest(Cmd):

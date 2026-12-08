@@ -55,11 +55,23 @@ class Page(PageSetup):
         data = collections_page.page_data()
         games = data["collections"][0]["games"]
         self.assertEqual(games[0], {"title": "Super </script> World", "system": "snes", "paths": [SMW],
-                                    "tags": ["mario", "platformers"]})
+                                    "tags": ["gen-4", "mario", "platformers"]})
         self.assertEqual(games[1]["paths"], ["zzz/x.zip", "zzz/x2.zip"])
         self.assertEqual(data["systems"]["snes"], "SNES")
-        self.assertEqual(data["tags"], {"mario": {"name": "Mario", "emoji": "🍄"},
+        self.assertEqual(data["tags"], {"gen-4": {"name": "Generation 4", "emoji": "4️⃣"},
+                                        "mario": {"name": "Mario", "emoji": "🍄"},
                                         "platformers": {"name": "Platformers", "emoji": "🏃"}})
+
+    def test_generation_tags_only_when_a_listed_game_has_one(self):
+        self.save(games=[{"system": "nes", "bucket": "nes/A.zip", "title": "A"},
+                         {"system": "mame", "bucket": "mame/B.zip", "title": "B"}])
+        for public in (True, False):
+            data = collections_page.page_data(public=public)
+            self.assertEqual({i: t for i, t in data["tags"].items() if i.startswith("gen-")},
+                             {"gen-3": {"name": "Generation 3", "emoji": "3️⃣"}})
+            games = {g["title"]: g for g in data["collections"][0]["games"]}
+            self.assertEqual(games["A"]["tags"], ["gen-3"])
+            self.assertEqual(games["B"]["tags"], [])
 
     def test_translated_rom_gets_a_flag(self):
         self.save(games=[{"system": "gba", "bucket": "gba/Mother 3 [T-En by Aeon Genesis].gba", "title": "M"},

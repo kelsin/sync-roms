@@ -9,6 +9,7 @@ machines editing different games merge. A record with no tags and no variants is
 (names.title), nor the system (the part of the key before the first "/")."""
 import copy
 import json
+import os
 import threading
 
 from . import m3u, names, s3, shared, store, usersettings
@@ -130,6 +131,56 @@ def tags_of(key):
     return list(rec["tags"]) if rec else []
 
 
+GENERATION_PREFIX = "gen-"
+
+
+_generation_cache = {}  # (mtime_ns, size) of systems.json -> {bucket: generation}
+
+
+def _generations():
+    """{system folder: generation}, parsed again only when systems.json changes."""
+    st = os.stat(os.path.join(store.REPO_DATA, "systems.json"))
+    sig = (store.repo_json, st.st_mtime_ns, st.st_size)  # repo_json too: tests replace it
+    if sig not in _generation_cache:
+        _generation_cache.clear()
+        _generation_cache[sig] = {s["bucket"]: s["generation"] for s in store.repo_json("systems")
+                                  if s.get("generation")}
+    return _generation_cache[sig]
+
+
+def generation_tags():
+    """{"gen-N": {"name", "emoji"}} for each console generation systems.json has: read-only pseudo-tags, never
+    stored."""
+    return {f"{GENERATION_PREFIX}{n}": {"name": f"Generation {n}", "emoji": f"{n}\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}"}
+            for n in sorted(set(_generations().values()))}
+
+
+def generation_of(key):
+    """The key's system's generation, None when it has none."""
+    return _generations().get(key.split("/", 1)[0])
+
+
+def view_tags():
+    """all_tags() overlaid by the generation pseudo-tags."""
+    return {**all_tags(), **generation_tags()}
+
+
+def view_tags_of(key):
+    """tags_of(key) plus the game's generation tag, sorted. A file of a record uses its record's tags and its own
+    system's generation."""
+    ids = {i for i in tags_of(owner(key)) if not i.startswith(GENERATION_PREFIX)}
+    gen = generation_of(key)
+    if gen:
+        ids.add(f"{GENERATION_PREFIX}{gen}")
+    return sorted(ids)
+
+
+def matches(key, required, excluded):
+    """Whether the game's view tags include every required tag and none of the excluded."""
+    have = set(view_tags_of(key))
+    return set(required) <= have and not set(excluded) & have
+
+
 def emoji_of(key):
     """The emoji of the game's tags, joined with no separator, in tag-name order; a file of a record counts as
     its game."""
@@ -139,9 +190,8 @@ def emoji_of(key):
 def defs_of(key):
     """The definitions ({"name", "emoji", "description"?, ...}) of the game's tags, in tag-name order; a file of a
     record counts as its game."""
-    data = load()
-    rec = data["games"].get(key) or data["games"].get(_owner.get(key))
-    defs = [data["tags"][i] for i in (rec["tags"] if rec else ()) if i in data["tags"]]
+    defs_all = view_tags()
+    defs = [defs_all[i] for i in view_tags_of(key) if i in defs_all]
     return sorted(defs, key=lambda t: t["name"].casefold())
 
 

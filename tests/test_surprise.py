@@ -539,8 +539,31 @@ class Step(StorageCase):
         taken = set()
         full = surprise._pools(self.chosen(), taken)
         self.assertEqual({b: len(u) for b, u in full.items()}, {"gba": 15, "gb": 15})
-        only = surprise._pools(self.chosen(), taken, tags.games_with({"pk"}, set()))
+        only = surprise._pools(self.chosen(), taken, {"pk"})
         self.assertEqual({b: len(u) for b, u in only.items()}, {"gba": 0, "gb": 15})
+
+    def test_chosen_tags_accept_generation_ids(self):
+        usersettings.save_setting("surprise_tags", ["gen-4", "gen-99"])
+        self.assertEqual(surprise.chosen_tags({}), {"gen-4"})
+        self.assertEqual(surprise.chosen_tags({"surprise_tags": ["gen-6"]}), {"gen-6"})
+
+    def test_pools_limited_to_a_generation_keep_games_of_its_systems_even_unrecorded(self):
+        self.tag_gb()
+        only = surprise._pools(self.chosen(), set(), {"gen-6"})  # gba is generation 6, gb is 4
+        self.assertEqual({b: len(u) for b, u in only.items()}, {"gba": 15, "gb": 0})
+
+    def test_fill_limited_to_a_generation_by_the_global_setting_or_the_card(self):
+        self.tag_gb()
+        usersettings.save_setting("surprise_tags", ["gen-4"])
+        self.card()
+        with self.patched(filter_list=self.fail_call, edit_card=self.fail_call):
+            got = self.both(False, False, 3)
+        self.assertEqual({g["system"] for g in got}, {"gb"})
+        usersettings.save_setting("surprise_tags", None)
+        self.card(surprise_tags=["gen-6"])
+        with self.patched(filter_list=self.fail_call, edit_card=self.fail_call):
+            got = self.both(False, False, 3)
+        self.assertEqual({g["system"] for g in got}, {"gba"})
 
     def scummvm(self):
         for name in ("Good (USA)", "Bad (USA)", "Unknown (USA)"):

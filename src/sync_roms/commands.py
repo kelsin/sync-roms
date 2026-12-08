@@ -1041,7 +1041,7 @@ def check_tag_notices(systems):
         out.append(f"genre-tags.json: {len(unknown)} tag id(s) aren't tags in tags.json: {', '.join(unknown)}")
 
     def surprise_unknown(where, ids):
-        gone = sorted({i for i in ids if isinstance(i, str)} - set(data["tags"])) if isinstance(ids, list) else []
+        gone = sorted({i for i in ids if isinstance(i, str)} - set(tags.view_tags())) if isinstance(ids, list) else []
         if gone:
             out.append(f"{where}: surprise_tags: {len(gone)} id(s) aren't tags in tags.json: {', '.join(gone)}")
     surprise_unknown("settings.json", usersettings.load_settings().get("surprise_tags"))

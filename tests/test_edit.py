@@ -1221,7 +1221,7 @@ class TagColumn(DataDir):
         self.assertEqual(seen[1][1]["row"], 1)  # the cursor on the row t was pressed on
         self.assertEqual(seen[1][0][seen[1][1]["row"]], "B (USA)")
         seen = [kw for *_, kw in seen]
-        self.assertEqual([e[-1] for e in seen[0]["extras"]], [("", ""), ("🐝", "")])
+        self.assertEqual([e[-1] for e in seen[0]["extras"]], [("3️⃣", ""), ("3️⃣🐝", "")])
         self.assertIn("t", seen[0]["hotkeys"])
         self.assertIn("t tags", seen[0]["hint"])
         self.assertEqual(asked, [("nes/B (USA).zip", "B")])
@@ -1411,4 +1411,4 @@ class TagColumn(DataDir):
         with mock.patch.object(picker, "filter_list", side_effect=lambda t, l, **kw: seen.append(kw) or kw["session"]["sel"]):
             seen = []
             edit.toggle_games("t", rows)
-        self.assertEqual(seen[0]["extras"][0][-1], ("🐝", ""))
+        self.assertEqual(seen[0]["extras"][0][-1], ("3️⃣🐝", ""))
