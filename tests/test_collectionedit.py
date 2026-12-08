@@ -243,7 +243,7 @@ class Discs(unittest.TestCase):
         from sync_roms import cardedit
         collection = {"name": "Favs", "games": []}
         tag_games(self, {"gba/Zelda.zip": None, "gba/Ruby.zip": None})
-        picks = iter([1, 0, None])  # Game Boy Advance, Mix required, tags done
+        picks = iter([1, 1, None])  # Game Boy Advance, Mix required (after Generation 6), tags done
         lists = []
 
         def fake(title, labels, **kw):

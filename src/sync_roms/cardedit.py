@@ -659,7 +659,7 @@ def pick_card_surprise_systems(name, playable):
 def _pick_tags(title, current):
     """Check the tags out of all of them; (the tag ids checked plus those of current that no tag has any more), or None
     when cancelled."""
-    defs = tags.all_tags()
+    defs = tags.view_tags()
     ids = sorted(defs, key=lambda i: defs[i]["name"].casefold())
     states = picker.filter_list(title, [f"{defs[i]['emoji']} {defs[i]['name']}" for i in ids], multi=True,
                                 initial=[i in current for i in ids])

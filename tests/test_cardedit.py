@@ -284,6 +284,15 @@ class Flow(DataDir):
         self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), returns([False, False]), returns(None), returns(None))
         self.assertNotIn("surprise_tags", self.read_settings())
 
+    def test_u_tags_offers_the_generation_tags_and_saves_a_checked_one(self):
+        self.card(size="1 GB")
+        self.two_tags()
+        gens = {"gen-3": {"name": "Generation 3", "emoji": "3️⃣"}}
+        with mock.patch.object(tags, "generation_tags", lambda: gens):
+            calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), returns([False, True, False]), returns(None), returns(None))
+        self.assertEqual(calls[2][1], ["🐝 Abe", "3️⃣ Generation 3", "⚡ Zed"])
+        self.assertEqual(self.read_settings()["surprise_tags"], ["gen-3"])
+
     def test_u_tags_esc_changes_nothing(self):
         self.card(size="1 GB")
         self.two_tags()

@@ -1,4 +1,6 @@
 """Tags on the game lists: the emoji column every list shows and `t`, which edits one game's tags."""
+import collections
+
 from . import picker, s3, tags, ui
 
 TAG_KEY = "t"
@@ -244,12 +246,12 @@ class TagFilter:
         """Whether the filter narrows anything: a required or excluded tag that no longer exists doesn't count."""
         if self.untagged:
             return True
-        defs = tags.all_tags()
+        defs = tags.view_tags()
         return any(i in defs for i in self.required | self.excluded)
 
     def prune(self, defs=None):
         """Drop the required and excluded tags that no longer exist (deleted or merged, here or on another machine)."""
-        defs = tags.all_tags() if defs is None else defs
+        defs = tags.view_tags() if defs is None else defs
         self.required.intersection_update(defs)
         self.excluded.intersection_update(defs)
 
@@ -280,16 +282,13 @@ class TagFilter:
             return True
         data, w = tags.load(), self._worked
         if w is None or w[0] is not data or w[1:3] != (self.required, self.excluded):  # worked out again after a tag change
-            self.prune(data["tags"])
-            required, excluded = frozenset(self.required), frozenset(self.excluded)
-            allowed = tags.games_with(required, excluded) if required else None
-            left_out = set().union(*(tags.games_with({i}, ()) for i in excluded))
-            w = self._worked = (data, required, excluded, allowed, left_out)
-        return (w[3] is None or key in w[3]) and key not in w[4]
+            self.prune()
+            w = self._worked = (data, frozenset(self.required), frozenset(self.excluded))
+        return tags.matches(key, w[1], w[2])
 
     def describe(self):
         """The filter line's part: "✅ 🚀 Shmups · 🚫 🐝 Cave", required tags first, or "" with no filter."""
-        defs = tags.all_tags()
+        defs = tags.view_tags()
         parts = [f"✅ {NO_TAGS}"] if self.untagged else []
         for mark, ids in (("✅", self.required), ("🚫", self.excluded)):
             for i in sorted((i for i in ids if i in defs), key=lambda i: defs[i]["name"].casefold()):
@@ -301,14 +300,15 @@ class TagFilter:
         excluded, and "No tags at all"): Enter cycles a tag off → required → excluded → off, c clears, Esc returns.
         Notes when nothing is there to pick."""
         row_keys = set(row_keys)
-        defs = tags.all_tags()
+        defs = tags.view_tags()
         self.prune(defs)
         cursor, entries = 0, None  # the rows are chosen once, so the cursor keeps its row while the counts change
         while True:
             untagged, self.untagged = self.untagged, False  # the tags to pick from are those the other filters leave
             narrowed = {k for k in row_keys if self.keep(k)}
             self.untagged = untagged
-            counts = {i: len(narrowed & tags.games_with({i}, ())) for i in defs}
+            seen = collections.Counter(i for k in narrowed for i in tags.view_tags_of(k))
+            counts = {i: seen[i] for i in defs}
             none = sum(1 for k in narrowed if not tags.tags_of(tags.owner(k)))
             if entries is None:
                 ids = sorted((i for i, n in counts.items() if n or i in self.required or i in self.excluded),
