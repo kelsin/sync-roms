@@ -36,7 +36,7 @@ def page_data(art_dir=None, base=None, local=False):
     by index; `sprites` is collections_page.system_sprites of its systems (files in art_dir with one). With art_dir, each game's pictures (96 and 300 px) are written in its `games/` (collections_page._game_arts)
     and named in `img` as `{"s": "art/games/<hash>-s.webp", "l": ...-l.webp}`, so art_dir is the page's `art/`. With base (the `rom_base` setting, local page only) each game also has `u`, the links to its files (a playlist's discs after it). Each game also has `f`, its file names for a tooltip: the storage keys (`<system>/<file>`) with base or local, else only the file names. Raises (SystemExit or one of s3.ERRORS) when storage can't be reached."""
     s3.check_root()
-    defined = tags.all_tags()
+    defined = tags.view_tags()
     loaded = collections.load_collections()
     found = {}  # bucket -> (system, rows, playlist groups, metadata)
     names.preload([system["bucket"] for system in store.repo_json("systems") if system["bucket"] != "ports"])
@@ -50,7 +50,7 @@ def page_data(art_dir=None, base=None, local=False):
 
     all_keys = [key for _, rows, _, _ in found.values() for key, _ in rows]
     systems = sorted(found, key=lambda b: (store.short_name(found[b][0]).casefold(), b))
-    carried = {t for key in all_keys for t in tags.tags_of(key) if t in defined}
+    carried = {t for key in all_keys for t in tags.view_tags_of(key) if t in defined}
     tag_ids = sorted(carried, key=lambda t: (defined[t]["name"].casefold(), t))
     system_index, tag_index = _indexes(systems), _indexes(tag_ids)
 
@@ -81,7 +81,7 @@ def page_data(art_dir=None, base=None, local=False):
             vals = values[key]
             if vals.get("year"):
                 game["y"] = next(iter(vals["year"]))
-            own_tags = sorted(tag_index[t] for t in tags.tags_of(key) if t in tag_index)
+            own_tags = sorted(tag_index[t] for t in tags.view_tags_of(key) if t in tag_index)
             if own_tags:
                 game["g"] = own_tags
             group = set(groups.get(key, [key]))

@@ -176,7 +176,7 @@ def system_sprites(systems, art_dir=None):
 
 def _tag_definitions(strict=False):
     try:
-        return tags.all_tags()
+        return tags.view_tags()
     except (SystemExit, *s3.ERRORS):
         if strict:
             raise
@@ -288,7 +288,7 @@ def page_data(public=False, art_dir=None, strict=False):
             paths = [bucket, *game.get("files", ())]
             entry = {"title": names.scraped_name(metadata, bucket) or (title if isinstance(title, str) and title else names.title(bucket)),
                      "system": system,
-                     "tags": [t for t in tags.tags_of(bucket) if t in defined] if defined else []}
+                     "tags": [t for t in tags.view_tags_of(bucket) if t in defined] if defined else []}
             if not public:
                 entry["paths"] = paths
                 if base:
@@ -311,7 +311,9 @@ def page_data(public=False, art_dir=None, strict=False):
                     "games": games})
         if not public:
             out[-1]["export"] = collections._file_data(collection)
-    return {"tags": {i: {"name": t["name"], "emoji": t["emoji"]} for i, t in defined.items()},
+    carried = {t for c in out for g in c["games"] for t in g["tags"]}
+    shown = {i: t for i, t in defined.items() if not i.startswith(tags.GENERATION_PREFIX) or i in carried}
+    return {"tags": {i: {"name": t["name"], "emoji": t["emoji"]} for i, t in shown.items()},
             "systems": {s: system_names.get(s, s) for s in sorted(used)},
             "sprites": system_sprites(used, art_dir),
             "collections": out}

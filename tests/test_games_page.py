@@ -51,7 +51,7 @@ class GamesPage(helpers.DataDir):
         self.listing([*DISCS, "psvita/1001 Spikes [PCSE00349] [USA] [PATCH] [v1.02] [NoNpDRM].zip", "ports/p.zip"])
         data = games_page.page_data()
         self.assertEqual(data["systems"], [["psx", "PlayStation"]])
-        self.assertEqual(data["games"], [{"t": "G", "s": 0, "f": ["G.m3u", "G (Disc 1).chd", "G (Disc 2).chd"]}])
+        self.assertEqual(data["games"], [{"t": "G", "s": 0, "g": [0], "f": ["G.m3u", "G (Disc 1).chd", "G (Disc 2).chd"]}])
 
     def test_preloads_the_names_of_every_system_but_ports(self):
         self.listing(["snes/Kept.zip"])
@@ -94,13 +94,14 @@ class GamesPage(helpers.DataDir):
         data = games_page.page_data()
         self.assertEqual(data["systems"], [["psx", "PlayStation"], ["snes", "SNES"]])
         self.assertEqual(data["sprites"], collections_page.system_sprites({"psx", "snes"}))
-        self.assertEqual(data["tags"], [["rpg", "RPG", "🗡️"]])
+        self.assertEqual(data["tags"], [["gen-4", "Generation 4", "4️⃣"], ["gen-5", "Generation 5", "5️⃣"],
+                                         ["rpg", "RPG", "🗡️"]])
         self.assertEqual(data["collections"], [["aa", "AA"], ["jp", "JP"]])
         self.assertEqual(data["genres"], ["Action", "Role Playing"])
         self.assertEqual(data["flags"]["En"], "\U0001F1FA\U0001F1F8")
         self.assertEqual(data["flags"]["Ja"], "\U0001F1EF\U0001F1F5")
         row = next(g for g in data["games"] if g["s"] == 1)
-        self.assertEqual(row, {"t": "Seiken Densetsu 3", "s": 1, "y": "1995", "g": [0], "c": [1],
+        self.assertEqual(row, {"t": "Seiken Densetsu 3", "s": 1, "y": "1995", "g": [0, 2], "c": [1],
                                "l": ["En", "Ja"], "lr": 1, "tr": 1, "n": 1,
                                "f": ["Seiken Densetsu 3 (Japan) [T-En by X].zip"]})
 
@@ -119,7 +120,7 @@ class GamesPage(helpers.DataDir):
 
     def test_bare_row(self):
         self.listing(["snes/Game.zip"])
-        self.assertEqual(self.rows(), [{"t": "Game", "s": 0, "f": ["Game.zip"]}])
+        self.assertEqual(self.rows(), [{"t": "Game", "s": 0, "g": [0], "f": ["Game.zip"]}])
 
     def test_games_sorted_by_title(self):
         self.listing(["snes/The Zebra.zip", "psx/Apple.chd", "snes/banana.zip"])
@@ -128,7 +129,7 @@ class GamesPage(helpers.DataDir):
     def test_collection_through_disc(self):
         self.listing(DISCS)
         self.save("c", [{"system": "psx", "bucket": "psx/G (Disc 1).chd"}])
-        self.assertEqual(self.rows(), [{"t": "G", "s": 0, "c": [0], "f": ["G.m3u", "G (Disc 1).chd", "G (Disc 2).chd"]}])
+        self.assertEqual(self.rows(), [{"t": "G", "s": 0, "g": [0], "c": [0], "f": ["G.m3u", "G (Disc 1).chd", "G (Disc 2).chd"]}])
 
     def test_collection_through_files(self):
         self.listing(["snes/A.zip"])
@@ -163,9 +164,9 @@ class GamesPage(helpers.DataDir):
         self.enterContext(mock.patch.object(collections_page, "_game_arts", arts))
         rows = {g["t"]: g for g in self.rows(art_dir=art_dir)}
         self.assertEqual(seen, {"buckets": ["snes/A.zip", "snes/B.zip"], "folder": art_dir})
-        self.assertEqual(rows["A"], {"t": "A", "s": 0, "img": {"s": "art/games/h-s.webp", "l": "art/games/h-l.webp"},
+        self.assertEqual(rows["A"], {"t": "A", "s": 0, "g": [0], "img": {"s": "art/games/h-s.webp", "l": "art/games/h-l.webp"},
                                       "f": ["A.zip"]})
-        self.assertEqual(rows["B"], {"t": "B", "s": 0, "f": ["B.zip"]})
+        self.assertEqual(rows["B"], {"t": "B", "s": 0, "g": [0], "f": ["B.zip"]})
 
     def test_without_art_dir_no_img(self):
         self.listing(["snes/A.zip"])
@@ -177,8 +178,25 @@ class GamesPage(helpers.DataDir):
             "tags": {**TAGS, "zz": {"name": "Aardvark", "emoji": "🐜"}}, "declined": {},
             "games": {SEIKEN: {"tags": ["rpg", "zz"]}, "snes/Gone.zip": {"tags": ["action"]}}}))
         data = games_page.page_data()
-        self.assertEqual(data["tags"], [["zz", "Aardvark", "🐜"], ["rpg", "RPG", "🗡️"]])
-        self.assertEqual(next(g for g in data["games"] if g.get("g"))["g"], [0, 1])
+        self.assertEqual(data["tags"], [["zz", "Aardvark", "🐜"], ["gen-4", "Generation 4", "4️⃣"],
+                                         ["rpg", "RPG", "🗡️"]])
+        rows = {g["t"]: g for g in data["games"]}
+        self.assertEqual(rows["Seiken Densetsu 3 (Japan) [T-En by X]"]["g"], [0, 1, 2])
+        self.assertEqual(rows["B"]["g"], [1])
+
+    def test_generation_tag_only_when_a_game_has_it(self):
+        self.listing(["nes/A.zip", "snes/B.zip"])
+        self.assertEqual(games_page.page_data()["tags"], [["gen-3", "Generation 3", "3️⃣"], ["gen-4", "Generation 4", "4️⃣"]])
+        self.listing(["nes/A.zip"])
+        data = games_page.page_data()
+        self.assertEqual(data["tags"], [["gen-3", "Generation 3", "3️⃣"]])
+        self.assertEqual(data["games"][0]["g"], [0])
+
+    def test_no_generation_tag_for_systems_without_one(self):
+        self.listing(["mame/A.zip"])
+        data = games_page.page_data()
+        self.assertEqual(data["tags"], [])
+        self.assertNotIn("g", data["games"][0])
 
 
 DATA_BLOCK = re.compile(r'id="page-data">(.*?)</script>', re.S)
