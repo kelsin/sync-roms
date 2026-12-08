@@ -14,7 +14,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
 from test_cdn import FakeClient  # noqa: E402
-from sync_roms import cdn, collections, collections_page, custom_themes, inventory, pages_site, pixel_art_page, runtime, scrape_plan, tags, ui, usersettings, zelda_art_page  # noqa: E402
+from sync_roms import cdn, collections, collections_page, custom_themes, inventory, pages_site, pixel_art_page, quests_history, runtime, scrape_plan, tags, ui, usersettings, zelda_art_page  # noqa: E402
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
            "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com"}
@@ -63,6 +63,7 @@ def git_ls_tree(repo, ref):
 class SiteCase(helpers.Cmd):
     def setUp(self):
         super().setUp()
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.enterContext(mock.patch.dict(os.environ, GIT_ENV))
         self.enterContext(mock.patch.object(tags, "load", lambda: {"tags": {}, "games": {}, "declined": {}}))
         self.enterContext(mock.patch.object(inventory, "files", lambda prefix, sizes=True: {}))
@@ -87,6 +88,13 @@ class SiteCase(helpers.Cmd):
 
     def tmpdir(self):
         return self.enterContext(tempfile.TemporaryDirectory())
+
+    def save_history(self):
+        os.makedirs(os.path.dirname(quests_history.PATH()), exist_ok=True)
+        with open(quests_history.PATH(), "w", encoding="utf-8") as f:
+            f.write(json.dumps({"v": 2, "id": "q1", "card": "c", "device": "pocket", "type": "game_time", "system": "SFC",
+                                "game": "Roms/SFC/Super Mario World (USA).zip", "title": "SMW", "assigned_at": 900,
+                                "completed_at": 1000, "target": 600, "credited": []}) + "\n")
 
     def save_collection(self, name):
         collections.save_collection({"id": name.lower(), "name": name, "description": "d", "art": "mario",
@@ -144,6 +152,30 @@ class Site(SiteCase):
         self.assertTrue(os.path.isfile(os.path.join(site, "zelda", "index.html")))
         self.assertNotIn('href="zelda/"', root)
 
+    def test_build_writes_the_quests_page_with_history(self):
+        self.save_history()
+        site = self.tmpdir()
+        pages_site.build(site, "kelsin")
+        page = read(site, "quests", "kelsin", "index.html")
+        self.assertIn('<link rel="stylesheet" href="/nav.css">', page)
+        self.assertIn('<script src="/nav.js" data-area="quests" data-user="kelsin"></script>', page)
+        self.assertIn('url=/', read(site, "quests", "index.html"))
+        self.assertNotIn("Roms/SFC", page)  # the public page names no ROM paths
+
+    def test_build_without_history_writes_no_quests_page(self):
+        site = self.tmpdir()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            pages_site.build(site, "kelsin")
+        self.assertFalse(os.path.exists(os.path.join(site, "quests")))
+        self.assertIn("Quests page not rebuilt", out.getvalue())
+
+    def test_nav_links_quests_after_games(self):
+        nav = pages_site._template("nav.js")
+        self.assertIn('link(links, "", user ? "/quests/" + user + "/" : "/", "Quests", "quests");', nav)
+        self.assertLess(nav.index('"Games"'), nav.index('"Quests"'))
+        self.assertLess(nav.index('"Quests"'), nav.index('"Pixel art"'))
+
     def test_build_writes_the_real_zelda_page(self):
         self.enterContext(mock.patch.object(zelda_art_page, "write", REAL_ZELDA_ART_WRITE))
         site = self.tmpdir()
@@ -188,6 +220,22 @@ class Site(SiteCase):
         data = json.loads(re.search(r'id="page-data">(.*?)</script>', text, re.S).group(1))
         urls = [u for game in data["games"] for u in game["img"].values()]
         self.assertEqual(len(urls), 4)  # both games, small and large
+        self.assertTrue(set(urls) <= {self.cdn.url(k) for k in self.client.objects}, urls)
+
+    def test_build_with_cdn_offloads_the_quests_page_pictures(self):
+        self.save_history()
+        self.enterContext(mock.patch.object(inventory, "files", lambda prefix, sizes=True: {
+            k: 1 for k in ("snes/Super Mario World (USA).zip",) if k.startswith(prefix)}))
+        self.enterContext(mock.patch.object(collections_page.previews, "game_thumb", return_value=self.thumb_png()))
+        site = self.tmpdir()
+        pages_site.build(site, "kelsin", self.cdn)
+        quests_dir = os.path.join(site, "quests", "kelsin")
+        self.assertEqual(sorted(os.listdir(quests_dir)), ["index.html", "page.css", "page.js"])
+        text = read(quests_dir, "index.html")
+        self.assertNotIn("art/games/", text)
+        data = json.loads(re.search(r'id="page-data">(.*?)</script>', text, re.S).group(1))
+        urls = list(data["quests"][0]["img"].values())
+        self.assertEqual(len(urls), 2)
         self.assertTrue(set(urls) <= {self.cdn.url(k) for k in self.client.objects}, urls)
 
     def test_build_with_cdn_pages_reference_cdn_urls(self):

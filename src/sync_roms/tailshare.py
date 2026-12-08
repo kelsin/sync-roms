@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from . import collections_page, games_page, store, ui
+from . import collections_page, games_page, quests_page, store, ui
 
 PATH = "/roms"
 MOUNTS = (PATH, PATH + "/")
@@ -148,8 +148,12 @@ def share():
     started): started when the server or the serve entry had to be set up."""
     page = collections_page.DEFAULT_PATH()
     games_dir = os.path.join(SHARE_DIR(), "games")
-    built = games_page.update_local(page, games_dir, "../collections/index.html")  # strict: first, so a failure leaves the collections page as it was
-    built = collections_page.update_page(page, collections_page.SITE_GAMES) or built
+    quests = quests_page.SITE_QUESTS if quests_page.have_history() else None
+    built = games_page.update_local(page, games_dir, "../collections/index.html", quests)  # strict: first, so a failure leaves the collections page as it was
+    if quests:
+        built = quests_page.update_local(os.path.join(SHARE_DIR(), "quests"), "../collections/index.html",
+                                         collections_page.SITE_GAMES) or built
+    built = collections_page.update_page(page, collections_page.SITE_GAMES, quests) or built
     collections_page.write_redirect(SHARE_DIR())
     found = serving()
     running = _running()

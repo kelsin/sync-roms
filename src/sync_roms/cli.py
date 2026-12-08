@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
 from . import __version__, android, android_releases, azahar, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, kids, m3u, names, picker, psp_addons, runtime, s3, scrape_plan, store, tags
-from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, raofflineproxy, rocknix_collections, saves, scummvm_compat, scummvm_games, scummvm_unpack, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_quests, spruce_retroarch, spruce_screensaver, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
+from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, quests_history, raofflineproxy, rocknix_collections, saves, scummvm_compat, scummvm_games, scummvm_unpack, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_quests, spruce_retroarch, spruce_screensaver, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
 
@@ -1641,6 +1641,7 @@ def _sync_card(args, base, card):
         wrote += spruce_staged
         failed += spruce_settings.install(card, layout_name, base, dry_run)
         failed += spruce_wifi.install(card, layout_name, base, dry_run)
+        failed += quests_history.import_card(card, layout_name, base, dry_run)
         failed += spruce_syncthing.run(card, layout_name, base, dry_run)
         failed += spruce_hotkeys.install(card, layout_name, base, dry_run)
         failed += spruce_retroarch.install(card, layout_name, base, dry_run)

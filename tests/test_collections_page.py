@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
-from sync_roms import collections, collections_page, games_page, inventory, names, previews, scrape_plan, store, tags, usersettings  # noqa: E402
+from sync_roms import collections, collections_page, games_page, inventory, names, previews, quests_history, quests_page, scrape_plan, store, tags, usersettings  # noqa: E402
 
 SMW = "snes/Super Mario World (USA).zip"
 TAGS = {"mario": {"name": "Mario", "emoji": "🍄"}, "platformers": {"name": "Platformers", "emoji": "🏃"}}
@@ -316,6 +316,13 @@ class RomLinks(PageSetup):
         usersettings.save_settings({})
         self.assertIn('"games": "games/index.html"', collections_page.render())
         self.assertIn('"games": "../games/index.html"', collections_page.render(games="../games/index.html"))
+
+    def test_render_links_to_the_local_quests_page_only_when_given(self):
+        self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
+        usersettings.save_settings({})
+        self.assertNotIn('"quests"', collections_page.render())
+        self.assertIn('"quests": "../quests/index.html"', collections_page.render(quests="../quests/index.html"))
+        self.assertIn("data.quests", collections_page.template_files()["page.js"])
 
     def test_public_data_has_no_urls(self):
         self.save(games=[{"system": "snes", "bucket": SMW, "title": "x"}])
@@ -662,10 +669,17 @@ class CommandTest(helpers.Cmd):
         self.opened = self.enterContext(mock.patch("webbrowser.open", return_value=True))
 
         self.games_links = []
+        self.games_quests = []
+        self.quests_calls = []
 
-        def write_local(page, games_dir=None, collections_url="../"):
+        def quests_write_local(out_dir, collections_url=None, games_url=None):
+            self.quests_calls.append((out_dir, collections_url, games_url))
+        self.enterContext(mock.patch.object(quests_page, "write_local", quests_write_local))
+
+        def write_local(page, games_dir=None, collections_url="../", quests_url=None):
             games_dir = games_dir or os.path.join(os.path.dirname(page), "games")
             self.games_links.append((games_dir, collections_url))
+            self.games_quests.append(quests_url)
             os.makedirs(games_dir, exist_ok=True)
             with open(os.path.join(games_dir, "index.html"), "w") as f:
                 f.write("games")
@@ -693,6 +707,27 @@ class CommandTest(helpers.Cmd):
         self.assertIn('"games": "../games/index.html"', html)
         self.assertNotIn('id="page-data">{}<', html)
         self.opened.assert_called_once_with(pathlib.Path(os.path.join(site, "index.html")).as_uri())
+
+    def test_site_page_builds_the_quests_page_with_history(self):
+        self.save("Plumber Picks")
+        os.makedirs(os.path.dirname(quests_history.PATH()), exist_ok=True)
+        with open(quests_history.PATH(), "w") as f:
+            f.write("{}\n")
+        self.assertEqual(self.page(), 0)
+        path = collections_page.DEFAULT_PATH()
+        site = os.path.dirname(os.path.dirname(path))
+        self.assertEqual(self.quests_calls, [(os.path.join(site, "quests"), "../collections/index.html", "../games/index.html")])
+        self.assertEqual(self.games_quests, ["../quests/index.html"])
+        with open(path, encoding="utf-8") as f:
+            self.assertIn('"quests": "../quests/index.html"', f.read())
+
+    def test_site_page_without_history_links_no_quests_page(self):
+        self.save("Plumber Picks")
+        self.assertEqual(self.page(), 0)
+        self.assertEqual(self.quests_calls, [])
+        self.assertEqual(self.games_quests, [None])
+        with open(collections_page.DEFAULT_PATH(), encoding="utf-8") as f:
+            self.assertNotIn('"quests"', f.read())
 
     def test_out_writes_elsewhere(self):
         self.save("Plumber Picks")

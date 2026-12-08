@@ -375,6 +375,12 @@
     var h = document.querySelector("header");
     h.insertBefore(games, h.querySelector("h1"));
   }
+  if (typeof data.quests === "string") {
+    var quests = el("a", "games-link", "Quests \u2192");
+    quests.href = data.quests;
+    var hq = document.querySelector("header");
+    hq.insertBefore(quests, hq.querySelector("h1"));
+  }
 
   var grid = document.getElementById("grid");
   list.forEach(function (c) {

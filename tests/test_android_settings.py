@@ -279,6 +279,10 @@ class Apply(helpers.DataDir):
         self.enterContext(mock.patch.object(adb, "installed_version", lambda s, pkg: self.packages.get(pkg)))
         self.enterContext(mock.patch.object(ui, "confirm", lambda q, default=True: self.confirm))
         self.enterContext(mock.patch.object(android_settings.obtainium, "apply", lambda *a: None))
+        self.quests = []
+        self.quests_result = 0
+        self.enterContext(mock.patch.object(android_settings.quests_history, "import_android",
+                                            lambda serial, tmp, dry_run: self.quests.append((serial, dry_run)) or self.quests_result))
         self.enterContext(mock.patch.object(android_settings.android_releases, "update", lambda dry_run: self.refreshed.append(dry_run)))
         real = tempfile.mkdtemp
         self.enterContext(mock.patch.object(tempfile, "mkdtemp", lambda **k: self.tmps.append(real(**k)) or self.tmps[-1]))
@@ -951,6 +955,17 @@ class Apply(helpers.DataDir):
         self.assertIn('cloud_sync_enable = "false"', self.files[self.cfg_path])
         self.assertNotIn(("push", OPT), self.calls)
         self.assertEqual(self.refreshed, [True, False])
+
+    def test_quests_history_imported_once_per_run(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        for dry_run in (True, False):
+            self.assertEqual(self.run_apply(dry_run=dry_run), 0)
+        self.assertEqual(self.quests, [("S", True), ("S", False)])
+
+    def test_quests_history_failure_fails_apply(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        self.quests_result = 1
+        self.assertEqual(self.run_apply(), 1)  # an OSError writing the merged file
 
     def test_android_non_utf8_opt_warns(self):
         self.files[self.cfg_path] = RIGHT_CFG

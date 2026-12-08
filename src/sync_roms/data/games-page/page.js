@@ -109,6 +109,11 @@
     collLink.href = data.collections_page;
     home.appendChild(collLink);
   }
+  if (typeof data.quests_page === "string" && !document.getElementById("site-nav")) {
+    var questsLink = el("a", "", "Quests \u2192");
+    questsLink.href = data.quests_page;
+    home.appendChild(questsLink);
+  }
   var credit = document.getElementById("credit");
   if (data.credit && data.credit.text && data.credit.url) {
     var creditLink = el("a", "", data.credit.text);

@@ -255,6 +255,23 @@ class RomLinks(GamesPage):
         self.assertEqual(data["collections_page"], "../collections/")
         self.assertNotIn("home", data)
 
+    def test_write_local_links_the_quests_page_only_when_given(self):
+        self.listing(["snes/Game (USA).sfc"])
+        site = pathlib.Path(self.tmp.name) / "site"
+        page = site / "collections" / "index.html"
+        with contextlib.redirect_stdout(io.StringIO()):
+            games_page.write_local(str(page), str(site / "games"), "../collections/")
+        data = json.loads(DATA_BLOCK.search((site / "games" / "index.html").read_text(encoding="utf-8")).group(1))
+        self.assertNotIn("quests_page", data)
+        with contextlib.redirect_stdout(io.StringIO()):
+            games_page.write_local(str(page), str(site / "games"), "../collections/", quests_url="../quests/index.html")
+        data = json.loads(DATA_BLOCK.search((site / "games" / "index.html").read_text(encoding="utf-8")).group(1))
+        self.assertEqual(data["quests_page"], "../quests/index.html")
+
+    def test_page_script_links_the_quests_page_only_off_the_site(self):
+        script = (pathlib.Path(games_page.TEMPLATE_DIR) / "page.js").read_text(encoding="utf-8")
+        self.assertIn("data.quests_page", script)
+
     def test_update_local_writes_only_when_the_page_differs(self):
         self.listing(["snes/Game (USA).sfc"])
         page = pathlib.Path(self.tmp.name) / "share" / "collections" / "index.html"

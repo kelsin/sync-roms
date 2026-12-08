@@ -26,6 +26,7 @@
   links.className = "links";
   link(links, "", user ? "/collections/" + user + "/" : "/", "Collections", "collections");
   link(links, "", user ? "/games/" + user + "/" : "/", "Games", "games");
+  link(links, "", user ? "/quests/" + user + "/" : "/", "Quests", "quests");
   link(links, "", "/pixel/", "Pixel art", "pixel");
   link(links, "", "/zelda/", "Zelda art", "zelda");
   nav.appendChild(links);

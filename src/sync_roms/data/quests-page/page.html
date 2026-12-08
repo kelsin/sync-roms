@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quests</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<div class="wrap">
+  <header><div class="home" id="home"></div><h1>Quests</h1></header>
+  <section class="summary" id="summary" aria-label="Summary"></section>
+  <div class="tabs" role="tablist" aria-label="Views">
+    <button type="button" role="tab" id="tab-feed" data-view="feed" aria-controls="view-feed">Quests</button>
+    <button type="button" role="tab" id="tab-games" data-view="games" aria-controls="view-games">Games</button>
+    <button type="button" role="tab" id="tab-stats" data-view="stats" aria-controls="view-stats">Breakdown</button>
+  </div>
+  <section id="view-feed" role="tabpanel" aria-labelledby="tab-feed">
+    <div class="bar">
+      <div class="controls">
+        <select id="f-type" aria-label="Filter by quest type"><option value="">Type: all</option></select>
+        <select id="f-system" aria-label="Filter by system"><option value="">System: all</option></select>
+        <select id="f-device" aria-label="Filter by device"><option value="">Device: all</option></select>
+        <button id="clear" type="button">Clear</button>
+      </div>
+      <div class="count" id="count"></div>
+    </div>
+    <ol class="feed" id="feed"></ol>
+  </section>
+  <section id="view-games" role="tabpanel" aria-labelledby="tab-games" hidden>
+    <div class="tablewrap">
+      <table class="games">
+        <thead><tr>
+          <th class="col-art"></th>
+          <th>Game</th>
+          <th class="col-system">System</th>
+          <th class="col-num">Quests</th>
+          <th class="col-num" data-tip="Each quest's credited play, summed over quests: play that counted for two quests counts twice">Time credited (summed over quests)</th>
+          <th class="col-date">Last quest</th>
+        </tr></thead>
+        <tbody id="game-rows"></tbody>
+      </table>
+    </div>
+  </section>
+  <section id="view-stats" role="tabpanel" aria-labelledby="tab-stats" hidden>
+    <div class="stats">
+      <div class="tablewrap">
+        <table class="games breakdown">
+          <thead><tr><th>Type</th><th class="col-num">Quests</th><th class="col-num" data-tip="Each quest's credited play, summed over quests: play that counted for two quests counts twice">Time credited (summed over quests)</th></tr></thead>
+          <tbody id="by-type"></tbody>
+        </table>
+      </div>
+      <div class="tablewrap">
+        <table class="games breakdown">
+          <thead><tr><th>Device</th><th class="col-num">Quests</th><th class="col-num" data-tip="Each quest's credited play, summed over quests: play that counted for two quests counts twice">Time credited (summed over quests)</th></tr></thead>
+          <tbody id="by-device"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+  <footer class="credit" id="credit" hidden></footer>
+</div>
+<!-- The page's data, filled in by `sync-roms site publish`; empty in the repo. -->
+<script type="application/json" id="page-data">{}</script>
+<script src="page.js"></script>
+</body>
+</html>

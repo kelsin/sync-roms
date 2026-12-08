@@ -9,7 +9,7 @@ import subprocess
 import time
 import urllib.request
 
-from . import cdn as cdn_mod, collections_page, custom_themes, games_page, pixel_art_page, s3, store, ui, usersettings, zelda_art_page
+from . import cdn as cdn_mod, collections_page, custom_themes, games_page, pixel_art_page, quests_page, s3, store, ui, usersettings, zelda_art_page
 
 DOMAIN = "sync-roms.games"
 DEFAULT_REPO = "git@github.com:kelsin/sync-roms.games.git"
@@ -61,8 +61,9 @@ def _with_nav(page, area, user=""):
 
 
 def build(site_dir, user, cdn=None, dry_run=False):
-    """Write user's public page into site_dir/collections/<user>/ and its games page into site_dir/games/<user>/, the pixel art page into site_dir/pixel/, the Zelda art page into site_dir/zelda/ and the
-    site's shared files: CNAME, .nojekyll, `nav.js` and `nav.css` (the nav bar every page here has), the `collections/` and `games/` redirects to the root, the old `pixel-art/` redirect to
+    """Write user's public page into site_dir/collections/<user>/ and its games page into site_dir/games/<user>/, its quests page (only with a
+    quests history on this machine) into site_dir/quests/<user>/, the pixel art page into site_dir/pixel/, the Zelda art page into site_dir/zelda/ and the
+    site's shared files: CNAME, .nojekyll, `nav.js` and `nav.css` (the nav bar every page here has), the `collections/`, `games/` and (once a quests page is there) `quests/` redirects to the root, the old `pixel-art/` redirect to
     `pixel/` (anything an earlier publish left in `pixel-art/` is removed), and the root list of every user
     with a page. With a cdn (cdn.Cdn), each page's pictures are uploaded to it, taken out of site_dir and its page pointed at
     them (a dry run uploads nothing); UploadFailed when one can't be. ValueError for an invalid user."""
@@ -79,6 +80,15 @@ def build(site_dir, user, cdn=None, dry_run=False):
     _with_nav(os.path.join(games_dir, "index.html"), "games", user)
     if cdn:
         _offload(cdn, games_dir, "art", dry_run)
+    quests_root = os.path.join(site_dir, "quests")
+    if quests_page.have_history():
+        quests_dir = os.path.join(quests_root, user)
+        quests_page.write_public(quests_dir)
+        _with_nav(os.path.join(quests_dir, "index.html"), "quests", user)
+        if cdn:
+            _offload(cdn, quests_dir, "art", dry_run)
+    else:
+        print(ui.dim("Quests page not rebuilt: no quests history on this machine (an earlier published one stays)"))
     pixel_art_page.write(os.path.join(site_dir, "pixel"))
     _with_nav(os.path.join(site_dir, "pixel", "index.html"), "pixel")
     if cdn:
@@ -94,7 +104,7 @@ def build(site_dir, user, cdn=None, dry_run=False):
     store.write_text(os.path.join(site_dir, ".nojekyll"), "")
     for name in ("nav.js", "nav.css"):
         store.write_text(os.path.join(site_dir, name), _template(name))
-    for folder in (collections_dir, games_root):
+    for folder in (collections_dir, games_root) + ((quests_root,) if os.path.isdir(quests_root) else ()):
         store.write_text(os.path.join(folder, "index.html"), _template("redirect.html"))
     users = sorted(name for name in os.listdir(collections_dir)
                    if os.path.isfile(os.path.join(collections_dir, name, "index.html")))

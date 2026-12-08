@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
-from sync_roms import cli, collections_page, commands, games_page, store, tailshare  # noqa: E402
+from sync_roms import cli, collections_page, commands, games_page, quests_history, quests_page, store, tailshare  # noqa: E402
 
 LINK = "https://box.tail1.ts.net/roms/"
 STATUS = {"Self": {"DNSName": "box.tail1.ts.net."}}
@@ -42,8 +42,11 @@ class Tailscale(helpers.DataDir):
         self.games_html = "../collections/"
         self.games_links = []
 
-        def update_local(page, games_dir, collections_url="../"):
+        self.quests_links = []
+
+        def update_local(page, games_dir, collections_url="../", quests_url=None):
             self.games_links.append(collections_url)
+            self.quests_links.append(quests_url)
             path = os.path.join(games_dir, "index.html")
             try:
                 with open(path) as f:
@@ -56,7 +59,21 @@ class Tailscale(helpers.DataDir):
                 f.write(self.games_html)
             return True
         self.enterContext(mock.patch.object(games_page, "update_local", update_local))
-        self.enterContext(mock.patch.object(collections_page, "render", lambda games="games/", art_dir=None: self.html))
+        self.collections_quests = []
+
+        def render(games="games/", art_dir=None, quests=None):
+            self.collections_quests.append(quests)
+            return self.html
+        self.enterContext(mock.patch.object(collections_page, "render", render))
+        self.quests_calls = []
+
+        def quests_update_local(out_dir, collections_url=None, games_url=None):
+            self.quests_calls.append((out_dir, collections_url, games_url))
+            os.makedirs(out_dir, exist_ok=True)
+            with open(os.path.join(out_dir, "index.html"), "w") as f:
+                f.write("quests")
+            return True
+        self.enterContext(mock.patch.object(quests_page, "update_local", quests_update_local))
         self.writes = []
         real_write = collections_page.store.write_text
 
@@ -178,6 +195,38 @@ class Share(Tailscale):
     def test_share_links_the_pages_to_their_index_files(self):
         tailshare.share()
         self.assertEqual(self.games_links, ["../collections/index.html"])
+
+    def test_share_builds_the_quests_page_with_history(self):
+        os.makedirs(os.path.dirname(quests_history.PATH()), exist_ok=True)
+        with open(quests_history.PATH(), "w") as f:
+            f.write("{}\n")
+        self.assertEqual(tailshare.share(), (LINK, True, True))
+        quests_dir = os.path.join(tailshare.SHARE_DIR(), "quests")
+        self.assertEqual(self.quests_calls, [(quests_dir, "../collections/index.html", "../games/index.html")])
+        self.assertTrue(os.path.isfile(os.path.join(quests_dir, "index.html")))
+        self.assertEqual(self.quests_links, ["../quests/index.html"])
+        self.assertEqual(self.collections_quests, ["../quests/index.html"])
+
+    def test_share_rebuilt_when_only_the_quests_page_changed(self):
+        os.makedirs(os.path.dirname(quests_history.PATH()), exist_ok=True)
+        with open(quests_history.PATH(), "w") as f:
+            f.write("{}\n")
+        os.makedirs(os.path.dirname(self.page))
+        with open(self.page, "w") as f:
+            f.write("page")
+        os.makedirs(os.path.join(tailshare.SHARE_DIR(), "games"))
+        with open(os.path.join(tailshare.SHARE_DIR(), "games", "index.html"), "w") as f:
+            f.write(self.games_html)
+        self.running()
+        self.serve_status = SERVING
+        self.assertEqual(tailshare.share(), (LINK, True, False))
+
+    def test_share_without_history_builds_no_quests_page(self):
+        tailshare.share()
+        self.assertEqual(self.quests_calls, [])
+        self.assertFalse(os.path.exists(os.path.join(tailshare.SHARE_DIR(), "quests")))
+        self.assertEqual(self.quests_links, [None])
+        self.assertEqual(self.collections_quests, [None])
 
     def test_trailing_slash_mount_counts(self):
         self.running()

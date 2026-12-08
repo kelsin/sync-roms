@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_emulators, android_handheld, android_mdns, android_ps2, android_releases, android_syncthing, apk, applied, bezels, dosbox_conf, inventory, obtainium, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_emulators, android_handheld, android_mdns, android_ps2, android_releases, android_syncthing, apk, applied, bezels, dosbox_conf, inventory, obtainium, quests_history, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
@@ -579,6 +579,8 @@ def apply(target, layout, systems, dry_run, device_id=None):
             android_emulators.apply(serial, target, True, failed, device_id)
             android_syncthing.apply(serial, True, failed, ps2, target.card)
             _obtainium_part(serial, True)
+            if quests_history.import_android(serial, tmp, True):
+                failed.append("Quests history")
             return 1 if failed else 0
         if any(applied.changed(e) for e in ra_entries):
             _write_retroarch(serial, pkg, cfg_remote, tmp, failed, overlay, device_id)
@@ -595,6 +597,8 @@ def apply(target, layout, systems, dry_run, device_id=None):
         android_emulators.apply(serial, target, False, failed, device_id)
         android_syncthing.apply(serial, False, failed, ps2, target.card)
         _obtainium_part(serial, False)
+        if quests_history.import_android(serial, tmp, False):
+            failed.append("Quests history")
         return 1 if failed else 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

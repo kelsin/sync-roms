@@ -13,7 +13,7 @@ import urllib.parse
 import webbrowser
 
 from . import collections as colls
-from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, kids, knulli_conf, m3u, names, onepassword, pages_site, picker, runtime, s3, scrape_plan, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
+from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, kids, knulli_conf, m3u, names, onepassword, pages_site, picker, quests_page, runtime, s3, scrape_plan, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
@@ -1503,11 +1503,14 @@ def site_page_cmd(args):
         games_page.write_local(path, collections_url="../" + urllib.parse.quote(os.path.basename(path)))  # strict: first, so a failure leaves the collections page as it was
         collections_page.write_page(path)
         target = path
-    else:  # the site `site share` serves: collections/, games/ and an index.html sending to games/
+    else:  # the site `site share` serves: collections/, games/, quests/ (with a quests history) and an index.html sending to games/
         path = collections_page.DEFAULT_PATH()
         site = os.path.dirname(os.path.dirname(path))
-        games_page.write_local(path, os.path.join(site, "games"), "../collections/index.html")
-        collections_page.write_page(path, collections_page.SITE_GAMES)
+        quests = quests_page.SITE_QUESTS if quests_page.have_history() else None
+        games_page.write_local(path, os.path.join(site, "games"), "../collections/index.html", quests)
+        if quests:
+            quests_page.write_local(os.path.join(site, "quests"), "../collections/index.html", collections_page.SITE_GAMES)
+        collections_page.write_page(path, collections_page.SITE_GAMES, quests)
         collections_page.write_redirect(site)
         target = os.path.join(site, "index.html")
     print(path)
