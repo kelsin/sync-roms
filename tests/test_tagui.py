@@ -185,6 +185,16 @@ class TagUi(Base):
             define.assert_not_called()
             self.assertIn(said, self.notes[0])
 
+    def test_new_tag_refused_when_it_collides_with_a_generation_tag(self):
+        for name, emoji in (("Generation 3", "🎨"), ("Pixel", "3\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}"),
+                            ("Gen 3", "🎨")):
+            self.notes.clear()
+            with mock.patch.object(ui, "ask", side_effect=[name, emoji]), \
+                    mock.patch.object(tags, "define_tag") as define:
+                self.assertIsNone(tagui._new_tag())
+            define.assert_not_called()
+            self.assertEqual(len(self.notes), 1, name)
+
     def test_emoji_only_name_gets_its_own_message(self):
         calls = []
         with mock.patch.object(picker, "filter_list", lambda t, l, **kw: ("n", None) if not calls.append(1) and len(calls) == 1 else None), \

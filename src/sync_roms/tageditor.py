@@ -56,7 +56,7 @@ def rename(tag_id, tag):
     name = ui.ask(f"   Name ({tag['name']}; empty keeps it): ").strip()
     if not name:
         return
-    if any(i != tag_id and tags.slug(t["name"]) == tags.slug(name) for i, t in tags.all_tags().items()):
+    if any(i != tag_id and tags.slug(t["name"]) == tags.slug(name) for i, t in tags.view_tags().items()):
         edit.note(ui.yellow(f"⚠️  There is already a tag named {name}; nothing was changed."))
     else:
         _save(tags.define_tag, tag_id, {"name": name})  # the id never changes
@@ -66,7 +66,7 @@ def change_emoji(tag_id, tag):
     emoji = ui.ask(f"   Emoji ({tag['emoji']}; empty keeps it): ").strip()
     if not emoji:
         return
-    if any(i != tag_id and t["emoji"] == emoji for i, t in tags.all_tags().items()):
+    if any(i != tag_id and t["emoji"] == emoji for i, t in tags.view_tags().items()):
         problem = f"{emoji} is already another tag's emoji"
     else:
         _save(tags.define_tag, tag_id, {"emoji": emoji})

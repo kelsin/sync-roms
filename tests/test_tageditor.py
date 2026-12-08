@@ -118,6 +118,16 @@ class Editor(unittest.TestCase):
         self.assertEqual(self.disk(), before)
         self.assertIn("already a tag named cave", self.notes[-1])
 
+    def test_rename_and_emoji_refuse_generation_tag_values(self):
+        self.enterContext(mock.patch.object(store, "repo_json", lambda name: [{"name": "SNES", "bucket": "snes", "generation": 4}]
+                                            if name == "systems" else []))
+        before = self.disk()
+        self.run_editor(["Shmups", ("S", None), "Name"], asks=["Generation 4"])
+        self.assertIn("already a tag named Generation 4", self.notes[-1])
+        self.run_editor(["Shmups", ("S", None), "Emoji"], asks=["4\N{VARIATION SELECTOR-16}\N{COMBINING ENCLOSING KEYCAP}"])
+        self.assertIn("already another tag's emoji", self.notes[-1])
+        self.assertEqual(self.disk(), before)
+
     def test_tag_list_columns(self):
         tags.define_tag("empty", {"name": "Aaa", "emoji": "⭕"})
         seen = []

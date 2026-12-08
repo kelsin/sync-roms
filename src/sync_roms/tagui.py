@@ -99,7 +99,7 @@ def _new_tag():
     name = ui.ask("🏷️  Name for the new tag (empty to cancel): ").strip()
     emoji = ui.ask("   Emoji for it: ").strip() if name else ""
     tag_id = tags.slug(name)
-    existing = tags.all_tags()
+    existing = tags.view_tags()
     if not name:
         problem = "a tag needs a name"
     elif not emoji:
