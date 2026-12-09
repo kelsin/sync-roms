@@ -17,7 +17,7 @@ from . import bezels, budget, cardedit, cardshare, collection_import, collection
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
-COMMANDS = {"sync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "games", "tags", "collections", "site", "themes", "download", "ports", "exo", "play", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "storage", "config", "doctor", "guide", "syncthing", "check", "estimate", "scrape", "refresh", "completion"}
+COMMANDS = {"sync", "resync", "edit", "devices", "upload", "diff", "playlist", "prepare", "install", "games", "tags", "collections", "site", "themes", "download", "ports", "exo", "play", "flash", "format", "unmount", "mount", "cards", "saves", "layouts", "cache", "storage", "config", "doctor", "guide", "syncthing", "check", "estimate", "scrape", "refresh", "completion"}
 SCRAPE_ACTIONS = ("match", "review", "missing", "art", "clean")
 LITERAL = frozenset()  # the values after `scrape match` that start with a dash: values, never options
 
@@ -1989,11 +1989,12 @@ def build_parser():
         if card:
             p.add_argument("-c", "--card")
 
-    p = sub.add_parser("sync", allow_abbrev=False); common(p, card=False); p.add_argument("base_dir", nargs="?")
-    p.add_argument("-a", "--ask", action="store_true"); p.add_argument("-j", "--json", action="store_true"); p.add_argument("-d", "--device"); p.add_argument("-l", "--layout")
-    for short, flag in (("-g", "--guest"), ("-C", "--no-clean"), ("-D", "--no-delete"), ("-E", "--no-eject")):
-        p.add_argument(short, flag, action="store_true")
-    p.set_defaults(fn=sync_cmd)
+    for name in ("sync", "resync"):  # resync: the same sync, keeping the card's surprises and picks as they are
+        p = sub.add_parser(name, allow_abbrev=False); common(p, card=False); p.add_argument("base_dir", nargs="?")
+        p.add_argument("-a", "--ask", action="store_true"); p.add_argument("-j", "--json", action="store_true"); p.add_argument("-d", "--device"); p.add_argument("-l", "--layout")
+        for short, flag in (("-g", "--guest"), ("-C", "--no-clean"), ("-D", "--no-delete"), ("-E", "--no-eject")):
+            p.add_argument(short, flag, action="store_true")
+        p.set_defaults(fn=sync_cmd, keep_picks=name == "resync")
     p = sub.add_parser("edit", allow_abbrev=False); common(p, card=False); p.set_defaults(fn=edit_cmd)
     p = sub.add_parser("devices", allow_abbrev=False); common(p, card=False); p.add_argument("device_id", nargs="?"); p.add_argument("-j", "--json", action="store_true")
     p.set_defaults(fn=devices_cmd)

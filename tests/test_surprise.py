@@ -357,6 +357,14 @@ class Step(StorageCase):
         self.assertEqual(got, [])
         self.assertEqual(store.load_cards()["SD"]["surprises"], [])
 
+    def test_keep_all_keeps_every_surprise_and_opens_nothing(self):
+        current = [self.surprise("gba", i) for i in range(5)] + [self.surprise("gb", i) for i in range(5)]
+        self.card(surprises=current)
+        with self.patched(filter_list=lambda *a, **kw: self.fail("asked"), edit_card=lambda *a, **kw: self.fail("editor")):
+            got = surprise.run_surprise("SD", (None, "esde"), self.chosen(), True, False, keep_all=True)
+        self.assertEqual(got, current)
+        self.assertEqual(store.load_cards()["SD"]["surprises"], current)
+
     def test_esc_returning_none_replaces_all(self):
         self.card(surprises=[self.surprise("gba", i) for i in range(3)])
         with self.patched():

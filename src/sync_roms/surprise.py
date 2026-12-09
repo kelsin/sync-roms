@@ -276,24 +276,29 @@ def _size_column(entry, chosen_systems, current):
     return out, values
 
 
-def run_surprise(card_name, setup, chosen_systems, interactive, dry_run, to_fetch=None, card_match=None, on_guest=None):
+def run_surprise(card_name, setup, chosen_systems, interactive, dry_run, to_fetch=None, card_match=None, on_guest=None, keep_all=False):
     """The sync step that comes first: ask which of a card's surprises to keep (each starts marked to be replaced, and
     all of them are when not interactive), keep those and save them (the empty slots are filled later, by
     fill_surprises, after the card editor), then open the card editor when interactive (with Surprise off too). Systems in excluded_systems(), the card's own
     list or its systems_off are left out, and their current surprises dropped. A dry run changes nothing. Returns
-    the surprises kept (on a dry run, the saved ones). to_fetch, card_match, on_guest: passed to the card editor."""
+    the surprises kept (on a dry run, the saved ones). to_fetch, card_match, on_guest: passed to the card editor.
+    keep_all: keep every current surprise, ask nothing and open no card editor (`resync`)."""
     cards = store.load_cards()
     entry = store.saved_card(card_name, cards)
     if not enabled(entry):
         if entry.get("surprises") and not dry_run:
             entry.pop("surprises")
             store.write_cards(cards)
-        if interactive and not dry_run:
+        if interactive and not dry_run and not keep_all:
             from . import cardedit  # cardedit imports much of the package
             cardedit.edit_card(card_name, setup, to_fetch, card_match, on_guest)
         return []
     _, current = _current(entry, chosen_systems, setup[1])
-    if dry_run:
+    if keep_all:
+        kept = current
+        if dry_run and current:
+            print(f"\U0001F381 would keep all {len(current)} surprises")
+    elif dry_run:
         kept = current
         if current:
             print("\U0001F381 would ask which surprises to replace" if interactive
@@ -329,7 +334,7 @@ def run_surprise(card_name, setup, chosen_systems, interactive, dry_run, to_fetc
     if not dry_run:
         if kept != entry.get("surprises"):
             store.update_card(card_name, surprises=kept)
-        if interactive:
+        if interactive and not keep_all:
             from . import cardedit  # cardedit imports much of the package
             cardedit.edit_card(card_name, setup, to_fetch, card_match, on_guest)
     return kept
