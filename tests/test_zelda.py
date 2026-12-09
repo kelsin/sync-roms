@@ -90,6 +90,7 @@ class Build(unittest.TestCase):
         self.assertNotIn("systemSelectViewType", config)
         self.assertIs(config["systemSelectShowTextGridMode"], False)
         self.assertEqual(config["loadingScreens"], zelda.LOADING)
+        self.assertIs(config["hint"]["contextbuttons"], True)
 
     def loading(self, box, mode="RGBA"):
         """Five 640x480 frames with a white rectangle at box (frame 3's slightly off-white) and a black background frame."""
