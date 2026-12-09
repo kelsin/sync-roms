@@ -1,5 +1,17 @@
 # Changelog
 
+## [7.7.0](https://github.com/kelsin/sync-roms/compare/v7.6.0...v7.7.0) (2026-12-09)
+
+
+### :video_game: Features
+
+* **sync:** add resync command that keeps surprises and picks ([#856](https://github.com/kelsin/sync-roms/issues/856)) ([b604a2f](https://github.com/kelsin/sync-roms/commit/b604a2f528a3d12760974c537fc60fae9f0c391c))
+
+
+### :bug: Bug Fixes
+
+* **themes:** show the X theme settings hint in the zelda theme ([#855](https://github.com/kelsin/sync-roms/issues/855)) ([3afce98](https://github.com/kelsin/sync-roms/commit/3afce98c80cbde1eb6d0eb8992407950eb467f2d))
+
 ## [7.6.0](https://github.com/kelsin/sync-roms/compare/v7.5.0...v7.6.0) (2026-12-08)
 
 
