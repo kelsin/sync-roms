@@ -349,5 +349,5 @@ def moon_and_stars():
     return s
 
 
-# the canvas is 4x the sprite, so build_theme renders it at scale 4 (and each skin_<W>x<H>/ at its own scale)
+# PyUI scales the picture to fill 33% of the usable height (linear filtering), so the canvas is sized for the art's 4x grid and the moon may look soft where the band is not a whole multiple; the canvas is 4x the sprite, so build_theme renders it at scale 4 (and each skin_<W>x<H>/ at its own scale)
 add("shutdown", moon_and_stars, (104, 88))

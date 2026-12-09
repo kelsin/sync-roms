@@ -75,11 +75,8 @@ def variants():
     """[(id, name, person id, view type, large)], the standard Kelsin and James first, then each view's."""
     return [(person + suffix, person_name + name, person, view, large)
             for suffix, name, view, large in VIEWS for person, person_name, _ in PEOPLE]
-
-
-
 SHUTDOWN = "shutdown.png"  # PyUI's power-off picture, in every skin folder
-SHUTDOWN_HEIGHT = 0.33  # PyUI draws it at most this share of the screen height
+SHUTDOWN_HEIGHT = 0.33  # PyUI scales the picture to fill this share of the screen height, so the file only sets the aspect and the sharpness of the source; sizes stay within the band so nothing is cropped or needlessly upscaled
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "themes", "zelda")
 
 
@@ -91,24 +88,24 @@ def _fit_loading(dest):
         path = os.path.join(dest, folder)
         if not (folder == "skin" or folder.startswith("skin_")) or not all(os.path.isfile(os.path.join(path, n)) for n in names):
             continue
-        frames = []
+        loaded = []
         for name in names:
             with Image.open(os.path.join(path, name)) as im:
-                frames.append((im.mode, im.convert("RGBA")))
-        background = frames[0][1].getpixel((0, 0))
-        boxes = [b for b in (ImageChops.difference(im, Image.new("RGBA", im.size, background)).getbbox(alpha_only=False) for _, im in frames) if b]
+                loaded.append((im.mode, im.convert("RGBA")))
+        background = loaded[0][1].getpixel((0, 0))
+        boxes = [b for b in (ImageChops.difference(im, Image.new("RGBA", im.size, background)).getbbox(alpha_only=False) for _, im in loaded) if b]
         if not boxes:
             continue
         left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
         right, bottom = max(b[2] for b in boxes), max(b[3] for b in boxes)
-        height = frames[0][1].height
+        height = loaded[0][1].height
         band = round(LOADING_ART[0] * height), round(LOADING_ART[1] * height)
         if band[0] <= top and bottom <= band[1]:
             continue
         scale = min(1, (band[1] - band[0]) / (bottom - top))
         size = (max(1, round((right - left) * scale)), max(1, round((bottom - top) * scale)))
         at = (round((left + right - size[0]) / 2), round((band[0] + band[1] - size[1]) / 2))
-        for name, (mode, im) in zip(names, frames):
+        for name, (mode, im) in zip(names, loaded):
             out = Image.new("RGBA", im.size, background)
             out.paste(im.crop((left, top, right, bottom)).resize(size, Image.LANCZOS), at)
             out.convert(mode).save(os.path.join(path, name))
@@ -116,7 +113,7 @@ def _fit_loading(dest):
 
 def _place_shutdown(dest):
     """Put SHUTDOWN, the picture PyUI draws at the top centre while the device powers off, in dest's skin/ and every
-    skin_<W>x<H>/, resized by how the base scales that folder's art and kept under a third of its screen height."""
+    skin_<W>x<H>/, resized by how the base scales that folder's art. PyUI scales the picture to fill a third of the screen height, so the file only sets the aspect and the source sharpness; its size is kept within that band so nothing is cropped or needlessly upscaled."""
     with Image.open(os.path.join(DATA, SHUTDOWN)) as source:
         source = source.convert("RGBA")
     for folder in sorted(os.listdir(dest)):
@@ -127,8 +124,6 @@ def _place_shutdown(dest):
         w, h = frames.screen(folder)
         k = min(1, w / width, SHUTDOWN_HEIGHT * h / height)
         size = (max(1, int(width * k + 0.5)), max(1, int(height * k + 0.5)))
-        if size[1] > SHUTDOWN_HEIGHT * h:
-            size = (size[0], int(SHUTDOWN_HEIGHT * h))
         out = source if size == source.size else source.resize(size, Image.LANCZOS)
         out.save(os.path.join(dest, folder, SHUTDOWN))
 
