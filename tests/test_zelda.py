@@ -10,6 +10,7 @@ from PIL import Image  # noqa: E402
 
 import sync_roms  # noqa: E402
 from sync_roms.custom_themes import zelda  # noqa: E402
+from sync_roms.custom_themes.pixel import frames  # noqa: E402
 
 DATA = os.path.join(os.path.dirname(sync_roms.__file__), "data", "themes", "zelda")
 
@@ -225,6 +226,47 @@ class Build(unittest.TestCase):
             self.assertEqual(read(os.path.join(dest, "icons", sub, "gba.png")), read(os.path.join(DATA, "icons", sub, "gba.png")))
             self.assertEqual(read(os.path.join(dest, "icons", sub, "unknown.png")),
                              read(os.path.join(self.base, "icons", sub, "unknown.png")))
+
+    def test_shutdown_source_is_rgba_and_fits(self):
+        with Image.open(os.path.join(DATA, "shutdown.png")) as im:
+            self.assertEqual((im.mode, im.size), ("RGBA", (180, 156)))
+            self.assertTrue(any(p[3] > 200 and abs(p[0] - 255) < 8 and abs(p[1] - 229) < 8 and abs(p[2] - 153) < 8
+                                for _, p in im.getcolors(maxcolors=1 << 20)))
+
+    def _skin_sizes(self):
+        for size, bar in (("", 40), ("_480x800", 40), ("_1280x720", 60), ("_720x720", 40)):
+            os.makedirs(os.path.join(self.base, f"skin{size}"), exist_ok=True)
+            Image.new("RGBA", (10, bar)).save(os.path.join(self.base, f"skin{size}", "tips-bar-bg.png"))
+
+    def test_build_puts_shutdown_in_every_skin_folder(self):
+        self.config(json.dumps({"name": "ToTK"}))
+        self._skin_sizes()
+        dest = zelda.build(self.base, self.out)
+        folders = [n for n in os.listdir(dest) if n == "skin" or n.startswith("skin_")]
+        self.assertEqual(len(folders), 4)
+        for folder in folders:
+            w, h = frames.screen(folder)
+            with Image.open(os.path.join(dest, folder, "shutdown.png")) as im:
+                self.assertLessEqual(im.height, h * 0.33, folder)
+                self.assertLessEqual(im.width, w, folder)
+                self.assertEqual(im.mode, "RGBA")
+        with Image.open(os.path.join(dest, "skin", "shutdown.png")) as im:
+            self.assertEqual(im.size, (180, 156))
+        with Image.open(os.path.join(dest, "skin_1280x720", "shutdown.png")) as im:
+            self.assertEqual(im.height, round(156 * 1.5) if round(156 * 1.5) <= 720 * 0.33 else int(720 * 0.33))
+        for variant, *_ in zelda.variants():  # a variant only overlays its own files: the top level's shutdown stays
+            for n in os.listdir(os.path.join(dest, "options", "variants", variant)):
+                if n.startswith("skin"):
+                    self.assertFalse(os.path.exists(os.path.join(dest, "options", "variants", variant, n, "shutdown.png")))
+
+    def test_rebuild_keeps_one_shutdown(self):
+        self.config(json.dumps({"name": "ToTK"}))
+        self._skin_sizes()
+        zelda.build(self.base, self.out)
+        dest = zelda.build(self.base, self.out)
+        for folder in os.listdir(dest):
+            if folder == "skin" or folder.startswith("skin_"):
+                self.assertEqual([n for n in os.listdir(os.path.join(dest, folder)) if "shutdown" in n], ["shutdown.png"])
 
     def test_bom_config(self):
         self.config(json.dumps({"name": "ToTK"}), "utf-8-sig")

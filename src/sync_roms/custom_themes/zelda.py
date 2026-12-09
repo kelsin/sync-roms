@@ -9,6 +9,8 @@ import shutil
 
 from PIL import Image, ImageChops
 
+from .pixel import frames
+
 STYLE = "Zelda"
 BASE = "ToTK"
 CHARACTERS = ("sidon", "riju", "mineru", "rauru")
@@ -76,6 +78,8 @@ def variants():
 
 
 
+SHUTDOWN = "shutdown.png"  # PyUI's power-off picture, in every skin folder
+SHUTDOWN_HEIGHT = 0.33  # PyUI draws it at most this share of the screen height
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "themes", "zelda")
 
 
@@ -110,6 +114,25 @@ def _fit_loading(dest):
             out.convert(mode).save(os.path.join(path, name))
 
 
+def _place_shutdown(dest):
+    """Put SHUTDOWN, the picture PyUI draws at the top centre while the device powers off, in dest's skin/ and every
+    skin_<W>x<H>/, resized by how the base scales that folder's art and kept under a third of its screen height."""
+    with Image.open(os.path.join(DATA, SHUTDOWN)) as source:
+        source = source.convert("RGBA")
+    for folder in sorted(os.listdir(dest)):
+        if not (folder == "skin" or folder.startswith("skin_")) or not os.path.isdir(os.path.join(dest, folder)):
+            continue
+        k = 1 if folder == "skin" else frames.scale(dest, folder)
+        width, height = source.width * k, source.height * k
+        w, h = frames.screen(folder)
+        k = min(1, w / width, SHUTDOWN_HEIGHT * h / height)
+        size = (max(1, int(width * k + 0.5)), max(1, int(height * k + 0.5)))
+        if size[1] > SHUTDOWN_HEIGHT * h:
+            size = (size[0], int(SHUTDOWN_HEIGHT * h))
+        out = source if size == source.size else source.resize(size, Image.LANCZOS)
+        out.save(os.path.join(dest, folder, SHUTDOWN))
+
+
 def build(base_dir, out_dir):
     """Write <out_dir>/Zelda/ (replacing it): the base with the art laid over it, the default variant's files
     at the top level and every variant's own files in options/. Returns that path."""
@@ -120,6 +143,7 @@ def build(base_dir, out_dir):
     skin = os.path.join(dest, "skin")
     os.makedirs(skin, exist_ok=True)
     _fit_loading(dest)
+    _place_shutdown(dest)
     title = DEFAULT_TITLE
     shutil.copyfile(os.path.join(DATA, title), os.path.join(skin, "bg-title.png"))
     preview = os.path.join(dest, "preview.png")
