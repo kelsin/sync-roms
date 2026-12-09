@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -171,6 +172,24 @@ class Build(unittest.TestCase):
             with Image.open(os.path.join(dest, "icons", "app", f"{name}.png")) as im:
                 self.assertEqual(im.size, (70, 70), name)
                 self.assertIsNotNone(im.convert("RGBA").getbbox(), name)
+
+    def test_shutdown_image_in_every_skin_folder(self):
+        make_base(self.base)
+        for size in ("720x480", "1280x720", "1920x1080"):
+            png(os.path.join(self.base, f"skin_{size}", "background.png"), tuple(map(int, size.split("x"))), (40, 40, 40, 255))
+        dest = consoles(self.base, os.path.join(self.tmp.name, "out"))
+        folders = {"skin": (640, 480)}
+        for name in os.listdir(dest):
+            m = re.fullmatch(r"skin_(\d+)x(\d+)", name)
+            if m:
+                folders[name] = (int(m[1]), int(m[2]))
+        self.assertGreater(len(folders), 1)
+        for folder, (w, h) in folders.items():
+            with Image.open(os.path.join(dest, folder, "shutdown.png")) as im:
+                self.assertEqual(im.mode, "RGBA", folder)
+                self.assertIsNotNone(im.getchannel("A").getbbox(), folder)
+                self.assertLessEqual(im.height, round(0.33 * h), folder)
+                self.assertLessEqual(im.width, w, folder)
 
     def test_other_icons_missing_in_base_are_skipped(self):
         make_base(self.base)

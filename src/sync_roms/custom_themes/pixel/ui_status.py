@@ -332,3 +332,22 @@ for name in ("icon-left-arrow-24", "icon-menu-left-arrow-24"):
     add(name, chevron(False))
 for name in ("icon-right-arrow-24", "icon-menu-right-arrow-24"):
     add(name, chevron(True))
+
+
+# ---- power-off screen: PyUI draws skin/shutdown.png at the top centre of the screen while the device shuts down ----
+def moon_and_stars():
+    s = Sprite(24, 20)
+    s.ellipse(9.5, 10.5, 8.5, 8.5, "yellow")
+    for y in range(s.h):  # cut the crescent with a second disc up and to the right
+        for x in range(s.w):
+            if (x - 13.5) ** 2 + (y - 8.5) ** 2 <= 7.5 ** 2:
+                s.g[y][x] = None
+    s.art(18, 2, [".X.", "XXX", ".X."], {"X": "white"})  # plus-shaped stars
+    s.art(14, 12, [".X.", "XXX", ".X."], {"X": "white"})
+    s.px(22, 9, "white")  # single-pixel stars
+    s.px(20, 16, "white")
+    return s
+
+
+# the canvas is 4x the sprite, so build_theme renders it at scale 4 (and each skin_<W>x<H>/ at its own scale)
+add("shutdown", moon_and_stars, (104, 88))
