@@ -80,11 +80,22 @@ def _indent(text):
 
 MISSING = object()
 
+HOTKEY_KEY = ("Emulator Settings", "raHotkeyMiyoo")
+
+
+def hotkey_settings(card):
+    """[(section, key, value)]: spruce's RetroArch hotkey button for a device whose devices.json entry has a `spruce_hotkey` (Menu on
+    the H700 handhelds, where Menu + B quits and so on); [] for any other device."""
+    device = store.saved_card(card).get("device")
+    hotkey = next((d.get("spruce_hotkey") for d in store.repo_json("devices") if d.get("id") == device), None)
+    return [(*HOTKEY_KEY, hotkey)] if hotkey else []
+
 
 def _forced_keys(card):
-    """The (section, key)s sync sets itself: the device name's always, Syncthing's while it is on (for the card)."""
+    """The (section, key)s sync sets itself: the device name's always, the device's hotkey button, Syncthing's while it is on (for the card)."""
     from . import spruce_syncthing
-    return set(spruce_syncthing.HOSTNAME_KEYS) | (spruce_syncthing.forced_keys() if spruce_syncthing.enabled(card) else set())
+    return (set(spruce_syncthing.HOSTNAME_KEYS) | {item[:2] for item in hotkey_settings(card)}
+            | (spruce_syncthing.forced_keys() if spruce_syncthing.enabled(card) else set()))
 
 
 def allowed(card=None):
@@ -149,15 +160,19 @@ def _warn_missing(shown, options, section, key):
     from . import spruce_syncthing
     if (section, key) == spruce_syncthing.HOSTNAME_KEYS[1] and not _selected(options, *spruce_syncthing.HOSTNAME_KEYS[0]):
         return
-    why = "the device name it answers to over mDNS (<name>.local)" if (section, key) in spruce_syncthing.HOSTNAME_KEYS else "Syncthing saves to work"
+    if (section, key) == HOTKEY_KEY:
+        why = "the RetroArch hotkey button"
+    else:
+        why = "the device name it answers to over mDNS (<name>.local)" if (section, key) in spruce_syncthing.HOSTNAME_KEYS else "Syncthing saves to work"
     ui.warn(f"{shown} has no {section} / {key}; update spruceOS for {why}")
 
 
 def _forced(card):
-    """[(section, key, value, why)] sync sets itself on the card: Syncthing's, then the device name."""
+    """[(section, key, value, why)] sync sets itself on the card: Syncthing's, then the device name, then the hotkey button."""
     from . import spruce_syncthing
     return ([(*item, "Syncthing") for item in spruce_syncthing.forced_settings(card)]
-            + [(*item, "device name") for item in spruce_syncthing.device_name_settings(card)])
+            + [(*item, "device name") for item in spruce_syncthing.device_name_settings(card)]
+            + [(*item, "hotkey") for item in hotkey_settings(card)])
 
 
 def entries(card, base):

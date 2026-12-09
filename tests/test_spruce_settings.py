@@ -73,7 +73,7 @@ class Install(InstallBase):
                                         "raproxyUsageStats": {"selected": "False"}})
 
     def test_nothing_set_does_nothing(self):
-        store.write_cards({"c": {"device": "anbernic-rg-28xx", "layout": "spruce"}})  # no WiFi: no device name either
+        store.write_cards({"c": {"device": "miyoo-mini", "layout": "spruce"}})  # no WiFi: no device name either
         self.put_config(BASE, raw='{"menuOptions":{}}')
         self.assertEqual(self.run_install(), "")
         self.assertEqual(self.failures, 0)
@@ -392,6 +392,26 @@ class Forced(InstallBase):
         self.assertEqual(self.selected("Network Settings", "hostname"), "c")
         self.assertEqual(self.selected("Network Settings", "enableSyncthing"), "False")
         self.assertIn("hostname = c (device name)", out)
+
+    def test_hotkey_button_set_from_the_device(self):
+        cfg = json.loads(json.dumps(FORCED))
+        cfg["menuOptions"]["Emulator Settings"]["raHotkeyMiyoo"] = {"selected": "Select"}
+        self.put_config(cfg)
+        out = self.run_install()
+        self.assertEqual(self.selected("Emulator Settings", "raHotkeyMiyoo"), "Menu")
+        self.assertIn("raHotkeyMiyoo = Menu (hotkey)", out)
+
+    def test_hotkey_button_not_forced_on_other_devices(self):
+        store.write_cards({"c": {"device": "trimui-brick", "layout": "spruce"}})
+        cfg = json.loads(json.dumps(FORCED))
+        cfg["menuOptions"]["Emulator Settings"]["raHotkeyMiyoo"] = {"selected": "Select"}
+        self.put_config(cfg)
+        self.run_install()
+        self.assertEqual(self.selected("Emulator Settings", "raHotkeyMiyoo"), "Select")
+        self.assertIn("raHotkeyMiyoo", spruce_settings.allowed("c")["Emulator Settings"])
+
+    def test_hotkey_button_never_allowlisted_on_its_devices(self):
+        self.assertNotIn("raHotkeyMiyoo", spruce_settings.allowed("c")["Emulator Settings"])
 
     def test_device_name_skipped_without_wifi(self):
         store.write_cards({"c": {"device": "anbernic-rg-28xx", "layout": "spruce"}})
