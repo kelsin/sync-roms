@@ -24,7 +24,8 @@
       "spruce"
     ],
     "portmaster": true,
-    "rocknix_image": "H700"
+    "rocknix_image": "H700",
+    "spruce_hotkey": "Menu"
   },
   {
     "id": "anbernic-rg-ds",
@@ -78,7 +79,8 @@
       "spruce"
     ],
     "portmaster": true,
-    "rocknix_image": "H700"
+    "rocknix_image": "H700",
+    "spruce_hotkey": "Menu"
   },
   {
     "id": "anbernic-rg-slide",
@@ -127,7 +129,8 @@
     ],
     "portmaster": true,
     "rocknix_image": "H700",
-    "network": false
+    "network": false,
+    "spruce_hotkey": "Menu"
   },
   {
     "id": "anbernic-rg-34xx",
@@ -144,7 +147,8 @@
       "spruce"
     ],
     "portmaster": true,
-    "rocknix_image": "H700"
+    "rocknix_image": "H700",
+    "spruce_hotkey": "Menu"
   },
   {
     "id": "anbernic-rg-34xxsp",
@@ -161,7 +165,8 @@
       "spruce"
     ],
     "portmaster": true,
-    "rocknix_image": "H700"
+    "rocknix_image": "H700",
+    "spruce_hotkey": "Menu"
   },
   {
     "id": "anbernic-rg-353ps",
@@ -202,7 +207,8 @@
     ],
     "portmaster": true,
     "rocknix_image": "H700",
-    "network": false
+    "network": false,
+    "spruce_hotkey": "Menu"
   },
   {
     "id": "anbernic-rg-35xxh",
@@ -219,7 +225,8 @@
       "spruce"
     ],
     "portmaster": true,
-    "rocknix_image": "H700"
+    "rocknix_image": "H700",
+    "spruce_hotkey": "Menu"
   },
   {
     "id": "anbernic-rg-35xx-plus",
@@ -236,7 +243,8 @@
       "spruce"
     ],
     "portmaster": true,
-    "rocknix_image": "H700"
+    "rocknix_image": "H700",
+    "spruce_hotkey": "Menu"
   },
   {
     "id": "anbernic-rg-35xx-pro",
@@ -253,7 +261,8 @@
       "spruce"
     ],
     "portmaster": true,
-    "rocknix_image": "H700"
+    "rocknix_image": "H700",
+    "spruce_hotkey": "Menu"
   },
   {
     "id": "anbernic-rg-35xxsp",
@@ -270,7 +279,8 @@
       "spruce"
     ],
     "portmaster": true,
-    "rocknix_image": "H700"
+    "rocknix_image": "H700",
+    "spruce_hotkey": "Menu"
   },
   {
     "id": "anbernic-rg-405m",
@@ -327,7 +337,8 @@
       "spruce"
     ],
     "portmaster": true,
-    "rocknix_image": "H700"
+    "rocknix_image": "H700",
+    "spruce_hotkey": "Menu"
   },
   {
     "id": "anbernic-rg-40xxv",
@@ -344,7 +355,8 @@
       "spruce"
     ],
     "portmaster": true,
-    "rocknix_image": "H700"
+    "rocknix_image": "H700",
+    "spruce_hotkey": "Menu"
   },
   {
     "id": "anbernic-rg-476h",

@@ -28,6 +28,10 @@ class Shape(unittest.TestCase):
         self.assertEqual(d["android"]["R2"], "105")
         self.assertEqual(d["android"]["D-pad Left"], "h0left")
 
+    def test_h700_spruce_devices_use_menu(self):
+        h700 = {d["id"] for d in store.repo_json("devices") if "H700" in d["soc"] and "spruce" in d["firmwares"]}
+        self.assertEqual({d["id"] for d in store.repo_json("devices") if d.get("spruce_hotkey") == "Menu"}, h700)
+
     def test_clear_list_is_disjoint_from_scheme(self):
         clear = self.d["android_clear"]
         self.assertFalse(set(clear) & {s["retroarch"] for s in self.d["scheme"]})
