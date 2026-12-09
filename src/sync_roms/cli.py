@@ -26,6 +26,7 @@ def canonical(word):
 
 SUBCOMMANDS = {  # name -> (usage, one-line summary)
     "sync": ("[CARD]", "download the ROMs, BIOS and scraped data for a card (this is what plain `sync-roms CARD` does)"),
+    "resync": ("[CARD]", "sync a card like `sync` but keep all its surprises and game picks as they are: no surprise picker, no card editor"),
     "edit": ("", "interactive editor: cards, tags, collections, device systems"),
     "games": ("list|add|remove|full|export|import", "edit a card's games, interactively or from scripts"),
     "tags": ("edit|suggest", "edit the tags in storage by hand (games, names, emoji, merging, deleting), or add tags from scraped genres"),
@@ -882,6 +883,15 @@ TOPICS = {
   nothing). A device with no name yet is skipped: run `config apply` for its card. Exits 1 when
   no connected device has a name.
 """,
+    "resync": """
+  sync-roms resync [CARD] [--dry-run] [--ask] [--yes] [-d, --device ID|full] [-l, --layout NAME]
+      [--no-delete] [--no-clean] [--no-eject]
+
+  The same as `sync`, without the two interactive picks: every current surprise is kept (empty
+  slots are still filled) and the card editor is not opened, so the card's games stay as they are.
+  Everything else a sync does (downloads, deletions after you confirm, scrapes, collections,
+  themes, apps, eject) runs as usual. See `sync-roms help sync` for the flow and the options.
+""",
     "estimate": """
   sync-roms estimate [-l, --layout ID] [-j, --json]
 
@@ -1365,6 +1375,7 @@ def _sync_card(args, base, card):
     # Stays a guest sync for this run even when the card editor turns the flag off
     guest = args.guest or guests.is_guest(store.saved_card(card))
     interactive = not (ui.ASSUME_YES or args.json) and ui.has_terminal()
+    keep_picks = getattr(args, "keep_picks", False)  # resync: no surprise picker, no card editor
     if layout_name == "spruce" and not guest:  # a card without spruceOS is offered the install first
         code = install.offer(base, card, args.dry_run, interactive)
         if code:
@@ -1583,7 +1594,7 @@ def _sync_card(args, base, card):
     splore_failed = 0
     splore_keep = set()  # a dry run: the card files the real Splore step would rename away or add
     pico8_system = next((s for s in systems if s["bucket"] == "pico8"), None)
-    if layout_name == "spruce" and not guest and pico8_system and (pico8_system.get("full_system") or store.listed(pico8_system)):
+    if layout_name == "spruce" and not guest and not keep_picks and pico8_system and (pico8_system.get("full_system") or store.listed(pico8_system)):
         # the carts Splore cached on the card go to storage (and the new ones into the card's games) before the editor
         full = pico8_system.get("full_system") and not args.dry_run
 
@@ -1604,7 +1615,7 @@ def _sync_card(args, base, card):
 
     if guest:  # no Surprise: the card editor opens on the picks seeded from the card
         reseed()
-        if interactive and not args.dry_run:
+        if interactive and not args.dry_run and not keep_picks:
             cardedit.edit_card(card, (device, layout_name), to_fetch, card_match)
             reload_changes()
     else:
@@ -1617,7 +1628,7 @@ def _sync_card(args, base, card):
         # surprises come in two steps: which ones to replace first (then the card editor, which shows the ones kept), and
         # the empty slots last, right before the sync, from every system the card's device supports, games picked or not
         surprise.run_surprise(card, (device, layout_name), systems, interactive, args.dry_run, to_fetch=to_fetch,
-                              card_match=card_match, on_guest=on_guest)
+                              card_match=card_match, on_guest=on_guest, **({"keep_all": True} if keep_picks else {}))
         if not args.dry_run:  # the step (and the card editor it opens) may have changed the card's games
             reload_changes()
         if not guest:

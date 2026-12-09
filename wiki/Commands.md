@@ -39,6 +39,7 @@ Every mode is a command (plain `sync-roms [CARD]` syncs a card). A command's ali
 | `mount` | pick an SD card that was unmounted (by `unmount` or a sync) but not pulled out and mount it again with `diskutil mountDisk`; on Windows an ejected card must be re-inserted, and `mount` says so; not on Linux | |
 | `cards list\|new\|set\|rename\|layout\|install\|clean\|delete\|copy\|export\|import` | [manage cards](Cards#cards-cards) | `card` |
 | `saves stash\|apply [CARD]`, `saves manage`, `saves serials` | [copy saves and states of RetroArch and standalone emulators](Saves#moving-saves-between-cards-saves) off a card into storage, or stashed ones onto a card (Android: over adb); list, move and delete stashes; `serials` fetches the Redump PSP and PS2 serial lists into storage | `save` |
+| `resync [CARD]` | `sync` that keeps the card's surprises and game picks: no surprise picker and no card editor (empty surprise slots are still filled); everything else runs as in a sync, with the same options | |
 | `devices [ID]` | list the supported devices with their chip and the number of systems each one gets, or one device's layouts, note and systems | `device` |
 | `layouts [ID]` | list the layouts, or one layout's folders and the devices that run it | `layout` |
 | `upload [DIR]` | [upload ROMs](Uploading-ROMs#uploading-roms-upload) to storage | |
@@ -80,10 +81,10 @@ For one command:
 
 | Flag | Command | Description |
 | --- | --- | --- |
-| `-a`, `--ask` | `sync` | Confirm the saved device and layout instead of using them silently |
-| `-d`, `--device ID\|full`, `-l`, `--layout NAME` | `sync`, `cards new`, `cards set`, `estimate` (`--layout` only) | Choose the setup without the picker (it is saved for the card). `cards layout` takes `--layout` too |
-| `-g`, `--guest` | `sync` | Make the card a guest card (saved): each sync seeds its picks from the storage ROMs on it (name and size), copies only ROMs, BIOS and scrapes, never overwrites a file and deletes only the seeded ROMs you deselect, with their media |
-| `-D`, `--no-delete`, `-C`, `--no-clean`, `-E`, `--no-eject` | `sync` | Never delete from the card (what would have been deleted is listed instead); skip the end-of-run card tidy; leave the card mounted |
+| `-a`, `--ask` | `sync`, `resync` | Confirm the saved device and layout instead of using them silently |
+| `-d`, `--device ID\|full`, `-l`, `--layout NAME` | `sync`, `resync`, `cards new`, `cards set`, `estimate` (`--layout` only) | Choose the setup without the picker (it is saved for the card). `cards layout` takes `--layout` too |
+| `-g`, `--guest` | `sync`, `resync` | Make the card a guest card (saved): each sync seeds its picks from the storage ROMs on it (name and size), copies only ROMs, BIOS and scrapes, never overwrites a file and deletes only the seeded ROMs you deselect, with their media |
+| `-D`, `--no-delete`, `-C`, `--no-clean`, `-E`, `--no-eject` | `sync`, `resync` | Never delete from the card (what would have been deleted is listed instead); skip the end-of-run card tidy; leave the card mounted |
 | `-S`, `--size SIZE` | `cards new`, `cards set` | The card's size as people read it (`256`, `512GB`, `1TB`), shown by `cards list` and on sync |
 | `-c`, `--card NAME` | `games` | The card whose games to change (required) |
 | `-r`, `--replace` | `upload`, `scrape art` | `upload`: make the storage folder match `DIR`. `scrape art`: remake the art files that already exist |
