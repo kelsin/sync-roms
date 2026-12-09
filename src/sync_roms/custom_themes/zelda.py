@@ -145,6 +145,7 @@ def build(base_dir, out_dir):
             config.update(GRID)
             config["loadingScreens"] = LOADING
             config["screensaver"] = SCREENSAVER
+            config.setdefault("hint", {})["contextbuttons"] = True  # PyUI's contextual bottom bar (the X Theme settings hint), with the stock theme's pills
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(config, f, indent=4, ensure_ascii=False)
     for folder in ("", "sel"):  # every icon drawn here replaces the base's, and adds the ones it lacks
