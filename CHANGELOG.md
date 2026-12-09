@@ -1,5 +1,14 @@
 # Changelog
 
+## [7.8.0](https://github.com/kelsin/sync-roms/compare/v7.7.0...v7.8.0) (2026-12-09)
+
+
+### :video_game: Features
+
+* **spruce:** set menu as the retroarch hotkey on h700 handhelds ([#858](https://github.com/kelsin/sync-roms/issues/858)) ([d8d2418](https://github.com/kelsin/sync-roms/commit/d8d2418e8eb1d63b5b30034ecae2e01e47eddd09))
+* **themes:** show progress while themes build fetches the base theme ([#860](https://github.com/kelsin/sync-roms/issues/860)) ([de75d21](https://github.com/kelsin/sync-roms/commit/de75d216bdf5290837bf77188ec6dece783cfe9a))
+* **themes:** theme the spruce power-off screen for pixel and zelda ([#861](https://github.com/kelsin/sync-roms/issues/861)) ([5618ff6](https://github.com/kelsin/sync-roms/commit/5618ff66a9f77f4aa4d93d02bc43c429590fd13d))
+
 ## [7.7.0](https://github.com/kelsin/sync-roms/compare/v7.6.0...v7.7.0) (2026-12-09)
 
 
