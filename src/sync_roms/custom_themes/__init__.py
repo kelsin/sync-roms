@@ -3,13 +3,19 @@ built once, as `<style>`, carrying its variants (and palettes) as data in option
 import contextlib
 import json
 import os
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from .. import downloads, inventory, runtime, s3, store
+from .. import downloads, inventory, runtime, s3, store, ui
 from . import manifest, pixel_options, zelda
 
 STYLES = {module.STYLE: module for module in (pixel_options, zelda)}
+
+
+def progress(text):
+    """One dim status line on stderr, so a slow step doesn't look like a hang."""
+    print(ui.dim(text), file=sys.stderr, flush=True)
 
 
 def styles():
@@ -34,6 +40,7 @@ def fetch_base(base):
     unmounted share raises the storage error instead."""
     s3.check_root()
     prefix = f"{runtime.SPRUCE_THEMES_PREFIX}{base}/"
+    progress(f"🎨 Listing the base theme {base} in storage...")
     listing = inventory.files(prefix, sizes=True)
     if not listing:
         raise BaseMissing(base)
@@ -44,6 +51,7 @@ def fetch_base(base):
             recorded = json.load(f)
     except (OSError, ValueError):
         recorded = {}
+    progress(f"🎨 Checking {len(listing)} base theme files for changes...")
     tags = _tags(sorted(listing))
     # A file with no tag is gone from storage though the cache still lists it: left out, so _prune removes it.
     tags = {k: t for k, t in tags.items() if t is not None}
@@ -89,6 +97,7 @@ def build(styles, out=None):
         module = STYLES[style]
         if module.BASE not in bases:
             bases[module.BASE] = fetch_base(module.BASE)
+        progress(f"🎨 Building {module.STYLE} (this takes a while)...")
         built[module.STYLE] = module.build(bases[module.BASE], out)
     return built
 
