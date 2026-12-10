@@ -142,7 +142,8 @@ def page_data(art_dir=None, local=False):
         quest["cr"] = [[title_of(path), seconds] for path, seconds in credited]
         if local and isinstance(r.get("game"), str):
             quest["f"] = r["game"]
-        key, _ = game_of(r.get("game"))
+        # The picture is the first credited game's (a play time quest has no game of its own), else the quest's own.
+        key = next((k for k in (game_of(path)[0] for path, _ in credited) if k), None) or game_of(r.get("game"))[0]
         rows.append((quest, key, r, sum(s for _, s in credited)))
 
         # Per-game totals: the quest's own game and every game it credited, each counted once per quest.

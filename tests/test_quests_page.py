@@ -80,6 +80,17 @@ class Mapping(QuestsPage):
         self.assertEqual(quest["t"], "Beta Game (USA)")
         self.assertNotIn("img", quest)
 
+    def test_img_is_first_credited_game_even_without_own_game(self):
+        self.listing(["gba/Alpha (USA).gba", "gba/Beta (USA).gba"])
+        self.history(record("a", 1000, type="play_time", game=None, system=None, title=None, target=1800,
+                            credited=[{"game": "Roms/GBA/Beta (USA).gba", "system": "GBA", "seconds": 900},
+                                      {"game": "Roms/GBA/Alpha (USA).gba", "system": "GBA", "seconds": 5}]))
+        art_dir = str(pathlib.Path(self.tmp.name) / "art")
+        self.enterContext(mock.patch.object(collections_page, "_game_arts",
+                                            lambda keys, folder: {k: {"s": k, "l": k} for k in keys}))
+        quest = self.data(art_dir=art_dir)["quests"][0]
+        self.assertEqual(quest["img"], {"s": "gba/Beta (USA).gba", "l": "gba/Beta (USA).gba"})
+
     def test_title_scraped_then_record_title(self):
         self.listing(["gba/Alpha (USA).gba"])
         self.metadata = {"gba": {"Alpha (USA).gba": {"name": "Alpha Scraped"}}}
