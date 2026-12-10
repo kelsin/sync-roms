@@ -9,7 +9,7 @@ import subprocess
 import time
 import urllib.request
 
-from . import cdn as cdn_mod, collections_page, custom_themes, games_page, pixel_art_page, quests_page, s3, store, ui, usersettings, zelda_art_page
+from . import cdn as cdn_mod, collections_page, custom_themes, devices_page, games_page, pixel_art_page, quests_page, s3, store, systems_page, ui, usersettings, zelda_art_page
 
 DOMAIN = "sync-roms.games"
 DEFAULT_REPO = "git@github.com:kelsin/sync-roms.games.git"
@@ -62,7 +62,7 @@ def _with_nav(page, area, user=""):
 
 def build(site_dir, user, cdn=None, dry_run=False):
     """Write user's public page into site_dir/collections/<user>/ and its games page into site_dir/games/<user>/, its quests page (only with a
-    quests history on this machine) into site_dir/quests/<user>/, the pixel art page into site_dir/pixel/, the Zelda art page into site_dir/zelda/ and the
+    quests history on this machine) into site_dir/quests/<user>/, the pixel art page into site_dir/pixel/, the Zelda art page into site_dir/zelda/, the devices page into site_dir/devices/, the systems page into site_dir/systems/ and the
     site's shared files: CNAME, .nojekyll, `nav.js` and `nav.css` (the nav bar every page here has), the `collections/`, `games/` and (once a quests page is there) `quests/` redirects to the root, the old `pixel-art/` redirect to
     `pixel/` (anything an earlier publish left in `pixel-art/` is removed), and the root list of every user
     with a page. With a cdn (cdn.Cdn), each page's pictures are uploaded to it, taken out of site_dir and its page pointed at
@@ -100,6 +100,9 @@ def build(site_dir, user, cdn=None, dry_run=False):
     _with_nav(os.path.join(site_dir, "zelda", "index.html"), "zelda")
     if cdn:
         _offload(cdn, os.path.join(site_dir, "zelda"), "img", dry_run)
+    for name, module in (("devices", devices_page), ("systems", systems_page)):
+        module.write(os.path.join(site_dir, name))
+        _with_nav(os.path.join(site_dir, name, "index.html"), name)
     store.write_text(os.path.join(site_dir, "CNAME"), DOMAIN + "\n")
     store.write_text(os.path.join(site_dir, ".nojekyll"), "")
     for name in ("nav.js", "nav.css"):

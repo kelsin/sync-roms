@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devices</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Devices</h1>
+    <p class="intro">Every handheld and PC sync-roms can set up: its screens, the firmwares it runs and the systems it plays well. Open a device to see its recommended systems; those that match its screen shape (or its second screen) are highlighted. The address links straight to a device.</p>
+    <ul class="legend" aria-label="Legend">
+      <li><span class="chip match">System</span> a recommended system whose native picture fits this device's screen</li>
+      <li><span class="chip">System</span> a recommended system the device can play</li>
+    </ul>
+  </header>
+  <div class="bar" id="bar" role="search">
+    <input type="search" id="q" placeholder="Search name, SoC, ratio, system" aria-label="Search devices">
+    <select id="firmware" aria-label="Firmware"></select>
+    <select id="tier" aria-label="Tier"></select>
+    <select id="flag" aria-label="Flag"></select>
+    <span class="count" id="count"></span>
+  </div>
+  <main id="list"></main>
+  <p class="empty" id="empty" hidden>No device matches.</p>
+</div>
+<script type="application/json" id="page-data">{}</script>
+<script src="page.js"></script>
+</body>
+</html>
