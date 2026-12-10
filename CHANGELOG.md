@@ -1,5 +1,17 @@
 # Changelog
 
+## [7.9.0](https://github.com/kelsin/sync-roms/compare/v7.8.0...v7.9.0) (2026-12-10)
+
+
+### :video_game: Features
+
+* **site:** add devices and systems pages to the public site ([#864](https://github.com/kelsin/sync-roms/issues/864)) ([907dff3](https://github.com/kelsin/sync-roms/commit/907dff338860a3f6804aa2c3de2126f7710485b3))
+
+
+### :bug: Bug Fixes
+
+* **quests:** use the first credited game's picture for a quest ([#862](https://github.com/kelsin/sync-roms/issues/862)) ([ec7e137](https://github.com/kelsin/sync-roms/commit/ec7e137572f4b1dad96989f6c2ab2464fae40fff))
+
 ## [7.8.0](https://github.com/kelsin/sync-roms/compare/v7.7.0...v7.8.0) (2026-12-09)
 
 
