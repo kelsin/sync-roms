@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Systems</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Systems</h1>
+    <p class="intro">Every system sync-roms handles, grouped by company: how it is stored, which folder each frontend uses, the BIOS files it needs and the devices that recommend it. Open a system for the details; the address links straight to it.</p>
+  </header>
+  <div class="bar" id="bar" role="search">
+    <input type="search" id="q" placeholder="Search name, company, core, ratio" aria-label="Search systems">
+    <select id="company" aria-label="Company"></select>
+    <select id="media" aria-label="Medium"></select>
+    <select id="gen" aria-label="Generation or kind"></select>
+    <select id="portable" aria-label="Portable"></select>
+    <span class="count" id="count"></span>
+  </div>
+  <nav class="jump" id="jump" aria-label="Companies"></nav>
+  <main id="list"></main>
+  <p class="empty" id="empty" hidden>No system matches.</p>
+</div>
+<script type="application/json" id="page-data">{}</script>
+<script src="page.js"></script>
+</body>
+</html>

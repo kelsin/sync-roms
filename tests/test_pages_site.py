@@ -108,7 +108,7 @@ class Site(SiteCase):
         site = self.tmpdir()
         pages_site.build(site, "kelsin")
         for area, user, parts in (("collections", "kelsin", ("collections", "kelsin")), ("games", "kelsin", ("games", "kelsin")),
-                                  ("pixel", "", ("pixel",)), ("zelda", "", ("zelda",)), ("", "", ())):
+                                  ("pixel", "", ("pixel",)), ("zelda", "", ("zelda",)), ("devices", "", ("devices",)), ("systems", "", ("systems",)), ("", "", ())):
             page = read(site, *parts, "index.html")
             self.assertIn('<link rel="stylesheet" href="/nav.css">', page, parts)
             self.assertIn(f'<script src="/nav.js" data-area="{area}" data-user="{user}"></script>', page, parts)
@@ -174,7 +174,10 @@ class Site(SiteCase):
         nav = pages_site._template("nav.js")
         self.assertIn('link(links, "", user ? "/quests/" + user + "/" : "/", "Quests", "quests");', nav)
         self.assertLess(nav.index('"Games"'), nav.index('"Quests"'))
-        self.assertLess(nav.index('"Quests"'), nav.index('"Pixel art"'))
+        self.assertLess(nav.index('"Quests"'), nav.index('"Devices"'))
+        self.assertIn('link(links, "", "/devices/", "Devices", "devices");', nav)
+        self.assertIn('link(links, "", "/systems/", "Systems", "systems");', nav)
+        self.assertLess(nav.index('"Systems"'), nav.index('"Pixel art"'))
 
     def test_build_writes_the_real_zelda_page(self):
         self.enterContext(mock.patch.object(zelda_art_page, "write", REAL_ZELDA_ART_WRITE))
