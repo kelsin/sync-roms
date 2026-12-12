@@ -202,10 +202,60 @@ class EsdeWanted(helpers.DataDir):
         self.assertEqual(found, [("nes", "FCEUmm")])
 
 
+RULES = {"XENDROID": ["a.fork/a.Main", "a/.Main"]}
+RULES_BLOCK = """    <emulator name="XENDROID">
+        <rule type="androidpackage">
+            <entry>a.fork/a.Main</entry>
+            <entry>a/.Main</entry>
+        </rule>
+    </emulator>
+"""
+
+
+class FindRules(unittest.TestCase):
+    def test_missing_and_blank_file_are_made(self):
+        for text in (None, "", " \n"):
+            self.assertEqual(android_settings.find_rules_apply(text, RULES), '<?xml version="1.0"?>\n<ruleList>\n' + RULES_BLOCK + "</ruleList>\n")
+            [entry] = android_settings.find_rules_entries(text, RULES)
+            self.assertEqual(entry, applied.Entry(android_settings.FIND_RULES, "XENDROID", None, "a.fork/a.Main, a/.Main", False))
+
+    def test_inserted_before_rulelist_keeping_others(self):
+        text = '<?xml version="1.0"?>\n<ruleList>\n    <!-- mine -->\n    <emulator name="OTHER">\n        <rule type="systempath">\n            <entry>x</entry>\n        </rule>\n    </emulator>\n</ruleList>\n'
+        out = android_settings.find_rules_apply(text, RULES)
+        self.assertEqual(out, text.replace("</ruleList>", RULES_BLOCK + "</ruleList>"))
+
+    def test_existing_block_replaced_either_quote_style(self):
+        old = "    <emulator name='XENDROID'>\n        <rule type=\"androidpackage\">\n            <entry>old/.Main</entry>\n        </rule>\n    </emulator>\n"
+        text = f'<ruleList>\n    <emulator name="A">\n    </emulator>\n{old}</ruleList>\n'
+        [entry] = android_settings.find_rules_entries(text, RULES)
+        self.assertEqual((entry.old, entry.new), ("old/.Main", "a.fork/a.Main, a/.Main"))
+        self.assertTrue(applied.changed(entry))
+        self.assertEqual(android_settings.find_rules_apply(text, RULES), f'<ruleList>\n    <emulator name="A">\n    </emulator>\n{RULES_BLOCK}</ruleList>\n')
+
+    def test_crlf_kept(self):
+        text = "<ruleList>\r\n</ruleList>\r\n"
+        out = android_settings.find_rules_apply(text, RULES)
+        self.assertEqual(out.replace("\r\n", ""), "<ruleList>" + RULES_BLOCK.replace("\n", "") + "</ruleList>")
+        self.assertNotIn("\n", out.replace("\r\n", ""))
+
+    def test_already_right_is_unchanged(self):
+        text = "<ruleList>\n" + RULES_BLOCK + "</ruleList>\n"
+        [entry] = android_settings.find_rules_entries(text, RULES)
+        self.assertFalse(applied.changed(entry))
+
+    def test_not_a_rulelist_is_skipped(self):
+        self.assertIsNone(android_settings.find_rules_entries("<html>oops</html>", RULES))
+
+
 class EsdeEmulatorsData(unittest.TestCase):
     def test_shape(self):
         d = store.repo_json("esde-emulators")
-        self.assertEqual(set(d), {"note", "android"})
+        self.assertEqual(set(d), {"note", "android", "find_rules"})
+        for name, entries in d["find_rules"].items():
+            self.assertEqual(name, name.upper())
+            self.assertTrue(entries)
+            for entry in entries:
+                self.assertRegex(entry, r"^[\w.]+/[\w.]+$")
         self.assertIsInstance(d["note"], str)
         folders = {s["bucket"]: s.get("folders", {}).get("esde") for s in store.repo_json("systems")}
         for system, label in d["android"].items():
@@ -222,6 +272,7 @@ APKS = "os/android/APKs/"
 CARD_APK = "/storage/6AF3-53E9/APKs/app.apk"
 OPT = "/storage/emulated/0/RetroArch/config/DOSBox-pure/DOSBox-pure.opt"
 GAMELIST = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"
+FIND_RULES_PATH = "/storage/6AF3-53E9/ES-DE/custom_systems/es_find_rules.xml"
 
 
 class Apply(helpers.DataDir):
@@ -836,6 +887,56 @@ class Apply(helpers.DataDir):
             self.assertEqual(self.run_apply(), 0)
         self.assertIn("<playcount>7</playcount>", self.files[gamelist])
         self.assertIn("FCEUmm", self.files[gamelist])
+
+    def rules_setup(self, text=None):
+        self.dirs.add("/storage/6AF3-53E9/ES-DE")
+        self.files[self.cfg_path] = self.synced_cfg()
+        if text is not None:
+            self.files[FIND_RULES_PATH] = text
+
+    def test_apply_writes_find_rules_with_one_restart(self):
+        self.rules_setup()
+        self.assertEqual(self.run_apply(), 0)
+        names = self.names()
+        self.assertEqual([n for n in names if n in ("force-stop", "push", "start")], ["force-stop", "push", "start"])
+        self.assertIn(("shell", "mkdir", "-p", "/storage/6AF3-53E9/ES-DE/custom_systems"), self.calls)
+        wanted = store.repo_json("esde-emulators")["find_rules"]
+        self.assertEqual(self.files[FIND_RULES_PATH], android_settings.find_rules_apply(None, wanted))
+        self.assertIn("XENDROID", self.out.getvalue())
+
+    def test_apply_right_find_rules_do_not_restart_esde(self):
+        wanted = store.repo_json("esde-emulators")["find_rules"]
+        self.rules_setup(android_settings.find_rules_apply(None, wanted))
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn("force-stop", self.names())
+        self.assertNotIn(("push", FIND_RULES_PATH), self.calls)
+
+    def test_apply_without_esde_folder_leaves_find_rules(self):
+        self.files[self.cfg_path] = self.synced_cfg()
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn(("push", FIND_RULES_PATH), self.calls)
+        self.assertNotIn("force-stop", self.names())
+
+    def test_apply_declined_esde_skips_find_rules(self):
+        self.rules_setup()
+        self.confirm = False
+        self.assertEqual(self.run_apply(), 0)
+        self.assertNotIn(FIND_RULES_PATH, self.files)
+        self.assertNotIn("force-stop", self.names())
+
+    def test_apply_dry_run_lists_find_rules(self):
+        self.rules_setup()
+        self.assertEqual(self.run_apply(dry_run=True), 0)
+        self.assertIn("XENDROID", self.out.getvalue())
+        self.assertNotIn("push", self.names())
+        self.assertNotIn(FIND_RULES_PATH, self.files)
+
+    def test_apply_skips_find_rules_that_are_not_find_rules(self):
+        self.rules_setup("<html>oops</html>")
+        self.assertEqual(self.run_apply(), 0)
+        self.assertEqual(self.files[FIND_RULES_PATH], "<html>oops</html>")
+        self.assertNotIn("force-stop", self.names())
+        self.assertEqual(self.err.getvalue().count("find rules"), 1)
 
     def test_apply_skips_gamelist_that_is_not_a_gamelist(self):
         gamelist = GAMELIST

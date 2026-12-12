@@ -20,6 +20,7 @@ XML_DECLARATION = '<?xml version="1.0"?>\n'
 INTERNAL = "/storage/emulated/0"
 CONFIG_DIR = INTERNAL + "/RetroArch/config"  # RetroArch's default rgui_config_directory
 OPT = "DOSBox-pure/DOSBox-pure.opt"
+FIND_RULES = "ES-DE/custom_systems/es_find_rules.xml"
 BLOCK = re.compile(r"<alternativeEmulator>\s*<label>(.*?)</label>\s*</alternativeEmulator>[ \t]*\r?\n?", re.S)
 
 
@@ -110,6 +111,47 @@ def gamelist_apply(text, label):
         declaration = re.match(r"<\?xml[^>]*\?>[ \t]*\r?\n?", text)
         at = declaration.end() if declaration else 0
     return text[:at] + block + text[at:]
+
+
+def _rules_block(name):
+    """The `<emulator name="NAME">...</emulator>` match in find-rules text, or a pattern to search with."""
+    return re.compile(r"[ \t]*<emulator\s+name=([\"'])" + re.escape(name) + r"\1\s*>.*?</emulator>[ \t]*\r?\n?", re.S)
+
+
+def find_rules_entries(text, wanted):
+    """[Entry] for each wanted find-rules emulator ({name: [androidpackage entries]}) in ES-DE's custom find rules text (None
+    or blank: no file yet); None when the text is there but isn't a find-rules file."""
+    if text and text.strip() and "</ruleList>" not in text:
+        return None
+    result = []
+    for name, entries in wanted.items():
+        found = _rules_block(name).search(text) if text else None
+        old = None
+        if found:
+            rules = re.findall(r"<rule\s+type=[\"']androidpackage[\"']\s*>(.*?)</rule>", found.group(0), re.S)
+            old = ", ".join(unescape(e.strip()) for r in rules for e in re.findall(r"<entry>(.*?)</entry>", r, re.S))
+        result.append(applied.Entry(FIND_RULES, name, old, ", ".join(entries), False))
+    return result
+
+
+def find_rules_apply(text, wanted):
+    """The find-rules text with each wanted emulator's block replaced, or added before `</ruleList>`; a missing file is made, line ends kept."""
+    if text is None or not text.strip():
+        text = XML_DECLARATION + "<ruleList>\n</ruleList>\n"
+    eol = "\r\n" if "\r\n" in text else "\n"
+    for name, entries in wanted.items():
+        lines = [f'    <emulator name="{escape(name)}">', '        <rule type="androidpackage">']
+        lines += [f"            <entry>{escape(e)}</entry>" for e in entries]
+        lines += ["        </rule>", "    </emulator>"]
+        block = eol.join(lines) + eol
+        pattern = _rules_block(name)
+        if pattern.search(text):
+            text = pattern.sub(lambda m: block, text, count=1)
+        else:
+            at = text.rfind("</ruleList>")
+            lead = "" if text[:at].endswith("\n") or not text[:at] else eol
+            text = text[:at] + lead + block + text[at:]
+    return text
 
 
 def esde_wanted(folders, platform="android"):
@@ -246,6 +288,30 @@ def _esde_part(serial, volume, roms_dir, systems, tmp):
     return result
 
 
+def _pull_find_rules(serial, volume, tmp, warn=True):
+    """(remote path, text or None, ok) for ES-DE's custom find rules on the device; not ok, with a warning (when warn), when the
+    file isn't a find-rules file."""
+    remote = f"/storage/{volume}/{FIND_RULES}"
+    text = None
+    if adb.is_file(serial, remote):
+        local = os.path.join(tmp, "es_find_rules.xml")
+        adb.pull(serial, remote, local)
+        text = _read(local)
+    if find_rules_entries(text, {}) is None:
+        if warn:
+            ui.warn(f"Can't read {remote} as ES-DE find rules: skipping it")
+        return remote, text, False
+    return remote, text, True
+
+
+def _find_rules_part(serial, volume, tmp):
+    """[Entry] for ES-DE's custom find rules; [] when ES-DE isn't set up on the device or the file isn't one."""
+    if not adb.is_dir(serial, f"/storage/{volume}/ES-DE"):
+        return []
+    _, text, ok = _pull_find_rules(serial, volume, tmp)
+    return find_rules_entries(text, store.repo_json("esde-emulators")["find_rules"]) if ok else []
+
+
 def _write_retroarch(serial, pkg, remote, tmp, failed, overlay=None, device_id=None):
     """Wait for RetroArch to close (it rewrites its cfg on quit), then set what is still wrong in the fresh cfg."""
     android.wait_closed(serial, pkg)
@@ -259,7 +325,7 @@ def _write_retroarch(serial, pkg, remote, tmp, failed, overlay=None, device_id=N
         applied.show(entries, False)
 
 
-def _write_esde(serial, volume, gamelists, tmp, failed):
+def _write_esde(serial, volume, gamelists, tmp, failed, find_rules=False):
     if not ui.confirm("ES-DE must restart to see the new emulators. Close it now?", default=True):
         print(ui.dim("↩️  Left ES-DE's gamelists as they are"))
         return
@@ -278,6 +344,16 @@ def _write_esde(serial, volume, gamelists, tmp, failed):
             adb.shell(serial, "mkdir", "-p", posixpath.dirname(remote))
             if _push(serial, local, remote, failed):
                 applied.show([entry], False)
+        if find_rules:
+            wanted = store.repo_json("esde-emulators")["find_rules"]
+            remote, text, ok = _pull_find_rules(serial, volume, tmp, warn=False)
+            entries = find_rules_entries(text, wanted) if ok else []
+            if any(applied.changed(e) for e in entries):
+                local = os.path.join(tmp, "new-es_find_rules.xml")
+                _write(local, find_rules_apply(text, wanted))
+                adb.shell(serial, "mkdir", "-p", posixpath.dirname(remote))
+                if _push(serial, local, remote, failed):
+                    applied.show(entries, False)
     finally:
         adb.shell(serial, "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
 
@@ -568,8 +644,9 @@ def apply(target, layout, systems, dry_run, device_id=None):
         opt_entries = dosbox_conf.option_entries(opt_remote, opt_text) if opt_text is not None else []
         gamelists = _esde_part(serial, target.volume, layout["roms_dir"], systems, tmp)
         esde_entries = [g[0] for g in gamelists]
+        rules_entries = _find_rules_part(serial, target.volume, tmp)
         if dry_run:
-            applied.show(ra_entries + opt_entries + esde_entries, True)
+            applied.show(ra_entries + opt_entries + esde_entries + rules_entries, True)
             _handheld_part(serial, device_id, True, failed)
             _apk_part(serial, target, tmp, True, failed)
             _obtainium_import(serial, target, True)
@@ -586,8 +663,8 @@ def apply(target, layout, systems, dry_run, device_id=None):
             _write_retroarch(serial, pkg, cfg_remote, tmp, failed, overlay, device_id)
         if any(applied.changed(e) for e in opt_entries):
             _write_dosbox(serial, pkg, opt_remote, tmp, failed)
-        if any(applied.changed(e) for e in esde_entries):
-            _write_esde(serial, target.volume, gamelists, tmp, failed)
+        if any(applied.changed(e) for e in esde_entries + rules_entries):
+            _write_esde(serial, target.volume, gamelists, tmp, failed, bool(rules_entries))
         _handheld_part(serial, device_id, False, failed)
         _apk_part(serial, target, tmp, False, failed)
         _obtainium_import(serial, target, False)
