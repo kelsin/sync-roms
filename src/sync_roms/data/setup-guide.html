@@ -937,8 +937,17 @@ const SECTIONS = [
         body: ctx => `
           <ol>
             <li>With the device on the same WiFi as the computer, run <code class="copy">sync-roms config apply</code>. It walks through turning on Wireless debugging and pairing.</li>
-            <li>It installs <b>ES-DE</b> and <b>Obtainium</b>${ctx.play_store ? "" : " and <b>MiXplorer</b> (this device has no Google Play)"}, then sends the Obtainium app list: confirm the import in Obtainium.</li>
-            <li>It then waits for <b>RAOfflineProxy</b>, <b>ARMSX2</b> and <b>Syncthing-Fork</b>: install them in Obtainium while it waits (next step), or press <b>s</b> to skip one. A skipped app is set up on the next run.</li>
+            <li>It installs <b>ES-DE</b> and <b>Obtainium</b>${ctx.play_store ? "" : " and <b>MiXplorer</b> (this device has no Google Play)"}, then sends the Obtainium app list. Before importing or installing anything in Obtainium, set the GitHub token (next step).</li>
+            <li>Then confirm the import in Obtainium and answer <b>y</b> to <i>Imported in Obtainium?</i> If the import screen closed while you set the token, answer <b>n</b>: the next <code>config apply</code> sends the list again.</li>
+            <li>It then waits for <b>RAOfflineProxy</b>, <b>ARMSX2</b> and <b>Syncthing-Fork</b>: install them in Obtainium while it waits (Install emulators with Obtainium, below), or press <b>s</b> to skip one. A skipped app is set up on the next run.</li>
+          </ol>`,
+      },
+      {
+        title: "Set the GitHub token in Obtainium",
+        body: `
+          <ol>
+            <li>Do this first, before Obtainium imports or installs anything: without a token, GitHub limits Obtainium's update checks and answers <b>403</b>.</li>
+            <li>In Obtainium's <b>Settings</b>, under <b>GitHub</b>, paste your GitHub personal access token.</li>
           </ol>`,
       },
       {
