@@ -2926,7 +2926,10 @@
       "nextui": null
     },
     "bios": {
-      "files": [],
+      "files": [
+        "PSP2UPDAT.PUP",
+        "PSVUPDAT.PUP"
+      ],
       "note": "Needs Vita firmware"
     }
   },
