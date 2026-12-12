@@ -119,9 +119,11 @@
       "id": "xbox",
       "add": [
         "xbox",
-        "xbox360"
+        "xbox360",
+        "ps3",
+        "wiiu"
       ],
-      "note": "Snapdragon 8 Gen 2 class (Adreno 740) or better. Full speed through Dreamcast and Saturn; PSP at 4x. GameCube, Wii, 3DS and PS2 included. Switch, Vita, Xbox and Xbox 360 included but game-dependent. Wii U and PS3 are compromised, so left off."
+      "note": "Snapdragon 8 Gen 2 class (Adreno 740) or better. Full speed through Dreamcast and Saturn; PSP at 4x. GameCube, Wii, 3DS and PS2 included. Switch, Vita, Xbox, Xbox 360, Wii U and PS3 included but game-dependent."
     },
     {
       "id": "steam-deck",
@@ -151,11 +153,9 @@
         "model3",
         "naomi2",
         "naomigd",
-        "ps3",
         "stv",
         "triforce",
         "type-x",
-        "wiiu",
         "gamate",
         "gamecom",
         "msx",
@@ -337,19 +337,19 @@
     },
     "ayn-odin-2": {
       "tier": "xbox",
-      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox and Xbox 360 included but game-dependent. Wii U and PS3 are compromised, so left off."
+      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox, Xbox 360, Wii U and PS3 included but game-dependent."
     },
     "ayn-odin-2-mini": {
       "tier": "xbox",
-      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox and Xbox 360 included but game-dependent. Wii U and PS3 are compromised, so left off."
+      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox, Xbox 360, Wii U and PS3 included but game-dependent."
     },
     "ayn-odin-2-portal": {
       "tier": "xbox",
-      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox and Xbox 360 included but game-dependent. Wii U and PS3 are compromised, so left off."
+      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox, Xbox 360, Wii U and PS3 included but game-dependent."
     },
     "ayn-odin-3": {
       "tier": "xbox",
-      "note": "Faster than the Snapdragon 8 Gen 2, but the same list as the Retroid Pocket 6, with Xbox and Xbox 360 game-dependent. Wii U and PS3 are still left off."
+      "note": "Faster than the Snapdragon 8 Gen 2, but the same list as the Retroid Pocket 6, with Xbox, Xbox 360, Wii U and PS3 game-dependent."
     },
     "ayn-odin-lite": {
       "tier": "psp-n64-dc"
@@ -360,7 +360,7 @@
     },
     "ayn-thor": {
       "tier": "xbox",
-      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox and Xbox 360 included but game-dependent. Wii U and PS3 are compromised, so left off."
+      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox, Xbox 360, Wii U and PS3 included but game-dependent."
     },
     "magicx-zero40": {
       "tier": "nds",
@@ -403,7 +403,7 @@
     },
     "retroid-pocket-6": {
       "tier": "xbox",
-      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox and Xbox 360 included but game-dependent. Wii U and PS3 are compromised, so left off."
+      "note": "Full speed through Dreamcast and Saturn; PSP at 4x. GameCube (3x), Wii, 3DS and PS2 (1.5-2x) included. Switch, Vita, Xbox, Xbox 360, Wii U and PS3 included but game-dependent."
     },
     "retroid-pocket-classic": {
       "tier": "saturn"
