@@ -86,7 +86,7 @@ class Refresh(unittest.TestCase):
         self.out = io.StringIO()
 
     def fake_json(self, url):
-        self.assertEqual(url, "https://api.github.com/repos/kelsin/spruce-quests/releases/latest")
+        self.assertEqual(url, "https://api.github.com/repos/kelsin/quests/releases/latest")
         if isinstance(self.release, Exception):
             raise self.release
         return self.release

@@ -939,7 +939,7 @@ const SECTIONS = [
             <li>With the device on the same WiFi as the computer, run <code class="copy">sync-roms config apply</code>. It walks through turning on Wireless debugging and pairing.</li>
             <li>It installs <b>ES-DE</b> and <b>Obtainium</b>${ctx.play_store ? "" : " and <b>MiXplorer</b> (this device has no Google Play)"}, then sends the Obtainium app list. Before importing or installing anything in Obtainium, set the GitHub token (next step).</li>
             <li>Then confirm the import in Obtainium and answer <b>y</b> to <i>Imported in Obtainium?</i> If the import screen closed while you set the token, answer <b>n</b>: the next <code>config apply</code> sends the list again.</li>
-            <li>It then waits for <b>RAOfflineProxy</b>, <b>ARMSX2</b> and <b>Syncthing-Fork</b>: install them in Obtainium while it waits (Install emulators with Obtainium, below), or press <b>s</b> to skip one. A skipped app is set up on the next run.</li>
+            <li>It then waits for <b>RAOfflineProxy</b>, <b>ARMSX2</b>, <b>Syncthing-Fork</b> and <b>Quests</b>: install them in Obtainium while it waits (Install emulators with Obtainium, below), or press <b>s</b> to skip one. A skipped app is set up on the next run.</li>
           </ol>`,
       },
       {
@@ -954,7 +954,7 @@ const SECTIONS = [
         title: "Install emulators with Obtainium",
         body: `
           <ol>
-            <li>In Obtainium's <b>Apps</b>, tap each wanted app (RetroArch, Syncthing-Fork, RAOfflineProxy and the emulators), then <b>Install</b>.</li>
+            <li>In Obtainium's <b>Apps</b>, tap each wanted app (RetroArch, Syncthing-Fork, RAOfflineProxy, Quests and the emulators), then <b>Install</b>.</li>
             <li>The first install asks to allow installs from Obtainium: turn on <b>Allow from this source</b>.</li>
           </ol>`,
       },
@@ -1055,10 +1055,35 @@ const SECTIONS = [
           return `
           <ol>
             <li>Open ${esc(names)} once each, then close ${open.length > 1 ? "them" : "it"}: ${open.length > 1 ? "they make their" : "it makes its"} settings files on the first start.</li>
-            <li>With them closed, run <code class="copy">sync-roms config apply</code> again. It sets RetroArch, ES-DE's emulators, the standalone emulators' RetroAchievements and, with Syncthing on, Syncthing-Fork. When it asks, export Syncthing-Fork's settings: <span class="path">${path("Settings > Import and Export > Export")}</span>, without a backup password.</li>
+            <li>With them closed, run <code class="copy">sync-roms config apply</code> again. It sets RetroArch, ES-DE's emulators, the standalone emulators' RetroAchievements, Quests' access and ES-DE's custom event scripts setting and, with Syncthing on, Syncthing-Fork. When it asks, export Syncthing-Fork's settings: <span class="path">${path("Settings > Import and Export > Export")}</span>, without a backup password.</li>
             <li>Run it again after installing or updating an emulator.</li>
           </ol>`;
         },
+      },
+    ],
+  },
+  {
+    id: "quests",
+    title: "Quests",
+    lede: "Four quests at a time from your ES-DE library, marked done from the games you play.",
+    when: { platform: ["android"] },
+    items: [
+      {
+        title: "Install it",
+        body: `
+          <ol>
+            <li>Quests comes from the Obtainium list. If the list doesn't have it yet, add it once in Obtainium: <span class="path">${path("Add App")}</span>, enter <code class="copy">https://github.com/kelsin/quests</code>, then <b>Add</b>. Export the list again (<span class="path">${path("Import/Export > Export")}</span>) and put it in storage as <code>os/android/obtainium-apps.json</code>, so the other devices get it.</li>
+            <li>Install <b>Quests</b> in Obtainium's <b>Apps</b>.</li>
+          </ol>`,
+      },
+      {
+        title: "Set it up",
+        body: `
+          <ol>
+            <li>Open ES-DE once (it makes its settings file), then run <code class="copy">sync-roms config apply</code>. It gives Quests All files access, usage access and notifications and turns on ES-DE's custom event scripts setting, asking to close ES-DE first when it is open.</li>
+            <li>Open <b>Quests</b>. Its <b>Setup</b> screen shows those as <b>Granted</b>: press <b>Install ES-DE scripts</b>, then <b>Done</b>.</li>
+            <li>Play from ES-DE as usual: the scripts log each game start, which Quests reads to mark quests done.</li>
+          </ol>`,
       },
     ],
   },
@@ -1746,7 +1771,7 @@ function render() {
   document.getElementById("toc").innerHTML = shown.map(s => `<a href="#${s.id}">${esc(s.title)}</a>`).join("");
   document.getElementById("steps").innerHTML = shown.map(s => {
     const items = s.items.filter(i => matches(i.when, ctx) && (s.id !== "emulators" || (i.settings && i.settings.length)));
-    const ref = !["flash", "install", "apply", "home", "raofflineproxy", "raofflineproxy-knulli", "raofflineproxy-rocknix"].includes(s.id);
+    const ref = !["flash", "install", "apply", "quests", "home", "raofflineproxy", "raofflineproxy-knulli", "raofflineproxy-rocknix"].includes(s.id);
     let body;
     if (!items.length) {
       body = `<div class="empty">Nothing here yet for this ${s.id === "emulators" ? "platform" : "setup"}.</div>`;
