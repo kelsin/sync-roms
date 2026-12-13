@@ -309,9 +309,8 @@ def cert_writes(card, base, dry_run):
         pem = local_ca.saved_device_cert(host)
         same = pem is not None and cardfs.text(paths[0]) == pem.decode()
         return [], ([] if same else [line]), False
-    pem, key, made, ca_made = local_ca.ensure_device_cert(host)
-    if made:
-        onepassword.add_websites([host])
+    pem, key, _, ca_made = local_ca.ensure_device_cert(host)
+    onepassword.add_websites([host])
     wanted = [pem.decode(), key.decode()]
     writes = [(path, text) for path, text in zip(paths, wanted) if cardfs.text(path) != text]
     return writes, ([line] if writes else []), ca_made

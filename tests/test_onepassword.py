@@ -134,24 +134,22 @@ class Callers(helpers.DataDir):
         super().setUp()
         self.add = self.enterContext(mock.patch.object(onepassword, "add_websites", return_value=True))
 
-    def test_spruce_adds_only_when_the_cert_is_made(self):
+    def test_spruce_checks_the_item_on_every_run(self):
         base = os.path.join(self.tmp.name, "card")
-        for made in (True, False):
-            with self.subTest(made=made), contextlib.redirect_stdout(io.StringIO()):
-                self.add.reset_mock()
+        for _ in range(2):
+            with contextlib.redirect_stdout(io.StringIO()):
                 spruce_syncthing.cert_writes("Nova", base, False)
-                self.assertEqual(self.add.call_args_list, [mock.call(["nova"])] if made else [])
+        self.assertEqual(self.add.call_args_list, [mock.call(["nova"])] * 2)
 
     def test_spruce_dry_run_adds_nothing(self):
         spruce_syncthing.cert_writes("Nova", os.path.join(self.tmp.name, "card"), True)
         self.add.assert_not_called()
 
-    def test_android_adds_only_when_the_cert_is_made(self):
-        for made in (True, False):
-            with self.subTest(made=made), contextlib.redirect_stdout(io.StringIO()):
-                self.add.reset_mock()
+    def test_android_checks_the_item_on_every_run(self):
+        for _ in range(2):
+            with contextlib.redirect_stdout(io.StringIO()):
                 self.assertIsNotNone(android_syncthing._cert_wanted("Retro Handheld", False, []))
-                self.assertEqual(self.add.call_args_list, [mock.call(["retro-handheld"])] if made else [])
+        self.assertEqual(self.add.call_args_list, [mock.call(["retro-handheld"])] * 2)
 
 
 class Commands(helpers.Cmd):

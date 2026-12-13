@@ -340,9 +340,8 @@ def _cert_wanted(card_name, dry_run, failed):
                 print(ui.dim(f"🧪 Dry run: would make a certificate for {host}.local"))
                 return None
         else:
-            pem, _, made, ca_made = local_ca.ensure_device_cert(host)
-            if made:
-                onepassword.add_websites([host])
+            pem, _, _, ca_made = local_ca.ensure_device_cert(host)
+            onepassword.add_websites([host])
             if ca_made:
                 print(local_ca.made_ca_hint())
         return host, ssl.PEM_cert_to_DER_cert(pem.decode())
