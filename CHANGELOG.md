@@ -1,5 +1,24 @@
 # Changelog
 
+## [7.10.0](https://github.com/kelsin/sync-roms/compare/v7.9.0...v7.10.0) (2026-12-13)
+
+
+### :video_game: Features
+
+* **android:** launch XenDroid+ for xbox360 through ES-DE custom find rules ([#865](https://github.com/kelsin/sync-roms/issues/865)) ([39ddf77](https://github.com/kelsin/sync-roms/commit/39ddf770e3c890591b6e0267f8e2ede3e1e4d4ff))
+* **android:** set up the quests android app in config apply ([#870](https://github.com/kelsin/sync-roms/issues/870)) ([8cc3b67](https://github.com/kelsin/sync-roms/commit/8cc3b67f5871533f1615e4f9fdbd06486bae45eb))
+* **devices:** recommend wii u and ps3 on xbox-tier devices and list vita firmware ([#867](https://github.com/kelsin/sync-roms/issues/867)) ([6269e56](https://github.com/kelsin/sync-roms/commit/6269e56b698f1b77cabf17d56f8a424cbc8e5ecb))
+
+
+### :bug: Bug Fixes
+
+* **syncthing:** check the 1Password item on every sync ([#869](https://github.com/kelsin/sync-roms/issues/869)) ([fc91f57](https://github.com/kelsin/sync-roms/commit/fc91f576713cce5d1b1831369c580c429f3c9837))
+
+
+### :book: Documentation
+
+* **guide:** set obtainium's github token before installing anything ([#866](https://github.com/kelsin/sync-roms/issues/866)) ([f667b9b](https://github.com/kelsin/sync-roms/commit/f667b9b8a20ae90f629d6a84498af0a9f25fbe41))
+
 ## [7.9.0](https://github.com/kelsin/sync-roms/compare/v7.8.0...v7.9.0) (2026-12-10)
 
 
