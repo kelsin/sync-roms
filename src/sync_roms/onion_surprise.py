@@ -78,12 +78,12 @@ def remove(card, base, dry_run, keep=False):
 
 
 def install(card, layout_name, base, dry_run, keep=False):
-    """Install the newest Surprise app on an Onion card with Surprise and collections on, once per zip; remove it from
+    """Install the newest Surprise app on an Onion card with Surprise on, once per zip; remove it from
     other cards (keep, --no-delete: leave it). The failure count."""
     if layout_name != LAYOUT:
         return remove(card, base, dry_run, keep)
     entry = store.saved_card(card)
-    if not surprise.enabled(entry) or not store.card_flag(entry, "custom_collections"):
+    if not surprise.enabled(entry):
         return 0
     listing = inventory.files(runtime.ONION_PREFIX, sizes=False)
     key = inventory.newest(listing, runtime.ONION_PREFIX, PATTERN)
@@ -193,7 +193,7 @@ def write_list(card, layout_name, base, roms_dir, systems, dry_run):
         return False
     entry = store.saved_card(card)
     wanted = []
-    if surprise.enabled(entry) and store.card_flag(entry, "custom_collections"):
+    if surprise.enabled(entry):
         folder_of = {s["bucket"]: s["folders"]["onion"] for s in systems if s["folders"].get("onion")}
         surprises = [x for x in entry.get("surprises") or () if isinstance(x, dict)
                      and isinstance(x.get("system"), str) and isinstance(x.get("bucket"), str)

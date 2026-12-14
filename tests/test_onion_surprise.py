@@ -212,11 +212,12 @@ class Install(helpers.CardDir):
         self.run_install("spruce")
         self.assertTrue(os.path.isfile(self.cp("App", "Surprise", "other")))
 
-    def test_collections_off_installs_no_app(self):
+    def test_collection_mode_off_still_installs_the_app(self):
         self.put(f"os/onion/{NAME}", app_zip(GOOD))
-        store.update_card("c", custom_collections=False)
+        store.update_card("c", collection_mode="off")
         self.run_install()
-        self.assertEqual((self.failures, os.listdir(self.card)), (0, []))
+        self.assertEqual(self.failures, 0)
+        self.assertEqual(self.recorded(), NAME)
 
     def test_dry_run(self):
         self.put(f"os/onion/{NAME}", app_zip(GOOD))
@@ -265,6 +266,14 @@ class List(helpers.StorageDir):
         with contextlib.redirect_stdout(out):
             self.changed = onion_surprise.write_list("c", layout, self.card, self.roms, [GBA, PS, WS], dry_run)
         return out.getvalue()
+
+    def test_collection_mode_off_still_writes_the_list(self):
+        store.update_card("c", collection_mode="off")
+        self.emu("GBA", "../../Roms/GBA")
+        self.rom("GBA", "Golden Sun (USA).gba")
+        store.update_card("c", surprises=[self.surprise()])
+        self.write()
+        self.assertTrue(os.path.isfile(os.path.join(self.roms, "surprise.json")))
 
     def test_line_format(self):
         self.emu("GBA", "../../Roms/GBA")
