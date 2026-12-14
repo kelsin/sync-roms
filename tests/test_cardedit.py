@@ -322,7 +322,7 @@ class Flow(DataDir):
         self.assertFalse(cardedit.toggle_surprise("c"))
         self.assertNotIn("surprises", self.read("cards.json")["c"])
 
-    def test_s_menu_turns_theme_and_collections_off_and_on(self):
+    def test_s_menu_toggles_theme_and_cycles_collections(self):
         self.card(size="1 GB")
         calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(1), returns(None),
                               returns((cardedit.SETTINGS_KEY, 0)), returns(2), returns(None),
@@ -330,8 +330,21 @@ class Flow(DataDir):
         self.assertIn("Theme", calls[1][1][1])
         self.assertTrue(calls[1][1][1].endswith("on"))
         self.assertTrue(calls[4][1][1].endswith("off"))  # the theme, turned off by the first menu
-        self.assertIs(self.read("cards.json")["c"]["custom_collections"], False)
+        self.assertEqual(self.read("cards.json")["c"]["collection_mode"], "chosen")
+        self.assertNotIn("custom_collections", self.read("cards.json")["c"])
         self.assertNotIn("theme", self.read("cards.json")["c"])  # the last menu turned it back on: on is not stored
+
+    def test_cycle_collection_mode(self):
+        self.card()
+        self.assertEqual([cardedit.cycle_collection_mode("c") for _ in range(3)], ["chosen", "off", "any"])
+        self.assertNotIn("collection_mode", self.read("cards.json")["c"])
+        self.assertNotIn("custom_collections", self.read("cards.json")["c"])
+        self.assertEqual(cardedit.cycle_collection_mode("missing"), "any")
+
+    def test_the_collections_row_shows_the_mode(self):
+        self.card(collection_mode="chosen")
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(None), returns(None))
+        self.assertTrue(calls[1][1][2].endswith("chosen only"))
 
     def test_a_text_collections_field_is_not_split_into_letters(self):
         self.favs()

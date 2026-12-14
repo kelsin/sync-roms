@@ -924,12 +924,21 @@ class CardSizeTest(Cmd):
         self.run_cmd("cards", "new", "SD", "--device", "full", "--layout", "esde")
         cards = store.load_cards()
         store.set_card_flag(cards["SD"], "theme", False)
-        store.set_card_flag(cards["SD"], "custom_collections", False)
+        store.set_collection_mode(cards["SD"], "off")
         store.set_card_flag(cards["SD"], "raofflineproxy", False)
         store.write_cards(cards)
         row = json.loads(self.run_cmd("cards", "list", "--json")[1])[0]
-        self.assertEqual((row["theme"], row["collections"], row["raofflineproxy"]), (False, False, False))
+        self.assertEqual((row["theme"], row["collections"], row["raofflineproxy"]), (False, "off", False))
         self.assertTrue(self.run_cmd("cards", "list")[1].rstrip().endswith("🎁"))
+
+    def test_list_shows_the_chosen_collection_mode(self):
+        self.run_cmd("cards", "new", "SD", "--device", "full", "--layout", "esde")
+        cards = store.load_cards()
+        store.set_collection_mode(cards["SD"], "chosen")
+        store.write_cards(cards)
+        row = json.loads(self.run_cmd("cards", "list", "--json")[1])[0]
+        self.assertEqual(row["collections"], "chosen")
+        self.assertIn("💖", self.run_cmd("cards", "list")[1])
 
     def make_guest_pair(self):
         self.run_cmd("cards", "new", "Mine", "--device", "full", "--layout", "esde")
