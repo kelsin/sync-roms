@@ -300,7 +300,7 @@ def card_locked_games(entry, collections_by_id, excluded=None):
 
 
 def card_flag(entry, field):
-    """A card's on/off setting (`theme`, `custom_collections`, `raofflineproxy`): its bool in cards.json, on when absent."""
+    """A card's on/off setting (`theme`, `raofflineproxy`): its bool in cards.json, on when absent."""
     on = entry.get(field) if isinstance(entry, dict) else None
     return on if isinstance(on, bool) else True
 
@@ -310,6 +310,30 @@ def set_card_flag(entry, field, on):
     entry.pop(field, None)
     if not on:
         entry[field] = False
+
+
+COLLECTION_MODES = ("any", "chosen", "off")  # the card editor's cycle order
+
+
+def collection_mode(entry):
+    """Which collections sync writes to the frontend: `any` (every one with a game on the card), `chosen` (the card's
+    own) or `off`. `collection_mode` in cards.json (absent is `any`) wins over the legacy `custom_collections: false`."""
+    if not isinstance(entry, dict):
+        return "any"
+    mode = entry.get("collection_mode")
+    if mode in ("chosen", "off"):
+        return mode
+    return "any" if card_flag(entry, "custom_collections") else "off"
+
+
+def set_collection_mode(entry, mode):
+    """Save a card's collection mode: `any` is the field's absence; the legacy `custom_collections` is dropped."""
+    if mode not in COLLECTION_MODES:
+        raise ValueError(f"unknown collection mode {mode!r}")
+    entry.pop("custom_collections", None)
+    entry.pop("collection_mode", None)
+    if mode != "any":
+        entry["collection_mode"] = mode
 
 
 def merge_locked(systems, locked):

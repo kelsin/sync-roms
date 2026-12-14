@@ -1193,6 +1193,8 @@ def check_data(list_keys=None, repo_systems=None):
         for flag in ("theme", "custom_collections"):
             if flag in entry and not isinstance(entry[flag], bool):
                 problems.append(f"cards.json: {name}: '{flag}' must be true or false")
+        if "collection_mode" in entry and entry["collection_mode"] not in ("off", "chosen"):
+            problems.append(f"cards.json: {name}: 'collection_mode' must be off or chosen")
         picks = entry.get("surprises", [])
         if not isinstance(picks, list):
             problems.append(f"cards.json: {name}: 'surprises' must be a list")

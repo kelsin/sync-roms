@@ -633,6 +633,15 @@ class DataSafetyTest(Cmd):
             json.dump({"c": {"device": "full", "layout": "muos", "muos_storage": "usb"}}, f)
         self.assertIn("cards.json: c: 'muos_storage' must be sd1 or sd2", commands.check_data())
 
+    def test_check_flags_a_bad_collection_mode(self):
+        msg = "cards.json: c: 'collection_mode' must be off or chosen"
+        with open(self.path("cards.json"), "w") as f:
+            json.dump({"c": {"device": "full", "layout": "esde", "collection_mode": "all"}}, f)
+        self.assertIn(msg, commands.check_data())
+        with open(self.path("cards.json"), "w") as f:
+            json.dump({"c": {"device": "full", "layout": "esde", "collection_mode": "chosen"}}, f)
+        self.assertNotIn(msg, commands.check_data())
+
     def test_overlay_save_replaces_and_drops_entries(self):
         dev = store.repo_json("devices")[0]["id"]
         store.save_overlay({dev: (["gba"], ["nes"])})
