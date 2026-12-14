@@ -14,7 +14,7 @@ Besides ROMs, BIOS and scraped data, a sync writes the card's [collections](Edit
 | `onion` | none | none | Surprise app | `pico8_dyn`, `pico8.dat` in `RApp/PICO-8/bin/` | `App/RAOfflineProxy/` | RetroArch | themes |
 | `allium` | none | none | off by default | `pico8_dyn`, `pico8.dat` in `Apps/pico.pak/bin/` | `Apps/RAOfflineProxy.pak/` | RetroArch | none |
 
-**Collections.** Each sync writes the card's collections, listing the collection games that are on the card; games on systems the card doesn't sync are left out. `--dry-run` lists what would be written.
+**Collections.** Each sync writes the card's collections, listing the collection games that are on the card; games on systems the card doesn't sync are left out. Which collections are written depends on the card's [collection_mode](Cards). `--dry-run` lists what would be written.
 
 - `<Name>` is the collection's name without the characters ES-DE rejects (`* " , . / : ; < > \ |`, newline, tab); collections whose names come out alike share one file.
 - sync-roms only touches collection files it wrote (recorded as the card's `frontend_collections`). A collection made in the frontend with the same name is skipped with a warning. A collection removed from the card, or renamed, has its old file deleted and its name unlisted.

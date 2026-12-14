@@ -1326,7 +1326,7 @@ class SyncFlowTest(unittest.TestCase):
         art = ((cli.themeart, "install", lambda layout, base, arts, keep=False: installed.append(arts) or True),)
         _, _, updates, _, _ = self.run_sync(
             cards={"surprises": saved, "collections": ["favs"], "collection_mode": "off"},
-            colls=[{**FAVS, "art": "rpg"}], files=["ROMs/gba/Game.zip"], plan=[], extra=art,
+            colls=[{**FAVS, "art": "rpg", "esde_main": True}], files=["ROMs/gba/Game.zip"], plan=[], extra=art,
             after=lambda d: (read_from(d, "ES-DE", "collections", "custom-Favs.cfg"),
                              read_from(d, "ES-DE", "collections", "custom-Surprise.cfg")))
         self.assertFalse([a for a in installed if "Favs" in a])

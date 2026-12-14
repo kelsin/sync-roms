@@ -219,6 +219,13 @@ class Install(helpers.CardDir):
         self.assertEqual(self.failures, 0)
         self.assertEqual(self.recorded(), NAME)
 
+    def test_legacy_custom_collections_off_still_installs_the_app(self):
+        self.put(f"os/onion/{NAME}", app_zip(GOOD))
+        store.update_card("c", custom_collections=False)
+        self.run_install()
+        self.assertEqual(self.failures, 0)
+        self.assertEqual(self.recorded(), NAME)
+
     def test_dry_run(self):
         self.put(f"os/onion/{NAME}", app_zip(GOOD))
         out = self.run_install(dry_run=True)
@@ -269,6 +276,14 @@ class List(helpers.StorageDir):
 
     def test_collection_mode_off_still_writes_the_list(self):
         store.update_card("c", collection_mode="off")
+        self.emu("GBA", "../../Roms/GBA")
+        self.rom("GBA", "Golden Sun (USA).gba")
+        store.update_card("c", surprises=[self.surprise()])
+        self.write()
+        self.assertTrue(os.path.isfile(os.path.join(self.roms, "surprise.json")))
+
+    def test_legacy_custom_collections_off_still_writes_the_list(self):
+        store.update_card("c", custom_collections=False)
         self.emu("GBA", "../../Roms/GBA")
         self.rom("GBA", "Golden Sun (USA).gba")
         store.update_card("c", surprises=[self.surprise()])
