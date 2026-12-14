@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.11.0](https://github.com/kelsin/sync-roms/compare/v7.10.0...v7.11.0) (2026-12-14)
+
+
+### :video_game: Features
+
+* **cards:** choose which collections reach the frontend ([#871](https://github.com/kelsin/sync-roms/issues/871)) ([3de136e](https://github.com/kelsin/sync-roms/commit/3de136efff058fb8a89dfde38727b1150b25c7d8))
+
 ## [7.10.0](https://github.com/kelsin/sync-roms/compare/v7.9.0...v7.10.0) (2026-12-13)
 
 
