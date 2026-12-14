@@ -12,6 +12,7 @@ CLEAR_KEY = tagui.CLEAR_KEY
 CLEAR_ALL_KEY = "D"
 COLLECTIONS_KEY = "l"
 SETTINGS_KEY = "S"
+MODE_LABELS = {"any": "any game", "chosen": "chosen only", "off": "off"}  # the settings menu's collection modes
 KEEP_KEY = "K"
 GUEST_KEY = "F"
 PAST_SURPRISE_KEY = "p"
@@ -475,7 +476,7 @@ def settings_menu(name, systems, playable):
         i = picker.filter_list("⚙️  Settings", [
             f"🎁 Surprise: {state(surprise.enabled(entry))}",
             f"🎨 Theme (Art Book Next and Pixel for ES-DE, collection art): {state(store.card_flag(entry, 'theme'))}",
-            f"💖 Collections (written to the frontend, Surprise's too): {state(store.card_flag(entry, 'custom_collections'))}",
+            f"💖 Collections in the frontend (yours; Surprise is separate): {MODE_LABELS[store.collection_mode(entry)]}",
             f"🏆 RAOfflineProxy (RetroAchievements offline proxy app): {state(store.card_flag(entry, 'raofflineproxy'))}",
             f"🧒 Kids mode (hides adult-tagged games): {state(kids.enabled(entry))}",
             "Systems Surprise may use (every card)",
@@ -490,8 +491,10 @@ def settings_menu(name, systems, playable):
         pos = i
         if i == 0:
             toggle_surprise(name)
-        elif i in (1, 2, 3):
-            toggle_flag(name, ("theme", "custom_collections", "raofflineproxy")[i - 1])
+        elif i == 2:
+            cycle_collection_mode(name)
+        elif i in (1, 3):
+            toggle_flag(name, "theme" if i == 1 else "raofflineproxy")
         elif i == 4:
             toggle_kids(name)
         elif i == 5:
@@ -587,7 +590,7 @@ def pick_spruce_theme(name, current):
 
 
 def toggle_flag(name, field):
-    """Switch a card's `theme`, `custom_collections` or `raofflineproxy` on or off (see store.set_card_flag); returns the new state."""
+    """Switch a card's `theme` or `raofflineproxy` on or off (see store.set_card_flag); returns the new state."""
     cards = store.load_cards()
     entry = cards.get(name)
     if not isinstance(entry, dict):
@@ -595,6 +598,18 @@ def toggle_flag(name, field):
     store.set_card_flag(entry, field, not store.card_flag(entry, field))
     store.write_cards(cards)
     return store.card_flag(entry, field)
+
+
+def cycle_collection_mode(name):
+    """Move a card's collection mode to the next of store.COLLECTION_MODES (after `off` comes `any`); returns the new mode."""
+    cards = store.load_cards()
+    entry = cards.get(name)
+    if not isinstance(entry, dict):
+        return "any"
+    modes = store.COLLECTION_MODES
+    store.set_collection_mode(entry, modes[(modes.index(store.collection_mode(entry)) + 1) % len(modes)])
+    store.write_cards(cards)
+    return store.collection_mode(entry)
 
 
 def toggle_kids(name):

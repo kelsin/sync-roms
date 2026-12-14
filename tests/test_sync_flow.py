@@ -1320,18 +1320,18 @@ class SyncFlowTest(unittest.TestCase):
         self.assertEqual(installed, [])
         self.assertEqual(self.after, ("%ROMPATH%/gba/Game.zip\n", "%ROMPATH%/gba/Game.zip\n"))
 
-    def test_collections_off_writes_no_collection_files_and_no_art(self):
+    def test_collections_off_still_writes_surprise(self):
         saved = [{"system": "gba", "bucket": "gba/Game.zip", "title": "Game"}]
         installed = []
-        art = ((cli.themeart, "install", lambda *a: installed.append(a)),)
+        art = ((cli.themeart, "install", lambda layout, base, arts, keep=False: installed.append(arts) or True),)
         _, _, updates, _, _ = self.run_sync(
-            cards={"surprises": saved, "collections": ["favs"], "custom_collections": False},
-            colls=[{**FAVS, "art": "rpg"}], files=["ROMs/gba/Game.zip"], plan=[], extra=art,
+            cards={"surprises": saved, "collections": ["favs"], "collection_mode": "off"},
+            colls=[{**FAVS, "art": "rpg", "esde_main": True}], files=["ROMs/gba/Game.zip"], plan=[], extra=art,
             after=lambda d: (read_from(d, "ES-DE", "collections", "custom-Favs.cfg"),
                              read_from(d, "ES-DE", "collections", "custom-Surprise.cfg")))
-        self.assertEqual(installed, [])
-        self.assertEqual(self.after, (None, None))
-        self.assertFalse([u for u in updates if "frontend_collections" in u])
+        self.assertFalse([a for a in installed if "Favs" in a])
+        self.assertEqual(self.after, (None, "%ROMPATH%/gba/Game.zip\n"))
+        self.assertFalse([u for u in updates if "Favs" in (u.get("frontend_collections") or ())])
 
     def test_a_collection_with_a_game_on_the_card_is_written_without_being_listed(self):
         _, _, updates, _, _ = self.run_sync(
@@ -1358,10 +1358,56 @@ class SyncFlowTest(unittest.TestCase):
 
     def test_collections_off_writes_no_matched_collection(self):
         _, _, updates, _, _ = self.run_sync(
+            cards={"games": {"gba": [GAME]}, "surprise": False, "collection_mode": "off"}, colls=[FAVS],
+            files=["ROMs/gba/Game.zip"], after=lambda d: read_from(d, "ES-DE", "collections", "custom-Favs.cfg"))
+        self.assertIsNone(self.after)
+        self.assertFalse([u for u in updates if "frontend_collections" in u])
+
+    def test_legacy_custom_collections_false_is_off(self):
+        _, _, updates, _, _ = self.run_sync(
             cards={"games": {"gba": [GAME]}, "surprise": False, "custom_collections": False}, colls=[FAVS],
             files=["ROMs/gba/Game.zip"], after=lambda d: read_from(d, "ES-DE", "collections", "custom-Favs.cfg"))
         self.assertIsNone(self.after)
         self.assertFalse([u for u in updates if "frontend_collections" in u])
+
+    def test_chosen_writes_a_chosen_collection(self):
+        self.run_sync(cards={"games": {"gba": [GAME]}, "collections": ["favs"], "surprise": False, "collection_mode": "chosen"},
+                      colls=[FAVS], files=["ROMs/gba/Game.zip"],
+                      after=lambda d: read_from(d, "ES-DE", "collections", "custom-Favs.cfg"))
+        self.assertEqual(self.after, "%ROMPATH%/gba/Game.zip\n")
+
+    def test_chosen_skips_a_collection_matched_only_by_a_game(self):
+        _, _, updates, _, _ = self.run_sync(
+            cards={"games": {"gba": [GAME]}, "surprise": False, "collection_mode": "chosen"}, colls=[FAVS],
+            files=["ROMs/gba/Game.zip"], after=lambda d: read_from(d, "ES-DE", "collections", "custom-Favs.cfg"))
+        self.assertIsNone(self.after)
+        self.assertFalse([u for u in updates if "Favs" in (u.get("frontend_collections") or ())])
+
+    def written_before(self, mode, **extra):
+        def prepare(d):
+            path = os.path.join(d, "ES-DE", "collections")
+            os.makedirs(path)
+            with open(os.path.join(path, "custom-Favs.cfg"), "w") as f:
+                f.write("%ROMPATH%/gba/Game.zip\n")
+        self.run_sync(cards={"games": {"gba": [GAME]}, "frontend_collections": ["Favs"], "collection_mode": mode, **extra},
+                      colls=[FAVS], files=["ROMs/gba/Game.zip"], prepare=prepare,
+                      after=lambda d: (read_from(d, "ES-DE", "collections", "custom-Favs.cfg"),
+                                       read_from(d, "ES-DE", "collections", "custom-Surprise.cfg")))
+
+    def test_chosen_removes_a_matched_collection_written_before(self):
+        self.written_before("chosen", surprise=False)
+        self.assertEqual(self.after, (None, None))
+
+    def test_off_removes_written_collections_but_keeps_surprise(self):
+        saved = [{"system": "gba", "bucket": "gba/Game.zip", "title": "Game"}]
+        self.written_before("off", surprises=saved)
+        self.assertEqual(self.after, (None, "%ROMPATH%/gba/Game.zip\n"))
+
+    def test_chosen_with_a_missing_collection_id(self):
+        self.run_sync(cards={"collections": ["gone", "favs"], "surprise": False, "collection_mode": "chosen"},
+                      colls=[FAVS], files=["ROMs/gba/Game.zip"],
+                      after=lambda d: read_from(d, "ES-DE", "collections", "custom-Favs.cfg"))
+        self.assertEqual(self.after, "%ROMPATH%/gba/Game.zip\n")
 
     def test_a_collection_with_no_game_on_the_card_is_not_written(self):
         other = {"id": "other", "name": "Other", "games": [{"system": "gba", "bucket": "gba/Else.zip", "title": "Else"}]}

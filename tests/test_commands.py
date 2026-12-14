@@ -633,6 +633,15 @@ class DataSafetyTest(Cmd):
             json.dump({"c": {"device": "full", "layout": "muos", "muos_storage": "usb"}}, f)
         self.assertIn("cards.json: c: 'muos_storage' must be sd1 or sd2", commands.check_data())
 
+    def test_check_flags_a_bad_collection_mode(self):
+        msg = "cards.json: c: 'collection_mode' must be off or chosen"
+        with open(self.path("cards.json"), "w") as f:
+            json.dump({"c": {"device": "full", "layout": "esde", "collection_mode": "all"}}, f)
+        self.assertIn(msg, commands.check_data())
+        with open(self.path("cards.json"), "w") as f:
+            json.dump({"c": {"device": "full", "layout": "esde", "collection_mode": "chosen"}}, f)
+        self.assertNotIn(msg, commands.check_data())
+
     def test_overlay_save_replaces_and_drops_entries(self):
         dev = store.repo_json("devices")[0]["id"]
         store.save_overlay({dev: (["gba"], ["nes"])})
@@ -915,12 +924,21 @@ class CardSizeTest(Cmd):
         self.run_cmd("cards", "new", "SD", "--device", "full", "--layout", "esde")
         cards = store.load_cards()
         store.set_card_flag(cards["SD"], "theme", False)
-        store.set_card_flag(cards["SD"], "custom_collections", False)
+        store.set_collection_mode(cards["SD"], "off")
         store.set_card_flag(cards["SD"], "raofflineproxy", False)
         store.write_cards(cards)
         row = json.loads(self.run_cmd("cards", "list", "--json")[1])[0]
-        self.assertEqual((row["theme"], row["collections"], row["raofflineproxy"]), (False, False, False))
+        self.assertEqual((row["theme"], row["collections"], row["raofflineproxy"]), (False, "off", False))
         self.assertTrue(self.run_cmd("cards", "list")[1].rstrip().endswith("🎁"))
+
+    def test_list_shows_the_chosen_collection_mode(self):
+        self.run_cmd("cards", "new", "SD", "--device", "full", "--layout", "esde")
+        cards = store.load_cards()
+        store.set_collection_mode(cards["SD"], "chosen")
+        store.write_cards(cards)
+        row = json.loads(self.run_cmd("cards", "list", "--json")[1])[0]
+        self.assertEqual(row["collections"], "chosen")
+        self.assertIn("💖", self.run_cmd("cards", "list")[1])
 
     def make_guest_pair(self):
         self.run_cmd("cards", "new", "Mine", "--device", "full", "--layout", "esde")

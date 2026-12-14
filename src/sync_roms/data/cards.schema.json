@@ -107,6 +107,7 @@
       "obtainium_sent": {"type": "object", "description": "Android cards: package id to the digest of the Obtainium list entry last imported", "additionalProperties": {"type": "string"}},
       "guest": {"type": "boolean", "const": true, "description": "true on a guest card (a friend's card): sync only copies ROMs, BIOS and scrapes; hidden from cards list without --all"},
       "kids_mode": {"type": "boolean", "const": true, "description": "true on a Kids Mode card: adult-tagged games (and their discs) are hidden from its editor and sync, and sync deletes them from the card"},
+      "collection_mode": {"enum": ["off", "chosen"], "description": "Which of your collections sync writes to the frontend: chosen (only the card's collections) or off; absent: also any collection with a game on the card. Surprise is separate."},
       "surprise": {"type": "boolean", "description": "false turns Surprise off (absent: on)"},
       "surprises": {
         "type": "array",

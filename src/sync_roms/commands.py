@@ -472,7 +472,7 @@ def cards_list(args):
                      "full_systems": len(full) if setup else None, "games": picked, "extras": extras,
                      "guest": guest.is_guest(cards[name]), "kids": kids.enabled(cards[name]),
                      "surprise": surprise.enabled(cards[name]), "theme": store.card_flag(cards[name], "theme"),
-                     "collections": store.card_flag(cards[name], "custom_collections"),
+                     "collections": store.collection_mode(cards[name]),
                      "raofflineproxy": store.card_flag(cards[name], "raofflineproxy"),
                      "syncthing": cards[name].get("layout") == "spruce" and spruce_syncthing.enabled(name)})
     if args.json:
@@ -504,7 +504,7 @@ def cards_list(args):
 
     # one fixed two-column slot per status emoji (blank when it doesn't apply), so several line up; add new ones here
     badges = lambda r: "".join(emoji if on else "  " for emoji, on in [("🎁", r["surprise"]), ("🎨", r["theme"]),
-                                                                         ("💖", r["collections"]), ("🏆", r["raofflineproxy"]),
+                                                                         ("💖", r["collections"] != "off"), ("🏆", r["raofflineproxy"]),
                                                                          ("🔄", r["syncthing"]),
                                                                          ("👤", r["guest"]), ("🧒", r["kids"])])
     ui.table([(r["name"], r["device"] or "(no device set)", r["layout"] or "", used(r), *picks(r), badges(r))
@@ -1193,6 +1193,8 @@ def check_data(list_keys=None, repo_systems=None):
         for flag in ("theme", "custom_collections"):
             if flag in entry and not isinstance(entry[flag], bool):
                 problems.append(f"cards.json: {name}: '{flag}' must be true or false")
+        if "collection_mode" in entry and entry["collection_mode"] not in ("off", "chosen"):
+            problems.append(f"cards.json: {name}: 'collection_mode' must be off or chosen")
         picks = entry.get("surprises", [])
         if not isinstance(picks, list):
             problems.append(f"cards.json: {name}: 'surprises' must be a list")

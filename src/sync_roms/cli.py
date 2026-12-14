@@ -2037,18 +2037,21 @@ def _sync_card(args, base, card):
             values = entry.get(field)
             return [v for v in values if isinstance(v, str)] if isinstance(values, list) else []
         by_id = {c["id"]: c for c in colls.load_collections()}
-        collections_on = store.card_flag(entry, "custom_collections")
+        mode = store.collection_mode(entry)
         only_surprises = {g.get("bucket") for s in chosen for g in s["games"] if g.get("from") == surprise.LABEL}
         synced_keys = {k for s in chosen for k in available(s)} - only_surprises  # a surprise alone matches no collection
         listed_ids = names("collections")
-        card_colls = ([by_id[i] for i in listed_ids if i in by_id]
-                      + [c for c in by_id.values() if c["id"] not in listed_ids
-                         and any(g.get("bucket") in synced_keys for g in c["games"])]) if collections_on else []
+        card_colls = [by_id[i] for i in listed_ids if i in by_id]
+        if mode == "off":
+            card_colls = []
+        elif mode == "any":
+            card_colls += [c for c in by_id.values() if c["id"] not in listed_ids
+                           and any(g.get("bucket") in synced_keys for g in c["games"])]
         # Kids Mode's hidden games are never in a collection, even when still on the card (--no-delete, a declined delete)
         card_colls = [{**c, "games": [g for g in c["games"] if not kids.is_hidden(g.get("bucket"))]} for c in card_colls]
         surprises = [x for x in entry.get("surprises") or () if isinstance(x, dict)
                      and isinstance(x.get("system"), str) and isinstance(x.get("bucket"), str) and not kids.is_hidden(x["bucket"])]
-        if collections_on and surprise.enabled(entry) and surprises:  # as saved now: the card editor may have changed them
+        if surprise.enabled(entry) and surprises:  # as saved now: the card editor may have changed them
             card_colls.append({"name": surprise.COLLECTION, "games": surprises})  # its art is added below
         owned = names("frontend_collections")
         if not card_colls and not owned:
