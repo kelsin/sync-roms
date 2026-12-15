@@ -359,7 +359,7 @@ class Flow(DataDir):
 
     def test_the_game_list_keeps_its_place_after_a_key_that_lists_the_same_games(self):
         self.card()
-        place = {"row": 2, "query": "r", "view_mode": 1, "top": 1}
+        place = {"row": 2, "query": "r", "view_mode": 1}
 
         def move(key):
             def step(labels, kw):

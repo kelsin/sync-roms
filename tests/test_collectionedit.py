@@ -175,7 +175,7 @@ class Discs(unittest.TestCase):
         from sync_roms import surprise
         collection = {"name": "Favs", "games": []}
         picks = iter([1])  # Game Boy Advance, after All systems
-        place = {"row": 1, "query": "z", "view_mode": 2, "top": 0}
+        place = {"row": 1, "query": "z", "view_mode": 2}
         seen = []
 
         def fake(title, labels, **kw):

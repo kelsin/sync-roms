@@ -658,16 +658,14 @@ class Keys(unittest.TestCase):
         self.assertEqual(run_list(["/", "b", "tab", "escape", "enter"], self.LABELS), 0)
         self.assertIsNone(run_list(["/", "b", "tab", "escape", "escape"], self.LABELS))
 
-    def test_session_keeps_the_filter_row_and_scroll(self):
+    def test_session_keeps_the_filter_and_row(self):
         session = {}
         run_list(["/", "t", "a", "enter", "j", "space", "enter"], self.LABELS, multi=True, session=session)
-        self.assertEqual((session["query"], session["row"], session["top"]), ("ta", 3, 0))
+        self.assertEqual((session["query"], session["row"]), ("ta", 3))
         self.assertEqual(run_list(["space", "enter"], self.LABELS, multi=True, session=dict(session)),
                          [False, False, False, False])  # starts filtered, on delta: space switches it back off
         labels = [f"row {n}" for n in range(60)]
-        session = {"row": 40, "top": 30}
-        self.assertEqual(run_list(["enter"], labels, session=session), 40)
-        self.assertEqual(session["top"], 30)  # the row stays where it was on the screen
+        self.assertEqual(run_list(["enter"], labels, session={"row": 40}), 40)
 
     def test_session_names_the_rows_on_screen(self):
         session = {}
@@ -1183,13 +1181,30 @@ class NarrowRows(unittest.TestCase):
         self.assertEqual(lines[0].rstrip(), "t")
         self.assertEqual(lines[1].rstrip(), "🔎   📦 Shmups only (c clear filters)")
 
-    def test_a_restored_scroll_is_clamped_so_the_list_is_filled(self):
+    def test_the_cursor_stays_mid_screen(self):
         seen = []
-        session = {"sel": [True] * 25 + [False] * 5, "view_mode": 1, "row": 22, "top": 10}  # top 10 was for all 30 rows
         with mock.patch.object(picker, "_run", seen.append):
-            picker.filter_list("t", [str(i) for i in range(30)], multi=True, session=session)
+            picker.filter_list("t", [str(i) for i in range(30)], session={"row": 4})
         m = seen[0]
-        self.assertEqual((m.view, len(m.vis), m.vis[m.cur], m.top), (18, 25, 22, 7))  # rows 7..24: no blank rows
+        self.assertEqual((m.view, m.top), (18, 0))  # near the top the cursor goes up with the list
+        for row, top in ((9, 0), (10, 1), (22, 13), (29, 20)):  # then it stays on row 9 of 18, past the list's end too
+            m.cur = row
+            m.update()
+            self.assertEqual(m.top, top)
+
+    def test_rows_past_the_end_show_tildes(self):
+        def rows(labels, cursor):
+            out = []
+
+            async def script(pilot):
+                out.extend(line.strip() for line in screen_text(pilot.app)[4:4 + 18])
+                await pilot.press("escape")
+            pilot_list(script, "t", labels, cursor=cursor, size=(80, 24))
+            return out
+        shown = rows([f"row {n}" for n in range(30)], 29)
+        self.assertEqual((shown[0], shown[9]), ("row 20", "row 29"))  # the cursor, mid-screen
+        self.assertEqual(shown[10:], ["~"] * 8)
+        self.assertNotIn("~", rows(["a", "b"], 1))  # a list that fits gets none
 
 
 class TagColumn(DataDir):
