@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.12.0](https://github.com/kelsin/sync-roms/compare/v7.11.0...v7.12.0) (2026-12-15)
+
+
+### :video_game: Features
+
+* **picker:** keep the list cursor mid-screen ([#873](https://github.com/kelsin/sync-roms/issues/873)) ([6e704ed](https://github.com/kelsin/sync-roms/commit/6e704ed53a22b0f955189a23119c62cf8937644a))
+
 ## [7.11.0](https://github.com/kelsin/sync-roms/compare/v7.10.0...v7.11.0) (2026-12-14)
 
 
