@@ -404,7 +404,7 @@ class _ListModel:
         self.restore = self.session.get("row") if self.session.get("row") is not None else cursor  # a label index
         self.query = self.session.get("query", "")
         self.qpos, self.typing = len(self.query), False
-        self.cur, self.top = cursor or 0, self.session.get("top", 0)
+        self.cur, self.top = cursor or 0, 0
         self.notice = ""  # or (text, color)
         self.asking = False  # multi-mode Esc: waiting for keep or revert
         self.reverting = False  # multi-mode u with several changes: waiting for y
@@ -562,13 +562,9 @@ class _ListModel:
             elif self.height - 7 >= 3:
                 self.tag_line = tag_names(infos)
         self.view = max(1, self.height - 6 - (len(self.tag_block) or bool(self.tag_line)) - bool(self.columns))
-        self.top = max(0, min(self.top, len(vis) - self.view))  # a restored scroll leaves no blank rows below the list
-        if self.cur < self.top:
-            self.top = self.cur
-        elif self.cur >= self.top + self.view:
-            self.top = self.cur - self.view + 1
+        self.top = max(0, self.cur - self.view // 2)  # the cursor stays mid-screen; past the list's end the rows show ~
         self.session.update(sel=self.state, view_mode=self.view_mode, revealed=self.revealed,
-                            row=vis[self.cur] if vis else None, query=self.query, top=self.top, visible=list(vis))
+                            row=vis[self.cur] if vis else None, query=self.query, visible=list(vis))
         self.line = self.status_line()
 
     def linked(self, rows):
@@ -904,6 +900,8 @@ def _app_class():
                 return Text("\n").join(lines + [Text(f"  {text}", "reverse" if on else "")
                                                 for text, on in m.sort_menu_lines()])
             rows = [self.row(m, pos, columns) for pos in range(m.top, min(len(m.vis), m.top + m.view))]
+            if m.top:  # scrolled past the list's end: ~ rows, as vim does, keep the cursor mid-screen
+                rows += [Text("~", "dim")] * (m.view - len(rows))
             return Text("\n").join(lines + rows)
 
 
@@ -1834,7 +1832,7 @@ def filter_list(title, labels, multi=False, initial=None, hint="", cursor=None, 
     status(states) -> text, or (text, color): the status row's text, after the pending counts (+on −off); its right end
     shows the cursor's row and "N/M shown" when the text leaves room (only the numbers when just those fit). filters: the caller's own filters, shown on the
     filter line after the typed text. diff_marks: show ➕/➖ against `initial` (else ✅/⬜ only).
-    session: a dict the caller keeps so selection, view, revealed rows, filter text, cursor and scroll survive reopening
+    session: a dict the caller keeps so selection, view, revealed rows, filter text and cursor survive reopening
     the list (carry_place keeps them across passes that list the same rows).
     poll: optional callable, called on the list's thread every POLL_MS while it waits for a key; unless it returns a
     false value other than None (nothing changed), the list is then updated and redrawn, so poll can update extras in
@@ -1887,7 +1885,7 @@ def filter_list(title, labels, multi=False, initial=None, hint="", cursor=None, 
                            sort_value, sort, pinned, relabel, search))
 
 
-PLACE = ("row", "query", "view_mode", "top")  # the session entries carry_place keeps
+PLACE = ("row", "query", "view_mode")  # the session entries carry_place keeps
 
 
 def on_screen(place, items):
@@ -1898,7 +1896,7 @@ def on_screen(place, items):
 
 
 def carry_place(place, keys, session):
-    """Start a list's session where its last pass left off (row, filter text, view, scroll) when this pass lists the
+    """Start a list's session where its last pass left off (row, filter text, view) when this pass lists the
     same keys; place is a dict the caller keeps across passes. Only what is shown is kept, never the rows' states."""
     if place.get("keys") == keys:
         session.update({k: v for k, v in place["session"].items() if k in PLACE})
