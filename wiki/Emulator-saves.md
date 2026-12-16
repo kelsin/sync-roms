@@ -108,5 +108,7 @@ Not supported yet. "Believed" is what is expected, not checked on a device.
 | gba-ds (GBA) | `io.github.kyannon.gbads` | likely `.sav` named after the ROM |
 | PICO-8 | `io.wip.pico8` | `cdata/<id>.p8d.txt`, an id the cart picks |
 
-Not planned: DuckStation (PS1 is RetroArch's SwanStation), standalone Flycast and Redream (moving to RetroArch
+Not looked at yet: DuckStation (PS1, `com.github.stenzek.duckstation`).
+
+Not planned: standalone Flycast and Redream (moving to RetroArch
 Flycast), Yaba Sanshiro 2 Pro, DraStic, GameNative (Steam Cloud keeps its saves).

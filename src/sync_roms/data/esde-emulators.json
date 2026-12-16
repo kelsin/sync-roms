@@ -1,6 +1,6 @@
 {
   "note": "ES-DE's alternative emulator for the systems Android plays best outside RetroArch's synced cores, as labelled in ES-DE's Android es_systems.xml (ES-DE on Linux names them differently). find_rules are ES-DE custom find rules ({emulator name: androidpackage entries}) for forks ES-DE's bundled es_find_rules.xml doesn't know; a custom emulator entry replaces the bundled one, so each lists the original package too.",
-  "android": {"ps2": "ARMSX2 (Standalone)", "psp": "PPSSPP (Standalone)", "gc": "Dolphin (Standalone)", "wii": "Dolphin (Standalone)",
+  "android": {"psx": "DuckStation (Standalone)", "ps2": "ARMSX2 (Standalone)", "psp": "PPSSPP (Standalone)", "gc": "Dolphin (Standalone)", "wii": "Dolphin (Standalone)",
               "xbox": "hakuX (Standalone)", "xbox360": "XenDroid (Standalone)", "dreamcast": "Flycast",
               "nds": "WatermelonDS (Standalone)", "3ds": "Azahar (Standalone)", "wiiu": "Cemu (Standalone)",
               "ps3": "ARMSX3 Directory or ISO (Standalone)", "psvita": "Vita3K (Standalone)"},
