@@ -1291,7 +1291,8 @@ def guide_cmd(args):
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "setup-guide.html")
     with open(src, encoding="utf-8") as f:
         html = f.read()
-    cards = [{"name": n, "device": c.get("device"), "layout": c.get("layout")}
+    cards = [{"name": n, "device": c.get("device"), "layout": c.get("layout"),
+              "systems": [s["bucket"] for s in store.load_manifest([n])["systems"] if s["games"] or s["full_system"]]}
              for n, c in store.load_cards().items() if isinstance(c, dict) and not c.get("guest")]
     block = json.dumps(cards).replace("<", "\\u003c")
     try:

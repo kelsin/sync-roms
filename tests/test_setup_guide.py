@@ -78,6 +78,14 @@ class SetupGuideTest(unittest.TestCase):
         self.assertIn("jkx7j-mnlfo", html)
         self.assertIn("w5nqg-xmpq6", html)
 
+    def test_cores_are_alphabetical(self):
+        import re
+        with open(update_setup_guide.GUIDE) as f:
+            html = f.read()
+        ra_cores = html.split("const RA_CORES = [", 1)[1].split("\n];", 1)[0]
+        names = re.findall(r'name: "([^"]+)"', ra_cores)
+        self.assertEqual(names, sorted(names, key=str.casefold))
+
     def test_guide_command_opens_a_copy_with_your_cards(self):
         import json
         import re
@@ -92,7 +100,25 @@ class SetupGuideTest(unittest.TestCase):
         with open(os.path.join(store.cache_dir(), "setup-guide.html")) as f:
             html = f.read()
         cards = json.loads(re.search(r'id="cards-data">(.*?)</script>', html, re.S).group(1))
-        self.assertEqual(cards, [{"name": "Main", "device": "trimui-brick-pro", "layout": "spruce"}])
+        self.assertEqual(cards, [{"name": "Main", "device": "trimui-brick-pro", "layout": "spruce", "systems": []}])
+
+    def test_guide_cards_list_the_systems_they_have_games_for(self):
+        import json
+        import re
+        from unittest import mock
+        from sync_roms import collections, commands, store
+        collections.save_collection({"id": "rpgs", "name": "RPGs", "games": [{"title": "Golden Sun", "system": "gba", "bucket": "gba/gs.zip"}]})
+        store.write_cards({"Main": {"device": "retroid-pocket-5", "layout": "esde", "collections": ["rpgs"],
+                                    "systems_off": ["snes"],
+                                    "games": {"nes": [{"title": "Zelda", "bucket": "nes/zelda.zip"}],
+                                              "psx": {"full_system": True}, "n64": [],
+                                              "snes": [{"title": "Mario", "bucket": "snes/mario.zip"}]}}})
+        with mock.patch("webbrowser.open", return_value=True):
+            self.assertEqual(commands.run(["guide"]), 0)
+        with open(os.path.join(store.cache_dir(), "setup-guide.html")) as f:
+            html = f.read()
+        cards = json.loads(re.search(r'id="cards-data">(.*?)</script>', html, re.S).group(1))
+        self.assertEqual(sorted(cards[0]["systems"]), ["gba", "nes", "psx"])
 
     def _guide_bezels(self, devices):
         import contextlib
