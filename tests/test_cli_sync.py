@@ -528,9 +528,9 @@ class SyncSmokeTest(DataDir):
                 "os/overlays/720x720/germantacos/gb/other.cfg": 9}
     OVERLAY_DEVICE = {"id": "ov-device", "name": "Ov", "systems": ["gb", "gba"], "note": "", "resolution": "640x480"}
 
-    def overlay_sync(self, layout, device=OVERLAY_DEVICE, args=(), prepare=None, dry_run=True, listing=None, games=("gb",)):
+    def overlay_sync(self, layout, device=OVERLAY_DEVICE, args=(), prepare=None, dry_run=True, listing=None, games=("gb",), entry=None, extra_folders=False):
         """Sync a card whose picks are in the gb folder; the dry run's overlay downloads (card paths relative to the card), the card."""
-        systems = [{**SYSTEM, "name": "Game Boy", "bucket": b, "folders": {"spruce": b.upper(), "esde": b},
+        systems = [{**SYSTEM, "name": "Game Boy", "bucket": b, "folders": {"spruce": b.upper(), "esde": b, **({"onion": b.upper()} if extra_folders else {})},
                     "games": [{"bucket": f"{b}/G.zip"}] if b in games else []} for b in ("gb", "gba")]
         layouts = {**MANIFEST["layouts"], "spruce": {"label": "Spruce", "roms_dir": "Roms", "bios_dir": "BIOS"},
                    "onion": {"label": "Onion", "roms_dir": "Roms", "bios_dir": "BIOS"}}
@@ -545,16 +545,22 @@ class SyncSmokeTest(DataDir):
                    (cli.picker, {"saved_setup": lambda *a: (device, layout)}),
                    (cli.s3, {"list_sizes": lambda prefix, sizes=True: list_overlays(prefix, sizes) if prefix.startswith("os/overlays/")
                              else {f"{b}/G.zip": 5 for b in ("gb", "gba")} if prefix in ("gb/", "gba/") else {}}),
-                   (cli.ui, {"choose": lambda q, *a, **k: "n"}))
+                   (cli.ui, {"choose": lambda q, *a, **k: "n"}),
+                   (inventory, {"stat": lambda keys: {k: 5 for k in keys}}),  # a guest card's ROMs are matched by size
+                   # with a card entry, the real manifest joins the card's picks and drops its systems_off
+                   *(((store, {"load_cards": lambda: type("AnyCard", (dict,), {"get": lambda self, k, d=None: entry})(),
+                               "load_manifest": REAL_LOAD_MANIFEST}),) if entry else ()))
         card = []
         after = lambda path: card.append(sorted(os.path.relpath(os.path.join(d, n), path).replace(os.sep, "/")  # noqa: E731
                                                 for d, _, names in os.walk(path) for n in names))
         self.assertEqual(self.run_sync(dry_run, prepare=prepare, patches=patches, args=("--json", *args) if dry_run else args, after=after), 0,
                          self.err.getvalue())
         got = []
+        self.plan = None
         if dry_run:
             out = self.out.getvalue()  # a guest card with nothing on it has no plan
             plan = json.JSONDecoder().raw_decode(out[out.index("{"):])[0] if "{" in out else {"downloads": []}
+            self.plan = plan if "{" in out else None
             got = [d["path"] for d in plan["downloads"] if d["kind"] == "overlay"]
         return got, card[0]
 
@@ -570,11 +576,25 @@ class SyncSmokeTest(DataDir):
                          ["germantacos/gb/a.cfg", "germantacos/gb/a.png", "tobographic/gb/t.cfg"])
 
     def test_no_overlays_on_guest_or_full_or_other_layouts(self):
-        for layout, device, args in (("esde", self.OVERLAY_DEVICE, ("--guest",)), ("esde", None, ()), ("spruce", None, ()),
-                                     ("onion", self.OVERLAY_DEVICE, ())):
+        def guest_card(card):  # a guest card is seeded from the ROMs already on it
+            touch(os.path.join(card, "ROMs", "gb", "G.zip"), b"x" * 5)
+        for layout, device, args, prepare in (("esde", self.OVERLAY_DEVICE, ("--guest",), guest_card), ("esde", None, (), None),
+                                              ("spruce", None, (), None), ("onion", self.OVERLAY_DEVICE, (), None)):
             with self.subTest(layout=layout, device=bool(device), args=args):
-                got, _ = self.overlay_sync(layout, device, args)
+                got, _ = self.overlay_sync(layout, device, args, prepare=prepare, extra_folders=layout == "onion")
                 self.assertEqual(got, [])
+                self.assertIsNotNone(self.plan, "the sync produced no plan")
+                if "--guest" not in args:  # a guest card only keeps the ROMs it has
+                    self.assertTrue(any(d["kind"] == "rom" for d in self.plan["downloads"]), "the sync planned no ROMs")
+
+    OFF_GB = {"games": {b: [{"bucket": f"{b}/G.zip"}] for b in ("gb", "gba")}, "systems_off": ["gb"]}
+
+    def test_overlays_of_a_system_turned_off_get_no_jobs_and_are_pruned(self):
+        got, _ = self.overlay_sync("spruce", games=("gb", "gba"), entry=self.OFF_GB)
+        self.assertEqual([p.split("/overlay/")[1] for p in got], ["640x480/germantacos/gba/b.cfg"])
+        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, games=("gb", "gba"), entry=self.OFF_GB)
+        self.assertNotIn("RetroArch/.retroarch/overlay/640x480/germantacos/gb/a.cfg", card)
+        self.assertNotIn("RetroArch/.retroarch/overlay/640x480/tobographic/gb/t.cfg", card)
 
     def stale_overlays(self, card):
         base = os.path.join(card, "RetroArch", ".retroarch", "overlay", "640x480")
