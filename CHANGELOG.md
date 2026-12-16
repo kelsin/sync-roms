@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.12.1](https://github.com/kelsin/sync-roms/compare/v7.12.0...v7.12.1) (2026-12-16)
+
+
+### :bug: Bug Fixes
+
+* **picker:** keep the cursor row fixed whatever the tags take ([#875](https://github.com/kelsin/sync-roms/issues/875)) ([13988e0](https://github.com/kelsin/sync-roms/commit/13988e0e82e54f1bad65b1dcd7253c23ebec3039))
+
 ## [7.12.0](https://github.com/kelsin/sync-roms/compare/v7.11.0...v7.12.0) (2026-12-15)
 
 
