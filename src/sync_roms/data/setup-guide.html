@@ -547,48 +547,48 @@ const RETROARCH_SYSTEMS = ["nes", "snes", "gb", "gbc", "gba", "genesis", "master
 // spruce), extra ones, and ES-DE's default for systems no other entry covers. `platform` limits an entry to (or, with
 // `notPlatform`, away from) one platform.
 const RA_CORES = [
-  { core: "ardens", name: "Arduboy (Ardens)", systems: ["arduboy"] },
-  { core: "handy", name: "Atari - Lynx (Handy)", systems: ["atarilynx"] },
-  { core: "bluemsx", name: "MSX/SVI/ColecoVision/SG-1000 (blueMSX)", systems: ["colecovision", "msx", "msx2"] },
+  { core: "mame", name: "Apple IIGS (MAME)", systems: ["apple2gs"], notPlatform: "android" },
   { core: "fbneo", name: "Arcade (FinalBurn Neo)", systems: ["fbneo"] },
-  { core: "fceumm", name: "Nintendo - NES / Famicom (FCEUmm)", systems: ["nes", "fds"] },
-  { core: "genesis_plus_gx", name: "Sega - MS/GG/MD/CD (Genesis Plus GX)", systems: ["genesis", "mastersystem", "gamegear", "segacd", "sg1000"] },
-  { core: "gambatte", name: "Nintendo - Game Boy / Color (Gambatte)", systems: ["gb", "gbc"] },
-  { core: "mgba", name: "Nintendo - Game Boy Advance (mGBA)", systems: ["gba"] },
-  { core: "mednafen_ngp", name: "SNK - Neo Geo Pocket / Color (Beetle NeoPop)", systems: ["ngp", "ngpc"] },
-  { core: "swanstation", name: "Sony - PlayStation (SwanStation)", systems: ["psx"] },
-  { core: "snes9x", name: "Nintendo - SNES / SFC (Snes9x)", systems: ["snes", "satellaview", "sufami"] },
   { core: "mame2003_plus", name: "Arcade (MAME 2003-Plus)", systems: ["mame"] },
+  { core: "mame2010", name: "Arcade (MAME 2010)", systems: ["arcade"] },
+  { core: "amiarcadia", name: "Arcadia 2001 / Interton VC 4000 (AmiArcadia)", systems: ["arcadia"] },
+  { core: "ardens", name: "Arduboy (Ardens)", systems: ["arduboy"] },
   { core: "stella2014", name: "Atari - 2600 (Stella 2014)", systems: ["atari2600"] },
   { core: "a5200", name: "Atari - 5200 (a5200)", systems: ["atari5200"] },
   { core: "prosystem", name: "Atari - 7800 (ProSystem)", systems: ["atari7800"] },
-  { core: "freeintv", name: "Mattel - Intellivision (FreeIntv)", systems: ["intellivision"] },
-  { core: "o2em", name: "Magnavox - Odyssey2 / Philips Videopac+ (O2EM)", systems: ["odyssey2"] },
-  { core: "vecx", name: "GCE - Vectrex (vecx)", systems: ["vectrex"] },
-  { core: "freechaf", name: "Fairchild - ChannelF (FreeChaF)", systems: ["channelf"] },
-  { core: "vice_x64", name: "Commodore - C64 (VICE x64, fast)", systems: ["c64"] },
-  { core: "np2kai", name: "NEC - PC-98 (Neko Project II Kai)", systems: ["pc98"] },
-  { core: "mednafen_vb", name: "Nintendo - Virtual Boy (Beetle VB)", systems: ["virtualboy"] },
+  { core: "virtualjaguar", name: "Atari - Jaguar (Virtual Jaguar)", systems: ["atarijaguar", "atarijaguarcd"] },
+  { core: "handy", name: "Atari - Lynx (Handy)", systems: ["atarilynx"] },
   { core: "mednafen_wswan", name: "Bandai - WonderSwan/Color (Beetle Wonderswan)", systems: ["wonderswan", "wonderswancolor"] },
+  { core: "vice_x64", name: "Commodore - C64 (VICE x64, fast)", systems: ["c64"] },
+  { core: "dosbox_pure", name: "DOS (DOSBox-Pure)", systems: ["dos", "windows3x"] },
+  { core: "freechaf", name: "Fairchild - ChannelF (FreeChaF)", systems: ["channelf"] },
+  { core: "vecx", name: "GCE - Vectrex (vecx)", systems: ["vectrex"] },
+  { core: "o2em", name: "Magnavox - Odyssey2 / Philips Videopac+ (O2EM)", systems: ["odyssey2"] },
+  { core: "freeintv", name: "Mattel - Intellivision (FreeIntv)", systems: ["intellivision"] },
+  { core: "sameduck", name: "Mega Duck / Cougar Boy (SameDuck)", systems: ["megaduck"] },
+  { core: "bluemsx", name: "MSX/SVI/ColecoVision/SG-1000 (blueMSX)", systems: ["colecovision", "msx", "msx2"] },
   { core: "mednafen_pce_fast", name: "NEC - PC Engine / CD (Beetle PCE FAST)", systems: ["tg16", "tg-cd"] },
   { core: "mednafen_supergrafx", name: "NEC - PC Engine SuperGrafx (Beetle SuperGrafx)", systems: ["supergrafx"] },
-  { core: "picodrive", name: "Sega - MS/GG/MD/CD/32X (PicoDrive)", systems: ["sega32x"] },
-  { core: "potator", name: "Watara - Supervision (Potator)", systems: ["supervision"] },
-  { core: "neocd", name: "SNK - Neo Geo CD (NeoCD)", systems: ["neogeocd"] },
-  { core: "pokemini", name: "Nintendo - Pokemon Mini (PokeMini)", systems: ["pokemini"] },
-  { core: "mame2010", name: "Arcade (MAME 2010)", systems: ["arcade"] },
-  { core: "mupen64plus_next_gles3", name: "Nintendo - Nintendo 64 (Mupen64Plus-Next GLES3)", systems: ["n64"], platform: "android" },
+  { core: "np2kai", name: "NEC - PC-98 (Neko Project II Kai)", systems: ["pc98"] },
+  { core: "gambatte", name: "Nintendo - Game Boy / Color (Gambatte)", systems: ["gb", "gbc"] },
+  { core: "mgba", name: "Nintendo - Game Boy Advance (mGBA)", systems: ["gba"] },
+  { core: "fceumm", name: "Nintendo - NES / Famicom (FCEUmm)", systems: ["nes", "fds"] },
   { core: "mupen64plus_next_gles2", name: "Nintendo - Nintendo 64 (Mupen64Plus-Next GLES2)", systems: ["n64"], platform: "android" },
+  { core: "mupen64plus_next_gles3", name: "Nintendo - Nintendo 64 (Mupen64Plus-Next GLES3)", systems: ["n64"], platform: "android" },
   { core: "mupen64plus_next", name: "Nintendo - Nintendo 64 (Mupen64Plus-Next)", systems: ["n64"], notPlatform: "android" },
   { core: "parallel_n64", name: "Nintendo - Nintendo 64 (ParaLLEl N64)", systems: ["n64"] },
+  { core: "pokemini", name: "Nintendo - Pokemon Mini (PokeMini)", systems: ["pokemini"] },
+  { core: "snes9x", name: "Nintendo - SNES / SFC (Snes9x)", systems: ["snes", "satellaview", "sufami"] },
+  { core: "mednafen_vb", name: "Nintendo - Virtual Boy (Beetle VB)", systems: ["virtualboy"] },
   { core: "flycast", name: "Sega - Dreamcast/Naomi (Flycast)", systems: ["dreamcast", "naomi", "atomiswave"] },
+  { core: "genesis_plus_gx", name: "Sega - MS/GG/MD/CD (Genesis Plus GX)", systems: ["genesis", "mastersystem", "gamegear", "segacd", "sg1000"] },
+  { core: "picodrive", name: "Sega - MS/GG/MD/CD/32X (PicoDrive)", systems: ["sega32x"] },
   { core: "mednafen_saturn", name: "Sega - Saturn (Beetle Saturn)", systems: ["saturn"] },
   { core: "yabasanshiro", name: "Sega - Saturn (YabaSanshiro)", systems: ["saturn"] },
-  { core: "amiarcadia", name: "Arcadia 2001 / Interton VC 4000 (AmiArcadia)", systems: ["arcadia"] },
-  { core: "virtualjaguar", name: "Atari - Jaguar (Virtual Jaguar)", systems: ["atarijaguar", "atarijaguarcd"] },
-  { core: "sameduck", name: "Mega Duck / Cougar Boy (SameDuck)", systems: ["megaduck"] },
-  { core: "dosbox_pure", name: "DOS (DOSBox-Pure)", systems: ["dos", "windows3x"] },
-  { core: "mame", name: "Apple IIGS (MAME)", systems: ["apple2gs"], notPlatform: "android" },
+  { core: "neocd", name: "SNK - Neo Geo CD (NeoCD)", systems: ["neogeocd"] },
+  { core: "mednafen_ngp", name: "SNK - Neo Geo Pocket / Color (Beetle NeoPop)", systems: ["ngp", "ngpc"] },
+  { core: "swanstation", name: "Sony - PlayStation (SwanStation)", systems: ["psx"] },
+  { core: "potator", name: "Watara - Supervision (Potator)", systems: ["supervision"] },
 ];
 const RA_ROWS = {
   hardcore: "off",
@@ -1321,10 +1321,12 @@ const SECTIONS = [
       {
         title: "Download cores",
         body: ctx => {
-          const cores = RA_CORES.filter(c => c.systems.some(s => ctx.systems.includes(s))
+          const systems = ctx.card ? ctx.card.systems.filter(s => ctx.systems.includes(s)) : ctx.systems;
+          const cores = RA_CORES.filter(c => c.systems.some(s => systems.includes(s))
             && (!c.platform || c.platform === ctx.platform) && c.notPlatform !== ctx.platform);
           return `<p>RetroArch: <span class="path">${path("Main Menu > Online Updater > Core Downloader")}</span>, then install:</p>
-            <ul>${cores.map(c => `<li><b>${esc(c.name)}</b>: ${esc(c.systems.filter(s => ctx.systems.includes(s)).join(", "))}</li>`).join("")}</ul>`;
+            ${ctx.card ? `<p class="note">Only the cores for systems ${esc(ctx.card.name)} has games for.</p>` : ""}
+            <ul>${cores.map(c => `<li><b>${esc(c.name)}</b>: ${esc(c.systems.filter(s => systems.includes(s)).join(", "))}</li>`).join("")}</ul>`;
         },
       },
     ],
@@ -1726,7 +1728,8 @@ function fillLayouts(device, wanted) {
   $layout.disabled = layouts.length < 2;
 }
 
-// Saved cards: picking one sets the device and layout; changing either afterwards clears the pick.
+// Saved cards: picking one sets the device and layout (and limits the RetroArch cores to the card's `systems`, those
+// it has games for); changing either afterwards clears the pick.
 const BEZELS = JSON.parse(document.getElementById("bezels-data").textContent);
 const CARDS = JSON.parse(document.getElementById("cards-data").textContent)
   .filter(c => DEVICES.some(d => d.id === c.device));
@@ -1753,6 +1756,7 @@ function render() {
     tier: info.tier, power: powerOf(info.tier), systems: info.systems, dualscreen: !!device.screen2, gpu: !!device.gpu, network: device.network !== false, play_store: device.play_store !== false,
     hotkey: device.hotkey, spruce_hotkey: device.spruce_hotkey,
     bezels: BEZELS.includes(device.id),
+    card: CARDS.find(c => c.name === $card.value),
   };
   ctx.emus = SECTIONS.find(s => s.id === "emulators").items.filter(e => matches(e.when, ctx));
   history.replaceState(null, "", `#device=${device.id}&layout=${ctx.layout}`);
