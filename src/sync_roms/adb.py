@@ -101,7 +101,11 @@ def pull(serial, remote, local):
 
 
 def push(serial, local, remote):
+    """Copy a file to the device. adb replaces the file as shell's, mode 644, so one in an app's Android/data folder gets
+    660 like the app's own: apps write there through their ext_data_rw group, and without group write the app can't save it."""
     run("push", local, remote, serial=serial, timeout=None)
+    if "/Android/data/" in remote:
+        shell(serial, "chmod", "660", remote)
 
 
 def exec_out(serial, *words):
