@@ -98,6 +98,15 @@ class AdbTest(unittest.TestCase):
             adb.push("S", "/l", "/r")
         self.assertEqual([c.kwargs["timeout"] for c in sub.call_args_list], [None, None])
 
+    def test_push_into_app_data_gives_the_group_write(self):
+        with mock.patch.object(adb, "run", return_value="") as run:
+            adb.push("S", "/l", "/storage/emulated/0/Android/data/p/files/a b.cfg")
+            adb.push("S", "/l", "/storage/emulated/0/RetroArch/x.opt")
+        self.assertEqual(run.call_args_list, [
+            mock.call("push", "/l", "/storage/emulated/0/Android/data/p/files/a b.cfg", serial="S", timeout=None),
+            mock.call("shell", "chmod 660 '/storage/emulated/0/Android/data/p/files/a b.cfg'", serial="S", check=True),
+            mock.call("push", "/l", "/storage/emulated/0/RetroArch/x.opt", serial="S", timeout=None)])
+
     def test_require_missing(self):
         with mock.patch.object(adb.shutil, "which", return_value=None):
             with self.assertRaises(SystemExit) as ctx:
