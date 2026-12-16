@@ -136,6 +136,23 @@ class SetupGuideTest(unittest.TestCase):
     def test_guide_command_lists_devices_with_bezels(self):
         self.assertEqual(self._guide_bezels({"return_value": ["magicx-zero40"]}), ["magicx-zero40"])
 
+    def test_guide_command_lists_devices_with_overlays(self):
+        from unittest import mock
+        listing = {"os/overlays/640x480/germantacos/gb/a.cfg": 1}
+        with mock.patch("sync_roms.overlays.listing", return_value=listing):
+            got = self._guide_bezels({"return_value": ["magicx-zero40", "miyoo-a30"]})
+        self.assertEqual(got, sorted(set(got)))
+        self.assertIn("miyoo-a30", got)
+        self.assertIn("magicx-zero40", got)
+        self.assertEqual(len(got), len(set(got)))
+
+    def test_guide_bezels_section_explains_overlay_setup(self):
+        with open(update_setup_guide.GUIDE) as f:
+            html = f.read()
+        sec = html[html.index('id: "bezels"'):html.index('id: "hotkeys"')]
+        for word in ("Save Core Overrides", "int-", "off-"):
+            self.assertIn(word, sec)
+
     def test_guide_command_survives_unreadable_storage(self):
         self.assertEqual(self._guide_bezels({"side_effect": OSError("unmounted")}), [])
 
