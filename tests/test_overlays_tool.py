@@ -81,6 +81,14 @@ class Collect(unittest.TestCase):
         self.assertEqual(len(problems), 1)
 
 
+    def test_collect_reports_cfg_without_json(self):
+        self.write("a.cfg", "overlay0_overlay = a.png\n")
+        wanted, problems = ov.collect(self.src)
+        self.assertEqual(wanted, {})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("a.cfg", problems[0])
+
+
 class Plan(helpers.StorageDir):
     def setUp(self):
         super().setUp()
@@ -115,7 +123,7 @@ class Plan(helpers.StorageDir):
         self.stored()
         wanted = self.wanted()
         out = io.StringIO()
-        with mock.patch.object(ov, "download", return_value="top"), mock.patch.object(ov, "collect", return_value=(wanted, [])), \
+        with mock.patch.object(ov, "download", return_value="top"), mock.patch.object(ov, "_collect", return_value=(wanted, [], set())), \
                 mock.patch.object(s3, "put_file") as put, mock.patch.object(s3, "delete_keys", return_value=[]) as rm, \
                 mock.patch.object(ui, "confirm", return_value=True) as ask, contextlib.redirect_stdout(out), \
             mock.patch.object(ui, "has_terminal", return_value=True):
@@ -123,6 +131,26 @@ class Plan(helpers.StorageDir):
         self.assertEqual([c.args[0] for c in put.call_args_list], [BASE + "gba/diff.cfg", BASE + "gba/new.cfg"])
         rm.assert_called_once_with([BASE + "gba/stale.cfg"])
         ask.assert_called_once()
+
+    def test_problem_stems_files_are_not_deleted(self):
+        self.stored()
+        src = tempfile.mkdtemp(dir=self.tmp2.name)
+        os.makedirs(os.path.join(src, "640-480"))
+        for n, d in (("stale.json", '{"sys": "zzz"}'), ("stale.cfg", "overlay0_overlay = stale.png\n")):
+            with open(os.path.join(src, "640-480", n), "w") as f:
+                f.write(d)
+        wanted, problems, protected = ov._collect(src)
+        self.assertTrue(problems)
+        self.assertEqual(ov.plan(self.wanted(), protected)["delete"], [])
+
+    def test_empty_wanted_deletes_nothing(self):
+        self.stored()
+        self.assertEqual(ov.plan({})["delete"], [])
+        with mock.patch.object(ov, "download", return_value="top"), \
+                mock.patch.object(ov, "_collect", return_value=({}, [], set())), \
+                mock.patch.object(s3, "delete_keys") as rm, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(ov.main(["apply", "--yes"]), 1)
+        rm.assert_not_called()
 
     def test_apply_without_terminal_needs_yes(self):
         with mock.patch.object(ui, "has_terminal", return_value=False), self.assertRaises(SystemExit), \

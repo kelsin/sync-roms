@@ -56,58 +56,77 @@ def download(dest):
     return os.path.join(dest, tops[0])
 
 
+def _pictures(path, cfg):
+    """The picture names a `.cfg` lists, [] when it can't be read."""
+    try:
+        with open(os.path.join(path, cfg), encoding="utf-8", errors="replace") as f:
+            return OVERLAY_LINE.findall(f.read())
+    except OSError:
+        return []
+
+
 def collect(src):
     """({storage key: local file}, problem lines) for the overlays under src: each `.json` with a known `sys` and the
-    `.cfg` of its own stem, with the pictures that `.cfg` names. An overlay naming a picture the folder lacks is skipped."""
-    wanted, problems = {}, []
+    `.cfg` of its own stem, with the pictures that `.cfg` names. An overlay with a problem is skipped and reported."""
+    wanted, problems, _ = _collect(src)
+    return wanted, problems
+
+
+def _collect(src):
+    """collect, plus the protected files: {(<W>x<H> storage folder prefix, file name)} of every overlay skipped for a
+    problem (its `.cfg`, its same-stem picture and the pictures the `.cfg` names), which plan never deletes."""
+    wanted, problems, protected = {}, [], set()
     for folder in sorted(os.listdir(src)):
         m = FOLDER.fullmatch(folder)
         path = os.path.join(src, folder)
         if not m or not os.path.isdir(path):
             continue
+        prefix = f"{PREFIX}{m.group(1)}x{m.group(2)}/{PACK}/"
         names = set(os.listdir(path))
-        for name in sorted(names):
-            stem, ext = os.path.splitext(name)
-            if ext != ".json":
+
+        def skip(stem, line):
+            problems.append(line)
+            protected.update((prefix, n) for n in (stem + ".cfg", stem + ".png", *_pictures(path, stem + ".cfg")))
+
+        stems = {os.path.splitext(n)[0] for n in names if n.endswith((".json", ".cfg"))}
+        for stem in sorted(stems):
+            cfg, js = stem + ".cfg", stem + ".json"
+            if js not in names:
+                skip(stem, f"{folder}/{cfg}: no {js}")
                 continue
             try:
-                with open(os.path.join(path, name), encoding="utf-8") as f:
+                with open(os.path.join(path, js), encoding="utf-8") as f:
                     sys_id = json.load(f)["sys"]
             except (OSError, ValueError, KeyError, TypeError) as e:
-                problems.append(f"{folder}/{name}: can't read its sys ({e})")
+                skip(stem, f"{folder}/{js}: can't read its sys ({e})")
                 continue
             if sys_id in SKIPPED:
                 continue
             system = SYSTEMS.get(sys_id) if isinstance(sys_id, str) else None
             if not system:
-                problems.append(f"{folder}/{name}: unknown sys {sys_id!r}")
+                skip(stem, f"{folder}/{js}: unknown sys {sys_id!r}")
                 continue
-            cfg = stem + ".cfg"
             if cfg not in names:
-                problems.append(f"{folder}/{name}: no {cfg}")
+                skip(stem, f"{folder}/{js}: no {cfg}")
                 continue
-            try:
-                with open(os.path.join(path, cfg), encoding="utf-8", errors="replace") as f:
-                    pictures = OVERLAY_LINE.findall(f.read())
-            except OSError as e:
-                problems.append(f"{folder}/{cfg}: can't read ({e})")
-                continue
+            pictures = _pictures(path, cfg)
             missing = [p for p in pictures if not p or "/" in p or "\\" in p or p not in names]
             if missing:
-                problems.append(f"{folder}/{cfg}: missing picture {missing[0]}")
+                skip(stem, f"{folder}/{cfg}: missing picture {missing[0]}")
                 continue
-            base = f"{PREFIX}{m.group(1)}x{m.group(2)}/{PACK}/{system}/"
             for file in dict.fromkeys([cfg, *pictures]):
-                wanted[base + file] = os.path.join(path, file)
-    return wanted, problems
+                wanted[f"{prefix}{system}/{file}"] = os.path.join(path, file)
+    return wanted, problems, protected
 
 
 def _digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def plan(wanted):
-    """{"upload": [keys], "delete": [keys], "same": count} against the germantacos files in storage's os/overlays/."""
+def plan(wanted, protected=()):
+    """{"upload": [keys], "delete": [keys], "same": count} against the germantacos files in storage's os/overlays/.
+    Nothing is deleted when wanted is empty, nor a file named in protected ((folder prefix, file name) pairs: overlays
+    skipped for a problem)."""
     ours = re.compile(re.escape(PREFIX) + r"[^/]+/" + re.escape(PACK) + "/")
     have = {k: size for k, size in inventory.files(PREFIX).items() if ours.match(k)}
     upload, same = [], 0
@@ -119,7 +138,9 @@ def plan(wanted):
                     same += 1
                     continue
         upload.append(key)
-    return {"upload": upload, "delete": sorted(set(have) - set(wanted)), "same": same}
+    stale = set(have) - set(wanted) if wanted else set()
+    stale = {k for k in stale if (k.rpartition("/")[0].rpartition("/")[0] + "/", k.rpartition("/")[2]) not in protected}
+    return {"upload": upload, "delete": sorted(stale), "same": same}
 
 
 def main(argv=None):
@@ -148,12 +169,15 @@ def _main(argv):
         ui.fail("Pass --yes to apply without a terminal to confirm on", 2)
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            wanted, problems = collect(download(tmp))
-            found = plan(wanted)
+            wanted, problems, protected = _collect(download(tmp))
+            found = plan(wanted, protected)
         except (*BAD_DOWNLOAD, *s3.ERRORS) as e:
             ui.fail(f"Can't read the overlays: {e}", 1)
         for line in problems:
             ui.warn(line)
+        if not wanted:
+            print(ui.red("The download has no usable overlays; nothing was changed"), file=sys.stderr)
+            return 1
         print(ui.bold(f"{PACK}: {len(found['upload'])} to upload, {len(found['delete'])} to delete, "
                       f"{found['same']} unchanged"))
         for key in found["upload"]:
