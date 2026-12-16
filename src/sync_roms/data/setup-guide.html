@@ -610,7 +610,7 @@ const POWER_NAMES = {
 const powerOf = tier => Object.keys(POWER).find(k => POWER[k].includes(tier));
 
 // Shader picks, one category per kind of picture, one pick per power level.
-//   preset: RetroArch preset under the shaders folder (Quick Menu > Shaders > Load Preset; slang on Vulkan)
+//   preset: RetroArch slang preset under the shaders folder (Quick Menu > Shaders > Load Preset; GLSL_PRESETS maps it for gl)
 //   knulli: Knulli Shader Set name (Knulli has no per-preset menu; sets are built in, see knulli.org/configure/customization/shaders/)
 //   note:   why / what to change
 // Edit these as favourites are picked; systems decides which categories a device shows.
@@ -721,9 +721,28 @@ function shaderPickRows(c, ctx) {
   const pick = c.picks[ctx.power];
   const rows = [];
   if (ctx.layout === "knulli") rows.push(["Shader Set", pick.knulli, "Knulli's built-in set"]);
+  else if (videoDriver(ctx)?.[0] === "gl" && pick.preset !== "none") rows.push(["Preset", GLSL_PRESETS[pick.preset] || pick.preset, "GLSL version, for the gl driver"]);
   else rows.push(["Preset", pick.preset]);
   return rows;
 }
+// RetroArch's video driver, [driver, why]: Vulkan on Adreno, AMD and PCs; gl on Android's Mali and PowerVR GPUs,
+// whose stock Vulkan drivers are old. null on Linux firmwares, which pick their own.
+function videoDriver(ctx) {
+  if (ctx.platform === "android") return ctx.gpu
+    ? ["vulkan", "Adreno's Vulkan driver is solid, faster than gl, and the custom GPU drivers only work in Vulkan."]
+    : ["gl", "Stock Mali and PowerVR Vulkan drivers are old (Vulkan 1.1 on most) and break games; gl is the reliable one."];
+  if (ctx.platform === "steamos") return ["vulkan", "If RetroArch won't start in Gaming Mode, use glcore."];
+  if (ctx.platform === "windows") return ["vulkan", "glcore if the GPU has no working Vulkan driver."];
+  return null;
+}
+// The gl driver runs GLSL presets, not slang: each slang pick's GLSL version where its name differs
+// (glsl-shaders has no sharp-shimmerless or guest-advanced: the nearest ones). Same name otherwise.
+const GLSL_PRESETS = {
+  "crt/zfast_crt": "crt/zfast-crt",
+  "handheld/zfast_lcd": "handheld/zfast-lcd",
+  "interpolation/sharp-shimmerless": "interpolation/sharp-bilinear-simple",
+  "crt/crt-guest-advanced": "crt/crt-guest-dr-venom",
+};
 // Hotkeys: one scheme on every device. HOTKEY is each layout's own hotkey button (held, then the second button).
 const HOTKEY = { esde: "Select", emudeck: "Select", knulli: "Function", muos: "Menu", onion: "Menu", allium: "Menu", spruce: "Select", nextui: "Menu" };
 // The scheme in hotkeys.json (a test checks they match): [action, second button].
@@ -1332,6 +1351,23 @@ const SECTIONS = [
     ],
   },
   {
+    id: "video-driver",
+    title: "RetroArch video driver",
+    lede: "The graphics driver RetroArch draws with; it also sets the shader format (slang on vulkan and glcore, GLSL on gl).",
+    when: { layout: ["esde", "emudeck"], systems: RETROARCH_SYSTEMS },
+    items: [
+      {
+        title: "Video driver",
+        body: ctx => {
+          const [driver, why] = videoDriver(ctx);
+          return `<p class="path">${path("RetroArch menu > Settings > Drivers")}</p>
+            ${settingsTable([["Settings > Drivers > Video", driver, why]])}
+            <p>Restart RetroArch after changing it.</p>`;
+        },
+      },
+    ],
+  },
+  {
     id: "netplay",
     title: "Local network multiplayer",
     lede: `Two players on two devices on the same WiFi, through RetroArch netplay (or the firmware's own netplay menu). No internet or relay server is needed. Both devices run the same game in the same core; one hosts, the other joins.`,
@@ -1474,11 +1510,13 @@ const SECTIONS = [
                <p><b>Auto</b> (the default) applies no shader except GB colorization. Sets also exist per screen: Retrovibes-480p, -720p, -720p-HMDI and -768p are tuned for those panels (H700/A133 speed). Set both the shader set and the decoration/bezel set to None if they overlap.</p>
                <p>Global. Per system: <span class="path">${path("Select > Advanced System Options > Game Rendering & Shaders")}</span>. Per game: hold the launch button on the game, <span class="path">${path("Advanced Game Options > Game Rendering & Shaders")}</span>. Choose <b>None</b> to let RetroArch's own saved presets win.</p>`
             : `<ol>
-                ${ctx.platform === "android"
+                ${videoDriver(ctx)?.[0] === "gl"
+                  ? `<li>RetroArch: <span class="path">${path("Settings > Drivers > Video")}</span> <b>gl</b> (see RetroArch video driver), then <span class="path">${path("Main Menu > Online Updater > Update GLSL Shaders")}</span>.</li>`
+                  : ctx.platform === "android"
                   ? `<li>RetroArch: <span class="path">${path("Settings > Drivers > Video")}</span> <b>gl</b>, restart RetroArch, then <span class="path">${path("Main Menu > Online Updater > Update GLSL Shaders")}</span> (the updater offers only the current driver's shaders).</li>
                 <li>Back to <span class="path">${path("Settings > Drivers > Video")}</span> <b>vulkan</b> (slang presets need it), restart RetroArch, then <span class="path">${path("Main Menu > Online Updater > Update Slang Shaders")}</span>.</li>`
                   : `<li>RetroArch: <span class="path">${path("Settings > Drivers > Video")}</span> <b>vulkan</b> (slang presets need it), then <span class="path">${path("Main Menu > Online Updater > Update Slang Shaders")}</span>.</li>`}
-                <li>Load a preset in a running game: <span class="path">${path("Quick Menu > Shaders > Load Preset")}</span>, pick the preset below.</li>
+                <li>Load a preset in a running game: <span class="path">${path("Quick Menu > Shaders > Load Preset")}</span>, pick the preset below${videoDriver(ctx)?.[0] === "gl" ? " (<code>.glslp</code>)" : ""}.</li>
                 <li>Keep it: <span class="path">${path("Quick Menu > Shaders > Save > Save Core Preset")}</span> (or Content Directory Preset for one system's folder).</li>
                 <li>Integer scaling: <span class="path">${path("Settings > Video > Scaling > Integer Scaling")}</span> on for the CRT and LCD presets below.</li>
               </ol>
