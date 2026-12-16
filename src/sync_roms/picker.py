@@ -555,14 +555,16 @@ class _ListModel:
         infos = self.tag_info(vis[self.cur]) if self.tag_info and vis else []
         if vis and self.scroll_row != vis[self.cur]:
             self.scroll, self.scroll_row = 0, vis[self.cur]
+        full = max(1, self.height - 6 - bool(self.columns))  # the list's rows with no tags shown
+        mid = full // 2  # the cursor's screen row, whatever the tags take below it
         if infos:
             lines = tag_lines(infos, self.width)
-            if self.height - 6 - len(lines) >= TAG_MIN_ROWS:
+            if self.height - 6 - len(lines) >= TAG_MIN_ROWS and len(lines) < full - mid:
                 self.tag_block = lines
             elif self.height - 7 >= 3:
                 self.tag_line = tag_names(infos)
-        self.view = max(1, self.height - 6 - (len(self.tag_block) or bool(self.tag_line)) - bool(self.columns))
-        self.top = max(0, self.cur - self.view // 2)  # the cursor stays mid-screen; past the list's end the rows show ~
+        self.view = max(1, full - (len(self.tag_block) or bool(self.tag_line)))
+        self.top = max(0, self.cur - min(mid, self.view - 1))  # the cursor stays mid-screen; past the end, ~ rows
         self.session.update(sel=self.state, view_mode=self.view_mode, revealed=self.revealed,
                             row=vis[self.cur] if vis else None, query=self.query, visible=list(vis))
         self.line = self.status_line()

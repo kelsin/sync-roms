@@ -67,6 +67,25 @@ class Model(unittest.TestCase):
         self.assertEqual(m.tag_area(), [])
         self.assertEqual(m.view, 30 - 6)
 
+    def test_the_cursor_keeps_its_screen_row_whatever_the_tags(self):
+        tags = [("🏷️", f"tag {n}", "") for n in range(5)]
+        m = picker._ListModel("t", [f"game {n}" for n in range(60)], False, None, "", 0, None, None, "", (), None, None,
+                              True, None, None, True, None, None, None, None, tag_info=lambda i: tags[:i % 6])
+        m.resize(30, 80)
+        rows = set()
+        for cur in range(20, 60):  # 0 to 5 tag lines, each row; past the list's end too
+            m.cur = cur
+            m.update()
+            rows.add(m.cur - m.top)
+        self.assertEqual(rows, {(30 - 6) // 2})
+
+    def test_tags_that_would_cover_the_cursor_row_take_one_line(self):
+        m = model([("🏷️", f"tag {n}", "") for n in range(12)], height=30, rows=40)
+        m.cur = 20
+        m.update()
+        self.assertEqual(len(m.tag_area()), 1)
+        self.assertEqual(m.cur - m.top, 12)
+
     def test_no_tag_info_shows_nothing(self):
         m = picker._ListModel("t", ["a"], False, None, "", 0, None, None, "", (), None, None, True, None, None, True,
                               None, None, None, None)
