@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_emulators, android_handheld, android_mdns, android_ps2, android_quests, android_releases, android_syncthing, apk, applied, bezels, dosbox_conf, inventory, obtainium, quests_history, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_emulators, android_handheld, android_mdns, android_ps2, android_quests, android_releases, android_syncthing, apk, applied, dosbox_conf, inventory, obtainium, overlays, quests_history, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
@@ -621,7 +621,7 @@ def _handheld_part(serial, device_id, dry_run, failed):
         failed.append("Handheld settings")
 
 
-def apply(target, layout, systems, dry_run, device_id=None):
+def apply(target, layout, systems, dry_run, device_id=None, card=None, device=None):
     """Set the wanted RetroArch (DOSBox Pure's core options among them) and ES-DE settings on the device; 0, or 1 when a write failed. adb errors propagate."""
     serial = target.serial
     pkg = android.retroarch_package(serial, required=False)
@@ -631,11 +631,10 @@ def apply(target, layout, systems, dry_run, device_id=None):
     failed = []
     overlay = None
     try:
-        folder = bezels.PREFIX + (device_id or "") + "/retroarch/"
-        if device_id and any(k.startswith(folder) for k in bezels.files(device_id)):
+        if overlays.files(device, overlays.card_systems(card or {}, systems)):
             overlay = f"/storage/{target.volume}/Bezels/retroarch"
     except s3.ERRORS as e:
-        ui.warn(f"Can't list the bezels in storage: {e}")
+        ui.warn(f"Can't list the overlays in storage: {e}")
     try:
         android_releases.update(dry_run)
         ra_entries, cfg_remote, cfg_text = _retroarch_part(serial, pkg, tmp, overlay, device_id) if pkg else ([], None, None)
