@@ -77,7 +77,7 @@ Bezels: `bezels.py` keeps copying `os/bezels/<device id>/` to `Bezels/` on esde 
 ## Setup guide and docs
 
 - `bezels-data` lists the devices that have bezels or overlays (`bezels.devices()` plus devices `overlays.resolution` matches with at least one file). The `bezels` filter keeps its name.
-- The guide only names where the overlays are (user's choice; the steps are the user's to write later): on `esde`, `Bezels/retroarch/<pack>/<system>/`; on `spruce`, `RetroArch/.retroarch/overlay/<W>x<H>/<pack>/<system>/`. The existing Bezels > RetroArch steps (Integer Scale off, custom aspect ratio) are for the `custom` bezels; the guide says so and adds no new steps for the `germantacos` pack.
+- The guide gives the steps to use an overlay (the user asked for them after review: Quick Menu > On-Screen Overlay, scaling by the `int-`/`off-`/no marker, with the `off-` overlays' custom viewport sizes measured from their pictures, then Save Core Overrides) and names where the overlays are: on `esde`, `Bezels/retroarch/<pack>/<system>/`; on `spruce`, `RetroArch/.retroarch/overlay/<W>x<H>/<pack>/<system>/`. The existing Bezels > RetroArch steps (Integer Scale off, custom aspect ratio) are for the `custom` bezels; the guide says so and adds no new steps for the `germantacos` pack.
 - Wiki: Layouts (esde and spruce rows, the Bezels bullet), Commands (`config apply`'s overlay folder sentence), and the "Syncing a card" page if it lists what sync copies.
 - CLAUDE.md: the storage row, `overlays.py` in What sync puts on a card, the `tools/overlays.py` line under Downloads.
 
