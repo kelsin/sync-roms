@@ -54,8 +54,24 @@ class Listing(unittest.TestCase):
         self.assertEqual(esde, [("os/overlays/480x800/custom/gb/gb.cfg", os.path.join("/c", "Bezels", "retroarch", "custom", "gb", "gb.cfg"), 86)])
         self.assertEqual(overlays.jobs({"resolution": "640x480"}, {"gb"}, "knulli", "/c"), [])
 
+    def test_a_listing_taken_once_is_not_listed_again(self):
+        listed = overlays.listing()
+        device = {"resolution": "640x480"}
+        with mock.patch.object(inventory, "files", side_effect=AssertionError("listed again")):
+            self.assertEqual(overlays.resolution(device, listed), "640x480")
+            self.assertEqual(len(overlays.files(device, {"gb"}, listed)), 2)
+            self.assertEqual(overlays.packs(listed), {"germantacos", "custom"})
+            self.assertEqual(len(overlays.jobs(device, {"gb"}, "spruce", "/c", listed)), 2)
 
-class Prune(unittest.TestCase):
+    def test_jobs_lists_storage_once(self):
+        calls = []
+        real = inventory.files
+        with mock.patch.object(inventory, "files", lambda prefix, sizes=True: calls.append(prefix) or real(prefix, sizes)):
+            overlays.jobs({"resolution": "640x480"}, {"gb"}, "spruce", "/c")
+        self.assertEqual(calls, [overlays.PREFIX])
+
+
+class Stale(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
         self.addCleanup(__import__("shutil").rmtree, self.root, True)
@@ -68,29 +84,39 @@ class Prune(unittest.TestCase):
             os.makedirs(os.path.dirname(p), exist_ok=True)
             open(p, "w").close()
 
-    def test_prune_removes_unwanted_in_packs_only(self):
-        got = overlays.prune(self.root, {self.keep}, {"germantacos"}, False, False)
+    def test_stale_lists_unwanted_in_packs_only_and_removes_nothing(self):
+        got = overlays.stale(self.root, {self.keep}, {"germantacos"})
         self.assertEqual(sorted(got), sorted([self.drop, self.empty]))
-        self.assertTrue(os.path.exists(self.keep) and os.path.exists(self.other) and os.path.exists(self.loose))
-        self.assertFalse(os.path.exists(self.drop))
-        self.assertFalse(os.path.exists(os.path.dirname(self.empty)))
+        self.assertTrue(all(os.path.exists(p) for p in (self.keep, self.drop, self.empty, self.other, self.loose)))
 
-    def test_prune_removes_empty_pack_folder(self):
-        overlays.prune(self.root, set(), {"germantacos"}, False, False)
-        self.assertFalse(os.path.exists(os.path.join(self.root, "germantacos")))
-
-    def test_prune_keep_and_dry_run_remove_nothing(self):
-        a = overlays.prune(self.root, {self.keep}, {"germantacos"}, True, False)
-        b = overlays.prune(self.root, {self.keep}, {"germantacos"}, False, True)
-        self.assertEqual(sorted(a), sorted(b))
-        self.assertEqual(len(a), 2)
-        self.assertTrue(os.path.exists(self.drop) and os.path.exists(self.empty))
-
-    def test_prune_hand_added_file_in_synced_system_is_removed(self):
+    def test_stale_hand_added_file_in_synced_system_is_listed(self):
         hand = os.path.join(self.root, "germantacos", "gb", "mine.cfg")
         open(hand, "w").close()
-        self.assertIn(hand, overlays.prune(self.root, {self.keep}, {"germantacos"}, False, False))
-        self.assertFalse(os.path.exists(hand))
+        self.assertIn(hand, overlays.stale(self.root, {self.keep}, {"germantacos"}))
+
+    def test_stale_leaves_out_os_litter(self):
+        litter = [os.path.join(self.root, "germantacos", "gb", n) for n in (".DS_Store", "._old.png")]
+        for p in litter:
+            open(p, "w").close()
+        self.assertEqual(sorted(overlays.stale(self.root, {self.keep}, {"germantacos"})), sorted([self.drop, self.empty]))
+
+    def test_stale_missing_root(self):
+        self.assertEqual(overlays.stale(os.path.join(self.root, "nope"), set(), {"germantacos"}), [])
+
+    def test_remove_empty_folders_of_the_packs(self):
+        os.remove(self.empty)
+        os.remove(self.other)
+        overlays.remove_empty(self.root, {"germantacos", "tobographic"})
+        self.assertFalse(os.path.exists(os.path.dirname(self.empty)))
+        self.assertTrue(os.path.exists(self.keep))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "tobographic")))
+        self.assertTrue(os.path.exists(self.loose))
+
+    def test_remove_empty_pack_folder_and_missing_pack(self):
+        for p in (self.keep, self.drop, self.empty):
+            os.remove(p)
+        overlays.remove_empty(self.root, {"germantacos", "absent"})
+        self.assertFalse(os.path.exists(os.path.join(self.root, "germantacos")))
 
 
 class CardSystems(unittest.TestCase):

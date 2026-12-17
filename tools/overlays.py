@@ -33,7 +33,7 @@ SYSTEMS = {
 }
 SKIPPED = {"gcn"}
 FOLDER = re.compile(r"(\d+)-(\d+)")
-OVERLAY_LINE = re.compile(r'^\s*overlay\d+_overlay\s*=\s*"?([^"\r\n]*?)"?\s*$', re.M)
+OVERLAY_LINE = re.compile(r'^\s*overlay\d+(?:_desc\d+)?_overlay\s*=\s*"?([^"\r\n]*?)"?\s*$', re.M)
 BAD_DOWNLOAD = (ValueError, tarfile.TarError, urllib.error.URLError, OSError)
 
 

@@ -140,11 +140,12 @@ class SetupGuideTest(unittest.TestCase):
         from unittest import mock
         listing = {"os/overlays/640x480/germantacos/gb/a.cfg": 1}
         with mock.patch("sync_roms.overlays.listing", return_value=listing):
-            got = self._guide_bezels({"return_value": ["magicx-zero40", "miyoo-a30"]})
+            got = self._guide_bezels({"return_value": ["magicx-zero40"]})
         self.assertEqual(got, sorted(set(got)))
-        self.assertIn("miyoo-a30", got)
-        self.assertIn("magicx-zero40", got)
-        self.assertEqual(len(got), len(set(got)))
+        for device in ("magicx-zero40", "miyoo-a30", "anbernic-rg-28xx"):  # bezels, then the two 640x480 devices
+            self.assertIn(device, got)
+        for device in ("anbernic-rg-cube", "retroid-pocket-5"):  # 720x720 and 1920x1080
+            self.assertNotIn(device, got)
 
     def test_guide_bezels_section_explains_overlay_setup(self):
         with open(update_setup_guide.GUIDE) as f:

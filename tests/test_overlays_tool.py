@@ -53,6 +53,13 @@ class Collect(unittest.TestCase):
         wanted, _ = ov.collect(self.src)
         self.assertEqual(sorted(wanted), [BASE + "gba/a.cfg", BASE + "gba/a.png", BASE + "gba/shadow.png"])
 
+    def test_collect_keeps_descriptor_pictures(self):
+        self.overlay("a", pics=["a.png", "btn.png"], cfg='overlays = 1\noverlay0_overlay = "a.png"\n'
+                                                        'overlay0_desc0 = "a,0.5,0.5,rect,0.1,0.1"\noverlay0_desc0_overlay = btn.png\n')
+        wanted, problems = ov.collect(self.src)
+        self.assertEqual(sorted(wanted), [BASE + "gba/a.cfg", BASE + "gba/a.png", BASE + "gba/btn.png"])
+        self.assertEqual(problems, [])
+
     def test_collect_drops_unused_pictures(self):
         self.write("x.png", "png")
         self.assertEqual(ov.collect(self.src), ({}, []))

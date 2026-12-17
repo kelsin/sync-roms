@@ -44,32 +44,37 @@ def listing():
     return {k: v for k, v in inventory.files(PREFIX).items() if not k.endswith("/") and not s3.junk(k)}
 
 
-def resolution(device):
-    """The storage resolution folder for the device, or None (no device, no resolution, no match)."""
+def resolution(device, listed=None):
+    """The storage resolution folder for the device, or None (no device, no resolution, no match). listed: a listing()
+    the caller already took, so storage isn't listed again."""
     if not device:
         return None
-    return match(device.get("resolution"), {k[len(PREFIX):].split("/", 1)[0] for k in listing()})
+    listed = listing() if listed is None else listed
+    return match(device.get("resolution"), {k[len(PREFIX):].split("/", 1)[0] for k in listed})
 
 
-def files(device, systems):
+def files(device, systems, listed=None):
     """{storage key: size} of the device's resolution folder's files for the system buckets."""
-    res = resolution(device)
+    if not device:
+        return {}
+    listed = listing() if listed is None else listed
+    res = resolution(device, listed)
     if not res:
         return {}
     systems = set(systems)
     folder = f"{PREFIX}{res}/"
     out = {}
-    for k, size in listing().items():
+    for k, size in listed.items():
         parts = k[len(folder):].split("/") if k.startswith(folder) else []
         if len(parts) >= 3 and parts[1] in systems:
             out[k] = size
     return out
 
 
-def packs():
+def packs(listed=None):
     """Every pack folder name in storage, at any resolution."""
     out = set()
-    for k in listing():
+    for k in (listing() if listed is None else listed):
         parts = k[len(PREFIX):].split("/")
         if len(parts) >= 3:
             out.add(parts[1])
@@ -85,40 +90,42 @@ def card_root(layout_name, base, res):
     return None
 
 
-def jobs(device, systems, layout_name, base):
+def jobs(device, systems, layout_name, base, listed=None):
     """Download jobs (key, path, size) of the device's overlays for the systems."""
-    res = resolution(device)
+    if not device:
+        return []
+    listed = listing() if listed is None else listed
+    res = resolution(device, listed)
     root = card_root(layout_name, base, res) if res else None
     if not root:
         return []
     out = []
     folder = f"{PREFIX}{res}/"
-    for k, size in sorted(files(device, systems).items()):
+    for k, size in sorted(files(device, systems, listed).items()):
         downloads.add_job(out, k, root, k[len(folder):], size)
     return out
 
 
-def prune(root, wanted, packs, dry_run, keep):
-    """Card paths under root/<pack>/ (for the packs) that aren't in wanted. Removes them, then the emptied folders under
-    root/<pack>/ (and the pack folder), unless dry_run or keep."""
+def stale(root, wanted, packs):
+    """Card paths under root/<pack>/ (for the packs) that aren't in wanted, for the sync's delete prompt. OS litter is
+    left out: the end-of-run clean takes it."""
     wanted = set(wanted)
     found = []
     for pack in sorted(packs):
         for dirpath, _, names in os.walk(os.path.join(root, pack)):
             for n in sorted(names):
                 p = os.path.join(dirpath, n)
-                if p not in wanted:
+                if p not in wanted and not s3.junk(n):
                     found.append(p)
-    if dry_run or keep:
-        return found
-    for p in found:
-        os.remove(p)
+    return found
+
+
+def remove_empty(root, packs):
+    """Remove the empty folders under root/<pack>/ (and the pack folder) for the packs."""
     for pack in packs:
-        top = os.path.join(root, pack)
-        for dirpath, _, _ in os.walk(top, topdown=False):
+        for dirpath, _, _ in os.walk(os.path.join(root, pack), topdown=False):
             if not os.listdir(dirpath):
                 os.rmdir(dirpath)
-    return found
 
 
 def card_systems(card, systems):

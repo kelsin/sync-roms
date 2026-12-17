@@ -816,11 +816,18 @@ class Apply(helpers.DataDir):
         self.assertEqual(seen, [({"id": "d"}, {"nes"})])
 
     def test_apply_no_overlay_for_seedlessds_only_bezels(self):
+        """The device's old RetroArch bezels in os/bezels/ no longer decide the overlay folder: only os/overlays/ does."""
         self.files[self.cfg_path] = RIGHT_CFG
-        self.files["os/bezels/d/seedlessds/a.png"] = 1
-        with mock.patch.object(overlays, "files", lambda d, s: {}):
-            self.run_apply(dry_run=True, device_id="d")
-        self.assertNotIn("overlay_directory", self.out.getvalue())
+        card = {"games": {"nes": [{"bucket": "nes/a.nes"}]}}
+        device = {"id": "d", "resolution": "640x480"}
+        for overlay, wanted in (("os/overlays/1920x1080/germantacos/nes/a.cfg", False), ("os/overlays/640x480/germantacos/nes/a.cfg", True)):
+            listing = {"os/bezels/d/retroarch/a.cfg": 1, overlay: 1}
+            with self.subTest(overlay=overlay), \
+                    mock.patch.object(inventory, "files", lambda prefix, sizes=True: {k: v for k, v in listing.items() if k.startswith(prefix)}):
+                self.out.truncate(0)
+                self.out.seek(0)
+                android_settings.apply(TARGET, LAYOUT, ESDE_SYSTEMS, True, "d", card, device)
+                (self.assertIn if wanted else self.assertNotIn)("overlay_directory", self.out.getvalue())
 
     def test_apply_dry_run_writes_nothing(self):
         self.files[self.cfg_path] = OLD_CFG

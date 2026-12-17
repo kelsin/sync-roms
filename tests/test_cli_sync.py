@@ -528,8 +528,10 @@ class SyncSmokeTest(DataDir):
                 "os/overlays/720x720/germantacos/gb/other.cfg": 9}
     OVERLAY_DEVICE = {"id": "ov-device", "name": "Ov", "systems": ["gb", "gba"], "note": "", "resolution": "640x480"}
 
-    def overlay_sync(self, layout, device=OVERLAY_DEVICE, args=(), prepare=None, dry_run=True, listing=None, games=("gb",), entry=None, extra_folders=False):
-        """Sync a card whose picks are in the gb folder; the dry run's overlay downloads (card paths relative to the card), the card."""
+    def overlay_sync(self, layout, device=OVERLAY_DEVICE, args=(), prepare=None, dry_run=True, listing=None, games=("gb",), entry=None, extra_folders=False,
+                     delete=False):
+        """Sync a card whose picks are in the gb folder; the dry run's overlay downloads (card paths relative to the card), the card
+        (its files, and its empty folders ending in /). delete: the answer to the delete prompt."""
         systems = [{**SYSTEM, "name": "Game Boy", "bucket": b, "folders": {"spruce": b.upper(), "esde": b, **({"onion": b.upper()} if extra_folders else {})},
                     "games": [{"bucket": f"{b}/G.zip"}] if b in games else []} for b in ("gb", "gba")]
         layouts = {**MANIFEST["layouts"], "spruce": {"label": "Spruce", "roms_dir": "Roms", "bios_dir": "BIOS"},
@@ -545,14 +547,16 @@ class SyncSmokeTest(DataDir):
                    (cli.picker, {"saved_setup": lambda *a: (device, layout)}),
                    (cli.s3, {"list_sizes": lambda prefix, sizes=True: list_overlays(prefix, sizes) if prefix.startswith("os/overlays/")
                              else {f"{b}/G.zip": 5 for b in ("gb", "gba")} if prefix in ("gb/", "gba/") else {}}),
-                   (cli.ui, {"choose": lambda q, *a, **k: "n"}),
+                   (cli.ui, {"choose": lambda q, *a, **k: "y" if delete and q.startswith("Delete") else "n"}),
                    (inventory, {"stat": lambda keys: {k: 5 for k in keys}}),  # a guest card's ROMs are matched by size
                    # with a card entry, the real manifest joins the card's picks and drops its systems_off
                    *(((store, {"load_cards": lambda: type("AnyCard", (dict,), {"get": lambda self, k, d=None: entry})(),
                                "load_manifest": REAL_LOAD_MANIFEST}),) if entry else ()))
         card = []
-        after = lambda path: card.append(sorted(os.path.relpath(os.path.join(d, n), path).replace(os.sep, "/")  # noqa: E731
-                                                for d, _, names in os.walk(path) for n in names))
+        after = lambda path: card.append(sorted([os.path.relpath(os.path.join(d, n), path).replace(os.sep, "/")  # noqa: E731
+                                                 for d, _, names in os.walk(path) for n in names]
+                                                + [os.path.relpath(d, path).replace(os.sep, "/") + "/"
+                                                   for d, dirs, names in os.walk(path) if not dirs and not names]))
         self.assertEqual(self.run_sync(dry_run, prepare=prepare, patches=patches, args=("--json", *args) if dry_run else args, after=after), 0,
                          self.err.getvalue())
         got = []
@@ -592,7 +596,7 @@ class SyncSmokeTest(DataDir):
     def test_overlays_of_a_system_turned_off_get_no_jobs_and_are_pruned(self):
         got, _ = self.overlay_sync("spruce", games=("gb", "gba"), entry=self.OFF_GB)
         self.assertEqual([p.split("/overlay/")[1] for p in got], ["640x480/germantacos/gba/b.cfg"])
-        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, games=("gb", "gba"), entry=self.OFF_GB)
+        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, games=("gb", "gba"), entry=self.OFF_GB, delete=True)
         self.assertNotIn("RetroArch/.retroarch/overlay/640x480/germantacos/gb/a.cfg", card)
         self.assertNotIn("RetroArch/.retroarch/overlay/640x480/tobographic/gb/t.cfg", card)
 
@@ -604,7 +608,7 @@ class SyncSmokeTest(DataDir):
 
     def test_overlays_pruned_inside_pack_only(self):
         listing = {**self.OVERLAYS, "os/overlays/640x480/tobographic/gba/q.cfg": 3}
-        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, listing=listing)
+        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, listing=listing, delete=True)
         ov = "RetroArch/.retroarch/overlay/"
         # the stale ones in a known pack are gone, a wanted one already on the card stays, other folders stay
         self.assertNotIn(ov + "640x480/germantacos/gba/x.cfg", card)
@@ -613,14 +617,36 @@ class SyncSmokeTest(DataDir):
         self.assertIn(ov + "640x480/tobographic/gb/t.cfg", card)
         self.assertIn(ov + "640x480/mine/z.cfg", card)
         self.assertIn(ov + "spruce-own.cfg", card)
+        self.assertNotIn(ov + "640x480/germantacos/gba/", card)  # emptied folders in a pack go too
+        self.assertIn("2 local file(s) are no longer in the selection", self.out.getvalue())
+
+    def test_stale_overlays_are_in_the_dry_run_plans_deletes(self):
+        def prepare(card):
+            self.stale_overlays(card)
+            touch(os.path.join(card, "RetroArch", ".retroarch", "overlay", "640x480", "germantacos", "gba", ".DS_Store"))
+        self.overlay_sync("spruce", prepare=prepare)
+        ov = "RetroArch/.retroarch/overlay/640x480/"
+        delete = sorted(p.replace(os.sep, "/").split(ov)[1] for p in self.plan["delete"] if ov in p.replace(os.sep, "/"))
+        self.assertEqual(delete, ["germantacos/gba/x.cfg", "tobographic/y.cfg"])
+        self.assertEqual(self.plan["totals"]["delete"], 2)
+
+    def test_declining_the_delete_prompt_keeps_stale_overlays(self):
+        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays)
+        self.assertIn("RetroArch/.retroarch/overlay/640x480/germantacos/gba/x.cfg", card)
+        self.assertIn("RetroArch/.retroarch/overlay/640x480/tobographic/y.cfg", card)
+        self.assertIn("2 local file(s) are no longer in the selection", self.out.getvalue())
 
     def test_overlays_kept_with_no_delete(self):
-        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, args=("--no-delete",))
+        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, args=("--no-delete",), delete=True)
         self.assertIn("RetroArch/.retroarch/overlay/640x480/germantacos/gba/x.cfg", card)
         self.assertIn("old overlay(s)", self.out.getvalue())
+        self.assertNotIn("are no longer in the selection", self.out.getvalue())  # no delete prompt
+        self.overlay_sync("spruce", prepare=self.stale_overlays, args=("--no-delete",))
+        self.assertEqual([p for p in self.plan["delete"] if "overlay" in p], [])
+        self.assertTrue(any(p.replace(os.sep, "/").endswith("640x480/germantacos/gba/x.cfg") for p in self.plan["kept"]))
 
     def test_overlays_skipped_when_storage_listing_fails(self):
-        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, listing=OSError("down"))
+        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, listing=OSError("down"), delete=True)
         self.assertIn("RetroArch/.retroarch/overlay/640x480/germantacos/gba/x.cfg", card)
         self.assertIn("Can't list the overlays in storage", self.err.getvalue() + self.out.getvalue())
 
@@ -1075,7 +1101,7 @@ class SyncSmokeTest(DataDir):
                     self.assertIn("🧹 Blank pictures storage no longer has: 1 file(s) to remove", out)
                     self.assertIn("would delete", out)
                     self.assertIn(blank, out)
-                    self.assertIn("delete 0 local ROM(s) and 1 media file(s)", out)
+                    self.assertIn("delete 0 local file(s) and 1 media file(s)", out)
                 self.assertNotIn(real, out)
 
     def card_rom(self, rel, size):
