@@ -525,8 +525,9 @@ TOPICS = {
   sync-roms saves manage [-u, --user NAME] [--dry-run] [--yes]
       inspect, move and delete stashes
   sync-roms saves serials [--dry-run]
-      fetch the Redump serial lists of the PSP and PS2 into storage (scrapes/<system>/serials.json),
-      which name a standalone emulator's saves after the storage ROM
+      fetch the Redump serial lists of the PS1, PSP and PS2 into storage
+      (scrapes/<system>/serials.json), which name a standalone emulator's saves after
+      the storage ROM
 
   CARD is the card's mounted folder (default: the current directory); it needs a layout
   (`sync-roms cards set NAME --layout`). An Android card (esde, not windows-pc) is reached

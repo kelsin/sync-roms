@@ -5,7 +5,7 @@ import unicodedata
 
 from . import inventory, rom_ids, s3, serials, ui
 
-SERIAL_SYSTEMS = ("psp", "ps2")
+SERIAL_SYSTEMS = ("psx", "psp", "ps2")
 _stems = {}
 _index = {}
 _hinted = set()  # the systems the run printed the serial list hint for
@@ -68,7 +68,7 @@ def _hint(system):
     """Once per run and system: storage has no serial list of the system."""
     if system not in _hinted and serials.missing(system):
         _hinted.add(system)
-        print(ui.yellow(f"💡 No {system} serial list in storage: run `sync-roms saves serials` so PSP and PS2 saves "
+        print(ui.yellow(f"💡 No {system} serial list in storage: run `sync-roms saves serials` so PS1, PSP and PS2 saves "
                         "are named after their ROMs"))
 
 

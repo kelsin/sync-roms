@@ -42,8 +42,8 @@ saves/<user>/<system>/<game>/<card>/
 | PPSSPP | save id (`UCES00465`), state id (`UCUS98712`) | the disc serial in Redump's PSP list, then the ROM of that name; else `PARAM.SFO`'s `TITLE` compared with the `psp` ROMs' titles |
 | ARMSX2 | serial (`SCUS-97258`) | the same, with Redump's PS2 list |
 
-PSP and PS2 ROMs are CHD, whose header can't be read without decoding it, so `sync-roms saves serials` downloads
-Redump's lists into storage (`scrapes/psp/serials.json`, `scrapes/ps2/serials.json`, `{serial: release name}`). A
+PS1, PSP and PS2 ROMs are CHD, whose header can't be read without decoding it, so `sync-roms saves serials` downloads
+Redump's lists into storage (`scrapes/psx/serials.json`, `scrapes/psp/serials.json`, `scrapes/ps2/serials.json`, `{serial: release name}`). A
 serial is looked up as: its release in storage, else the same game's release of another region in storage (the Redump
 name without its region and language parentheses), else the title in the save compared with the ROMs' titles, else
 the title, else the id. Without a list in storage, `saves stash` says once per system to run `sync-roms saves serials`.

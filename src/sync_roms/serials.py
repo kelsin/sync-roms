@@ -1,4 +1,4 @@
-"""Redump serial lists of the PSP and PS2: a game's serial (what an emulator's save folder is named after) to its Redump
+"""Redump serial lists of the PS1, PSP and PS2: a game's serial (what an emulator's save folder is named after) to its Redump
 name, which is what storage's ROMs are named. The lists are kept in storage as `scrapes/<system>/serials.json`."""
 import io
 import json
@@ -11,7 +11,7 @@ import zipfile
 from . import __version__, drivers, inventory, s3, store, ui
 
 URL = "http://redump.org/datfile/{system}/serial"
-SYSTEMS = ("psp", "ps2")
+SYSTEMS = ("psx", "psp", "ps2")
 MAX_BYTES = 64 << 20
 _loaded = {}
 _missing = set()  # systems storage has no list of, as load found

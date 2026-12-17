@@ -32,6 +32,16 @@ class Match(unittest.TestCase):
         self.assertEqual(self.run_name(found, files={"psp/": {"psp/Game (USA).iso": 1}}),
                          ("psp", "Game (USA)", "psp/Game (USA).iso"))
 
+    def test_serial_match_psx(self):
+        ff7 = "Final Fantasy VII (USA) (Disc 1)"
+        found = Found("duckstation", ("psx",), ("SCUS94163",))
+        files = {"psx/": {f"psx/{ff7}.chd": 1}}
+        with mock.patch.object(inventory, "files", side_effect=lambda p: files.get(p, {})), \
+                mock.patch.object(rom_ids, "index", return_value={}), \
+                mock.patch.object(serials, "lookup", return_value=ff7), \
+                mock.patch.object(serials, "missing", return_value=False):
+            self.assertEqual(saves_match.name(found), ("psx", ff7, f"psx/{ff7}.chd"))
+
     def test_header_id_match_gc_four_chars(self):
         found = Found("dolphin", ("gc",), ids=("GFZE",))
         got = self.run_name(found, files={"gc/": {"gc/F-Zero GX.iso": 1}}, index={"gc": {"GFZE01": ["gc/F-Zero GX.iso"]}})
