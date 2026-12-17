@@ -143,8 +143,8 @@ class Enabled(unittest.TestCase):
         self.assertEqual(frontend.set_enabled(text, "esde", {"Favs"}, set()),
                          text.replace('B"', 'B,Favs"'))
 
-    def test_enable_auto_adds_the_three_automatic_collections(self):
-        line = '<string name="CollectionSystemsAuto" value="all,favorites,recent" />'
+    def test_enable_auto_adds_favorites_and_last_played(self):
+        line = '<string name="CollectionSystemsAuto" value="favorites,recent" />'
         self.assertEqual(frontend.enable_auto("", "esde"), f'<?xml version="1.0"?>\n{line}\n')
         text = '<?xml version="1.0"?>\n<string name="Theme" value="x" />\n'
         self.assertEqual(frontend.enable_auto(text, "esde"), text + line + "\n")
@@ -152,10 +152,14 @@ class Enabled(unittest.TestCase):
     def test_enable_auto_keeps_other_names_in_order_and_appends_the_missing_ones(self):
         text = '<string name="Theme" value="x" />\n<string name="CollectionSystemsAuto" value="favorites,genre-whatever" />\n'
         self.assertEqual(frontend.enable_auto(text, "esde"),
-                         text.replace('"favorites,genre-whatever"', '"favorites,genre-whatever,all,recent"'))
+                         text.replace('"favorites,genre-whatever"', '"favorites,genre-whatever,recent"'))
 
-    def test_enable_auto_leaves_the_text_as_it_is_when_all_are_listed(self):
-        text = '<string name="CollectionSystemsAuto" value="recent,genre-x,favorites,all" />\n'
+    def test_enable_auto_takes_all_games_out(self):
+        text = '<string name="CollectionSystemsAuto" value="all,genre-x,favorites,recent" />\n'
+        self.assertEqual(frontend.enable_auto(text, "esde"), text.replace('"all,', '"'))
+
+    def test_enable_auto_leaves_the_text_as_it_is_when_it_is_already_right(self):
+        text = '<string name="CollectionSystemsAuto" value="recent,genre-x,favorites" />\n'
         self.assertEqual(frontend.enable_auto(text, "esde"), text)
 
     def test_a_setting_name_is_xml_escaped(self):

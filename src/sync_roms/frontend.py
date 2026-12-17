@@ -10,7 +10,8 @@ FRONTEND_LAYOUTS = {"esde", "knulli", "emudeck", "nextui", "rocknix"}
 _LABELS = {"esde": "ES-DE", "knulli": "Knulli", "emudeck": "EmuDeck", "nextui": "NextUI",
            "rocknix": "ROCKNIX"}
 ESDE_LAYOUTS = ("esde", "emudeck")  # layouts whose frontend is ES-DE
-AUTO_COLLECTIONS = ("all", "favorites", "recent")  # ES-DE's All Games, Favorites and Last Played
+AUTO_COLLECTIONS = ("favorites", "recent")  # ES-DE's Favorites and Last Played
+HIDDEN_AUTO = ("all",)  # ES-DE's All Games
 _DROPPED = '*",./:;<>\\|\n\t\r'  # characters ES-DE rejects in a collection name
 _UNESCAPE = {"&quot;": '"', "&apos;": "'"}
 _ESCAPE = {'"': "&quot;", "'": "&apos;"}
@@ -79,10 +80,14 @@ def set_enabled(text, layout_name, add, remove):
 
 
 def enable_auto(text, layout_name):
-    """text (ES-DE's settings file) with AUTO_COLLECTIONS added to its automatic collections, the names it lists kept."""
+    """text (ES-DE's settings file) with AUTO_COLLECTIONS added to its automatic collections and HIDDEN_AUTO taken
+    out, the other names it lists kept in order."""
     names = [n for n in (get_string(text, "CollectionSystemsAuto") or "").split(",") if n]
     missing = [n for n in AUTO_COLLECTIONS if n not in names]
-    return set_string(text, layout_name, "CollectionSystemsAuto", ",".join(names + missing)) if missing else text
+    kept = [n for n in names if n not in HIDDEN_AUTO]
+    if not missing and kept == names:
+        return text
+    return set_string(text, layout_name, "CollectionSystemsAuto", ",".join(kept + missing))
 
 
 def set_string(text, layout_name, name, value):
