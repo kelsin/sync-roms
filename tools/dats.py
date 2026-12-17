@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, HERE)
 
 import arcade_sets  # noqa: E402
-from sync_roms import __version__, inventory, runtime, s3, ui, usersettings  # noqa: E402
+from sync_roms import __version__, github, inventory, runtime, s3, ui, usersettings  # noqa: E402
 
 REDUMP_URL = "http://redump.org/datfile/{id}/"
 MAX_BYTES = 512 << 20
@@ -180,7 +180,7 @@ def dat_version(data):
 
 def download(url, max_bytes=MAX_BYTES):
     """(bytes, the file name in Content-Disposition or '') of a URL."""
-    request = urllib.request.Request(url, headers={"User-Agent": f"sync-roms/{__version__}"})
+    request = github.authorize(urllib.request.Request(url, headers={"User-Agent": f"sync-roms/{__version__}"}))
     with urllib.request.urlopen(request, timeout=120) as r:
         data = r.read(max_bytes + 1)
         disposition = r.headers.get("Content-Disposition") or ""

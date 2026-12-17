@@ -699,8 +699,8 @@ CONFIG_KINDS = {"bucket": str, "root": str, "endpoint": str, "profile": str, "wr
                 "ra_password": str, "ra_api_key": str, "ra_offline_proxy": bool,
                 "ra_proxy_stats": bool, "syncthing": bool, "pages_repo": str, "rom_base": str,
                 "cdn_bucket": str, "cdn_url": str, "cdn_endpoint": str, "cdn_profile": str,
-                "syncthing_gui_1password": str}  # the settings `config set` and `config unset` take
-HIDDEN = {"screenscraper_password", "ra_password", "ra_api_key"}  # set, never printed
+                "syncthing_gui_1password": str, "github_token": str}  # the settings `config set` and `config unset` take
+HIDDEN = {"screenscraper_password", "ra_password", "ra_api_key", "github_token"}  # set, never printed
 ACCOUNTS = {"screenscraper_user", "ra_username"}  # `config show` says only that they are set
 
 

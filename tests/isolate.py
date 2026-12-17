@@ -50,6 +50,7 @@ def _offline_github(url, accept=None):
     raise OSError(f"tests never reach GitHub ({url}): mock sync_roms.github")
 
 
+REAL_GITHUB_GET = github.get  # for the tests of github.get itself, which mock urlopen
 github.get = _offline_github  # a test without a mock sees GitHub as unreachable, so a sync never fetches a real release
 ignore._keys = frozenset()  # no test reads the ignore list from storage unless it calls ignore.reset()
 
