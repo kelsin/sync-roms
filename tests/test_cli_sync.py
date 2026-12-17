@@ -565,7 +565,7 @@ class SyncSmokeTest(DataDir):
             out = self.out.getvalue()  # a guest card with nothing on it has no plan
             plan = json.JSONDecoder().raw_decode(out[out.index("{"):])[0] if "{" in out else {"downloads": []}
             self.plan = plan if "{" in out else None
-            got = [d["path"] for d in plan["downloads"] if d["kind"] == "overlay"]
+            got = [d["path"].replace(os.sep, "/") for d in plan["downloads"] if d["kind"] == "overlay"]  # native separators on Windows
         return got, card[0]
 
     def test_overlays_go_to_retroarch_overlay_on_spruce(self):
