@@ -80,6 +80,39 @@ class Match(unittest.TestCase):
                           "psp/Wipeout Pulse (Japan).chd": 1}}
         self.assertEqual(self.run_name(found, files=files)[1], WIPEOUT)
 
+    def test_title_matches_before_its_tags(self):
+        oot = "Legend of Zelda, The - Ocarina of Time (USA) (Rev 2)"
+        found = Found("m64plus", ("n64",), ids=("57A9719AD547C516342E1A15D5C28C3D",),
+                      title="Legend of Zelda, The - Ocarina of Time (U) (V1.2) [!]")
+        files = {"n64/": {f"n64/{oot}.zip": 1, "n64/Legend of Zelda, The - Majora's Mask (USA).zip": 1}}
+        self.assertEqual(self.run_name(found, files=files), ("n64", oot, f"n64/{oot}.zip"))
+
+    def test_title_matches_before_a_bracket_tag(self):
+        files = {"n64/": {"n64/Super Mario 64 (USA).zip": 1}}
+        for title in ("Super Mario 64 [!]", "Super Mario 64 [o1]"):
+            found = Found("m64plus", ("n64",), ids=("0" * 32,), title=title)
+            self.assertEqual(self.run_name(found, files=files),
+                             ("n64", "Super Mario 64 (USA)", "n64/Super Mario 64 (USA).zip"), title)
+
+    def test_discs_named_after_their_playlist(self):
+        ff7 = "Final Fantasy VII (USA)"
+        files = {"psx/": {f"psx/{ff7}.m3u": 1, f"psx/{ff7} (Disc 1).chd": 1, f"psx/{ff7} (Disc 2).chd": 1,
+                          "psx/Vagrant Story (USA).chd": 1}}
+        serial_list = {"SCUS94163": f"{ff7} (Disc 1)", "SCUS94164": f"{ff7} (Disc 2)",
+                       "SLUS01040": "Vagrant Story (USA)"}
+
+        def lookup(system, serial, stems):
+            stem = serial_list.get(serial)
+            return stem if stem in stems else None
+        founds = [Found("duckstation", ("psx",), (), ff7, ff7),
+                  Found("duckstation", ("psx",), ("SCUS94163",)),
+                  Found("duckstation", ("psx",), ("SCUS94164",)),
+                  Found("duckstation", ("psx",), (), f"{ff7} (Disc 2) [!]")]
+        for found in founds:
+            self.assertEqual(self.run_name(found, files=files, lookup=lookup), ("psx", ff7, f"psx/{ff7}.m3u"), found)
+        self.assertEqual(self.run_name(Found("duckstation", ("psx",), ("SLUS01040",)), files=files, lookup=lookup),
+                         ("psx", "Vagrant Story (USA)", "psx/Vagrant Story (USA).chd"))
+
     def test_title_normalised(self):
         self.assertEqual(saves_match.normal_title("WipEout® Pulse"), "wipeout pulse")
         self.assertEqual(saves_match.normal_title("Ｆ-ＺＥＲＯ:  GX™"), "fzero gx")

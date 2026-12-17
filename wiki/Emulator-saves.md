@@ -41,14 +41,19 @@ saves/<user>/<system>/<game>/<card>/
 | Azahar | title id (`000400000F700100`) | the media id in each `3ds` and `n3ds` ROM's NCSD header (offset 0x108; `.3ds`, `.cci`, or a `.zip`'s first member) |
 | PPSSPP | save id (`UCES00465`), state id (`UCUS98712`) | the disc serial in Redump's PSP list, then the ROM of that name; else `PARAM.SFO`'s `TITLE` compared with the `psp` ROMs' titles |
 | ARMSX2 | serial (`SCUS-97258`) | the same, with Redump's PS2 list |
-| DuckStation | serial (`SCUS-94163`), or the title a card is named after | the same, with Redump's PS1 list; a title card by the `psx` ROM of that name |
-| M64Plus FZ | the ROM's MD5 (`57A9719AD547C516342E1A15D5C28C3D`) | the ROM name in the save's title, else the folder's header name |
+| DuckStation | serial (`SCUS-94163`), or the title a card is named after | the same, with Redump's PS1 list; a title card by the `psx` ROM of that name, else of that title |
+| M64Plus FZ | the ROM's MD5 (`57A9719AD547C516342E1A15D5C28C3D`) | the ROM name in the save's file name (`Legend of Zelda, The - Ocarina of Time (U) (V1.2) [!]`) compared with the `n64` ROMs' titles, else the folder's header name |
 
 PS1, PSP and PS2 ROMs are CHD, whose header can't be read without decoding it, so `sync-roms saves serials` downloads
 Redump's lists into storage (`scrapes/psx/serials.json`, `scrapes/psp/serials.json`, `scrapes/ps2/serials.json`, `{serial: release name}`). A
 serial is looked up as: its release in storage, else the same game's release of another region in storage (the Redump
 name without its region and language parentheses), else the title in the save compared with the ROMs' titles, else
 the title, else the id. Without a list in storage, `saves stash` says once per system to run `sync-roms saves serials`.
+
+A title is compared with the ROMs' titles (a ROM name before its first ` (`) whole, then before its own first ` (` or
+` [` tag. A ROM matched by any of these that is a disc of a multi-disc game whose playlist (`.m3u`) is in storage names
+the game after the playlist, so a DuckStation card named after the set (`Final Fantasy VII (USA)`) and the states of
+each disc (`SCUS-94163`, `SCUS-94164`) land in one stash.
 
 ## Supported emulators
 
