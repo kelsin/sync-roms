@@ -313,7 +313,7 @@ code.copy.copied::after { content: "✓ copied"; color: var(--accent); }
 <!-- Your cards, filled in by `sync-roms guide` into the copy it opens; empty in the repo. -->
 <script type="application/json" id="cards-data">[]</script>
 
-<!-- The devices that have bezels in storage, filled in by `sync-roms guide` into the copy it opens; empty in the repo. -->
+<!-- The devices that have bezels or overlays in storage, filled in by `sync-roms guide` into the copy it opens; empty in the repo. -->
 <script type="application/json" id="bezels-data">[]</script>
 
 <!-- Copied from src/sync_roms/data/devices.json; tests/test_setup_guide.py keeps them in step. -->
@@ -534,7 +534,7 @@ const PLATFORMS = { android: "Android", windows: "Windows", steamos: "SteamOS", 
   device supports ANY listed system (tiers in device-systems.json); `dualscreen` is true for devices with a second screen;
   `gpu` is true for devices with an Adreno `gpu` id in devices.json; `network` is true unless devices.json has `"network": false`;
   `play_store` is true unless devices.json has `"play_store": false` (no Google Play);
-  `bezels` is true for devices that have bezels in storage (the `bezels-data` block `sync-roms guide` fills in).
+  `bezels` is true for devices that have bezels or overlays in storage (the `bezels-data` block `sync-roms guide` fills in).
   Items:  { title, when?, body?: HTML or (ctx) => HTML, settings?: [[menu path, value, note?], ...] }
   Emulators (in the "emulators" section): { system, emulator, when?, settings?: [...], proxy?: true }
   (`proxy` marks the ones RAOfflineProxy supports; only those with settings are shown there, the rest feed the hotkey and RAOfflineProxy sections.)
@@ -1171,13 +1171,30 @@ const SECTIONS = [
   {
     id: "bezels",
     title: "Bezels",
-    lede: "Bezels sync puts on the card for this device.",
-    when: { layout: ["esde"], bezels: [true] },
+    lede: "Bezels and overlays sync puts on the card for this device.",
+    when: { layout: ["esde", "spruce"], bezels: [true] },
     items: [
       {
-        title: "RetroArch",
+        title: "RetroArch overlays",
         body: `
-          <p>Sync copies the bezels to <code>Bezels/retroarch/</code>, and <code>config apply</code> points RetroArch's overlay folder there. For each game:</p>
+          <p>Sync copies the overlays made for this device's screen, only for the systems the card syncs: on spruce to <code>RetroArch/.retroarch/overlay/&lt;W&gt;x&lt;H&gt;/&lt;pack&gt;/&lt;system&gt;/</code> (the folder RetroArch already opens for overlays), on Android to <code>Bezels/retroarch/&lt;pack&gt;/&lt;system&gt;/</code>, where <code>config apply</code> points RetroArch's overlay folder. <code>germantacos</code> holds the <a href="https://github.com/germantacos/overlays">germantacos/overlays</a> set, <code>custom</code> your own. For each system:</p>
+          <ol>
+            <li>Start a game of the system and open <span class="path">${path("Quick Menu > On-Screen Display > On-Screen Overlay")}</span>: turn <b>Display Overlay</b> on, set <b>Overlay Preset</b> to one of the system's <code>.cfg</code> files (spruce: in <code>&lt;W&gt;x&lt;H&gt;/&lt;pack&gt;/&lt;system&gt;/</code>; Android: in <code>&lt;pack&gt;/&lt;system&gt;/</code>) and <b>Overlay Opacity</b> to 1.00.</li>
+            <li>Open <span class="path">${path("Settings > Video > Scaling")}</span> and set it by the part of the file name after the resolution: <code>int-</code>: <b>Integer Scale</b> on, <b>Aspect Ratio</b> Core Provided; no marker: Integer Scale off, Aspect Ratio Core Provided; <code>off-</code>: Integer Scale off, Aspect Ratio Custom, then <b>Custom Aspect Ratio</b> X 0, Y 0 and the width and height from the table below.</li>
+            <li>Save with <span class="path">${path("Quick Menu > Overrides > Save Core Overrides")}</span>, so every game of that core gets it (<b>Save Game Overrides</b> for one game).</li>
+          </ol>
+          <table class="settings">
+            <tr><th>Resolution</th><th>Overlay</th><th>Width</th><th>Height</th></tr>
+            <tr><td>1280x960</td><td><code>off-gba-*</code></td><td>1280</td><td>852</td></tr>
+            <tr><td>720x720</td><td><code>off-fc-*</code></td><td>720</td><td>667</td></tr>
+          </table>
+          <p>To turn an overlay off for a core, turn Display Overlay off and save the core override again.</p>`,
+      },
+      {
+        title: "Hand-made bezels",
+        when: { layout: ["esde"] },
+        body: `
+          <p>For the <code>custom</code> pack's bezels in <code>Bezels/retroarch/custom/&lt;system&gt;/</code>. For each game:</p>
           <ol>
             <li>In the game, open <span class="path">${path("Quick Menu > On-Screen Display > On-Screen Overlay")}</span>: turn <b>Display Overlay</b> on, set <b>Overlay Preset</b> to the bezel's <code>.cfg</code> and <b>Overlay Opacity</b> to 1.00.</li>
             <li>Open <span class="path">${path("Settings > Video > Scaling")}</span>: turn <b>Integer Scale</b> off, set <b>Aspect Ratio</b> to Custom, then set the <b>Custom Aspect Ratio</b> X, Y, width and height so the game fits the bezel's open area.</li>
@@ -1186,6 +1203,7 @@ const SECTIONS = [
       },
       {
         title: "SeedlessDS",
+        when: { layout: ["esde"] },
         body: `<p>SeedlessDS (1.0.3) has no setting for a background image yet, so the picture in <code>Bezels/seedlessds/</code> waits until it does.</p>`,
       },
     ],

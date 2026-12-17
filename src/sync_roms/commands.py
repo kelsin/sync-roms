@@ -13,7 +13,7 @@ import urllib.parse
 import webbrowser
 
 from . import collections as colls
-from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, kids, knulli_conf, m3u, names, onepassword, pages_site, picker, quests_page, runtime, s3, scrape_plan, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
+from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, kids, knulli_conf, m3u, names, onepassword, overlays, pages_site, picker, quests_page, runtime, s3, scrape_plan, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
@@ -1295,10 +1295,17 @@ def guide_cmd(args):
               "systems": [s["bucket"] for s in store.load_manifest([n])["systems"] if s["games"] or s["full_system"]]}
              for n, c in store.load_cards().items() if isinstance(c, dict) and not c.get("guest")]
     block = json.dumps(cards).replace("<", "\\u003c")
+    bezel_devices = set()
     try:
-        bezel_devices = bezels.devices()
+        bezel_devices |= set(bezels.devices())
     except (*s3.ERRORS, SystemExit):  # storage unset or unreachable: the guide still opens
-        bezel_devices = []
+        pass
+    try:
+        folders = {k[len(overlays.PREFIX):].split("/", 1)[0] for k in overlays.listing()}
+        bezel_devices |= {d["id"] for d in store.repo_json("devices") if overlays.match(d.get("resolution"), folders)}
+    except (*s3.ERRORS, SystemExit):
+        pass
+    bezel_devices = sorted(bezel_devices)
     bezel_block = json.dumps(bezel_devices).replace("<", "\\u003c")
     path = os.path.join(store.cache_dir(), "setup-guide.html")
     os.makedirs(store.cache_dir(), exist_ok=True)

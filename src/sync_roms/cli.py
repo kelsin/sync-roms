@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
-from . import __version__, android, android_releases, azahar, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, kids, m3u, names, picker, psp_addons, runtime, s3, scrape_plan, store, tags
+from . import __version__, android, android_releases, azahar, bezels, budget, cardedit, cardfs, clean, commands, downloads, drivers, esde_pixel, esde_zelda, frontend, install, inventory, kids, m3u, names, overlays, picker, psp_addons, runtime, s3, scrape_plan, store, tags
 from . import dosbox_conf, knulli_conf, muos_collections, nextui_folders, onion_surprise, pico8, portmaster, quests_history, raofflineproxy, rocknix_collections, saves, scummvm_compat, scummvm_games, scummvm_unpack, spruce_collections, spruce_bootlogo, spruce_emu, spruce_os, spruce_fixes, spruce_hotkeys, spruce_quests, spruce_retroarch, spruce_screensaver, spruce_settings, spruce_splore, spruce_syncthing, spruce_themes, spruce_wifi, splore, surprise, theme_options, themeart, ui, usersettings, vita
 from . import collections as colls
 from . import guest as guests
@@ -84,9 +84,9 @@ TOPICS = {
       installs and SD data and Onion themes.
    4. Card files spelled differently from storage are renamed, and unwanted ones that match a
       missing file are moved to its place. Local ROMs no longer in a system's list, in a system with
-      no games listed, or in a system the card's device no longer lists, are listed and, after you
-      confirm (default no), deleted first so the free space shown is accurate. Then free space is
-      shown and you confirm the download.
+      no games listed, or in a system the card's device no longer lists, and old RetroArch overlays,
+      are listed and, after you confirm (default no), deleted first so the free space shown is
+      accurate. Then free space is shown and you confirm the download.
    5. ROMs download, then BIOS: BIOS for every system with ROMs on the card is installed, games
       picked or not. Then what the card's layout gets: Android APKs, bezels, GPU drivers (old ones
       are removed), 3DS updates and DLC (old ones are removed) and SD data, PICO-8, the Onion
@@ -1238,9 +1238,9 @@ def total_bytes(jobs):
 
 
 def delete_extras(extras):
-    """List the local ROMs that are no longer wanted and, after confirming, delete them."""
+    """List the local ROMs (and old overlays) that are no longer wanted and, after confirming, delete them."""
     files = [p for p in extras if not os.path.isdir(p)]  # an unpacked ScummVM game's emptied folders go too, uncounted
-    print(ui.bold(f"\n🗑️  {len(files)} local ROM(s) are no longer in the selection"))
+    print(ui.bold(f"\n🗑️  {len(files)} local file(s) are no longer in the selection"))
     ui.print_head(extras, 10, indent=5)
     answer = ui.choose(f"Delete these {len(files)} local file(s) ({ui.human_size(sum(os.path.getsize(p) for p in files))})?", "ynl", "n", "y yes · n no · l list all")
     while answer == "l":
@@ -1836,6 +1836,19 @@ def _sync_card(args, base, card):
     bezel_dir = os.path.join(base, "Bezels")
     bezel_jobs = (downloads.with_sizes(bezels.jobs((device or {}).get("id"), base))
                   if layout_name == "esde" and not guest else [])
+    # and the RetroArch overlays (os/overlays/<resolution>/<pack>/<system>/) of the device's resolution for the synced systems
+    overlay_jobs, overlay_root, overlay_packs = [], None, set()
+    if layout_name in ("spruce", "esde") and not guest and device:
+        try:
+            overlay_listed = overlays.listing()
+            res = overlays.resolution(device, overlay_listed)
+            overlay_root = overlays.card_root(layout_name, base, res) if res else None
+            if overlay_root:
+                overlay_jobs = downloads.with_sizes(overlays.jobs(device, {s["bucket"] for s in chosen}, layout_name, base, overlay_listed))
+                overlay_packs = overlays.packs(overlay_listed)
+        except s3.ERRORS as e:
+            ui.warn(f"Can't list the overlays in storage: {e}")
+            overlay_jobs, overlay_root, overlay_packs = [], None, set()  # prunes nothing
     # and the 3DS games' updates and DLC (os/3ds/install/) in 3DS/Install/ to install in Azahar, and their SD-card files
     # (os/3ds/sd/<title ID>/) in 3DS/sdmc/
     install_dir, sd_dir = os.path.join(base, "3DS", "Install"), os.path.join(base, "3DS", "sdmc")
@@ -1880,6 +1893,7 @@ def _sync_card(args, base, card):
     rom_todo, bios_todo = downloads.plan_downloads(rom_jobs, disc_dir), downloads.plan_downloads(bios_jobs)
     apk_todo = downloads.plan_downloads(apk_jobs)
     bezel_todo = downloads.plan_downloads(bezel_jobs)
+    overlay_todo = downloads.plan_downloads(overlay_jobs)
     driver_todo = downloads.plan_downloads(driver_jobs)
     install_todo = downloads.plan_downloads(install_jobs)
     sd_todo = guests.new_files(downloads.plan_downloads(sd_jobs))  # the game writes there: a card file is never overwritten
@@ -1908,6 +1922,11 @@ def _sync_card(args, base, card):
     kept_extras = []  # --no-delete: the ROMs that would have been deleted
     if args.no_delete:
         kept_extras, extras = list(dict.fromkeys(extras)), []
+    # the overlay files in the card's packs that it doesn't get now go through the same delete prompt
+    old_overlays = overlays.stale(overlay_root, {p for _, p, _ in overlay_jobs}, overlay_packs) if overlay_root else []
+    kept_overlays = old_overlays if args.no_delete else []
+    if not args.no_delete:
+        extras += old_overlays
     rom_todo, bios_todo = [j for j in rom_todo if j not in moved_jobs], [j for j in bios_todo if j not in moved_jobs]
     es_dir = frontend.esde_dir(layout_name, base)
     # EmuDeck's ES-DE is on this computer: the card's gamelists and collections go there only when it uses the card's ROMs
@@ -1999,7 +2018,7 @@ def _sync_card(args, base, card):
     summary = [f"{icon} {label}: {ui.bold(str(len(todo)))} to download ({ui.human_size(total_bytes(todo))}), "
                f"{len(jobs) - len(todo)} already present"
                for icon, label, todo, jobs, always in (("💿", "ROMs", rom_todo, rom_jobs, True), ("🧠", "BIOS", bios_todo, bios_jobs, True),
-                                                       ("🤖", "Android", apk_todo, apk_jobs, False), ("🖼️", "Bezels", bezel_todo, bezel_jobs, False), ("🎮", "Drivers", driver_todo, driver_jobs, False),
+                                                       ("🤖", "Android", apk_todo, apk_jobs, False), ("🖼️", "Bezels", bezel_todo, bezel_jobs, False), ("🖼️", "Overlays", overlay_todo, overlay_jobs, False), ("🎮", "Drivers", driver_todo, driver_jobs, False),
                                                        ("📥", "3DS installs", install_todo, install_jobs, False), ("💾", "3DS SD data", sd_todo, sd_jobs, False), ("💾", "PSP add-ons", psp_todo, psp_jobs, False),
                                                        ("🎨", "Themes", theme_todo, theme_jobs, False))
                if always or jobs]
@@ -2010,14 +2029,15 @@ def _sync_card(args, base, card):
     if planned:
         scrape_plan.describe_scrape_plan(planned)
     if extras:
-        print(f"🗑️  Local ROMs no longer in the selection: {ui.bold(str(len(extras)))}")
+        print(f"🗑️  Local files no longer in the selection: {ui.bold(str(len(extras)))}")
     if theme_plan and theme_plan["remove"]:
         print(f"🗑️  Themes to remove: {ui.bold(str(len(theme_plan['remove'])))}")
         ui.print_head(theme_plan["remove"], len(theme_plan["remove"]))
     list_kept(kept_extras, "local ROM(s) no longer in the selection")
+    list_kept(kept_overlays, "old overlay(s)")
     if renames or card_moves:
         print(f"📦 Card files to rename or move instead of downloading: {ui.bold(str(len(renames) + len(card_moves)))}")
-    todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + install_todo + sd_todo + psp_todo + theme_todo + scrape_todo
+    todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + overlay_todo + driver_todo + install_todo + sd_todo + psp_todo + theme_todo + scrape_todo
     size = saved.get("size")
 
     def space(free):
@@ -2195,6 +2215,18 @@ def _sync_card(args, base, card):
             for name in old:
                 print(f"  {ui.red('would delete')} {os.path.join(drivers_dir, name)}" if dry_run else ui.green(f"🧹 Removed old driver {name}"))
 
+    def overlay_folders():
+        """Remove the folders in the card's overlay packs that the delete prompt emptied (kept with --no-delete). The
+        failure count."""
+        if not overlay_root or args.no_delete:
+            return 0
+        try:
+            overlays.remove_empty(overlay_root, overlay_packs)
+        except OSError as e:
+            ui.failure(ui.red(f"  ❌ old overlay folders: {e}"))
+            return 1
+        return 0
+
     def unpack_games(todo, failures):
         """Unpack each ScummVM game's version onto the card, recording it in the card's scummvm field once it is all
         there. The failure count."""
@@ -2255,11 +2287,11 @@ def _sync_card(args, base, card):
             free += spruce_themes.freed(base, theme_plan["remove"])
         plan_json = {
             "downloads": [{"kind": kind, "key": key, "path": path, "size": size or 0}
-                          for kind, todo in (("rom", rom_todo), ("bios", bios_todo), ("android", apk_todo), ("bezel", bezel_todo), ("driver", driver_todo),
+                          for kind, todo in (("rom", rom_todo), ("bios", bios_todo), ("android", apk_todo), ("bezel", bezel_todo), ("overlay", overlay_todo), ("driver", driver_todo),
                                           ("3ds_install", install_todo), ("3ds_sd", sd_todo), ("psp_addon", psp_todo),
                                           ("theme", theme_todo), ("scrape", scrape_todo))
                           for key, path, size in todo],
-            "delete": list(extras) + samples, "kept": kept_extras, "theme_remove": theme_plan["remove"] if theme_plan else [], "rename": [{"from": a, "to": b} for a, b in renames + [(p, j[1]) for p, j in card_moves]],
+            "delete": list(extras) + samples, "kept": kept_extras + kept_overlays, "theme_remove": theme_plan["remove"] if theme_plan else [], "rename": [{"from": a, "to": b} for a, b in renames + [(p, j[1]) for p, j in card_moves]],
             "missing": {"roms": missing, "bios": [k for k in bios_keys if k not in bios_have]},
             "unpack": [{"key": key, "path": scummvm_where(key, dest, recorded)[0], "size": entry.get("size") or 0}
                        for key, entry, dest in unpack_todo],
@@ -2321,7 +2353,7 @@ def _sync_card(args, base, card):
         if args.json:
             ui.emit_json(plan_json)
         print(ui.bold(f"\n🧪 Would download {len(todo_all)} file(s) ({ui.human_size(total_bytes(todo_all))}), "
-                      f"delete {len(extras)} local ROM(s) and {stale_count + blank_count} media file(s); {len(missing)} listed ROM(s) not in storage"))
+                      f"delete {len(extras)} local file(s) and {stale_count + blank_count} media file(s); {len(missing)} listed ROM(s) not in storage"))
         portmaster.summary(card, port_waiting)
         return 0
 
@@ -2388,7 +2420,7 @@ def _sync_card(args, base, card):
             theme_jobs = downloads.with_sizes(theme_plan["jobs"])
             theme_todo = spruce_themes.todo(theme_jobs)
         if picked is not None:
-            todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + install_todo + sd_todo + psp_todo + theme_todo + scrape_todo
+            todo_all = rom_todo + bios_todo + apk_todo + bezel_todo + overlay_todo + driver_todo + install_todo + sd_todo + psp_todo + theme_todo + scrape_todo
             print(f"🎨 Themes: {ui.bold(str(len(theme_todo)))} to download ({ui.human_size(total_bytes(theme_todo))}), "
                   f"{len(theme_jobs) - len(theme_todo)} already present"
                   + (f"; {len(theme_plan['remove'])} to remove" if theme_plan["remove"] else ""))
@@ -2415,6 +2447,8 @@ def _sync_card(args, base, card):
         failed += downloads.run_downloads(apk_todo, "Android", "🤖", apk_dir, failures)
     if bezel_jobs:
         failed += downloads.run_downloads(bezel_todo, "Bezels", "🖼️", bezel_dir, failures)
+    if overlay_jobs:
+        failed += downloads.run_downloads(overlay_todo, "Overlays", "🖼️", overlay_root, failures)
     if driver_entries:
         failed += downloads.run_downloads(driver_todo, "Drivers", "🎮", drivers_dir, failures)
     if install_jobs:
@@ -2426,6 +2460,7 @@ def _sync_card(args, base, card):
     # also when the card gets no drivers now (another device or layout): the ones sync copied before go
     if not guest:
         prune_drivers(False)
+        failed += overlay_folders()
         prune_azahar(False)
     pico8_wrote = []
     if not guest:
@@ -2512,7 +2547,7 @@ def _sync_card(args, base, card):
     if not failed and not args.no_eject and usersettings.load_settings().get("eject", True) is not False:
         clean._eject_root = base  # after the card tidy, which still needs it mounted
     failed_keys = {k for k, _ in failures}
-    got = [j for j in rom_todo + bios_todo + apk_todo + bezel_todo + driver_todo + install_todo + sd_todo + psp_todo + theme_todo + scrape_todo if j[0] not in failed_keys]
+    got = [j for j in rom_todo + bios_todo + apk_todo + bezel_todo + overlay_todo + driver_todo + install_todo + sd_todo + psp_todo + theme_todo + scrape_todo if j[0] not in failed_keys]
     done = (f"downloaded {len(got)} file(s) ({ui.human_size(total_bytes(got))}) in {ui.eta(time.monotonic() - started)}"
             + (f"; {len(missing)} listed ROM(s) not in storage" if missing else ""))
     if failed:

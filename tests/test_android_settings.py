@@ -8,7 +8,7 @@ from unittest import mock
 
 import helpers
 from test_apk import manifest_bytes
-from sync_roms import adb, android, android_access, android_handheld, android_mdns, android_settings, android_syncthing, applied, bezels, dosbox_conf, inventory, raofflineproxy, runtime, s3, store, ui, usersettings
+from sync_roms import adb, android, android_access, android_handheld, android_mdns, android_settings, android_syncthing, applied, dosbox_conf, inventory, overlays, raofflineproxy, runtime, s3, store, ui, usersettings
 
 E = applied.Entry
 
@@ -793,22 +793,41 @@ class Apply(helpers.DataDir):
         self.assertEqual(self.run_apply(), 0)
         self.assertIn("Can't read bad.apk", self.err.getvalue())
 
-    def test_apply_dry_run_lists_overlay_only_with_bezels(self):
+    def test_apply_overlay_folder_when_card_gets_overlays(self):
         self.files[self.cfg_path] = RIGHT_CFG
-        with mock.patch.object(bezels, "files", lambda d: {"os/bezels/d/retroarch/a.cfg": 1}):
+        with mock.patch.object(overlays, "files", lambda d, s: {"os/overlays/640x480/p/nes/a.cfg": 1}):
             self.run_apply(dry_run=True, device_id="d")
         self.assertIn("overlay_directory", self.out.getvalue())
         self.assertIn("/storage/6AF3-53E9/Bezels/retroarch", self.out.getvalue())
-        self.out.truncate(0), self.out.seek(0)
-        with mock.patch.object(bezels, "files", lambda d: {}):
+
+    def test_apply_no_overlay_folder_without_overlays(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        with mock.patch.object(overlays, "files", lambda d, s: {}):
             self.run_apply(dry_run=True, device_id="d")
         self.assertNotIn("overlay_directory", self.out.getvalue())
 
-    def test_apply_no_overlay_for_seedlessds_only_bezels(self):
+    def test_apply_overlay_uses_card_systems(self):
         self.files[self.cfg_path] = RIGHT_CFG
-        with mock.patch.object(bezels, "files", lambda d: {"os/bezels/d/seedlessds/a.png": 1}):
-            self.run_apply(dry_run=True, device_id="d")
-        self.assertNotIn("overlay_directory", self.out.getvalue())
+        seen = []
+        systems = [{"bucket": "nes"}, {"bucket": "snes"}, {"bucket": "gb"}]
+        card = {"games": {"nes": [{"bucket": "nes/a.nes"}], "snes": [{"bucket": "snes/b.sfc"}]}, "systems_off": ["snes"]}
+        with mock.patch.object(overlays, "files", lambda d, s: seen.append((d, set(s))) or {}):
+            android_settings.apply(TARGET, LAYOUT, systems, True, "d", card, {"id": "d"})
+        self.assertEqual(seen, [({"id": "d"}, {"nes"})])
+
+    def test_apply_no_overlay_for_seedlessds_only_bezels(self):
+        """The device's old RetroArch bezels in os/bezels/ no longer decide the overlay folder: only os/overlays/ does."""
+        self.files[self.cfg_path] = RIGHT_CFG
+        card = {"games": {"nes": [{"bucket": "nes/a.nes"}]}}
+        device = {"id": "d", "resolution": "640x480"}
+        for overlay, wanted in (("os/overlays/1920x1080/germantacos/nes/a.cfg", False), ("os/overlays/640x480/germantacos/nes/a.cfg", True)):
+            listing = {"os/bezels/d/retroarch/a.cfg": 1, overlay: 1}
+            with self.subTest(overlay=overlay), \
+                    mock.patch.object(inventory, "files", lambda prefix, sizes=True: {k: v for k, v in listing.items() if k.startswith(prefix)}):
+                self.out.truncate(0)
+                self.out.seek(0)
+                android_settings.apply(TARGET, LAYOUT, ESDE_SYSTEMS, True, "d", card, device)
+                (self.assertIn if wanted else self.assertNotIn)("overlay_directory", self.out.getvalue())
 
     def test_apply_dry_run_writes_nothing(self):
         self.files[self.cfg_path] = OLD_CFG
@@ -826,7 +845,7 @@ class Apply(helpers.DataDir):
 
     def test_apply_binds_the_devices_hotkey_button(self):
         self.files[self.cfg_path] = RIGHT_CFG
-        with mock.patch.object(bezels, "files", lambda d: {}):
+        with mock.patch.object(overlays, "files", lambda d, s: {}):
             self.assertEqual(self.run_apply(device_id="retroid-pocket-nova"), 0)
         self.assertIn('input_enable_hotkey_btn = "98"', self.files[self.cfg_path])
 

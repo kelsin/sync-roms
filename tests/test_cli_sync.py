@@ -523,6 +523,133 @@ class SyncSmokeTest(DataDir):
                 self.run_sync(False, patches=patches, args=args)
                 self.assertEqual(got, expected)
 
+    OVERLAYS = {"os/overlays/": 0, "os/overlays/640x480/germantacos/gb/a.cfg": 5, "os/overlays/640x480/germantacos/gb/a.png": 6,
+                "os/overlays/640x480/germantacos/gba/b.cfg": 7, "os/overlays/640x480/tobographic/gb/t.cfg": 8,
+                "os/overlays/720x720/germantacos/gb/other.cfg": 9}
+    OVERLAY_DEVICE = {"id": "ov-device", "name": "Ov", "systems": ["gb", "gba"], "note": "", "resolution": "640x480"}
+
+    def overlay_sync(self, layout, device=OVERLAY_DEVICE, args=(), prepare=None, dry_run=True, listing=None, games=("gb",), entry=None, extra_folders=False,
+                     delete=False):
+        """Sync a card whose picks are in the gb folder; the dry run's overlay downloads (card paths relative to the card), the card
+        (its files, and its empty folders ending in /). delete: the answer to the delete prompt."""
+        systems = [{**SYSTEM, "name": "Game Boy", "bucket": b, "folders": {"spruce": b.upper(), "esde": b, **({"onion": b.upper()} if extra_folders else {})},
+                    "games": [{"bucket": f"{b}/G.zip"}] if b in games else []} for b in ("gb", "gba")]
+        layouts = {**MANIFEST["layouts"], "spruce": {"label": "Spruce", "roms_dir": "Roms", "bios_dir": "BIOS"},
+                   "onion": {"label": "Onion", "roms_dir": "Roms", "bios_dir": "BIOS"}}
+        listing = self.OVERLAYS if listing is None else listing
+
+        def list_overlays(prefix, sizes=True):
+            if isinstance(listing, Exception):
+                raise listing
+            return {k: v for k, v in listing.items() if k.startswith(prefix)}
+        patches = ((cli, {"free_space": lambda path: 10**9}),
+                   (store, {"load_manifest": lambda names=(): {**MANIFEST, "systems": systems, "layouts": layouts}}),
+                   (cli.picker, {"saved_setup": lambda *a: (device, layout)}),
+                   (cli.s3, {"list_sizes": lambda prefix, sizes=True: list_overlays(prefix, sizes) if prefix.startswith("os/overlays/")
+                             else {f"{b}/G.zip": 5 for b in ("gb", "gba")} if prefix in ("gb/", "gba/") else {}}),
+                   (cli.ui, {"choose": lambda q, *a, **k: "y" if delete and q.startswith("Delete") else "n"}),
+                   (inventory, {"stat": lambda keys: {k: 5 for k in keys}}),  # a guest card's ROMs are matched by size
+                   # with a card entry, the real manifest joins the card's picks and drops its systems_off
+                   *(((store, {"load_cards": lambda: type("AnyCard", (dict,), {"get": lambda self, k, d=None: entry})(),
+                               "load_manifest": REAL_LOAD_MANIFEST}),) if entry else ()))
+        card = []
+        after = lambda path: card.append(sorted([os.path.relpath(os.path.join(d, n), path).replace(os.sep, "/")  # noqa: E731
+                                                 for d, _, names in os.walk(path) for n in names]
+                                                + [os.path.relpath(d, path).replace(os.sep, "/") + "/"
+                                                   for d, dirs, names in os.walk(path) if not dirs and not names]))
+        self.assertEqual(self.run_sync(dry_run, prepare=prepare, patches=patches, args=("--json", *args) if dry_run else args, after=after), 0,
+                         self.err.getvalue())
+        got = []
+        self.plan = None
+        if dry_run:
+            out = self.out.getvalue()  # a guest card with nothing on it has no plan
+            plan = json.JSONDecoder().raw_decode(out[out.index("{"):])[0] if "{" in out else {"downloads": []}
+            self.plan = plan if "{" in out else None
+            got = [d["path"].replace(os.sep, "/") for d in plan["downloads"] if d["kind"] == "overlay"]  # native separators on Windows
+        return got, card[0]
+
+    def test_overlays_go_to_retroarch_overlay_on_spruce(self):
+        got, _ = self.overlay_sync("spruce")
+        self.assertEqual(sorted(p.split("/overlay/")[1] for p in got),
+                         ["640x480/germantacos/gb/a.cfg", "640x480/germantacos/gb/a.png", "640x480/tobographic/gb/t.cfg"])
+        self.assertTrue(all("/RetroArch/.retroarch/overlay/" in p for p in got))
+
+    def test_overlays_go_to_bezels_retroarch_on_esde(self):
+        got, _ = self.overlay_sync("esde", {**self.OVERLAY_DEVICE, "id": "magicx-zero40"})
+        self.assertEqual(sorted(p.split("/Bezels/retroarch/")[1] for p in got),
+                         ["germantacos/gb/a.cfg", "germantacos/gb/a.png", "tobographic/gb/t.cfg"])
+
+    def test_no_overlays_on_guest_or_full_or_other_layouts(self):
+        def guest_card(card):  # a guest card is seeded from the ROMs already on it
+            touch(os.path.join(card, "ROMs", "gb", "G.zip"), b"x" * 5)
+        for layout, device, args, prepare in (("esde", self.OVERLAY_DEVICE, ("--guest",), guest_card), ("esde", None, (), None),
+                                              ("spruce", None, (), None), ("onion", self.OVERLAY_DEVICE, (), None)):
+            with self.subTest(layout=layout, device=bool(device), args=args):
+                got, _ = self.overlay_sync(layout, device, args, prepare=prepare, extra_folders=layout == "onion")
+                self.assertEqual(got, [])
+                self.assertIsNotNone(self.plan, "the sync produced no plan")
+                if "--guest" not in args:  # a guest card only keeps the ROMs it has
+                    self.assertTrue(any(d["kind"] == "rom" for d in self.plan["downloads"]), "the sync planned no ROMs")
+
+    OFF_GB = {"games": {b: [{"bucket": f"{b}/G.zip"}] for b in ("gb", "gba")}, "systems_off": ["gb"]}
+
+    def test_overlays_of_a_system_turned_off_get_no_jobs_and_are_pruned(self):
+        got, _ = self.overlay_sync("spruce", games=("gb", "gba"), entry=self.OFF_GB)
+        self.assertEqual([p.split("/overlay/")[1] for p in got], ["640x480/germantacos/gba/b.cfg"])
+        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, games=("gb", "gba"), entry=self.OFF_GB, delete=True)
+        self.assertNotIn("RetroArch/.retroarch/overlay/640x480/germantacos/gb/a.cfg", card)
+        self.assertNotIn("RetroArch/.retroarch/overlay/640x480/tobographic/gb/t.cfg", card)
+
+    def stale_overlays(self, card):
+        base = os.path.join(card, "RetroArch", ".retroarch", "overlay", "640x480")
+        for rel in ("germantacos/gba/x.cfg", "germantacos/gb/a.cfg", "tobographic/y.cfg", "tobographic/gb/t.cfg", "mine/z.cfg"):
+            touch(os.path.join(base, rel))
+        touch(os.path.join(card, "RetroArch", ".retroarch", "overlay", "spruce-own.cfg"))
+
+    def test_overlays_pruned_inside_pack_only(self):
+        listing = {**self.OVERLAYS, "os/overlays/640x480/tobographic/gba/q.cfg": 3}
+        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, listing=listing, delete=True)
+        ov = "RetroArch/.retroarch/overlay/"
+        # the stale ones in a known pack are gone, a wanted one already on the card stays, other folders stay
+        self.assertNotIn(ov + "640x480/germantacos/gba/x.cfg", card)
+        self.assertNotIn(ov + "640x480/tobographic/y.cfg", card)
+        self.assertIn(ov + "640x480/germantacos/gb/a.cfg", card)
+        self.assertIn(ov + "640x480/tobographic/gb/t.cfg", card)
+        self.assertIn(ov + "640x480/mine/z.cfg", card)
+        self.assertIn(ov + "spruce-own.cfg", card)
+        self.assertNotIn(ov + "640x480/germantacos/gba/", card)  # emptied folders in a pack go too
+        self.assertIn("2 local file(s) are no longer in the selection", self.out.getvalue())
+
+    def test_stale_overlays_are_in_the_dry_run_plans_deletes(self):
+        def prepare(card):
+            self.stale_overlays(card)
+            touch(os.path.join(card, "RetroArch", ".retroarch", "overlay", "640x480", "germantacos", "gba", ".DS_Store"))
+        self.overlay_sync("spruce", prepare=prepare)
+        ov = "RetroArch/.retroarch/overlay/640x480/"
+        delete = sorted(p.replace(os.sep, "/").split(ov)[1] for p in self.plan["delete"] if ov in p.replace(os.sep, "/"))
+        self.assertEqual(delete, ["germantacos/gba/x.cfg", "tobographic/y.cfg"])
+        self.assertEqual(self.plan["totals"]["delete"], 2)
+
+    def test_declining_the_delete_prompt_keeps_stale_overlays(self):
+        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays)
+        self.assertIn("RetroArch/.retroarch/overlay/640x480/germantacos/gba/x.cfg", card)
+        self.assertIn("RetroArch/.retroarch/overlay/640x480/tobographic/y.cfg", card)
+        self.assertIn("2 local file(s) are no longer in the selection", self.out.getvalue())
+
+    def test_overlays_kept_with_no_delete(self):
+        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, args=("--no-delete",), delete=True)
+        self.assertIn("RetroArch/.retroarch/overlay/640x480/germantacos/gba/x.cfg", card)
+        self.assertIn("old overlay(s)", self.out.getvalue())
+        self.assertNotIn("are no longer in the selection", self.out.getvalue())  # no delete prompt
+        self.overlay_sync("spruce", prepare=self.stale_overlays, args=("--no-delete",))
+        self.assertEqual([p for p in self.plan["delete"] if "overlay" in p], [])
+        self.assertTrue(any(p.replace(os.sep, "/").endswith("640x480/germantacos/gba/x.cfg") for p in self.plan["kept"]))
+
+    def test_overlays_skipped_when_storage_listing_fails(self):
+        _, card = self.overlay_sync("spruce", dry_run=False, prepare=self.stale_overlays, listing=OSError("down"), delete=True)
+        self.assertIn("RetroArch/.retroarch/overlay/640x480/germantacos/gba/x.cfg", card)
+        self.assertIn("Can't list the overlays in storage", self.err.getvalue() + self.out.getvalue())
+
     def test_raofflineproxy_apk_is_never_copied(self):
         for flag in (True, False, None):  # Obtainium installs it, whatever the card's setting
             got = []
@@ -974,7 +1101,7 @@ class SyncSmokeTest(DataDir):
                     self.assertIn("🧹 Blank pictures storage no longer has: 1 file(s) to remove", out)
                     self.assertIn("would delete", out)
                     self.assertIn(blank, out)
-                    self.assertIn("delete 0 local ROM(s) and 1 media file(s)", out)
+                    self.assertIn("delete 0 local file(s) and 1 media file(s)", out)
                 self.assertNotIn(real, out)
 
     def card_rom(self, rel, size):
