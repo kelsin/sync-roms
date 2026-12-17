@@ -1,5 +1,22 @@
 # Changelog
 
+## [7.13.0](https://github.com/kelsin/sync-roms/compare/v7.12.1...v7.13.0) (2026-12-17)
+
+
+### :video_game: Features
+
+* **android:** play ps1 in duckstation again instead of retroarch ([#881](https://github.com/kelsin/sync-roms/issues/881)) ([36fa684](https://github.com/kelsin/sync-roms/commit/36fa68415bc8394a81823fd605e77ab76e0d634c))
+* **guide:** add crt-gdv-mini-ultra global and handheld shader stacks for high-power devices ([#882](https://github.com/kelsin/sync-roms/issues/882)) ([5aee829](https://github.com/kelsin/sync-roms/commit/5aee8297ea1b8f524b8aa363a994980a27bcd99b))
+* **guide:** pick retroarch's video driver per gpu ([#880](https://github.com/kelsin/sync-roms/issues/880)) ([244e80f](https://github.com/kelsin/sync-roms/commit/244e80fdf3f221f75ea43ced9b64fc2cec496c5d))
+* **guide:** sort retroarch cores and limit them to the picked card's systems ([#878](https://github.com/kelsin/sync-roms/issues/878)) ([9bfc5a2](https://github.com/kelsin/sync-roms/commit/9bfc5a2306430f1a58f6f09149f2eda4a3ec4362))
+* **overlays:** sync RetroArch overlays to cards by screen resolution ([#883](https://github.com/kelsin/sync-roms/issues/883)) ([a5da8b8](https://github.com/kelsin/sync-roms/commit/a5da8b8b39f3949a85de5ca2ccbdbb108b43bfbe))
+* **saves:** stash duckstation and m64plus fz saves, share n64 over syncthing ([#884](https://github.com/kelsin/sync-roms/issues/884)) ([4944f08](https://github.com/kelsin/sync-roms/commit/4944f086ceef3e9db5bc6a988881eaa736bc3cc0))
+
+
+### :bug: Bug Fixes
+
+* **adb:** let apps write the files pushed into their Android/data folder ([#877](https://github.com/kelsin/sync-roms/issues/877)) ([c331eb0](https://github.com/kelsin/sync-roms/commit/c331eb0f0d96c8001c1cf638eaa03e4c8b35a3e6))
+
 ## [7.12.1](https://github.com/kelsin/sync-roms/compare/v7.12.0...v7.12.1) (2026-12-16)
 
 
