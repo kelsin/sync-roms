@@ -193,6 +193,10 @@ class EsdeWanted(helpers.DataDir):
         found = android_settings.esde_wanted(["xbox360", "ps2", "dreamcast", "nes"])
         self.assertEqual(found, [("nes", "FCEUmm"), ("dreamcast", "Flycast"), ("ps2", "ARMSX2 (Standalone)"), ("xbox360", "XenDroid (Standalone)")])
 
+    def test_psx_launches_duckstation_on_android(self):
+        self.assertEqual(android_settings.esde_wanted(["psx"]), [("psx", "DuckStation (Standalone)")])
+        self.assertEqual(android_settings.esde_wanted(["psx"], platform="steamos"), [("psx", "SwanStation")])
+
     def test_android_labels_by_esde_folder(self):
         found = dict(android_settings.esde_wanted(["n3ds", "ps3"]))
         self.assertEqual(found, {"n3ds": "Azahar (Standalone)", "ps3": "ARMSX3 Directory or ISO (Standalone)"})
