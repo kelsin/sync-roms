@@ -42,6 +42,7 @@ saves/<user>/<system>/<game>/<card>/
 | PPSSPP | save id (`UCES00465`), state id (`UCUS98712`) | the disc serial in Redump's PSP list, then the ROM of that name; else `PARAM.SFO`'s `TITLE` compared with the `psp` ROMs' titles |
 | ARMSX2 | serial (`SCUS-97258`) | the same, with Redump's PS2 list |
 | DuckStation | serial (`SCUS-94163`), or the title a card is named after | the same, with Redump's PS1 list; a title card by the `psx` ROM of that name |
+| M64Plus FZ | the ROM's MD5 (`57A9719AD547C516342E1A15D5C28C3D`) | the ROM name in the save's title, else the folder's header name |
 
 PS1, PSP and PS2 ROMs are CHD, whose header can't be read without decoding it, so `sync-roms saves serials` downloads
 Redump's lists into storage (`scrapes/psx/serials.json`, `scrapes/psp/serials.json`, `scrapes/ps2/serials.json`, `{serial: release name}`). A
@@ -101,6 +102,15 @@ the title, else the id. Without a list in storage, `saves stash` says once per s
 - States: `savestates/<serial>_<slot>.sav` and `<serial>_resume.sav`. Global slots (`savestate_<n>.sav`) are never
   stashed.
 
+### M64Plus FZ (`org.mupen64plusae.v3.fzurita.pro`, system `n64`)
+
+- Root: `<SD>/N64/`.
+- A folder per game, `GameData/<header name> <country> <md5>/` (or just `<md5>`); the MD5 is the game's id.
+- Saves: every file under `SramData/` and `UserSaves/`. The game's title is the first such file's name without its
+  extension, else the header name from the folder.
+- States: every file under `SlotSaves/`, plus the newest autosave in `AutoSaves/` (`<stamp>.v2.sav`, with its
+  `<stamp>.v2.sav.complete` marker). Older autosaves and `CoreConfig/` are never stashed.
+
 ## Later emulators
 
 Not supported yet. "Believed" is what is expected, not checked on a device.
@@ -108,7 +118,6 @@ Not supported yet. "Believed" is what is expected, not checked on a device.
 | Emulator | Package | Believed |
 |---|---|---|
 | ARMSX3 (PS3) | `com.armsx3` | RPCS3-style `savedata/<id>/PARAM.SFO` |
-| M64Plus FZ Pro (N64) | `org.mupen64plusae.v3.fzurita.pro` | a folder per game, named after the game |
 | Eden (Switch) | `dev.eden.eden_emulator.nightly` | `nand/user/save/.../<title id>/`; needs a title id to name list ([blawar/titledb](https://github.com/blawar/titledb) `US.en.json`, about 90 MB, trimmed to `{title id: name}` in storage) |
 | Vita3K (Vita) | `org.vita3k.emulator` | `ux0/user/00/savedata/<title id>/`, `sce_sys/param.sfo`; ROM names carry the id (`[PCSE00775]`) |
 | SeedlessDS (DS) | `com.seedlessds.app` | likely as WatermelonDS (same author) |
