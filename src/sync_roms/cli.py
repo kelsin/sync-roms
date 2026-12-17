@@ -2167,20 +2167,27 @@ def _sync_card(args, base, card):
         auto_step(dry_run)
 
     def auto_step(dry_run):
-        """On esde and emudeck: turn on ES-DE's All Games, Favorites and Last Played (CollectionSystemsAuto)."""
+        """On esde and emudeck: turn on ES-DE's Favorites and Last Played and turn off All Games (CollectionSystemsAuto)."""
         if layout_name not in frontend.ESDE_LAYOUTS or esde_problem:  # the steps before already said it was skipped
             return
         path = frontend.settings_path(layout_name, base)
         old = cardfs.text(path)
         before = (frontend.get_string(old, "CollectionSystemsAuto") or "").split(",")
         missing = ", ".join(n for n in frontend.AUTO_COLLECTIONS if n not in before)
-        if not missing:
+        hidden = ", ".join(n for n in frontend.HIDDEN_AUTO if n in before)
+        if not missing and not hidden:
             return
         if dry_run:
-            print(ui.dim(f"💖 would enable ES-DE's automatic collections in es_settings.xml: {missing}"))
+            if missing:
+                print(ui.dim(f"💖 would enable ES-DE's automatic collections in es_settings.xml: {missing}"))
+            if hidden:
+                print(ui.dim(f"💖 would disable ES-DE's automatic collections in es_settings.xml: {hidden}"))
             return
         if cardfs.write_text(path, frontend.enable_auto(old, layout_name)):
-            print(ui.green(f"💖 Enabled ES-DE's automatic collections: {missing}"))
+            if missing:
+                print(ui.green(f"💖 Enabled ES-DE's automatic collections: {missing}"))
+            if hidden:
+                print(ui.green(f"💖 Disabled ES-DE's automatic collections: {hidden}"))
             if clean_card and layout_name != "emudeck":  # EmuDeck's ES-DE is on this computer
                 clean._clean_root = base
 
