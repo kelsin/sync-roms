@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402,F401  (imports isolate first)
 from sync_roms import saves_emulators  # noqa: E402
-from sync_roms.saves_emulators import armsx2, azahar, dolphin, ppsspp, watermelonds  # noqa: E402
+from sync_roms.saves_emulators import armsx2, azahar, dolphin, duckstation, ppsspp, watermelonds  # noqa: E402
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "emulator-saves", "dolphin", "8P-GFZE-f_zero.dat.gci")
 GCI = "8P-GFZE-f_zero.dat.gci"
@@ -68,6 +68,54 @@ class WatermelonDSTests(Base):
 
     def test_watermelonds_place_unchanged(self):
         self.assertEqual(watermelonds.place("Puyo.sav", (), self.root), "Puyo.sav")
+
+
+class DuckStationTests(Base):
+    def test_title_card_two_slots(self):
+        self.put("memcards/Final Fantasy VII_1.mcd")
+        self.put("memcards/Final Fantasy VII_2.mcd")
+        found = duckstation.scan(self.root)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].systems, ("psx",))
+        self.assertEqual(found[0].ids, ())
+        self.assertEqual(found[0].title, "Final Fantasy VII")
+        self.assertEqual(found[0].stem, "Final Fantasy VII")
+        self.assertEqual(found[0].files, [("memcards/Final Fantasy VII_1.mcd", "save"),
+                                          ("memcards/Final Fantasy VII_2.mcd", "save")])
+
+    def test_serial_card(self):
+        self.put("memcards/SCUS-94163_1.mcd")
+        found = duckstation.scan(self.root)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].ids, ("SCUS94163",))
+        self.assertIsNone(found[0].title)
+        self.assertIsNone(found[0].stem)
+
+    def test_name_with_underscore_digit(self):
+        self.put("memcards/Game_2_1.mcd")
+        self.assertEqual(duckstation.scan(self.root)[0].stem, "Game_2")
+
+    def test_shared_and_global_skipped(self):
+        self.put("memcards/shared_card_1.mcd")
+        self.put("savestates/savestate_3.sav")
+        self.assertEqual(duckstation.scan(self.root), [])
+
+    def test_states_grouped_by_serial(self):
+        self.put("savestates/SCUS-94163_1.sav")
+        self.put("savestates/SCUS-94163_resume.sav")
+        found = duckstation.scan(self.root)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].ids, ("SCUS94163",))
+        self.assertEqual(found[0].files, [("savestates/SCUS-94163_1.sav", "state"),
+                                          ("savestates/SCUS-94163_resume.sav", "state")])
+
+    def test_root_and_registry(self):
+        self.assertEqual(duckstation.root("V"), "/storage/emulated/0/Android/data/com.github.stenzek.duckstation/files")
+        self.assertIs(saves_emulators.EMULATORS["duckstation"], duckstation)
+
+    def test_place_keeps_rel(self):
+        self.assertEqual(duckstation.place("memcards/SCUS-94163_1.mcd", ("SCUS94163",), self.root),
+                         "memcards/SCUS-94163_1.mcd")
 
 
 class PPSSPPTests(Base):
@@ -164,7 +212,7 @@ class AzaharTests(Base):
 
 class RegistryTests(unittest.TestCase):
     def test_registry_order(self):
-        self.assertEqual(list(saves_emulators.EMULATORS), ["dolphin", "ppsspp", "armsx2", "azahar", "watermelonds"])
+        self.assertEqual(list(saves_emulators.EMULATORS), ["dolphin", "ppsspp", "armsx2", "azahar", "watermelonds", "duckstation"])
 
     def test_registry_ids_unique(self):
         self.assertEqual(list(saves_emulators.EMULATORS), [m.ID for m in saves_emulators.EMULATORS.values()])

@@ -41,6 +41,7 @@ saves/<user>/<system>/<game>/<card>/
 | Azahar | title id (`000400000F700100`) | the media id in each `3ds` and `n3ds` ROM's NCSD header (offset 0x108; `.3ds`, `.cci`, or a `.zip`'s first member) |
 | PPSSPP | save id (`UCES00465`), state id (`UCUS98712`) | the disc serial in Redump's PSP list, then the ROM of that name; else `PARAM.SFO`'s `TITLE` compared with the `psp` ROMs' titles |
 | ARMSX2 | serial (`SCUS-97258`) | the same, with Redump's PS2 list |
+| DuckStation | serial (`SCUS-94163`), or the title a card is named after | the same, with Redump's PS1 list; a title card by the `psx` ROM of that name |
 
 PS1, PSP and PS2 ROMs are CHD, whose header can't be read without decoding it, so `sync-roms saves serials` downloads
 Redump's lists into storage (`scrapes/psx/serials.json`, `scrapes/psp/serials.json`, `scrapes/ps2/serials.json`, `{serial: release name}`). A
@@ -91,6 +92,15 @@ the title, else the id. Without a list in storage, `saves stash` says once per s
 - Root: `<SD>/NDS/`.
 - Saves `<ROM stem>.sav`, states `<ROM stem>.ml<slot>`. The stem is the ROM's file name without extension.
 
+### DuckStation (`com.github.stenzek.duckstation`, system `psx`)
+
+- Root: `<internal storage>/Android/data/com.github.stenzek.duckstation/files/` (the app's own data folder, on internal
+  storage whatever the SD card).
+- Saves: per-game memory cards `memcards/<serial or title>_<slot>.mcd`. A name that is a serial (`SCUS-94163`) names the
+  game by Redump's PS1 list; any other name is the card's title. Shared cards (`shared_card_<n>.mcd`) are never stashed.
+- States: `savestates/<serial>_<slot>.sav` and `<serial>_resume.sav`. Global slots (`savestate_<n>.sav`) are never
+  stashed.
+
 ## Later emulators
 
 Not supported yet. "Believed" is what is expected, not checked on a device.
@@ -107,8 +117,6 @@ Not supported yet. "Believed" is what is expected, not checked on a device.
 | hakuX (Xbox) | `com.rfandango.haku_x` | saves possibly inside a virtual HDD image: per-game saves may be impossible |
 | gba-ds (GBA) | `io.github.kyannon.gbads` | likely `.sav` named after the ROM |
 | PICO-8 | `io.wip.pico8` | `cdata/<id>.p8d.txt`, an id the cart picks |
-
-Not looked at yet: DuckStation (PS1, `com.github.stenzek.duckstation`).
 
 Not planned: standalone Flycast and Redream (moving to RetroArch
 Flycast), Yaba Sanshiro 2 Pro, DraStic, GameNative (Steam Cloud keeps its saves).
