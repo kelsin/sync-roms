@@ -326,6 +326,26 @@ class Apply(unittest.TestCase):
         android_syncthing.apply("S", False, [], "/storage/V/PS2/memcards")
         self.assertFalse(any("ps2" in p for _, p, _ in self.written()))
 
+    def test_n64_folder_added_with_the_given_path(self):
+        self.srv = {**SRV, "n64": "n64-gamedata"}
+        android_syncthing.apply("S", False, [], n64="/storage/V/N64/GameData")
+        body = next(b for m, p, b in self.written() if p == "/rest/config/folders/n64-gamedata")
+        self.assertEqual((body["path"], body["label"]), ("/storage/V/N64/GameData", "n64-gamedata"))
+
+    def test_no_n64_folder_without_path_or_id(self):
+        self.srv = {**SRV, "n64": "n64-gamedata"}
+        self.run_apply()
+        self.srv = {**SRV, "n64": None}
+        android_syncthing.apply("S", False, [], n64="/storage/V/N64/GameData")
+        self.assertFalse(any("n64" in p for _, p, _ in self.written()))
+
+    def test_ps2_and_n64_folders_together(self):
+        self.srv = {**SRV, "ps2": "ps2-memcards", "n64": "n64-gamedata"}
+        android_syncthing.apply("S", False, [], "/storage/V/PS2/memcards", n64="/storage/V/N64/GameData")
+        paths = [p for _, p, _ in self.written()]
+        self.assertIn("/rest/config/folders/ps2-memcards", paths)
+        self.assertIn("/rest/config/folders/n64-gamedata", paths)
+
     def cert_apply(self, served, dry_run=False, wait=None, srv=None, card="Retro Handheld", terminal=True, yes=False):
         """apply with the card's certificate step on: Fork serves `served` (PEM, None for an SSL error, or a callable)."""
         self.srv = srv

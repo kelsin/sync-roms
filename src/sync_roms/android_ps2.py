@@ -17,10 +17,15 @@ def ps2_root(volume):
 
 def plays_ps2(card_name):
     """Whether the card's device plays PS2 (a `full` card does)."""
+    return plays(card_name, "ps2")
+
+
+def plays(card_name, system):
+    """Whether the card's device plays the system (a `full` card does)."""
     device = store.load_cards().get(card_name, {}).get("device")
     if device == "full":
         return True
-    return any("ps2" in d["systems"] for d in store.load_catalog()["devices"] if d["id"] == device)
+    return any(system in d["systems"] for d in store.load_catalog()["devices"] if d["id"] == device)
 
 
 def apply(serial, target, dry_run, failed):

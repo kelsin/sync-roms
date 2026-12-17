@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402,F401  (imports isolate first)
 from sync_roms import saves_emulators  # noqa: E402
-from sync_roms.saves_emulators import armsx2, azahar, dolphin, ppsspp, watermelonds  # noqa: E402
+from sync_roms.saves_emulators import armsx2, azahar, dolphin, duckstation, m64plus, ppsspp, watermelonds  # noqa: E402
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "emulator-saves", "dolphin", "8P-GFZE-f_zero.dat.gci")
 GCI = "8P-GFZE-f_zero.dat.gci"
@@ -68,6 +68,113 @@ class WatermelonDSTests(Base):
 
     def test_watermelonds_place_unchanged(self):
         self.assertEqual(watermelonds.place("Puyo.sav", (), self.root), "Puyo.sav")
+
+
+class DuckStationTests(Base):
+    def test_title_card_two_slots(self):
+        self.put("memcards/Final Fantasy VII_1.mcd")
+        self.put("memcards/Final Fantasy VII_2.mcd")
+        found = duckstation.scan(self.root)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].systems, ("psx",))
+        self.assertEqual(found[0].ids, ())
+        self.assertEqual(found[0].title, "Final Fantasy VII")
+        self.assertEqual(found[0].stem, "Final Fantasy VII")
+        self.assertEqual(found[0].files, [("memcards/Final Fantasy VII_1.mcd", "save"),
+                                          ("memcards/Final Fantasy VII_2.mcd", "save")])
+
+    def test_serial_card(self):
+        self.put("memcards/SCUS-94163_1.mcd")
+        found = duckstation.scan(self.root)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].ids, ("SCUS94163",))
+        self.assertIsNone(found[0].title)
+        self.assertIsNone(found[0].stem)
+
+    def test_name_with_underscore_digit(self):
+        self.put("memcards/Game_2_1.mcd")
+        self.assertEqual(duckstation.scan(self.root)[0].stem, "Game_2")
+
+    def test_shared_and_global_skipped(self):
+        self.put("memcards/shared_card_1.mcd")
+        self.put("savestates/savestate_3.sav")
+        self.assertEqual(duckstation.scan(self.root), [])
+
+    def test_states_grouped_by_serial(self):
+        self.put("savestates/SCUS-94163_1.sav")
+        self.put("savestates/SCUS-94163_resume.sav")
+        found = duckstation.scan(self.root)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].ids, ("SCUS94163",))
+        self.assertEqual(found[0].files, [("savestates/SCUS-94163_1.sav", "state"),
+                                          ("savestates/SCUS-94163_resume.sav", "state")])
+
+    def test_root_and_registry(self):
+        self.assertEqual(duckstation.root("V"), "/storage/emulated/0/Android/data/com.github.stenzek.duckstation/files")
+        self.assertIs(saves_emulators.EMULATORS["duckstation"], duckstation)
+
+    def test_place_keeps_rel(self):
+        self.assertEqual(duckstation.place("memcards/SCUS-94163_1.mcd", ("SCUS94163",), self.root),
+                         "memcards/SCUS-94163_1.mcd")
+
+
+class M64PlusTests(Base):
+    MD5 = "57A9719AD547C516342E1A15D5C28C3D"
+    GAME = f"GameData/THE LEGEND OF ZELDA (U) {MD5}"
+
+    def test_scan_nova_layout(self):
+        sra = "Legend of Zelda, The - Ocarina of Time (U) (V1.2) [!].sra"
+        self.put(f"{self.GAME}/SramData/{sra}")
+        for stamp in ("2026-12-16-16-17-24", "2026-12-16-16-24-33"):
+            self.put(f"{self.GAME}/AutoSaves/{stamp}.v2.sav")
+            self.put(f"{self.GAME}/AutoSaves/{stamp}.v2.sav.complete")
+        os.makedirs(os.path.join(self.root, *self.GAME.split("/"), "SlotSaves"))
+        os.makedirs(os.path.join(self.root, *self.GAME.split("/"), "UserSaves"))
+        self.put(f"{self.GAME}/CoreConfig/mupen64plus.cfg")
+        found = m64plus.scan(self.root)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].emulator, "m64plus")
+        self.assertEqual(found[0].systems, ("n64",))
+        self.assertEqual(found[0].ids, (self.MD5,))
+        self.assertEqual(found[0].title, "Legend of Zelda, The - Ocarina of Time (U) (V1.2) [!]")
+        self.assertIsNone(found[0].stem)
+        self.assertEqual(found[0].files, [
+            (f"{self.GAME}/SramData/{sra}", "save"),
+            (f"{self.GAME}/AutoSaves/2026-12-16-16-24-33.v2.sav", "state"),
+            (f"{self.GAME}/AutoSaves/2026-12-16-16-24-33.v2.sav.complete", "state")])
+
+    def test_slot_saves_and_user_saves(self):
+        self.put(f"{self.GAME}/UserSaves/b.sra")
+        self.put(f"{self.GAME}/SlotSaves/x.st0")
+        found = m64plus.scan(self.root)
+        self.assertEqual(found[0].title, "b")
+        self.assertEqual(found[0].files, [(f"{self.GAME}/UserSaves/b.sra", "save"),
+                                          (f"{self.GAME}/SlotSaves/x.st0", "state")])
+
+    def test_states_only_title_from_header(self):
+        self.put(f"{self.GAME}/SlotSaves/x.st0")
+        found = m64plus.scan(self.root)
+        self.assertEqual(found[0].title, "THE LEGEND OF ZELDA")
+        self.assertEqual(found[0].files, [(f"{self.GAME}/SlotSaves/x.st0", "state")])
+
+    def test_md5_only_folder(self):
+        self.put(f"GameData/{self.MD5}/SramData/a.sra")
+        found = m64plus.scan(self.root)
+        self.assertEqual(found[0].title, "a")
+        self.assertEqual(found[0].ids, (self.MD5,))
+        shutil.rmtree(os.path.join(self.root, "GameData"))
+        self.put(f"GameData/{self.MD5}/SlotSaves/x.st0")
+        self.assertIsNone(m64plus.scan(self.root)[0].title)
+
+    def test_nothing_to_stash(self):
+        self.put(f"{self.GAME}/CoreConfig/mupen64plus.cfg")
+        self.assertEqual(m64plus.scan(self.root), [])
+
+    def test_root_and_registry(self):
+        self.assertEqual(m64plus.root("ABCD-1234"), "/storage/ABCD-1234/N64")
+        self.assertIs(saves_emulators.EMULATORS["m64plus"], m64plus)
+        rel = f"{self.GAME}/SramData/a.sra"
+        self.assertEqual(m64plus.place(rel, (self.MD5,), self.root), rel)
 
 
 class PPSSPPTests(Base):
@@ -164,7 +271,7 @@ class AzaharTests(Base):
 
 class RegistryTests(unittest.TestCase):
     def test_registry_order(self):
-        self.assertEqual(list(saves_emulators.EMULATORS), ["dolphin", "ppsspp", "armsx2", "azahar", "watermelonds"])
+        self.assertEqual(list(saves_emulators.EMULATORS), ["dolphin", "ppsspp", "armsx2", "azahar", "watermelonds", "duckstation", "m64plus"])
 
     def test_registry_ids_unique(self):
         self.assertEqual(list(saves_emulators.EMULATORS), [m.ID for m in saves_emulators.EMULATORS.values()])

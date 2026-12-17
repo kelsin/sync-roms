@@ -4,7 +4,7 @@
 path goes on the target)."""
 from dataclasses import dataclass, field
 
-from . import armsx2, azahar, dolphin, ppsspp, watermelonds
+from . import armsx2, azahar, dolphin, duckstation, m64plus, ppsspp, watermelonds
 
 
 @dataclass
@@ -20,4 +20,4 @@ class Found:
     files: list = field(default_factory=list)
 
 
-EMULATORS = {m.ID: m for m in (dolphin, ppsspp, armsx2, azahar, watermelonds)}
+EMULATORS = {m.ID: m for m in (dolphin, ppsspp, armsx2, azahar, watermelonds, duckstation, m64plus)}

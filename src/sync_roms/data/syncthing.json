@@ -25,5 +25,6 @@
                           "Network Settings": {"enableSyncthing": "True"}},
             "folders": {"saves": {"path": "Saves/saves", "label": "ra-saves"},
                         "states": {"path": "Saves/states", "label": "ra-states"}}},
-  "android": {"folders": {"ps2": {"path": "PS2/memcards", "label": "ps2-memcards"}}}
+  "android": {"folders": {"ps2": {"path": "PS2/memcards", "label": "ps2-memcards"},
+                       "n64": {"path": "N64/GameData", "label": "n64-gamedata"}}}
 }

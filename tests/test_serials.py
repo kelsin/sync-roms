@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import sys
 import unittest
@@ -56,6 +57,14 @@ class Serials(StorageDir):
         self.refreshed()
         self.assertIsNone(serials.lookup("psp", "NOPE00000", {USA}))
         self.assertIsNone(serials.lookup("ps2", "UCUS98712", {USA}))
+
+    def test_psx_is_a_serial_system(self):
+        self.assertIn("psx", serials.SYSTEMS)
+
+    def test_lookup_psx(self):
+        ff7 = "Final Fantasy VII (USA) (Disc 1)"
+        self.put("scrapes/psx/serials.json", json.dumps({"SCUS94163": [ff7]}).encode())
+        self.assertEqual(serials.lookup("psx", "SCUS94163", {ff7}), ff7)
 
     def test_load_reads_storage_once(self):
         self.refreshed()

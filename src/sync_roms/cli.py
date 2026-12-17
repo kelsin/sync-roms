@@ -525,8 +525,9 @@ TOPICS = {
   sync-roms saves manage [-u, --user NAME] [--dry-run] [--yes]
       inspect, move and delete stashes
   sync-roms saves serials [--dry-run]
-      fetch the Redump serial lists of the PSP and PS2 into storage (scrapes/<system>/serials.json),
-      which name a standalone emulator's saves after the storage ROM
+      fetch the Redump serial lists of the PS1, PSP and PS2 into storage
+      (scrapes/<system>/serials.json), which name a standalone emulator's saves after
+      the storage ROM
 
   CARD is the card's mounted folder (default: the current directory); it needs a layout
   (`sync-roms cards set NAME --layout`). An Android card (esde, not windows-pc) is reached
@@ -538,7 +539,7 @@ TOPICS = {
   onto a temp copy, then pushes the files it wrote; --dry-run never writes to the device. A name of
   another layout's card fails: pass its mounted folder. stash lists the card's games that have
   saves or states (RetroArch's .srm, .rtc, .state, .stateN, .state.auto and their .png; over adb
-  also Dolphin, PPSSPP, ARMSX2, Azahar and WatermelonDS, see
+  also Dolphin, PPSSPP, ARMSX2, Azahar, WatermelonDS, DuckStation and M64Plus FZ, see
   https://github.com/kelsin/sync-roms/wiki/Emulator-saves), sorted by name, and
   copies every file of the picked games into storage, at
   saves/<user>/<system>/<game>/<card>/ (with stash.json): one stash per game per card, replaced
