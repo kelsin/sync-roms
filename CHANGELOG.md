@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.14.0](https://github.com/kelsin/sync-roms/compare/v7.13.0...v7.14.0) (2026-12-17)
+
+
+### :video_game: Features
+
+* **esde:** hide the all games collection ([#885](https://github.com/kelsin/sync-roms/issues/885)) ([8589a41](https://github.com/kelsin/sync-roms/commit/8589a41b9c964c03b316749e3b583f2fe3a5363a))
+
 ## [7.13.0](https://github.com/kelsin/sync-roms/compare/v7.12.1...v7.13.0) (2026-12-17)
 
 
