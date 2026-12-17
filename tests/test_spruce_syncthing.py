@@ -126,6 +126,26 @@ class Config(helpers.DataDir):
         self.assertEqual(srv["ps2"], "ps2-memcards")
         self.assertEqual([f[0] for f in srv["folders"]], ["saves", "states"])
 
+    def test_data_has_android_n64_folder(self):
+        self.assertEqual(spruce_syncthing.data()["android"]["folders"]["n64"],
+                         {"path": "N64/GameData", "label": "n64-gamedata"})
+
+    def test_server_n64_id(self):
+        srv = self.server({**SETTING, "folders": {**SETTING["folders"], "n64": "n64-gamedata"}})
+        self.assertEqual(srv["n64"], "n64-gamedata")
+
+    def test_server_without_n64_is_none_and_quiet(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertIsNone(self.server()["n64"])
+            self.assertIsNone(self.server({**SETTING, "folders": {**SETTING["folders"], "n64": ""}})["n64"])
+        self.assertEqual(err.getvalue(), "")
+
+    def test_server_bad_n64_warns(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            srv = self.server({**SETTING, "folders": {**SETTING["folders"], "n64": 5}})
+        self.assertIsNone(srv["n64"])
+        self.assertIn("folders.n64", err.getvalue())
+
     def test_server_without_ps2_is_none_and_quiet(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertIsNone(self.server()["ps2"])

@@ -251,7 +251,7 @@ def _reachable(serial, port, key, dry_run, not_set_text):
     return True
 
 
-def _rest_part(serial, srv, login, cert, dry_run, ps2=None):
+def _rest_part(serial, srv, login, cert, dry_run, ps2=None, n64=None):
     """entries for the server and folders, the GUI `login` (their REST calls sent unless a dry run) and the GUI certificate
     (`cert`: (host, DER) or None), over one read of Fork's export and one forwarded port; [] with a warning when Fork can't
     be reached. A missing export is waited for (android.wait_for) unless a dry run."""
@@ -263,19 +263,23 @@ def _rest_part(serial, srv, login, cert, dry_run, ps2=None):
     try:
         if not _reachable(serial, port, key, dry_run, not_set(srv, login, cert)):
             return []
-        entries = _folder_part(port, key, srv, dry_run, ps2, login) if srv or login else []
+        entries = _folder_part(port, key, srv, dry_run, ps2, login, n64) if srv or login else []
         return entries + (_cert_part(serial, port, key, *cert, dry_run) if cert else [])
     finally:
         adb.forward_remove(serial, port)
 
 
-def _folder_part(port, key, srv, dry_run, ps2=None, login=None):
+def _folder_part(port, key, srv, dry_run, ps2=None, login=None, n64=None):
     """entries for the server and folders and the GUI `login` (their REST calls sent unless a dry run)."""
     paths = None
     if srv and ps2 and srv.get("ps2"):
         label = spruce_syncthing.data()["android"]["folders"]["ps2"]["label"]
         srv = {**srv, "folders": srv["folders"] + [("ps2", srv["ps2"], label, None)]}
         paths = {**PATHS, "ps2": ps2}
+    if srv and n64 and srv.get("n64"):
+        label = spruce_syncthing.data()["android"]["folders"]["n64"]["label"]
+        srv = {**srv, "folders": srv["folders"] + [("n64", srv["n64"], label, None)]}
+        paths = {**(paths or PATHS), "n64": n64}
     return configure(port, key, srv, paths, dry_run, wait=False, login=login) or []
 
 
@@ -364,7 +368,7 @@ def _cert_part(serial, port, key, host, ours, dry_run):
     return [entry]
 
 
-def apply(serial, dry_run, failed, ps2=None, card_name=None):
+def apply(serial, dry_run, failed, ps2=None, card_name=None, n64=None):
     """Give Syncthing-Fork its access and, from its config export, the server and folders; trouble is warned about, adb and REST errors counted in `failed`.
 
     With `card_name`, also the web UI's certificate from the local CA."""
@@ -383,7 +387,7 @@ def apply(serial, dry_run, failed, ps2=None, card_name=None):
             applied.show([e for e, _ in access], False)
         srv, login = spruce_syncthing.server(), spruce_syncthing.gui_login()
         cert = _cert_wanted(card_name, dry_run, failed) if card_name else None
-        entries = _rest_part(serial, srv, login, cert, dry_run, ps2) if srv or login or cert else []
+        entries = _rest_part(serial, srv, login, cert, dry_run, ps2, n64) if srv or login or cert else []
         applied.show(([e for e, _ in access] if dry_run else []) + entries, dry_run)
         if not dry_run and any(e.key in ("gui user", "gui password") and applied.changed(e) for e in entries):
             print(ui.yellow("Syncthing-Fork's Web GUI screen now asks for your syncthing_gui login"))
