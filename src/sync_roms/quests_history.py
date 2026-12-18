@@ -123,6 +123,7 @@ def import_android(serial, tmp, dry_run):
             report.skipped("no file on the device")
             return 0
         ui.warn(f"Quests history: {e}")
+        report.skipped(str(e))
         return 0
     except OSError as e:
         ui.warn(f"Quests history: {e}")

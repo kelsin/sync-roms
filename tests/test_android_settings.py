@@ -284,6 +284,8 @@ class Apply(helpers.DataDir):
 
     def setUp(self):
         super().setUp()
+        settings_apply.report.start(False)
+        self.addCleanup(settings_apply.report.start, False)
         quiet = contextlib.ExitStack()
         self.out, self.err = io.StringIO(), io.StringIO()
         quiet.enter_context(contextlib.redirect_stdout(self.out))
@@ -1151,8 +1153,9 @@ class Apply(helpers.DataDir):
 
     def test_apply_lists_every_step(self):
         self.lists_every_step(False)
-        self.assertIn("✅", self.step_text("RetroArch settings") + self.step_text("DOSBox Pure options") + "✅")
-        self.assertIn("already set", self.step_text("RetroArch settings"))
+        self.assertRegex(self.step_text("RetroArch settings"), r"\n   · \d+ already set$")
+        self.assertIn("   · 2 already set", self.step_text("DOSBox Pure options"))
+        self.assertIn("⏭  skipped: Obtainium isn't installed", self.step_text("Obtainium list"))
 
     def test_apply_dry_run_lists_every_step(self):
         self.lists_every_step(True)

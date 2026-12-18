@@ -197,8 +197,9 @@ def cleanup(serial, ids, dry_run):
             for i in stale:
                 adb.shell(serial, "pm", "uninstall", "-k", i)
             report.changed(len(stale))
-            android.wait_for(f"install {', '.join(stale)} from Obtainium",
-                             lambda: all(installers(serial).get(i) == PACKAGE for i in stale))
+            if not android.wait_for(f"install {', '.join(stale)} from Obtainium",
+                                    lambda: all(installers(serial).get(i) == PACKAGE for i in stale)):
+                report.skipped(f"not reinstalled from Obtainium yet: {', '.join(stale)}")
             have = installers(serial)
             pairs = [(old, new) for old, new in pairs if old in have and new in have]
         for old, new in pairs:
