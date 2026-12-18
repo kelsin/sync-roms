@@ -2,7 +2,7 @@
 or over adb to an Android device."""
 import os
 
-from . import adb, android, android_settings, applied, dosbox_conf, guest, knulli_conf, picker, quests_history, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_syncthing, spruce_wifi, steamos_settings, store, ui
+from . import adb, android, android_settings, applied, dosbox_conf, guest, knulli_conf, picker, quests_history, report, spruce_hotkeys, spruce_retroarch, spruce_settings, spruce_syncthing, spruce_wifi, steamos_settings, store, ui
 
 
 def _mounted(card):
@@ -13,26 +13,39 @@ def _mounted(card):
     return base, store.card_name(base)
 
 
+SPRUCE_STEPS = ("Spruce settings", "WiFi networks", "Syncthing", "Quit hotkey", "RetroArch settings", "DOSBox Pure options", "Quests history")
+
+
 def _spruce(base, name, card, dry_run):
     if dry_run:
-        applied.show(spruce_settings.entries(card, base) + spruce_wifi.entries(base, card) + spruce_syncthing.entries(card, base)
-                     + spruce_hotkeys.entries(base) + spruce_retroarch.entries(base) + dosbox_conf.entries(base), True)
-        return quests_history.import_card(name, "spruce", base, True)
-    failed = spruce_settings.install(name, "spruce", base, False)
-    failed += spruce_wifi.install(name, "spruce", base, False)
-    failed += spruce_syncthing.run(name, "spruce", base, False)
-    failed += spruce_hotkeys.install(name, "spruce", base, False)
-    failed += spruce_retroarch.install(name, "spruce", base, False)
-    failed += dosbox_conf.install(name, "spruce", base, False)
-    failed += quests_history.import_card(name, "spruce", base, False)
+        listings = (lambda: spruce_settings.entries(card, base), lambda: spruce_wifi.entries(base, card),
+                    lambda: spruce_syncthing.entries(card, base), lambda: spruce_hotkeys.entries(base),
+                    lambda: spruce_retroarch.entries(base), lambda: dosbox_conf.entries(base))
+        for title, listing in zip(SPRUCE_STEPS, listings):
+            with report.step(title):
+                applied.show(listing(), True)
+        with report.step(SPRUCE_STEPS[-1]):
+            failed = quests_history.import_card(name, "spruce", base, True)
+            report.check(failed)
+        return failed
+    failed = 0
+    for title, install in zip(SPRUCE_STEPS, (spruce_settings.install, spruce_wifi.install, spruce_syncthing.run, spruce_hotkeys.install,
+                                             spruce_retroarch.install, dosbox_conf.install, quests_history.import_card)):
+        with report.step(title):
+            count = install(name, "spruce", base, False)
+            report.check(count)
+        failed += count
     return failed
 
 
 def _knulli(base, name, dry_run):
-    if dry_run:
-        applied.show(knulli_conf.entries(base), True)
-        return 0
-    return knulli_conf.install(name, "knulli", base, False)
+    with report.step("Knulli settings"):
+        if dry_run:
+            applied.show(knulli_conf.entries(base), True)
+            return 0
+        failed = knulli_conf.install(name, "knulli", base, False)
+        report.check(failed)
+        return failed
 
 
 def run(card_arg, dry_run):
@@ -59,7 +72,11 @@ def run(card_arg, dry_run):
             return 1 if steamos_settings.apply(base, catalog["layouts"]["emudeck"], catalog["systems"], dry_run) else 0
         if not os.path.isdir(base):
             ui.fail(store.no_folder_message(base, name, "`sync-roms config apply ") + "`", 2)
-        return 1 if (_spruce(base, name, name, dry_run) if layout == "spruce" else _knulli(base, name, dry_run)) else 0
+        report.start(dry_run)
+        try:
+            return 1 if (_spruce(base, name, name, dry_run) if layout == "spruce" else _knulli(base, name, dry_run)) else 0
+        finally:
+            report.summary()
     if not ui.has_terminal():
         ui.fail("`config apply` needs a terminal to pick the device from", 2)
     catalog = store.load_catalog()

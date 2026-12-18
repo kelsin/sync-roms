@@ -2,7 +2,7 @@
 import json
 import os
 
-from . import adb, guest, store, ui
+from . import adb, guest, report, store, ui
 
 NAME = "quests-history.jsonl"
 ANDROID_FILE = "/sdcard/Android/data/io.github.kelsin.quests/files/history.jsonl"
@@ -83,6 +83,10 @@ def card_source(base):
 def _report(text, dry_run):
     added, total = _merge([text], not dry_run)
     print(ui.dim(f"Quests history: +{added} new ({total} total)" + (" (dry run)" if dry_run else "")))
+    if added:
+        report.changed(added)
+    else:
+        report.unchanged()
 
 
 def import_card(card_name, layout, base, dry_run):
@@ -93,6 +97,7 @@ def import_card(card_name, layout, base, dry_run):
         text = card_source(base)
         if text is None:
             print(ui.dim("Quests history: no file on the card"))
+            report.skipped("no file on the card")
             return 0
         _report(text, dry_run)
     except OSError as e:

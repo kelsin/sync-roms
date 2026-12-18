@@ -1,7 +1,7 @@
 """DOSBox Pure's core options (read each game's .conf, quit to the list) and the names of the per-game .conf files in storage."""
 import os
 
-from . import applied, cardfs, downloads, spruce_hotkeys, ui
+from . import applied, cardfs, downloads, report, spruce_hotkeys, ui
 
 PREFIXES = {"dos": "os/dosbox/conf/", "windows3x": "os/dosbox/conf/windows3x/"}  # by system folder
 PREFIX = PREFIXES["dos"]  # a flat listing of it holds the windows3x/ keys too
@@ -71,10 +71,12 @@ def option_entries(shown, text):
 def entries(base):
     """[Entry] for each core option in a spruce card's DOSBox Pure option file, changed or not."""
     if not os.path.isdir(os.path.join(base, "RetroArch")):
+        report.skipped("RetroArch/ isn't on the card")
         return []
     try:
         text = _text(os.path.join(base, SPRUCE_OPT))
     except (OSError, ValueError):
+        report.skipped(f"{SPRUCE_OPT} can't be read")
         return []
     return option_entries(SPRUCE_OPT, text)
 
@@ -85,16 +87,21 @@ def install(card, layout_name, base, dry_run):
         return 0
     if not os.path.isdir(os.path.join(base, "RetroArch")):
         ui.warn("RetroArch/ isn't on the card; DOSBox Pure's options left as they are")
+        report.skipped("RetroArch/ isn't on the card")
         return 0
     path = os.path.join(base, SPRUCE_OPT)
     try:
         text = _text(path)
     except (OSError, ValueError):
         ui.warn(f"{SPRUCE_OPT} can't be read; its DOSBox Pure options left as they are")
+        report.skipped(f"{SPRUCE_OPT} can't be read")
         return 0
     new = edit_options(text)
+    differ = sum(applied.changed(e) for e in option_entries(SPRUCE_OPT, text))
+    report.unchanged(len(CORE_OPTIONS) - differ)
     if new == text:
         return 0
+    report.changed(differ)
     if dry_run:
         print(ui.dim("🧪 Would set DOSBox Pure to read each game's .conf and quit to the list"))
         return 0

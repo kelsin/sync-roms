@@ -81,6 +81,20 @@ class Report(unittest.TestCase):
         self.assertIn("❌ failed: gone", out.getvalue())
         self.assertIn("Summary", out.getvalue())
 
+    def test_exit_or_blank_exception_reason_falls_back(self):
+        for exc, warning, reason in ((SystemExit(3), "disk full", "disk full"), (SystemExit(1), None, "failed"),
+                                     (KeyboardInterrupt(), None, "failed")):
+            def go():
+                with report.step("A"):
+                    if warning:
+                        ui.warn(warning)
+                    raise exc
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                with self.assertRaises(type(exc)):
+                    go()
+            self.assertIn(f"❌ failed: {reason}\n", out.getvalue())
+
     def test_nested_step_records_into_inner_then_restores_outer(self):
         def go():
             with report.step("outer"):

@@ -33,6 +33,11 @@ def _top():
     return _stack[-1] if _stack else None
 
 
+def active():
+    """Whether a step is running, so a count that costs work is worth making."""
+    return bool(_stack)
+
+
 def changed(n=1):
     if _top():
         _top().did = True
@@ -87,7 +92,8 @@ def step(title, failed=None):
         yield
     except BaseException as e:
         s.is_failed = True
-        s.failures.append(str(e))
+        if str(e) and not isinstance(e, SystemExit):  # an exit code or a blank message isn't a reason: fall back to the warnings
+            s.failures.append(str(e))
         raise
     finally:
         ui.WARN_HOOKS.remove(s.warnings.append)

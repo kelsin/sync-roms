@@ -1,7 +1,7 @@
 """The RetroArch preferences of data/retroarch.json, set in each Saves/ra-configs/retroarch-*.cfg of a spruce card (always, not only with Syncthing)."""
 import os
 
-from . import applied, cardfs, spruce_hotkeys, store, ui
+from . import applied, cardfs, report, spruce_hotkeys, store, ui
 
 
 def settings():
@@ -11,7 +11,10 @@ def settings():
 def _texts(base):
     """[(path, shown, text)] for each readable RetroArch config; unreadable ones warn."""
     result = []
-    for path in spruce_hotkeys._configs(base):
+    paths = spruce_hotkeys._configs(base)
+    if not paths:
+        report.skipped("no RetroArch configs on the card")
+    for path in paths:
         shown = f"Saves/ra-configs/{os.path.basename(path)}"
         try:
             result.append((path, shown, cardfs.raw_text(path)))  # raw: cardfs.text would turn CRLF into LF
@@ -36,6 +39,7 @@ def install(card, layout_name, base, dry_run):
         for key, value in settings().items():
             new = spruce_hotkeys._edit(new, key, value)
         if new == text:
+            report.unchanged()
             continue
         if not dry_run:
             try:
@@ -46,6 +50,7 @@ def install(card, layout_name, base, dry_run):
                 continue
         changed += 1
     if changed:
+        report.changed(changed)
         print(ui.dim(f"🧪 Would set RetroArch's save state and netplay settings in {changed} RetroArch config(s)") if dry_run
               else f"🕹️  RetroArch's save state and netplay settings set in {changed} RetroArch config(s)")
     return failures
