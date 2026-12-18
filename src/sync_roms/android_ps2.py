@@ -32,7 +32,7 @@ def apply(serial, target, dry_run, failed):
     """Give ARMSX2 its access and a folder memory card; the memory card folder to share over Syncthing, or None to share nothing.
 
     Trouble is warned about, adb errors counted in `failed`."""
-    srv = spruce_syncthing.enabled() and spruce_syncthing.server()
+    srv = spruce_syncthing.enabled(target.card) and spruce_syncthing.server()
     if not (srv and srv.get("ps2") and plays_ps2(target.card)):
         return None
     try:

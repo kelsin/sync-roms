@@ -19,7 +19,7 @@ def apply(serial, target, dry_run, failed):
     """Make M64Plus FZ's game data folder; the folder to share over Syncthing, or None to share nothing.
 
     Trouble is warned about, adb errors counted in `failed`."""
-    srv = spruce_syncthing.enabled() and spruce_syncthing.server()
+    srv = spruce_syncthing.enabled(target.card) and spruce_syncthing.server()
     if not (srv and srv.get("n64") and plays_n64(target.card)):
         return None
     try:

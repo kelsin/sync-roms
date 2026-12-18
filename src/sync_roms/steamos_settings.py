@@ -255,5 +255,5 @@ def apply(base, layout, systems, dry_run, card=None):
         if text is None:
             report.skipped(cfg_problem)
         else:
-            steamos_syncthing.apply(folders(text, ra_dir), dry_run, failed)
+            steamos_syncthing.apply(folders(text, ra_dir), dry_run, failed, card)
     return 1 if failed else 0

@@ -274,7 +274,7 @@ class Apply(unittest.TestCase):
         self.has_export, self.exported = True, export()
         self.srv, self.config, self.health, self.config_error = SRV, {"devices": [], "folders": []}, True, None
         self.login, self.gui = None, {"user": "spruce", "password": spruce_syncthing.GUI_PASSWORD}
-        for target, name, value in ((spruce_syncthing, "enabled", lambda: True),
+        for target, name, value in ((spruce_syncthing, "enabled", lambda card=None: True),
                                     (spruce_syncthing, "server", lambda: self.srv),
                                     (spruce_syncthing, "gui_login", lambda: self.login),
                                     (adb, "shell", self.shell), (adb, "is_file", lambda s, p: self.has_export),
@@ -537,8 +537,13 @@ class Apply(unittest.TestCase):
         return [c for c in self.api_calls if c[0] != "GET"]
 
     def test_skips_when_syncthing_off(self):
-        with mock.patch.object(spruce_syncthing, "enabled", lambda: False):
+        with mock.patch.object(spruce_syncthing, "enabled", lambda card=None: False):
             self.assertEqual(self.run_apply(), [])
+        self.assertEqual(self.shells, [])
+
+    def test_skips_when_the_card_has_syncthing_off(self):
+        with mock.patch.object(spruce_syncthing, "enabled", lambda card=None: card != "card"):
+            android_syncthing.apply("S", False, [], card_name="card")
         self.assertEqual(self.shells, [])
 
     def test_not_installed_prints_hint(self):

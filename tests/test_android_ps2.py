@@ -26,7 +26,7 @@ class Apply(unittest.TestCase):
         self.packages = f"package:{android_ps2.PACKAGE}\npackage:other"
         self.dirs, self.files = set(), set()
         self.srv = {"id": "X", "address": "dynamic", "folders": [], "ps2": "ps2-memcards"}
-        for target, name, value in ((spruce_syncthing, "enabled", lambda: True),
+        for target, name, value in ((spruce_syncthing, "enabled", lambda card=None: True),
                                     (spruce_syncthing, "server", lambda: self.srv),
                                     (android_ps2, "plays_ps2", lambda card: True),
                                     (adb, "shell", self.shell)):
@@ -56,6 +56,11 @@ class Apply(unittest.TestCase):
         self.assertIn(("mkdir", "-p", MEM + "/mcd001.ps2"), self.shells)
         self.assertIn(("appops", "set", "com.armsx2", "MANAGE_EXTERNAL_STORAGE", "allow"), self.shells)
         self.assertFalse(any(w[:3] == ("dumpsys", "deviceidle", "whitelist") and len(w) > 3 for w in self.shells))
+
+    def test_card_with_syncthing_off_shares_nothing(self):
+        with mock.patch.object(spruce_syncthing, "enabled", lambda card=None: card != "card"):
+            self.assertIsNone(self.run_apply())
+        self.assertEqual(self.shells, [])
 
     def test_existing_folder_card_left(self):
         self.dirs.add(MEM + "/mcd001.ps2")
