@@ -20,7 +20,7 @@ def _spruce(base, name, card, dry_run):
     if dry_run:
         listings = (lambda: spruce_settings.entries(card, base), lambda: spruce_wifi.entries(base, card),
                     lambda: spruce_syncthing.entries(card, base), lambda: spruce_hotkeys.entries(base),
-                    lambda: spruce_retroarch.entries(base), lambda: dosbox_conf.entries(base))
+                    lambda: spruce_retroarch.entries(base, name), lambda: dosbox_conf.entries(base))
         for title, listing in zip(SPRUCE_STEPS, listings):
             with report.step(title):
                 applied.show(listing(), True)

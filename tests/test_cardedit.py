@@ -415,6 +415,14 @@ class Flow(DataDir):
         self.assertIn("S settings", cardedit.LIST_HINT)
         self.assertIn(("S", "settings menu: Surprise, theme, collections, RetroAchievements, RAOfflineProxy, Syncthing and Kids Mode on or off, and the systems Surprise may use"), kw["key_help"])
 
+    def test_settings_menu_proxy_row_says_inactive_with_retroachievements_off(self):
+        self.card()
+        store.update_card("c", retroachievements=False)
+        seen = []
+        with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(labels) or None):
+            cardedit.settings_menu("c", CATALOG["systems"], [])
+        self.assertEqual(seen[0][4], "🏆 RAOfflineProxy (RetroAchievements offline proxy app): on (inactive: RetroAchievements off)")
+
     def test_settings_menu_toggles_raofflineproxy_and_shifts_the_systems_entries(self):
         self.card()
         seen = []

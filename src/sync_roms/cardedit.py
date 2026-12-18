@@ -465,6 +465,7 @@ def settings_menu(name, systems, playable):
     Surprise may use on every card or on this card (playable: the systems the card can play) and, on a spruce card, its current theme
     and the variant and palette of each theme with options."""
     state = lambda on: "on" if on else "off"
+    proxy_state = lambda e: ("on (inactive: RetroAchievements off)" if not store.ra_enabled(e) else "on") if store.card_flag(e, "raofflineproxy") else "off"
     pos = 0
     manifests = {}  # read once per menu: storage's theme_options.manifest of each theme listed
     while True:
@@ -482,7 +483,7 @@ def settings_menu(name, systems, playable):
              lambda: cycle_collection_mode(name)),
             (f"🎖️ RetroAchievements (your login on this device; off clears it): {state(store.ra_enabled(entry))}",
              lambda: toggle_flag(name, "retroachievements")),
-            (f"🏆 RAOfflineProxy (RetroAchievements offline proxy app): {state(store.card_flag(entry, 'raofflineproxy'))}",
+            (f"🏆 RAOfflineProxy (RetroAchievements offline proxy app): {proxy_state(entry)}",
              lambda: toggle_flag(name, "raofflineproxy")),
             (f"🧒 Kids mode (hides adult-tagged games): {state(kids.enabled(entry))}", lambda: toggle_kids(name)),
             *([(f"🔄 Syncthing (saves and states sync between devices): {state(spruce_syncthing.enabled(name))}",

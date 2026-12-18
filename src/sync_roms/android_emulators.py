@@ -143,8 +143,9 @@ def _plan_off(emu, text, token_text):
     has_token = bool((token or "").strip())
     entries.append(applied.Entry(emu["name"], "login", user or ("token" if has_token else ""), "", True))
     if user or has_token:
-        values[emu["user"]] = ""
-        if emu["token_key"]:
+        if ini_get(text, emu["section"], emu["user"]) is not None:
+            values[emu["user"]] = ""
+        if emu["token_key"] and ini_get(text, emu["section"], emu["token_key"]) is not None:
             values[emu["token_key"]] = ""
     return entries, values, False
 

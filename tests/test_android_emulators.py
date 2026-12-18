@@ -115,6 +115,10 @@ class PlanOff(unittest.TestCase):
             self.assertEqual(values, {}, text)
             self.assertFalse(any(e.old != e.new for e in entries), text)
 
+    def test_plan_off_never_adds_an_absent_user_key(self):
+        _, values, _ = self.off("Dolphin", "[Achievements]\nApiToken = t\n")
+        self.assertEqual(values, {"ApiToken": ""})
+
     def test_plan_off_already_clean(self):
         entries, values, login = self.off("Dolphin", "[Achievements]\nEnabled = False\nUsername =\nApiToken =\n")
         self.assertEqual(values, {})
