@@ -30,7 +30,7 @@ class Pure(unittest.TestCase):
         self.assertEqual(knulli_conf.merge("foo=1", {"k": "b"}), "foo=1\nk=b\n")
 
 
-class Install(helpers.CardDir):
+class InstallBase(helpers.CardDir):
     def setUp(self):
         super().setUp()
         self.path = self.cp("system", "knulli.conf")
@@ -51,6 +51,8 @@ class Install(helpers.CardDir):
             self.failures = knulli_conf.install("c", layout, self.card, dry_run)
         return out.getvalue()
 
+
+class Install(InstallBase):
     def values(self, **settings):
         usersettings.save_settings(settings)
         with contextlib.redirect_stderr(io.StringIO()) as err:
@@ -86,7 +88,7 @@ class Install(helpers.CardDir):
     def test_crlf_file_is_idempotent(self):
         self.put(f"{RA}=1\r\n{RA}.hardcore=0\r\n", newline="")
         usersettings.save_settings({"ra_mode": "Casual"})
-        found = knulli_conf.entries(self.card)
+        found = knulli_conf.entries("c", self.card)
         ra = [e for e in found if e.key.startswith(RA)]
         self.assertEqual(len(ra), 2)
         self.assertFalse(any(e.old != e.new for e in ra))
@@ -177,8 +179,52 @@ class Install(helpers.CardDir):
 
 
     def test_knulli_wanted_has_the_core_options(self):
-        w = knulli_conf.wanted({})
+        w = knulli_conf.wanted("c", {})
         self.assertEqual((w["dos.retroarchcore.dosbox_pure_conf"], w["dos.retroarchcore.dosbox_pure_menu_time"]), ("outside", "0"))
+
+
+class CardOff(InstallBase):
+    def setUp(self):
+        super().setUp()
+        store.write_cards({"c": {"retroachievements": False}})
+        self.settings = dict(ra_mode="Hardcore", ra_username="me", ra_password="pw1", ra_api_key=KEY)
+
+    def test_cleared_values(self):
+        self.assertEqual(knulli_conf.CLEARED, {RA: "0", f"{RA}.username": "", f"{RA}.password": "", f"{RA}.webapikey": ""})
+
+    def test_ra_values_ignore_settings(self):
+        usersettings.save_settings(self.settings)
+        self.assertEqual(knulli_conf.ra_values("c"), knulli_conf.CLEARED)
+
+    def test_existing_lines_are_cleared_in_place(self):
+        self.put(f"{RA}=1\n{RA}.hardcore=1\n{RA}.username=me\n{RA}.password=pw1\n{RA}.webapikey={KEY}\nfoo=1\n")
+        out = self.run_install(**self.settings)
+        self.assertEqual(self.content().split("\n")[:6],
+                         [f"{RA}=0", f"{RA}.hardcore=1", f"{RA}.username=", f"{RA}.password=", f"{RA}.webapikey=", "foo=1"])
+        self.assertNotIn("pw1", out + self.err.getvalue())
+        self.assertNotIn(KEY, out + self.err.getvalue())
+
+    def test_bad_api_key_does_not_warn(self):
+        self.put("foo=1\n")
+        self.run_install(ra_api_key="short")
+        self.assertNotIn("ra_api_key", self.err.getvalue())
+
+    def test_missing_lines_are_not_added(self):
+        self.put("foo=1\n")
+        self.run_install(**self.settings)
+        self.assertNotIn(RA, self.content())
+
+    def test_cleared_lines_are_not_listed(self):
+        self.put(f"{RA}=0\n{RA}.username=\n{RA}.password=\n{RA}.webapikey=\n")
+        out = self.run_install(**self.settings)
+        self.assertNotIn(RA, out)
+        self.assertEqual(self.content().split("\n")[:4], [f"{RA}=0", f"{RA}.username=", f"{RA}.password=", f"{RA}.webapikey="])
+
+    def test_card_on_still_writes_settings(self):
+        store.write_cards({"c": {}})
+        self.put("foo=1\n")
+        self.run_install(ra_username="me")
+        self.assertIn(f"{RA}.username=me", self.content())
 
 
 class Import(helpers.Cmd):

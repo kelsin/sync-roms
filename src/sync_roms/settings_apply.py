@@ -41,7 +41,7 @@ def _spruce(base, name, card, dry_run):
 def _knulli(base, name, dry_run):
     with report.step("Knulli settings"):
         if dry_run:
-            applied.show(knulli_conf.entries(base), True)
+            applied.show(knulli_conf.entries(name, base), True)
             return 0
         failed = knulli_conf.install(name, "knulli", base, False)
         report.check(failed)

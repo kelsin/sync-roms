@@ -11,6 +11,11 @@ SHOWN = "system/knulli.conf"
 SECRET = frozenset({"global.retroachievements.password", "global.retroachievements.webapikey",
                     "wifi.key", "wifi2.key", "wifi3.key"})
 RA = "global.retroachievements"
+CLEARED = {RA: "0", f"{RA}.username": "", f"{RA}.password": "", f"{RA}.webapikey": ""}  # a card with RetroAchievements off
+
+
+def _off(card):
+    return card is not None and not store.ra_enabled(store.saved_card(card))
 
 
 def _split(line):
@@ -41,8 +46,10 @@ def merge(text, values):
     return "\n".join(lines) + "\n" if lines else ""
 
 
-def ra_values():
-    """{key: value} of the RetroAchievements settings that are set."""
+def ra_values(card=None):
+    """{key: value} of the RetroAchievements settings that are set; CLEARED when the card has RetroAchievements off."""
+    if _off(card):
+        return dict(CLEARED)
     settings = usersettings.load_settings()
     result = {}
     mode = settings.get("ra_mode")
@@ -118,13 +125,17 @@ def wanted_settings():
     return {key: value for key, value in saved.items() if key in allow}
 
 
-def wanted(current):
-    """{key: value} of every setting to write, given the file's current values: DOSBox Pure's core options among them."""
+def wanted(card, current):
+    """{key: value} of every setting to write, given the file's current values: DOSBox Pure's core options among them.
+    On a card with RetroAchievements off only the cleared keys the file has (Knulli's default for the others is off or empty)."""
     dos = {f"dos.retroarchcore.{k}": v for k, v in dosbox_conf.CORE_OPTIONS.items()}
-    return {**ra_values(), **wifi_values(current), **hotkey_values(), **dos, **wanted_settings()}
+    ra = ra_values(card)
+    if _off(card):
+        ra = {k: v for k, v in ra.items() if k in current}
+    return {**ra, **wifi_values(current), **hotkey_values(), **dos, **wanted_settings()}
 
 
-def entries(base):
+def entries(card, base):
     """[Entry] for every wanted key, changed or not; [] (with a warning when the file is missing) when nothing applies."""
     path = os.path.join(base, FILE)
     if not os.path.isfile(path):
@@ -132,14 +143,14 @@ def entries(base):
         report.skipped(f"{SHOWN} is missing (boot the card once in Knulli Scarab first)")
         return []
     current = parse(cardfs.text(path))
-    return [applied.Entry(SHOWN, key, current.get(key), value, key in SECRET) for key, value in wanted(current).items()]
+    return [applied.Entry(SHOWN, key, current.get(key), value, key in SECRET) for key, value in wanted(card, current).items()]
 
 
 def install(card, layout_name, base, dry_run):
     """Write the saved settings into a knulli card's system/knulli.conf. The failure count (always 0)."""
     if layout_name != "knulli":
         return 0
-    found = entries(base)
+    found = entries(card, base)
     applied.show(found, dry_run)  # a real run prints only the changed ones
     if dry_run or not any(applied.changed(e) for e in found):
         return 0
