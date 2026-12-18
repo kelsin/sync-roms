@@ -8,7 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import __version__, adb, android, android_dolphin, android_ps2, applied, report, ui, usersettings
+from . import __version__, adb, android, android_dolphin, android_ps2, applied, report, store, ui, usersettings
 
 LOGIN_URL = "https://retroachievements.org/dorequest.php"
 INTERNAL = "/storage/emulated/0"
@@ -125,8 +125,35 @@ def _bool_entry(emu, text, key, label, flag):
     return applied.Entry(emu["name"], label, old, new, False)
 
 
-def plan(emu, text, token_text, settings):
-    """(entries, values, login) for one emulator from its file's text (token_text: PPSSPP's token file text, or None), where values are the {key: word} the ini needs and login is True when the user and token have to be written."""
+def _clear_token(off, token_text):
+    """True when the card has RetroAchievements off and PPSSPP's token file holds a token to empty."""
+    return off and bool((token_text or "").strip())
+
+
+def _plan_off(emu, text, token_text):
+    """(entries, values, False) that turn achievements off and clear the login: only the keys that differ are in values."""
+    entries, values = [], {}
+    if emu["enabled"] and ini_get(text, emu["section"], emu["enabled"]) is not None:  # an absent key already means off
+        entry = _bool_entry(emu, text, emu["enabled"], "enabled", False)
+        entries.append(entry)
+        if applied.changed(entry):
+            values[emu["enabled"]] = entry.new
+    user = ini_get(text, emu["section"], emu["user"])
+    token = token_text if emu["token_key"] is None else ini_get(text, emu["section"], emu["token_key"])
+    has_token = bool((token or "").strip())
+    entries.append(applied.Entry(emu["name"], "login", user or ("token" if has_token else ""), "", True))
+    if user or has_token:
+        if ini_get(text, emu["section"], emu["user"]) is not None:
+            values[emu["user"]] = ""
+        if emu["token_key"] and ini_get(text, emu["section"], emu["token_key"]) is not None:
+            values[emu["token_key"]] = ""
+    return entries, values, False
+
+
+def plan(emu, text, token_text, settings, off=False):
+    """(entries, values, login) for one emulator from its file's text (token_text: PPSSPP's token file text, or None), where values are the {key: word} the ini needs and login is True when the user and token have to be written. off (the card has RetroAchievements off): values clear the login and turn achievements off, and login is always False."""
+    if off:
+        return _plan_off(emu, text, token_text)
     entries, values = [], {}
     mode = MODES.get(settings.get("ra_mode"))
     if mode and emu["enabled"]:
@@ -219,8 +246,8 @@ def _controls(serial, device_id, tmp):
     return texts
 
 
-def _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id=None):
-    """Handle one installed emulator; True on success. `fetch()` gives the shared login token or None."""
+def _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id=None, off=False):
+    """Handle one installed emulator; True on success. `fetch()` gives the shared login token or None. off: clear its login instead."""
     name, volume = emu["name"], target.volume
     ini = path(emu, volume)
     token_remote = emu.get("token_file") and emu["token_file"].format(volume=volume)
@@ -246,13 +273,14 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id=
             report.skipped("Flycast: open it once, keeping its default folder, then run config apply again")
         return True
     text, token_text = read
-    entries, values, login = plan(emu, text, token_text, settings)
+    entries, values, login = plan(emu, text, token_text, settings, off)
+    clear_token = _clear_token(off, token_text)  # PPSSPP's token file, emptied only while it holds a token
     c_entries, c_writes = android_dolphin.plan(device_id, _controls(serial, device_id, tmp)) if name == "Dolphin" else ([], {})
     entries += c_entries
     if dry_run:
         applied.show(entries, dry_run)
         return True
-    if not (values or login or c_writes):
+    if not (values or login or c_writes or clear_token):
         report.unchanged(len(entries))
         return True
     ok, stopped = _may_write(serial, emu, package)
@@ -260,10 +288,11 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id=
         return True
     if stopped:  # it may have saved while stopping: edit what it left
         text, token_text = _read(serial, emu, ini, token_remote, tmp)
-        entries, values, login = plan(emu, text, token_text, settings)
+        entries, values, login = plan(emu, text, token_text, settings, off)
+        clear_token = _clear_token(off, token_text)
         c_entries, c_writes = android_dolphin.plan(device_id, _controls(serial, device_id, tmp)) if name == "Dolphin" else ([], {})
         entries += c_entries
-        if not (values or login or c_writes):
+        if not (values or login or c_writes or clear_token):
             report.unchanged(len(entries))
             return True
     token = fetch() if login else None
@@ -291,9 +320,9 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id=
         control = os.path.join(tmp, f"dolphin-push-{i}.ini")
         _write(control, new)
         adb.push(serial, control, remote)
-    if login and token_remote:
+    if (login or clear_token) and token_remote:
         dat = os.path.join(tmp, name + ".dat")
-        _write(dat, token)
+        _write(dat, token if login else "")
         adb.push(serial, dat, token_remote)
     return True
 
@@ -307,6 +336,7 @@ def apply(serial, target, dry_run, failed, device_id=None):
         failed.append("Standalone emulators")
         return
     settings = usersettings.load_settings()
+    off = not store.ra_enabled(store.saved_card(target.card))
     cache = []
 
     def fetch():
@@ -321,7 +351,7 @@ def apply(serial, target, dry_run, failed, device_id=None):
             if package is None:
                 continue
             try:
-                _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id)
+                _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id, off)
             except (adb.AdbError, OSError, ValueError) as e:
                 ui.warn(f"{emu['name']}: {e}")
                 failed.append(emu["name"])

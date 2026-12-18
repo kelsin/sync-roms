@@ -321,6 +321,13 @@ class ApplyTest(Base):
         self.assertEqual(out + err, "")
         self.run.assert_not_called()
 
+    def test_apply_card_off(self):
+        with mock.patch.object(spruce_syncthing, "enabled", lambda card=None: card != "deck"):
+            failed = []
+            st.apply(PATHS, False, failed, card="deck")
+        self.assertEqual(failed, [])
+        self.run.assert_not_called()
+
     def test_apply_no_server_installs_nothing(self):
         for dry_run in (False, True):
             with self.subTest(dry_run=dry_run), mock.patch.object(spruce_syncthing, "server", return_value=None):

@@ -218,7 +218,7 @@ class Flow(DataDir):
         self.card(size="1 GB")
         self.write_json("settings.json", {"surprise_excluded_systems": ["gone"], "bucket": "b"})
         names = [s["name"] for s in CATALOG["systems"]]
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(5), flip(0), returns(None), returns(None))
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), flip(0), returns(None), returns(None))
         self.assertTrue(calls[2][1] and all(calls[2][1][i] == names[i] for i in range(len(names))))
         self.assertEqual(self.read_settings()["surprise_excluded_systems"], sorted(["gone", CATALOG["systems"][0]["bucket"]]))
         self.assertEqual(self.read_settings()["bucket"], "b")
@@ -228,7 +228,7 @@ class Flow(DataDir):
         self.card(size="1 GB")
         first = CATALOG["systems"][0]
         self.write_json("settings.json", {"surprise_excluded_systems": [first["bucket"]]})
-        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(5), flip(0), returns(None), returns(None))
+        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), flip(0), returns(None), returns(None))
         self.assertNotIn("surprise_excluded_systems", self.read_settings())
 
     def playable(self):
@@ -237,7 +237,7 @@ class Flow(DataDir):
     def test_u_card_systems_saves_the_unchecked_ones_on_the_card_only(self):
         self.card(size="1 GB", surprise_excluded_systems=["gone"])
         first = self.playable()[0]
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(6), flip(0), returns(None), returns(None))
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(8), flip(0), returns(None), returns(None))
         self.assertEqual(calls[2][1], [s["name"] for s in self.playable()])
         self.assertEqual(self.read("cards.json")["c"]["surprise_excluded_systems"], sorted(["gone", first["bucket"]]))
         self.assertIsNone(self.read_settings().get("surprise_excluded_systems"))
@@ -245,14 +245,14 @@ class Flow(DataDir):
     def test_u_card_systems_all_checked_removes_the_field(self):
         first = self.playable()[0]
         self.card(size="1 GB", surprise_excluded_systems=[first["bucket"]])
-        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(6), flip(0), returns(None), returns(None))
+        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(8), flip(0), returns(None), returns(None))
         self.assertNotIn("surprise_excluded_systems", self.read("cards.json")["c"])
 
     def test_u_card_systems_keeps_a_system_the_card_and_the_global_setting_both_exclude(self):
         first = self.playable()[0]
         self.card(size="1 GB", surprise_excluded_systems=[first["bucket"]])
         self.write_json("settings.json", {"surprise_excluded_systems": [first["bucket"]]})
-        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(6),
+        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(8),
                       returns([True] * len(self.playable())), returns(None), returns(None))
         self.assertEqual(self.read("cards.json")["c"]["surprise_excluded_systems"], [first["bucket"]])
 
@@ -260,7 +260,7 @@ class Flow(DataDir):
         first = self.playable()[0]
         self.card(size="1 GB")
         self.write_json("settings.json", {"surprise_excluded_systems": [first["bucket"]]})
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(6),
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(8),
                               returns([True] * len(self.playable())), returns(None), returns(None))
         self.assertIn("off on every card", calls[2][1][0])
         self.assertFalse(calls[2][2]["initial"][0])
@@ -273,15 +273,15 @@ class Flow(DataDir):
     def test_settings_menu_has_the_tag_rows(self):
         self.card(size="1 GB")
         calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(None), returns(None))
-        self.assertEqual(calls[1][1][7:9], ["Tags Surprise picks from (every card)", "Tags Surprise picks from (this card)"])
+        self.assertEqual(calls[1][1][9:11], ["Tags Surprise picks from (every card)", "Tags Surprise picks from (this card)"])
 
     def test_u_tags_saves_the_checked_ones_for_every_card(self):
         self.card(size="1 GB")
         self.two_tags()
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), returns([False, True]), returns(None), returns(None))
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(9), returns([False, True]), returns(None), returns(None))
         self.assertEqual(calls[2][1], ["🐝 Abe", "⚡ Zed"])
         self.assertEqual(self.read_settings()["surprise_tags"], ["zed"])
-        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), returns([False, False]), returns(None), returns(None))
+        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(9), returns([False, False]), returns(None), returns(None))
         self.assertNotIn("surprise_tags", self.read_settings())
 
     def test_u_tags_offers_the_generation_tags_and_saves_a_checked_one(self):
@@ -289,7 +289,7 @@ class Flow(DataDir):
         self.two_tags()
         gens = {"gen-3": {"name": "Generation 3", "emoji": "3️⃣"}}
         with mock.patch.object(tags, "generation_tags", lambda: gens):
-            calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), returns([False, True, False]), returns(None), returns(None))
+            calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(9), returns([False, True, False]), returns(None), returns(None))
         self.assertEqual(calls[2][1], ["🐝 Abe", "3️⃣ Generation 3", "⚡ Zed"])
         self.assertEqual(self.read_settings()["surprise_tags"], ["gen-3"])
 
@@ -297,17 +297,17 @@ class Flow(DataDir):
         self.card(size="1 GB")
         self.two_tags()
         self.write_json("settings.json", {"surprise_tags": ["zed"]})
-        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(7), returns(None), returns(None), returns(None))
+        self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(9), returns(None), returns(None), returns(None))
         self.assertEqual(self.read_settings()["surprise_tags"], ["zed"])
 
     def test_u_card_tags_saves_on_the_card_only_and_none_removes_the_field(self):
         self.card(size="1 GB")
         self.two_tags()
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(8), returns([True, False]), returns(None), returns(None))
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(10), returns([True, False]), returns(None), returns(None))
         self.assertEqual(calls[2][2]["initial"], [False, False])
         self.assertEqual(self.read("cards.json")["c"]["surprise_tags"], ["abe"])
         self.assertIsNone(self.read_settings().get("surprise_tags"))
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(8), returns([False, False]), returns(None), returns(None))
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(10), returns([False, False]), returns(None), returns(None))
         self.assertEqual(calls[2][2]["initial"], [True, False])
         self.assertNotIn("surprise_tags", self.read("cards.json")["c"])
 
@@ -413,7 +413,15 @@ class Flow(DataDir):
         self.assertIn(cardedit.SETTINGS_KEY, kw["hotkeys"])
         self.assertNotIn("u", kw["hotkeys"])
         self.assertIn("S settings", cardedit.LIST_HINT)
-        self.assertIn(("S", "settings menu: Surprise, theme, collections, RAOfflineProxy and Kids Mode on or off, and the systems Surprise may use"), kw["key_help"])
+        self.assertIn(("S", "settings menu: Surprise, theme, collections, RetroAchievements, RAOfflineProxy, Syncthing and Kids Mode on or off, and the systems Surprise may use"), kw["key_help"])
+
+    def test_settings_menu_proxy_row_says_inactive_with_retroachievements_off(self):
+        self.card()
+        store.update_card("c", retroachievements=False)
+        seen = []
+        with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(labels) or None):
+            cardedit.settings_menu("c", CATALOG["systems"], [])
+        self.assertEqual(seen[0][4], "🏆 RAOfflineProxy (RetroAchievements offline proxy app): on (inactive: RetroAchievements off)")
 
     def test_settings_menu_toggles_raofflineproxy_and_shifts_the_systems_entries(self):
         self.card()
@@ -424,17 +432,47 @@ class Flow(DataDir):
             return lambda t, labels, **kw: seen.append(labels) or next(queue)
         with mock.patch.object(cardedit, "pick_surprise_systems") as every, \
                 mock.patch.object(cardedit, "pick_card_surprise_systems") as one:
-            with mock.patch.object(picker, "filter_list", answers(3, 3, None)):
+            with mock.patch.object(picker, "filter_list", answers(4, 4, None)):
                 cardedit.settings_menu("c", CATALOG["systems"], [])
-            self.assertEqual(seen[0][3], "🏆 RAOfflineProxy (RetroAchievements offline proxy app): on")
-            self.assertEqual(seen[1][3], "🏆 RAOfflineProxy (RetroAchievements offline proxy app): off")
+            self.assertEqual(seen[0][4], "🏆 RAOfflineProxy (RetroAchievements offline proxy app): on")
+            self.assertEqual(seen[1][4], "🏆 RAOfflineProxy (RetroAchievements offline proxy app): off")
             self.assertNotIn("raofflineproxy", self.read("cards.json")["c"])  # on again: on is not stored
-            with mock.patch.object(picker, "filter_list", answers(5, None)):
+            with mock.patch.object(picker, "filter_list", answers(7, None)):
                 cardedit.settings_menu("c", CATALOG["systems"], [])
-            with mock.patch.object(picker, "filter_list", answers(6, None)):
+            with mock.patch.object(picker, "filter_list", answers(8, None)):
                 cardedit.settings_menu("c", CATALOG["systems"], [])
         every.assert_called_once()
         one.assert_called_once()
+
+    def test_settings_menu_toggles_retroachievements_on_every_card(self):
+        for layout in ("esde", "spruce"):
+            self.card(layout=layout)
+            seen = []
+            picks = iter([3, 3, None])
+            with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(labels) or next(picks)):
+                cardedit.settings_menu("c", CATALOG["systems"], [])
+            prefix = "🎖️ RetroAchievements (your login on this device; off clears it): "
+            self.assertEqual([s[3] for s in seen], [prefix + "on", prefix + "off", prefix + "on"])
+            self.assertNotIn("retroachievements", self.read("cards.json")["c"])
+        picks = iter([3, None])
+        with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: next(picks)):
+            cardedit.settings_menu("c", CATALOG["systems"], [])
+        self.assertIs(self.read("cards.json")["c"]["retroachievements"], False)
+
+    def test_settings_menu_syncthing_row_on_android_and_emudeck_not_pc(self):
+        for layout, device, shown in (("esde", "retroid-pocket-nova", True), ("emudeck", "d", True), ("esde", "windows-pc", False)):
+            self.card(layout=layout, device=device)
+            seen = []
+            with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(labels) or None):
+                cardedit.settings_menu("c", CATALOG["systems"], [])
+            self.assertEqual(any(l.startswith("🔄 Syncthing") for l in seen[0]), shown, (layout, device))
+        self.card(device="retroid-pocket-nova")
+        seen = []
+        picks = iter([6, None])
+        with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(labels) or next(picks)):
+            cardedit.settings_menu("c", CATALOG["systems"], [])
+        self.assertTrue(seen[0][6].startswith("🔄 Syncthing"))
+        self.assertIs(self.read("cards.json")["c"]["syncthing"], False)
 
     def test_settings_menu_reopens_on_the_row_just_used_until_esc(self):
         self.card()
@@ -455,25 +493,24 @@ class Flow(DataDir):
             with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(labels) or None):
                 cardedit.settings_menu("c", CATALOG["systems"], [])
             self.assertEqual(any("Spruce theme" in l for l in seen[-1]), shown)
-        self.assertEqual(seen[-1][-2:-1], ["🎨 Spruce theme: none"])
-        self.assertTrue(seen[-1][-1].startswith("🔄 Syncthing"))
+        self.assertEqual(seen[-1][-1:], ["🎨 Spruce theme: none"])
 
     @mock.patch.object(cardedit.theme_options, "manifest", lambda name: None)  # storage has no options theme
     def test_settings_menu_sets_and_clears_spruce_theme(self):
         self.card(layout="spruce")
-        with mock.patch.object(picker, "filter_list", side_effect=[9, None]), \
+        with mock.patch.object(picker, "filter_list", side_effect=[11, None]), \
                 mock.patch.object(cardedit.spruce_themes, "pick_one", return_value="Mono") as pick:
             cardedit.settings_menu("c", CATALOG["systems"], [])
         self.assertEqual(self.read("cards.json")["c"]["spruce_theme"], "Mono")
         self.assertEqual(pick.call_args.args[1], None)
         seen = []
-        picks = iter([9, None])
+        picks = iter([11, None])
         with mock.patch.object(picker, "filter_list", lambda t, labels, **kw: seen.append(labels) or next(picks)), \
                 mock.patch.object(cardedit.spruce_themes, "pick_one", return_value=False):
             cardedit.settings_menu("c", CATALOG["systems"], [])
-        self.assertEqual(seen[0][-2], "🎨 Spruce theme: Mono")
+        self.assertEqual(seen[0][-1], "🎨 Spruce theme: Mono")
         self.assertEqual(self.read("cards.json")["c"]["spruce_theme"], "Mono")
-        with mock.patch.object(picker, "filter_list", side_effect=[9, None]), \
+        with mock.patch.object(picker, "filter_list", side_effect=[11, None]), \
                 mock.patch.object(cardedit.spruce_themes, "pick_one", return_value=None) as pick:
             cardedit.settings_menu("c", CATALOG["systems"], [])
         self.assertEqual(pick.call_args.args[1], "Mono")
@@ -861,11 +898,11 @@ class Flow(DataDir):
 
     def test_kids_menu_row_toggles(self):
         self.card()
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(4), returns(None), returns(None))
-        self.assertEqual(calls[1][1][4], "🧒 Kids mode (hides adult-tagged games): off")
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(5), returns(None), returns(None))
+        self.assertEqual(calls[1][1][5], "🧒 Kids mode (hides adult-tagged games): off")
         self.assertIs(self.read("cards.json")["c"]["kids_mode"], True)
-        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(4), returns(None), returns(None))
-        self.assertEqual(calls[1][1][4], "🧒 Kids mode (hides adult-tagged games): on")
+        calls = self.run_card(returns((cardedit.SETTINGS_KEY, 0)), returns(5), returns(None), returns(None))
+        self.assertEqual(calls[1][1][5], "🧒 Kids mode (hides adult-tagged games): on")
         self.assertNotIn("kids_mode", self.read("cards.json")["c"])
 
     def test_kids_title_suffix(self):

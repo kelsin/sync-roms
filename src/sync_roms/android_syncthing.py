@@ -379,7 +379,7 @@ def apply(serial, dry_run, failed, ps2=None, card_name=None, n64=None):
     """Give Syncthing-Fork its access and, from its config export, the server and folders; trouble is warned about, adb and REST errors counted in `failed`.
 
     With `card_name`, also the web UI's certificate from the local CA."""
-    if not spruce_syncthing.enabled():
+    if not spruce_syncthing.enabled(card_name):
         report.skipped("Syncthing is off")
         return
     try:

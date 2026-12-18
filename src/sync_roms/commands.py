@@ -13,7 +13,7 @@ import urllib.parse
 import webbrowser
 
 from . import collections as colls
-from . import bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, kids, knulli_conf, m3u, names, onepassword, overlays, pages_site, picker, quests_page, runtime, s3, scrape_plan, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
+from . import android, bezels, budget, cardedit, cardshare, collection_import, collection_retitle, collectionedit, collections_page, external, games_page, guest, inventory, kids, knulli_conf, m3u, names, onepassword, overlays, pages_site, picker, quests_page, runtime, s3, scrape_plan, shared, spruce_settings, spruce_syncthing, store, surprise, tageditor, tags, tailshare, tagsuggest, themeart, ui, usersettings
 
 
 UNKNOWN_SHOWN = 8  # device ids named in an "unknown device" error
@@ -473,8 +473,10 @@ def cards_list(args):
                      "guest": guest.is_guest(cards[name]), "kids": kids.enabled(cards[name]),
                      "surprise": surprise.enabled(cards[name]), "theme": store.card_flag(cards[name], "theme"),
                      "collections": store.collection_mode(cards[name]),
-                     "raofflineproxy": store.card_flag(cards[name], "raofflineproxy"),
-                     "syncthing": cards[name].get("layout") == "spruce" and spruce_syncthing.enabled(name)})
+                     "raofflineproxy": store.proxy_enabled(cards[name]),
+                     "retroachievements": store.ra_enabled(cards[name]),
+                     "syncthing": (cards[name].get("layout") in ("spruce", "emudeck") or android.is_android(cards[name]))
+                     and spruce_syncthing.enabled(name)})
     if args.json:
         ui.emit_json(rows)
         return 0
@@ -504,7 +506,7 @@ def cards_list(args):
 
     # one fixed two-column slot per status emoji (blank when it doesn't apply), so several line up; add new ones here
     badges = lambda r: "".join(emoji if on else "  " for emoji, on in [("🎁", r["surprise"]), ("🎨", r["theme"]),
-                                                                         ("💖", r["collections"] != "off"), ("🏆", r["raofflineproxy"]),
+                                                                         ("💖", r["collections"] != "off"), ("🎖️", r["retroachievements"]), ("🏆", r["raofflineproxy"]),
                                                                          ("🔄", r["syncthing"]),
                                                                          ("👤", r["guest"]), ("🧒", r["kids"])])
     ui.table([(r["name"], r["device"] or "(no device set)", r["layout"] or "", used(r), *picks(r), badges(r))

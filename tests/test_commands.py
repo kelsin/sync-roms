@@ -880,12 +880,12 @@ class CardSizeTest(Cmd):
             text = self.run_cmd("cards", "list")[1]
         self.assertEqual(rows, {"SD": (1_500_000_000, True, 1, 2), "SD2": (0, True, 0, 0)})
         self.assertIn("1.5 GB / 512 GB", text)
-        self.assertEqual(text.splitlines(), ["SD   full  esde  1.5 GB / 512 GB  1 full system   2 games  🎁🎨💖🏆",
-                                             "SD2  full  esde     0 B /     ❔  0 full systems  0 games  🎁🎨💖🏆"])
+        self.assertEqual(text.splitlines(), ["SD   full  esde  1.5 GB / 512 GB  1 full system   2 games  🎁🎨💖🎖️🏆🔄",
+                                             "SD2  full  esde     0 B /     ❔  0 full systems  0 games  🎁🎨💖🎖️🏆🔄"])
         with mock.patch.object(inventory, "cached", lambda p: None):
             lines = self.run_cmd("cards", "list")[1].splitlines()
-        self.assertEqual(lines[0], "SD   full  esde    * / 512 GB  1 full system   2 games  🎁🎨💖🏆")
-        self.assertEqual(lines[1], "SD2  full  esde  0 B /     ❔  0 full systems  0 games  🎁🎨💖🏆")
+        self.assertEqual(lines[0], "SD   full  esde    * / 512 GB  1 full system   2 games  🎁🎨💖🎖️🏆🔄")
+        self.assertEqual(lines[1], "SD2  full  esde  0 B /     ❔  0 full systems  0 games  🎁🎨💖🎖️🏆🔄")
         self.assertIn("* Not sized", lines[3])
         self.assertIn("sync-roms cache update", lines[4])
 
@@ -929,7 +929,16 @@ class CardSizeTest(Cmd):
         store.write_cards(cards)
         row = json.loads(self.run_cmd("cards", "list", "--json")[1])[0]
         self.assertEqual((row["theme"], row["collections"], row["raofflineproxy"]), (False, "off", False))
-        self.assertTrue(self.run_cmd("cards", "list")[1].rstrip().endswith("🎁"))
+        self.assertTrue(self.run_cmd("cards", "list")[1].rstrip().endswith("🎁    🎖️  🔄"))
+
+    def test_list_shows_syncthing_and_retroachievements_off(self):
+        self.run_cmd("cards", "new", "SD", "--device", "retroid-pocket-nova", "--layout", "esde")
+        cards = store.load_cards()
+        cards["SD"]["syncthing"] = False
+        store.set_card_flag(cards["SD"], "retroachievements", False)
+        store.write_cards(cards)
+        row = json.loads(self.run_cmd("cards", "list", "--json")[1])[0]
+        self.assertEqual((row["syncthing"], row["retroachievements"], row["raofflineproxy"]), (False, False, False))
 
     def test_list_shows_the_chosen_collection_mode(self):
         self.run_cmd("cards", "new", "SD", "--device", "full", "--layout", "esde")
@@ -961,7 +970,7 @@ class CardSizeTest(Cmd):
         self.assertIn("Mine", text)
         friend = [l for l in text.splitlines() if "Friend" in l]
         self.assertEqual(len(friend), 1)
-        self.assertTrue(friend[0].endswith("🎁🎨💖🏆  👤"))  # in the badge slots on the right, not by the name
+        self.assertTrue(friend[0].endswith("🎁🎨💖🎖️🏆🔄👤"))  # in the badge slots on the right, not by the name
         self.assertTrue(friend[0].startswith("Friend "))
         self.assertNotIn("👤", [l for l in text.splitlines() if "Mine" in l][0])
         self.assertNotIn("hidden", text)

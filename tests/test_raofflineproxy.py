@@ -163,6 +163,13 @@ class Install(helpers.CardDir):
         self.assertEqual(self.snapshot(), [])
         self.assertIsNone(self.recorded())
 
+    def test_retroachievements_off_installs_nothing(self):
+        store.update_card("c", retroachievements=False)
+        self.put(LAYOUTS["onion"][0], make_zip("App/RAOfflineProxy"))
+        self.run_install("onion")
+        self.assertEqual(self.snapshot(), [])
+        self.assertIsNone(self.recorded())
+
     def test_unsafe_zips_are_rejected(self):
         key, root, dest = LAYOUTS["onion"]
         for label, data in {"escape": make_zip(root, {"../evil": b"x"}),

@@ -213,9 +213,9 @@ def _flatpak_access(app, folders, dry_run):
     return entries
 
 
-def apply(paths, dry_run, failed):
+def apply(paths, dry_run, failed, card=None):
     """Make sure one Syncthing runs and give it the server and the folders at `paths` ({"saves", "states"})."""
-    if not spruce_syncthing.enabled():
+    if not spruce_syncthing.enabled(card):
         report.skipped("Syncthing is off")
         return
     try:

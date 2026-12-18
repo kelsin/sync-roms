@@ -26,7 +26,7 @@ class Apply(unittest.TestCase):
         self.packages = f"package:{android_n64.PACKAGE}\npackage:other"
         self.dirs, self.listing = set(), ""
         self.srv = {"id": "X", "address": "dynamic", "folders": [], "n64": "n64-gamedata"}
-        for target, name, value in ((spruce_syncthing, "enabled", lambda: True),
+        for target, name, value in ((spruce_syncthing, "enabled", lambda card=None: True),
                                     (spruce_syncthing, "server", lambda: self.srv),
                                     (android_n64, "plays_n64", lambda card: True),
                                     (adb, "shell", self.shell)):
@@ -44,6 +44,11 @@ class Apply(unittest.TestCase):
 
     def run_apply(self, dry_run=False):
         return android_n64.apply("S", TARGET, dry_run, self.failed)
+
+    def test_card_with_syncthing_off_shares_nothing(self):
+        with mock.patch.object(spruce_syncthing, "enabled", lambda card=None: card != "card"):
+            self.assertIsNone(self.run_apply())
+        self.assertEqual(self.shells, [])
 
     def test_missing_folder_is_made_and_reminder_printed(self):
         self.assertEqual(self.run_apply(), PATH)

@@ -188,11 +188,11 @@ def _write_esde(gamelists, failed):
             applied.show([entry], False)
 
 
-def apply(base, layout, systems, dry_run):
+def apply(base, layout, systems, dry_run, card=None):
     """Set the wanted RetroArch (DOSBox Pure's core options among them), ES-DE and Syncthing settings on this computer for the card at base; 0, or 1 when a write failed."""
     ra_dir = os.path.expanduser(RA_DIR)
     cfg = os.path.join(ra_dir, android_settings.CFG)
-    wanted = android_settings.cfg_wanted(platform="steamos")
+    wanted = android_settings.cfg_wanted(platform="steamos", card=card)
     failed = []
     try:
         text = _read(cfg)
@@ -255,5 +255,5 @@ def apply(base, layout, systems, dry_run):
         if text is None:
             report.skipped(cfg_problem)
         else:
-            steamos_syncthing.apply(folders(text, ra_dir), dry_run, failed)
+            steamos_syncthing.apply(folders(text, ra_dir), dry_run, failed, card)
     return 1 if failed else 0

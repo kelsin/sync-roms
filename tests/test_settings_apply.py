@@ -302,7 +302,7 @@ class Apply(helpers.Cmd):
         with mock.patch.object(steamos_settings, "apply", return_value=0) as apply:
             code, _, _ = self.run_cmd("config", "apply", base, "--dry-run")
         self.assertEqual(code, 0)
-        self.assertEqual(apply.call_args[0], (base, CATALOG["layouts"]["emudeck"], CATALOG["systems"], True))
+        self.assertEqual(apply.call_args[0], (base, CATALOG["layouts"]["emudeck"], CATALOG["systems"], True, "deck"))
         self.resolve.assert_not_called()
 
     def test_emudeck_prints_summary(self):

@@ -10,6 +10,7 @@ from xml.sax.saxutils import escape, unescape
 from . import adb, android, android_access, android_emulators, android_handheld, android_mdns, android_n64, android_ps2, android_quests, android_releases, android_syncthing, apk, applied, dosbox_conf, inventory, obtainium, overlays, quests_history, raofflineproxy, report, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
+RA_CLEARED = {"cheevos_enable": "false", "cheevos_username": "", "cheevos_password": "", "cheevos_token": ""}
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
 CLOUD_SYNC = {"cloud_sync_enable": "false", "webdav_url": "", "webdav_username": "", "webdav_password": ""}
 RA_MODES = {"Disabled": {"cheevos_enable": "false"},
@@ -41,10 +42,11 @@ def hotkeys(device_id=None):
     return wanted
 
 
-def cfg_wanted(overlay_dir=None, platform="android", device_id=None):
-    """{key: value} for retroarch.cfg (platform "steamos": no save folders, overlay folder or hotkeys, which EmuDeck sets itself): the RetroArch preferences, the Syncthing save settings (when on), RetroAchievements, the overlay folder (when given), the hotkeys, then Cloud Sync cleared."""
+def cfg_wanted(overlay_dir=None, platform="android", device_id=None, card=None):
+    """{key: value} for retroarch.cfg (platform "steamos": no save folders, overlay folder or hotkeys, which EmuDeck sets itself): the RetroArch preferences, the Syncthing save settings (when on for the card), RetroAchievements (cleared when the card has it off), the overlay folder (when given), the hotkeys, then Cloud Sync cleared."""
     wanted = dict(store.repo_json("retroarch")["settings"])
-    if spruce_syncthing.enabled():
+    entry = store.saved_card(card) if card else {}
+    if spruce_syncthing.enabled(card):
         wanted.update(spruce_syncthing.data()["retroarch"])
         if platform == "android":
             wanted["savefile_directory"] = android.DEFAULT_SAVES
@@ -52,10 +54,13 @@ def cfg_wanted(overlay_dir=None, platform="android", device_id=None):
         wanted["savestate_auto_save"] = "true"  # spruce's raAutoSave and raAutoLoad
         wanted["savestate_auto_load"] = "true"
     settings = usersettings.load_settings()
-    wanted.update(RA_MODES.get(settings.get("ra_mode"), {}))
-    for setting, key in (("ra_username", "cheevos_username"), ("ra_password", "cheevos_password")):
-        if settings.get(setting):
-            wanted[key] = settings[setting]
+    if not store.ra_enabled(entry):
+        wanted.update(RA_CLEARED)
+    else:
+        wanted.update(RA_MODES.get(settings.get("ra_mode"), {}))
+        for setting, key in (("ra_username", "cheevos_username"), ("ra_password", "cheevos_password")):
+            if settings.get(setting):
+                wanted[key] = settings[setting]
     if platform == "android":
         if overlay_dir:
             wanted["overlay_directory"] = overlay_dir
@@ -70,6 +75,8 @@ def cfg_entries(text, wanted):
     current = android.parse_config(text)
     result = [applied.Entry(CFG, key, current.get(key), value, key in SECRETS) for key, value in wanted.items()]
     renamed = any(e.key == "cheevos_username" and applied.changed(e) for e in result)
+    if "cheevos_token" in wanted:  # RetroAchievements off: the token is cleared like the rest
+        return result
     if current.get("cheevos_token") and not renamed:
         result = [e for e in result if e.key != "cheevos_password"]
     if current.get("cheevos_token") and renamed:
@@ -200,14 +207,14 @@ def _pull_cfg(serial, remote, tmp):
     return _read(local)
 
 
-def _retroarch_part(serial, pkg, tmp, overlay=None, device_id=None):
+def _retroarch_part(serial, pkg, tmp, overlay=None, device_id=None, card=None):
     """(entries, remote path, text) for retroarch.cfg; ([], path, None) with a warning when it can't be read."""
     remote = f"/storage/emulated/0/Android/data/{pkg}/files/{CFG}"
     if not adb.is_file(serial, remote):
         ui.warn(f"Can't read RetroArch's settings at {remote}: skipping them")
         return [], remote, None
     text = _pull_cfg(serial, remote, tmp)
-    return cfg_entries(text, cfg_wanted(overlay, device_id=device_id)), remote, text
+    return cfg_entries(text, cfg_wanted(overlay, device_id=device_id, card=card)), remote, text
 
 
 def core_options_path(cfg_text):
@@ -313,11 +320,11 @@ def _find_rules_part(serial, volume, tmp):
     return find_rules_entries(text, store.repo_json("esde-emulators")["find_rules"]) if ok else []
 
 
-def _write_retroarch(serial, pkg, remote, tmp, failed, overlay=None, device_id=None):
+def _write_retroarch(serial, pkg, remote, tmp, failed, overlay=None, device_id=None, card=None):
     """Wait for RetroArch to close (it rewrites its cfg on quit), then set what is still wrong in the fresh cfg."""
     android.wait_closed(serial, pkg)
     text = _pull_cfg(serial, remote, tmp)
-    entries = cfg_entries(text, cfg_wanted(overlay, device_id=device_id))
+    entries = cfg_entries(text, cfg_wanted(overlay, device_id=device_id, card=card))
     if not any(applied.changed(e) for e in entries):
         report.unchanged(len(entries))
         return
@@ -380,7 +387,7 @@ def apk_rules(card_name, play_store=False):
     device = next((d for d in store.load_catalog()["devices"] if d["id"] == device_id), None)  # None: `full`, which has everything
     tier = data["devices"].get(device_id, {}).get("tier") if device else None
     rules = store.repo_json("android-apks")["apks"]
-    proxy_on = store.card_flag(card, "raofflineproxy")
+    proxy_on = store.proxy_enabled(card)
 
     def reason(name, package=None):
         if raofflineproxy.APK_NAME.fullmatch(name) or package == raofflineproxy.ANDROID_PACKAGE:
@@ -612,7 +619,7 @@ def _obtainium_import(serial, target, dry_run):
 def _proxy_part(serial, target, dry_run, failed):
     """RAOfflineProxy's All files access and battery exemption, when it's on for the card and installed; an adb error warns and counts as a failure."""
     try:
-        if not store.card_flag(store.saved_card(target.card), "raofflineproxy"):
+        if not store.proxy_enabled(store.saved_card(target.card)):
             report.skipped("off for this card")
             return
         def installed():
@@ -661,7 +668,7 @@ def apply(target, layout, systems, dry_run, device_id=None, card=None, device=No
         with report.step("APK releases", failed=failed):
             android_releases.update(dry_run)
         with report.step("RetroArch settings", failed=failed):
-            ra_entries, cfg_remote, cfg_text = _retroarch_part(serial, pkg, tmp, overlay, device_id) if pkg else ([], None, None)
+            ra_entries, cfg_remote, cfg_text = _retroarch_part(serial, pkg, tmp, overlay, device_id, target.card) if pkg else ([], None, None)
             if pkg is None:
                 report.skipped(NO_RETROARCH)
             elif cfg_text is None:
@@ -669,7 +676,7 @@ def apply(target, layout, systems, dry_run, device_id=None, card=None, device=No
             elif dry_run:
                 applied.show(ra_entries, True)
             elif any(applied.changed(e) for e in ra_entries):
-                _write_retroarch(serial, pkg, cfg_remote, tmp, failed, overlay, device_id)
+                _write_retroarch(serial, pkg, cfg_remote, tmp, failed, overlay, device_id, target.card)
             else:
                 report.unchanged(len(ra_entries))
         with report.step("DOSBox Pure options", failed=failed):

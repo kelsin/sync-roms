@@ -16,8 +16,18 @@ KEYS = {"ra_mode": ("modeToggle", False), "ra_username": ("username", False),
         "ra_offline_proxy": ("enableOfflineProxy", True), "ra_proxy_stats": ("raproxyUsageStats", True)}
 
 
-def wanted():
-    """{key in the block: string} of the settings that are set."""
+CLEARED = {"modeToggle": "Disabled", "username": "", "password": "", "webApiKey": "", "enableOfflineProxy": "False"}
+
+
+def _off(card):
+    """Whether the card has RetroAchievements off: its login is cleared from the device."""
+    return card is not None and not store.ra_enabled(store.saved_card(card))
+
+
+def wanted(card=None):
+    """{key in the block: string} of the settings that are set; CLEARED when the card has RetroAchievements off."""
+    if _off(card):
+        return dict(CLEARED)
     settings = usersettings.load_settings()
     result = {}
     for name, (key, is_bool) in KEYS.items():
@@ -34,9 +44,12 @@ KEY_FILE = os.path.join("Saves", "cheevos", "apikey.txt")
 API_KEY = re.compile(r"[A-Za-z0-9]{32}")  # the shape Cheevos and spruceOS accept
 
 
-def _api_key(base):
+def _api_key(base, card=None):
     """(key file's current first line or None, key to write) when ra_api_key should be in the card's Saves/cheevos/apikey.txt,
-    else None: not set, not a Web API key's shape (warned about), or no Saves/ on the card (spruceOS not installed)."""
+    else None: not set, not a Web API key's shape (warned about), no Saves/ on the card (spruceOS not installed) or the card has
+    RetroAchievements off."""
+    if _off(card):
+        return None
     key = usersettings.load_settings().get("ra_api_key")
     if not isinstance(key, str) or not key.strip():
         return None
@@ -51,21 +64,41 @@ def _api_key(base):
     return (lines[0] if lines else None), key
 
 
-def _key_entries(base):
-    found = _api_key(base)
+def _stale_key(base, card):
+    """The key file's first line when the card has RetroAchievements off and the file holds one, else None."""
+    if not _off(card):
+        return None
+    lines = [line.strip() for line in cardfs.text(os.path.join(base, KEY_FILE)).splitlines() if line.strip()]
+    return lines[0] if lines else None
+
+
+def _key_entries(base, card):
+    stale = _stale_key(base, card)
+    if stale:
+        return [applied.Entry(KEY_FILE.replace(os.sep, "/"), "key", stale, "", True)]
+    found = _api_key(base, card)
     return [applied.Entry(KEY_FILE.replace(os.sep, "/"), "key", found[0], found[1], True)] if found else []
 
 
-def _install_key(base, dry_run):
-    """Write ra_api_key into the card's Saves/cheevos/apikey.txt when it differs."""
-    found = _api_key(base)
+def _install_key(base, card, dry_run):
+    """Write ra_api_key into the card's Saves/cheevos/apikey.txt when it differs; remove the file's key when the card has RetroAchievements off."""
+    shown = KEY_FILE.replace(os.sep, "/")
+    if _stale_key(base, card):
+        report.changed()
+        if dry_run:
+            print(ui.dim(f"🧪 Dry run: would remove the RetroAchievements Web API key from {shown}"))
+        else:
+            os.remove(os.path.join(base, KEY_FILE))
+            cardfs.clear()
+            print(f"🏆 RetroAchievements Web API key removed from {shown}")
+        return
+    found = _api_key(base, card)
     if not found:
         return
     if found[0] == found[1]:
         report.unchanged()
         return
     report.changed()
-    shown = KEY_FILE.replace(os.sep, "/")
     if dry_run:
         print(ui.dim(f"🧪 Dry run: would write the RetroAchievements Web API key to {shown}"))
         return
@@ -183,10 +216,10 @@ def _forced(card):
 
 def entries(card, base):
     """[Entry] for every saved spruce setting that applies to the card's spruce-config.json, changed or not; [] when it can't be used."""
-    values = wanted()
+    values = wanted(card)
     extra = wanted_settings(card)
     forced = _forced(card)
-    keys = _key_entries(base)
+    keys = _key_entries(base, card)
     if not values and not extra and not forced:
         return keys
     shown = FILE.replace(os.sep, "/")
@@ -194,6 +227,8 @@ def entries(card, base):
     if not found:
         return keys
     options = found[2]
+    if _off(card):  # a key the block lacks counts as cleared
+        values = {k: v for k, v in values.items() if _selected(options, BLOCK, k)}
     result = []
     for key, value in values.items():
         entry = _selected(options, BLOCK, key)
@@ -224,8 +259,8 @@ def install(card, layout_name, base, dry_run):
     The failure count (always 0: a file that can't be used is warned about and skipped)."""
     if layout_name != "spruce":
         return 0
-    _install_key(base, dry_run)
-    values = wanted()
+    _install_key(base, card, dry_run)
+    values = wanted(card)
     extra = wanted_settings(card)
     forced = _forced(card)
     if not values and not extra and not forced:
@@ -235,6 +270,8 @@ def install(card, layout_name, base, dry_run):
     if not found:
         return 0
     old, data, options = found
+    if _off(card):  # a key the block lacks counts as cleared
+        values = {k: v for k, v in values.items() if _selected(options, BLOCK, k)}
     lines = []
     if values:
         block = options.get(BLOCK)

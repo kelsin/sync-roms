@@ -20,7 +20,7 @@ def _spruce(base, name, card, dry_run):
     if dry_run:
         listings = (lambda: spruce_settings.entries(card, base), lambda: spruce_wifi.entries(base, card),
                     lambda: spruce_syncthing.entries(card, base), lambda: spruce_hotkeys.entries(base),
-                    lambda: spruce_retroarch.entries(base), lambda: dosbox_conf.entries(base))
+                    lambda: spruce_retroarch.entries(base, name), lambda: dosbox_conf.entries(base))
         for title, listing in zip(SPRUCE_STEPS, listings):
             with report.step(title):
                 applied.show(listing(), True)
@@ -41,7 +41,7 @@ def _spruce(base, name, card, dry_run):
 def _knulli(base, name, dry_run):
     with report.step("Knulli settings"):
         if dry_run:
-            applied.show(knulli_conf.entries(base), True)
+            applied.show(knulli_conf.entries(name, base), True)
             return 0
         failed = knulli_conf.install(name, "knulli", base, False)
         report.check(failed)
@@ -71,7 +71,7 @@ def run(card_arg, dry_run):
             catalog = store.load_catalog()
             report.start(dry_run)
             try:
-                return 1 if steamos_settings.apply(base, catalog["layouts"]["emudeck"], catalog["systems"], dry_run) else 0
+                return 1 if steamos_settings.apply(base, catalog["layouts"]["emudeck"], catalog["systems"], dry_run, name) else 0
             finally:
                 report.summary()
         if not os.path.isdir(base):

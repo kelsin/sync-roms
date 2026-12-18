@@ -137,7 +137,8 @@ TOPICS = {
   --card NAME is required: a card's games are saved in ~/.sync-roms/cards.json with the previous
   version kept as .bak. Removing only drops a game from the list. In the editor: / filters, Space
   toggles a row, a all/none shown, u reverts the list, o cycles all/on/changed, f toggles a full
-  system, S opens the settings menu (Surprise, theme, collections, RAOfflineProxy); in a games
+  system, S opens the settings menu (Surprise, theme, collections, RetroAchievements,
+  RAOfflineProxy, Kids Mode, Syncthing); in a games
   list, s narrows it by tags (Enter cycles a tag: needed, left out, off), N switches between
   scraped names and file names and E shows or hides file extensions. ? in any list shows all
   its keys.
@@ -483,10 +484,11 @@ TOPICS = {
 
   ? in any list shows all its keys. In a card's system list: Enter opens a system's games, f makes
   it a full system, l picks collections, S opens the settings menu (Surprise, theme, collections,
-  RAOfflineProxy), D clears the card. After / in any list, Enter keeps the filter and goes back to
-  moving; Esc clears it. Ctrl-C while an editor is busy between two lists ("Working...") stops it
-  when that step ends, as Ctrl-C in a list does; another Ctrl-C a second or more later, with the
-  step still running, quits at once, and unsaved changes in the open editor are lost.
+  RetroAchievements, RAOfflineProxy, Kids Mode, Syncthing), D clears the card. After / in any
+  list, Enter keeps the filter and goes back to moving; Esc clears it. Ctrl-C while an editor is
+  busy between two lists ("Working...") stops it when that step ends, as Ctrl-C in a list does;
+  another Ctrl-C a second or more later, with the step still running, quits at once, and unsaved
+  changes in the open editor are lost.
 """,
     "cards": """
   sync-roms cards [list] [-A, --all] [-j, --json]  list is the default; guest cards are

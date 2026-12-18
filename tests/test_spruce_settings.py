@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import pathlib
 import sys
 import unittest
 
@@ -253,6 +254,106 @@ class ApiKeyFile(InstallBase):
         self.assertIsNone(entry.old)
         self.assertEqual(entry.new, KEY)
         self.assertTrue(entry.secret)
+
+
+class CardOff(InstallBase):
+    """A card with retroachievements off gets the block's login cleared, whatever the ra_* settings say."""
+    SET = dict(ra_mode="Hardcore", ra_username="me", ra_password="pw1", ra_api_key=KEY, ra_offline_proxy=True)
+    FULL = {"menuOptions": {"RetroAchievements Settings": {
+        "modeToggle": {"selected": "Hardcore"}, "username": {"selected": "me"}, "password": {"selected": "pw1"},
+        "webApiKey": {"selected": KEY}, "enableOfflineProxy": {"selected": "True"}, "raproxyUsageStats": {"selected": "True"}}}}
+
+    def setUp(self):
+        super().setUp()
+        store.write_cards({"c": {"retroachievements": False}})
+        self.key_path = self.cp("Saves", "cheevos", "apikey.txt")
+
+    def put_key(self):
+        os.makedirs(os.path.dirname(self.key_path), exist_ok=True)
+        with open(self.key_path, "w", encoding="utf-8") as f:
+            f.write(KEY + "\n")
+
+    def test_cleared_values(self):
+        self.assertEqual(spruce_settings.CLEARED, {"modeToggle": "Disabled", "username": "", "password": "",
+                                                   "webApiKey": "", "enableOfflineProxy": "False"})
+
+    def test_block_is_cleared_and_secrets_hidden(self):
+        self.put_config(self.FULL)
+        out = self.run_install(**self.SET)
+        block = self.block()
+        self.assertEqual({k: v["selected"] for k, v in block.items()},
+                         {**spruce_settings.CLEARED, "raproxyUsageStats": "True"})
+        self.assertIn("modeToggle = Disabled", out)
+        self.assertNotIn("pw1", out + self.err.getvalue())
+        self.assertNotIn(KEY, out + self.err.getvalue())
+
+    def test_clears_with_no_ra_settings(self):
+        self.put_config(self.FULL)
+        self.run_install()
+        self.assertEqual(self.block()["username"], {"selected": ""})
+
+    def test_already_cleared_leaves_the_file_alone(self):
+        cleared = {"menuOptions": {"RetroAchievements Settings": {k: {"selected": v} for k, v in spruce_settings.CLEARED.items()}}}
+        self.put_config(cleared)
+        before = pathlib.Path(self.path).read_bytes()
+        out = self.run_install(**self.SET)
+        self.assertEqual(pathlib.Path(self.path).read_bytes(), before)
+        self.assertEqual(out, "")
+
+    def test_missing_keys_are_not_added(self):
+        self.put_config(BASE)
+        before = pathlib.Path(self.path).read_bytes()
+        self.run_install(**self.SET)
+        self.assertEqual(pathlib.Path(self.path).read_bytes(), before)
+        usersettings.save_settings({"syncthing": False, **self.SET})
+        with contextlib.redirect_stderr(io.StringIO()):
+            found = spruce_settings.entries("c", self.card)
+        self.assertEqual([e for e in found if "RetroAchievements" in e.key], [])
+
+    def test_entries_are_the_cleared_values(self):
+        self.put_config(self.FULL)
+        usersettings.save_settings({"syncthing": False, **self.SET})
+        with contextlib.redirect_stderr(io.StringIO()):
+            found = {e.key.split(" / ")[1]: e for e in spruce_settings.entries("c", self.card) if "RetroAchievements" in e.key}
+        self.assertEqual({k: e.new for k, e in found.items() if k in spruce_settings.CLEARED}, spruce_settings.CLEARED)
+
+    def test_key_file_is_removed(self):
+        self.put_config(BASE)
+        self.put_key()
+        out = self.run_install(**self.SET)
+        self.assertFalse(os.path.exists(self.key_path))
+        self.assertIn("RetroAchievements Web API key removed from Saves/cheevos/apikey.txt", out)
+        self.assertNotIn(KEY, out)
+
+    def test_key_file_dry_run_keeps_it(self):
+        self.put_config(BASE)
+        self.put_key()
+        out = self.run_install(dry_run=True, **self.SET)
+        self.assertTrue(os.path.exists(self.key_path))
+        self.assertIn("would remove", out)
+
+    def test_key_file_listed_as_secret(self):
+        self.put_config(BASE)
+        self.put_key()
+        usersettings.save_settings({"syncthing": False})
+        with contextlib.redirect_stderr(io.StringIO()):
+            found = {e.where: e for e in spruce_settings.entries("c", self.card)}["Saves/cheevos/apikey.txt"]
+        self.assertTrue(found.secret)
+        self.assertEqual(found.new, "")
+
+    def test_no_key_file_no_entry(self):
+        self.put_config(BASE)
+        usersettings.save_settings({"syncthing": False})
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertNotIn("Saves/cheevos/apikey.txt", {e.where for e in spruce_settings.entries("c", self.card)})
+        self.run_install(**self.SET)
+        self.assertFalse(os.path.exists(self.key_path))
+
+    def test_card_on_is_unchanged(self):
+        store.write_cards({"c": {}})
+        self.put_config(BASE)
+        self.run_install(ra_username="me")
+        self.assertEqual(self.block(), {"username": {"selected": "me"}})
 
 
 class SharedSettings(Install):

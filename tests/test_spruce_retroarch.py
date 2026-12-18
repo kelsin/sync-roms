@@ -75,6 +75,28 @@ class Spruce(helpers.CardDir):
         self.assertIn('savestate_max_keep = "10"\r\n', text)
         self.assertNotIn("\n", text.replace("\r\n", ""))
 
+    def test_off_clears_present_login_keys_and_adds_none(self):
+        store.write_cards({"c": {"retroachievements": False}})
+        self.put('cheevos_enable = "true"\ncheevos_username = "kelsin"\ncheevos_token = "secret"\n')
+        out = self.install()
+        text = self.read()
+        self.assertIn('cheevos_enable = "false"', text)
+        self.assertIn('cheevos_username = ""', text)
+        self.assertIn('cheevos_token = ""', text)
+        self.assertNotIn("cheevos_password", text)
+        self.assertNotIn("secret", out + text)
+
+    def test_off_dry_run_entries_hide_secrets(self):
+        store.write_cards({"c": {"retroachievements": False}})
+        self.put('cheevos_token = "secret"\n')
+        entries = [e for e in spruce_retroarch.entries(self.card, "c") if e.key.startswith("cheevos")]
+        self.assertEqual([(e.key, e.secret) for e in entries], [("cheevos_token", True)])
+
+    def test_on_leaves_login_keys_alone(self):
+        self.put('cheevos_enable = "true"\ncheevos_username = "kelsin"\n')
+        self.install()
+        self.assertIn('cheevos_username = "kelsin"', self.read())
+
     def test_dry_run_and_other_layout_write_nothing(self):
         self.put('other = "1"\n')
         self.assertIn("Would set", self.install(dry_run=True))
