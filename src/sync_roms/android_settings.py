@@ -380,7 +380,7 @@ def apk_rules(card_name, play_store=False):
     device = next((d for d in store.load_catalog()["devices"] if d["id"] == device_id), None)  # None: `full`, which has everything
     tier = data["devices"].get(device_id, {}).get("tier") if device else None
     rules = store.repo_json("android-apks")["apks"]
-    proxy_on = store.card_flag(card, "raofflineproxy")
+    proxy_on = store.proxy_enabled(card)
 
     def reason(name, package=None):
         if raofflineproxy.APK_NAME.fullmatch(name) or package == raofflineproxy.ANDROID_PACKAGE:
@@ -612,7 +612,7 @@ def _obtainium_import(serial, target, dry_run):
 def _proxy_part(serial, target, dry_run, failed):
     """RAOfflineProxy's All files access and battery exemption, when it's on for the card and installed; an adb error warns and counts as a failure."""
     try:
-        if not store.card_flag(store.saved_card(target.card), "raofflineproxy"):
+        if not store.proxy_enabled(store.saved_card(target.card)):
             report.skipped("off for this card")
             return
         def installed():

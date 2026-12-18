@@ -312,6 +312,16 @@ def set_card_flag(entry, field, on):
         entry[field] = False
 
 
+def ra_enabled(entry):
+    """Whether a card gets the RetroAchievements login (`retroachievements` in cards.json, on when absent); off clears it from the device."""
+    return card_flag(entry, "retroachievements")
+
+
+def proxy_enabled(entry):
+    """Whether a card gets RAOfflineProxy: its own switch is on and so is RetroAchievements (the proxy serves only a login)."""
+    return card_flag(entry, "raofflineproxy") and ra_enabled(entry)
+
+
 COLLECTION_MODES = ("any", "chosen", "off")  # the card editor's cycle order
 
 

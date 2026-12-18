@@ -2,7 +2,7 @@
 and each system's games with tag and scraped-metadata filters. Changes are saved to cards.json as they are made."""
 import queue
 
-from . import budget, cardpicks, collections as colls, edit, gamecols, guest, inventory, kids, languages, listedit, metafilter, names, picker, previews, s3, scummvm_compat, spruce_syncthing, spruce_themes, store, surprise, tagui, tags, theme_options, themeart, ui, usersettings
+from . import android, budget, cardpicks, collections as colls, edit, gamecols, guest, inventory, kids, languages, listedit, metafilter, names, picker, previews, s3, scummvm_compat, spruce_syncthing, spruce_themes, store, surprise, tagui, tags, theme_options, themeart, ui, usersettings
 from .gamemeta import LOADING, Metadata, _spawn  # noqa: F401  (Metadata, LOADING: used here and by tests)
 
 FULL_KEY = "f"
@@ -461,7 +461,7 @@ def card_status(name, setup, systems, to_fetch=None):
 
 
 def settings_menu(name, systems, playable):
-    """S in the system list: turn the card's Surprise, theme, custom collections, RAOfflineProxy or Kids Mode on or off (a spruce card's Syncthing too), pick the systems
+    """S in the system list: turn the card's Surprise, theme, custom collections, RetroAchievements, RAOfflineProxy or Kids Mode on or off (Syncthing too on a spruce, emudeck or Android card), pick the systems
     Surprise may use on every card or on this card (playable: the systems the card can play) and, on a spruce card, its current theme
     and the variant and palette of each theme with options."""
     state = lambda on: "on" if on else "off"
@@ -473,45 +473,31 @@ def settings_menu(name, systems, playable):
         current = entry.get("spruce_theme") if spruce else None
         current = current if isinstance(current, str) and current else None
         option_rows = theme_option_rows(entry, current, manifests) if spruce else []
-        i = picker.filter_list("⚙️  Settings", [
-            f"🎁 Surprise: {state(surprise.enabled(entry))}",
-            f"🎨 Theme (Art Book Next and Pixel for ES-DE, collection art): {state(store.card_flag(entry, 'theme'))}",
-            f"💖 Collections in the frontend (yours; Surprise is separate): {MODE_LABELS[store.collection_mode(entry)]}",
-            f"🏆 RAOfflineProxy (RetroAchievements offline proxy app): {state(store.card_flag(entry, 'raofflineproxy'))}",
-            f"🧒 Kids mode (hides adult-tagged games): {state(kids.enabled(entry))}",
-            "Systems Surprise may use (every card)",
-            "Systems Surprise may use (this card)",
-            "Tags Surprise picks from (every card)",
-            "Tags Surprise picks from (this card)",
-            *([f"🎨 Spruce theme: {current or 'none'}",
-               f"🔄 Syncthing (saves and states sync between devices): {state(spruce_syncthing.enabled(name))}"] if spruce else []),
-            *(row for _, row in option_rows)], cursor=pos)
+        syncing = isinstance(entry, dict) and (entry.get("layout") in ("spruce", "emudeck") or android.is_android(entry))
+        rows = [
+            (f"🎁 Surprise: {state(surprise.enabled(entry))}", lambda: toggle_surprise(name)),
+            (f"🎨 Theme (Art Book Next and Pixel for ES-DE, collection art): {state(store.card_flag(entry, 'theme'))}",
+             lambda: toggle_flag(name, "theme")),
+            (f"💖 Collections in the frontend (yours; Surprise is separate): {MODE_LABELS[store.collection_mode(entry)]}",
+             lambda: cycle_collection_mode(name)),
+            (f"🎖️ RetroAchievements (your login on this device; off clears it): {state(store.ra_enabled(entry))}",
+             lambda: toggle_flag(name, "retroachievements")),
+            (f"🏆 RAOfflineProxy (RetroAchievements offline proxy app): {state(store.card_flag(entry, 'raofflineproxy'))}",
+             lambda: toggle_flag(name, "raofflineproxy")),
+            (f"🧒 Kids mode (hides adult-tagged games): {state(kids.enabled(entry))}", lambda: toggle_kids(name)),
+            *([(f"🔄 Syncthing (saves and states sync between devices): {state(spruce_syncthing.enabled(name))}",
+                lambda: toggle_syncthing(name))] if syncing else []),
+            ("Systems Surprise may use (every card)", lambda: pick_surprise_systems(systems)),
+            ("Systems Surprise may use (this card)", lambda: pick_card_surprise_systems(name, playable)),
+            ("Tags Surprise picks from (every card)", pick_surprise_tags),
+            ("Tags Surprise picks from (this card)", lambda: pick_card_surprise_tags(name)),
+            *([(f"🎨 Spruce theme: {current or 'none'}", lambda: pick_spruce_theme(name, current))] if spruce else []),
+            *((row, lambda theme=theme: pick_theme_options(name, theme, manifests.get(theme))) for theme, row in option_rows)]
+        i = picker.filter_list("⚙️  Settings", [label for label, _ in rows], cursor=pos)
         if i is None:
             return
         pos = i
-        if i == 0:
-            toggle_surprise(name)
-        elif i == 2:
-            cycle_collection_mode(name)
-        elif i in (1, 3):
-            toggle_flag(name, "theme" if i == 1 else "raofflineproxy")
-        elif i == 4:
-            toggle_kids(name)
-        elif i == 5:
-            pick_surprise_systems(systems)
-        elif i == 6:
-            pick_card_surprise_systems(name, playable)
-        elif i == 7:
-            pick_surprise_tags()
-        elif i == 8:
-            pick_card_surprise_tags(name)
-        elif i == 9 and spruce:
-            pick_spruce_theme(name, current)
-        elif i == 10 and spruce:
-            toggle_syncthing(name)
-        elif i >= 11 and spruce:
-            theme = option_rows[i - 11][0]
-            pick_theme_options(name, theme, manifests.get(theme))
+        rows[i][1]()
 
 
 def theme_option_rows(entry, current, manifests):

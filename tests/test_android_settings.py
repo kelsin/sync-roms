@@ -1300,6 +1300,8 @@ class ApkRules(helpers.DataDir):
         self.assertIsNone(android_settings._obtainium_only("Obtainium.apk", "dev.imranr.obtainium"))
         self.assertEqual(self.rule("full", "RAOfflineProxy-1.apk", raofflineproxy=False),
                          "RAOfflineProxy is off for this card")
+        self.assertEqual(self.rule("full", "RAOfflineProxy-1.apk", retroachievements=False),
+                         "RAOfflineProxy is off for this card")
         package = raofflineproxy.ANDROID_PACKAGE
         self.assertIsNone(self.rule("full", "", package=package))
         self.assertEqual(self.rule("full", "", package=package, raofflineproxy=False), "RAOfflineProxy is off for this card")

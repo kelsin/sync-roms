@@ -62,7 +62,7 @@ def install(card, layout_name, base, dry_run):
     if layout_name not in KINDS:
         return 0
     entry = store.saved_card(card)
-    if not store.card_flag(entry, "raofflineproxy"):
+    if not store.proxy_enabled(entry):
         return 0
     prefix, pattern, root, dest = KINDS[layout_name]
     listing = inventory.files(prefix, sizes=False)
