@@ -1,5 +1,13 @@
 # Changelog
 
+## [7.16.0](https://github.com/kelsin/sync-roms/compare/v7.15.0...v7.16.0) (2026-12-18)
+
+
+### :video_game: Features
+
+* **cards:** add per-card retroachievements and syncthing switches ([#891](https://github.com/kelsin/sync-roms/issues/891)) ([9c06ecb](https://github.com/kelsin/sync-roms/commit/9c06ecb682020af081a9af7523ff64273eb23bf3))
+* **config:** show every config apply step and its result ([#889](https://github.com/kelsin/sync-roms/issues/889)) ([dac3ff4](https://github.com/kelsin/sync-roms/commit/dac3ff4d56137881237685043b6dfbc523cd2737))
+
 ## [7.15.0](https://github.com/kelsin/sync-roms/compare/v7.14.0...v7.15.0) (2026-12-18)
 
 
