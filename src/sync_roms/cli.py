@@ -758,6 +758,9 @@ TOPICS = {
   syncthing_gui_1password (text) is the private link of your 1Password item for the Syncthing web UI
   login (Copy private link): each new device certificate adds https://<name>.local:8384 to it as a
   website, through the op CLI (brew install 1password-cli); `config 1password` adds them all.
+  github_token (text, never printed) is a GitHub personal access token, sent with sync-roms's GitHub
+  API requests (the release checks of drivers, themes, Quests, Obtainium, Syncthing and the ES-DE
+  theme, and tools/dats.py) so they get the signed-in rate limit; public repos need no scopes.
 
   ra_mode (Manual, Disabled, Casual, Softcore or Hardcore), ra_username, ra_password and ra_api_key
   (text, the last two never printed), ra_offline_proxy and ra_proxy_stats (true or false): the
