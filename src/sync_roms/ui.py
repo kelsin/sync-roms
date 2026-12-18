@@ -63,9 +63,14 @@ def silent_thread():
         _thread.silent = before
 
 
+WARN_HOOKS = []  # callables (text): told of every warning that is printed
+
+
 def warn(text):
     if getattr(_thread, "silent", False):
         return
+    for hook in WARN_HOOKS:
+        hook(text)
     print(err_color("33", f"⚠️  {text}"), file=sys.stderr)
 
 

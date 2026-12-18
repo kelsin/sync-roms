@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import applied  # noqa: E402
+from sync_roms import applied, report  # noqa: E402
 
 ENTRIES = [applied.Entry("a.json", "mode", "Manual", "Hardcore", False),
            applied.Entry("a.json", "volume", "5", "5", False),
@@ -50,6 +50,14 @@ class Show(unittest.TestCase):
         self.assertNotIn("volume", out)
         self.assertNotIn("secret", out)
         self.assertNotIn("Dry run", out)
+
+    def test_show_reports_counts(self):
+        report.start(False)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            with report.step("A"):
+                applied.show(ENTRIES, False)
+        self.assertIn("   ✅ changed 3 (1 already set)", out.getvalue())
 
 
 if __name__ == "__main__":

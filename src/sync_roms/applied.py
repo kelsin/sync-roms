@@ -1,7 +1,7 @@
 """One setting `config apply` would write: where it lives, its key, the value now and the value to set."""
 from collections import namedtuple
 
-from . import ui
+from . import report, ui
 
 Entry = namedtuple("Entry", "where key old new secret")  # old is None when the key is missing
 
@@ -16,6 +16,11 @@ def _shown(entry, value):
 
 def show(entries, dry_run):
     """Print the entries grouped by where, in order: every one in a dry run, only the changed ones otherwise."""
+    n = sum(changed(e) for e in entries)
+    if n:
+        report.changed(n)
+    if len(entries) > n:
+        report.unchanged(len(entries) - n)
     groups = {}
     for entry in entries:
         groups.setdefault(entry.where, []).append(entry)
