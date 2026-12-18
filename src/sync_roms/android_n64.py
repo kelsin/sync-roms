@@ -1,5 +1,5 @@
 """Prepares M64Plus FZ (Android N64 emulator) on a device over adb for synced game data: the folder it copies each game's saves to."""
-from . import adb, android_ps2, applied, spruce_syncthing, ui
+from . import adb, android_ps2, applied, report, spruce_syncthing, ui
 
 PACKAGE = "org.mupen64plusae.v3.fzurita.pro"
 WHERE = "M64Plus FZ"
@@ -25,6 +25,7 @@ def apply(serial, target, dry_run, failed):
     try:
         if f"package:{PACKAGE}" not in adb.shell(serial, "pm", "list", "packages").split():
             print(ui.dim("M64Plus FZ isn't installed: N64 saves aren't shared"))
+            report.skipped("M64Plus FZ isn't installed: N64 saves aren't shared")
             return None
         path = gamedata(target.volume)
         if adb.is_dir(serial, path):

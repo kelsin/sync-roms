@@ -11,7 +11,7 @@ import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 
-from . import adb, android, android_access, applied, local_ca, onepassword, spruce_syncthing, store, ui
+from . import adb, android, android_access, applied, local_ca, onepassword, report, spruce_syncthing, store, ui
 
 PACKAGE = "com.github.catfriend1.syncthingfork"
 EXPORT = "/storage/emulated/0/backups/syncthing/config.zip"
@@ -227,10 +227,12 @@ def _export(serial, dry_run, skipped_what, not_set_text):
     if not (exported() if dry_run else android.wait_for(
             "export Syncthing-Fork's settings (Settings > Import and Export > Export, no backup password)", exported)):
         ui.warn(NO_EXPORT.format(what=skipped_what))
+        report.skipped(f"no export: {not_set_text}")
         return None
     found = read_export(adb.exec_out(serial, "cat", EXPORT))
     if isinstance(found, str):
         ui.warn(f"Syncthing-Fork's export {found}; {not_set_text}")
+        report.skipped(f"its export {found}; {not_set_text}")
         return None
     return found
 
@@ -247,6 +249,7 @@ def _reachable(serial, port, key, dry_run, not_set_text):
             print(ui.dim(down))
         else:
             ui.warn(down)
+        report.skipped(down)
         return False
     return True
 
@@ -327,6 +330,7 @@ def _hand_over(serial, host, port, ours):
             if stopped:
                 adb.shell(serial, "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
             ui.warn(f"Syncthing-Fork's web UI keeps its old certificate (not {host}.local's)")
+            report.skipped(f"the web UI keeps its old certificate (not {host}.local's)")
     finally:
         adb.shell(serial, "rm", "-f", *remote, check=False)
 
@@ -360,6 +364,7 @@ def _cert_part(serial, port, key, host, ours, dry_run):
     fqdn = f"{host}.local"
     if not _up(port, key):  # back up after a GUI change the REST step made
         ui.warn(DOWN.format(not_set="the GUI certificate isn't set"))
+        report.skipped(DOWN.format(not_set="the GUI certificate isn't set"))
         return []
     same = _serves(port, ours)
     entry = applied.Entry(WHERE, "gui certificate", fqdn if same else "another certificate", fqdn, False)
@@ -373,13 +378,16 @@ def apply(serial, dry_run, failed, ps2=None, card_name=None, n64=None):
 
     With `card_name`, also the web UI's certificate from the local CA."""
     if not spruce_syncthing.enabled():
+        report.skipped("Syncthing is off")
         return
     try:
         def installed():
             return f"package:{PACKAGE}" in adb.shell(serial, "pm", "list", "packages").split()
         if not (installed() if dry_run else android.wait_for("install Syncthing-Fork (from Obtainium)", installed)):
-            print(ui.dim("Syncthing-Fork isn't installed: install it from Obtainium, or put its APK in os/android/APKs/ "
-                         "(config apply installs it)"))
+            message = ("Syncthing-Fork isn't installed: install it from Obtainium, or put its APK in os/android/APKs/ "
+                       "(config apply installs it)")
+            print(ui.dim(message))
+            report.skipped(message)
             return
         access = android_access.entries(serial, PACKAGE, WHERE)
         if not dry_run:

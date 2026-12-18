@@ -6,7 +6,7 @@ import shlex
 import tempfile
 import urllib.parse
 
-from . import adb, android, runtime, s3, store, ui
+from . import adb, android, report, runtime, s3, store, ui
 
 KEY = runtime.OBTAINIUM_LIST
 PACKAGE = "dev.imranr.obtainium"
@@ -23,12 +23,15 @@ def load():
         text = s3.get_text(KEY)
     except UnicodeDecodeError:
         ui.warn(f"{KEY} isn't an Obtainium export (not UTF-8 text): skipping")
+        report.skipped(f"{KEY} isn't an Obtainium export")
         return None
     except s3.ERRORS as e:
         if s3.missing(e):
             print(ui.dim(f"No Obtainium list in storage ({KEY}): skipping"))
+            report.skipped("no Obtainium list in storage")
         else:
             ui.warn(f"Couldn't read the Obtainium list from storage: {e}")
+            report.skipped(f"couldn't read the Obtainium list from storage: {e}")
         return None
     try:
         apps = json.loads(text).get("apps")
@@ -36,6 +39,7 @@ def load():
         apps = None
     if not isinstance(apps, list) or not all(isinstance(a, dict) for a in apps):
         ui.warn(f"{KEY} isn't an Obtainium export (no `apps` list): skipping")
+        report.skipped(f"{KEY} isn't an Obtainium export")
         return None
     def valid(a):
         return (all(isinstance(a.get(k), str) and a[k] for k in ("id", "url"))
@@ -120,6 +124,7 @@ def apply(serial, card_name, play_store, dry_run):
     from . import android_settings
     try:
         if adb.installed_version(serial, PACKAGE) is None:
+            report.skipped("Obtainium isn't installed")
             return
         apps = load()
         if apps is None:
@@ -139,22 +144,29 @@ def apply(serial, card_name, play_store, dry_run):
                 sent = {k: v for k, v in sent.items() if k not in removed}
                 store.update_card(card_name, obtainium_sent=sent)
         if not entries:
+            report.unchanged()
             return imported()
         names = ", ".join(e.get("name") or e["id"] for e in entries)
         if dry_run:
             print(ui.dim(f"🧪 Dry run: would send to Obtainium: {names}"))
+            report.changed(len(entries))
             return imported()
         if ui.ASSUME_YES or not ui.has_terminal():
             print(ui.dim("the Obtainium import needs a terminal: run config apply in one"))
+            report.skipped("the Obtainium import needs a terminal")
             return imported()
         for batch in batches(entries):
             send(serial, link(batch))
             if ui.confirm("Imported in Obtainium?", default=True):
                 sent = {**sent, **{e["id"]: digest(e) for e in batch}}
                 store.update_card(card_name, obtainium_sent=sent)
+                report.changed(len(batch))
+            else:
+                report.skipped("not imported in Obtainium")
         return imported()
     except adb.AdbError as e:
         ui.warn(f"Couldn't send the Obtainium list: {e}")
+        report.skipped(f"couldn't send the Obtainium list: {e}")
 
 
 def installers(serial):
@@ -184,6 +196,7 @@ def cleanup(serial, ids, dry_run):
         if stale and live and ui.confirm(f"Uninstall {', '.join(stale)} so Obtainium can install them? (an app from another source may be signed differently: Obtainium then can't install it, and it needs a full uninstall by hand)", default=False):
             for i in stale:
                 adb.shell(serial, "pm", "uninstall", "-k", i)
+            report.changed(len(stale))
             android.wait_for(f"install {', '.join(stale)} from Obtainium",
                              lambda: all(installers(serial).get(i) == PACKAGE for i in stale))
             have = installers(serial)
@@ -195,8 +208,10 @@ def cleanup(serial, ids, dry_run):
         elif pairs and ui.confirm(f"Uninstall {', '.join(o for o, _ in pairs)}, replaced by a newer app? Its data is deleted.", default=False):
             for old, _ in pairs:
                 adb.shell(serial, "pm", "uninstall", old)
+            report.changed(len(pairs))
     except adb.AdbError as e:
         ui.warn(f"Couldn't clear old installs: {e}")
+        report.skipped(f"couldn't clear old installs: {e}")
 
 
 def wait_installed(serial, ids, dry_run):
@@ -211,6 +226,9 @@ def wait_installed(serial, ids, dry_run):
         if dry_run:
             print(ui.dim(f"🧪 Dry run: not installed yet: {', '.join(todo)}"))
         elif not android.wait_for(f"install {', '.join(todo)} from Obtainium", lambda: not missing()):
-            ui.warn(f"Not installed from the Obtainium list: {', '.join(missing())}")
+            still = ", ".join(missing())
+            ui.warn(f"Not installed from the Obtainium list: {still}")
+            report.skipped(f"not installed from the Obtainium list: {still}")
     except adb.AdbError as e:
         ui.warn(f"Couldn't check the Obtainium list's installs: {e}")
+        report.skipped(f"couldn't check the Obtainium list's installs: {e}")

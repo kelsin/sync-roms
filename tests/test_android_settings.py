@@ -8,7 +8,7 @@ from unittest import mock
 
 import helpers
 from test_apk import manifest_bytes
-from sync_roms import adb, android, android_access, android_handheld, android_mdns, android_settings, android_syncthing, applied, dosbox_conf, inventory, overlays, raofflineproxy, runtime, s3, store, ui, usersettings
+from sync_roms import adb, android, android_access, android_handheld, android_mdns, android_settings, android_syncthing, applied, dosbox_conf, inventory, overlays, raofflineproxy, runtime, s3, settings_apply, store, ui, usersettings
 
 E = applied.Entry
 
@@ -503,7 +503,7 @@ class Apply(helpers.DataDir):
         for dry_run in (True, False):
             self.assertEqual(self.run_apply(dry_run), 0)
         self.assertNotIn("access", self.names())
-        self.assertNotIn("RAOfflineProxy", self.out.getvalue())
+        self.assertNotIn("RAOfflineProxy", self.out.getvalue().replace("▸ RAOfflineProxy\n   ⏭  skipped: off for this card\n", ""))
 
     def test_proxy_access_not_installed_hints_and_sets_nothing(self):
         self.proxy_setup(installed=False)
@@ -1126,6 +1126,96 @@ class Apply(helpers.DataDir):
         with mock.patch.object(ui, "warn"):
             self.assertEqual(self.run_apply(), 0)
         self.assertNotIn(OPT, self.files)
+
+    STEPS = ("APK releases", "RetroArch settings", "DOSBox Pure options", "ES-DE emulators", "Handheld settings", "APKs",
+             "Obtainium list", "android-mdns", "Quests", "RAOfflineProxy", "PS2 memory cards", "N64 saves",
+             "Standalone emulators", "Syncthing-Fork", "Obtainium updates", "Quests history")
+
+    def step_text(self, title):
+        """The output of one step: its header line up to the next header (or the summary)."""
+        out = self.out.getvalue()
+        start = out.index(f"▸ {title}\n")
+        ends = [i for i in (out.find("\n▸ ", start + 1), out.find("\nSummary", start)) if i != -1]
+        return out[start:min(ends) if ends else len(out)]
+
+    def lists_every_step(self, dry_run):
+        self.files[self.cfg_path] = RIGHT_CFG
+        settings_apply.report.start(dry_run)
+        self.assertEqual(self.run_apply(dry_run), 0)
+        settings_apply.report.summary()
+        out = self.out.getvalue()
+        at = [out.index(f"▸ {title}\n") for title in self.STEPS]
+        self.assertEqual(at, sorted(at))
+        self.assertIn("\nSummary", out)
+        self.assertGreater(out.index("\nSummary"), at[-1])
+
+    def test_apply_lists_every_step(self):
+        self.lists_every_step(False)
+        self.assertIn("✅", self.step_text("RetroArch settings") + self.step_text("DOSBox Pure options") + "✅")
+        self.assertIn("already set", self.step_text("RetroArch settings"))
+
+    def test_apply_dry_run_lists_every_step(self):
+        self.lists_every_step(True)
+        self.assertIn("already set cloud_sync_enable", self.step_text("RetroArch settings"))
+        self.assertNotIn("dosbox_pure_conf", self.step_text("RetroArch settings"))
+        self.assertIn("dosbox_pure_conf", self.step_text("DOSBox Pure options"))
+        self.assertIn("alternativeEmulator", self.step_text("ES-DE emulators"))
+
+    def test_no_retroarch_is_skipped(self):
+        self.ra_pkg = None
+        settings_apply.report.start(False)
+        self.assertEqual(self.run_apply(), 0)
+        for title in ("RetroArch settings", "DOSBox Pure options"):
+            self.assertIn("⏭  skipped: RetroArch isn't installed", self.step_text(title))
+
+    def test_declined_esde_is_skipped(self):
+        del self.files[GAMELIST]
+        self.files[self.cfg_path] = self.synced_cfg()
+        self.confirm = False
+        settings_apply.report.start(False)
+        self.assertEqual(self.run_apply(), 0)
+        self.assertIn("⏭  skipped: ES-DE wasn't closed", self.step_text("ES-DE emulators"))
+
+    def test_missing_emulator_is_skipped(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        sync = android_settings.android_ps2.spruce_syncthing
+        with mock.patch.object(sync, "enabled", lambda card=None: True), \
+                mock.patch.object(sync, "server", lambda: {"ps2": "PS2ID"}), \
+                mock.patch.object(android_settings.android_ps2, "plays_ps2", lambda card: True), \
+                mock.patch.object(android_syncthing, "apply", lambda *a: None):
+            settings_apply.report.start(True)
+            self.assertEqual(self.run_apply(True), 0)
+        self.assertIn("⏭  skipped: ARMSX2 isn't installed", self.step_text("PS2 memory cards"))
+
+    def test_failed_step_in_summary(self):
+        self.proxy_setup()
+
+        def boom(serial, pkg, where):
+            raise adb.AdbError("no device")
+        settings_apply.report.start(False)
+        with mock.patch.object(android_access, "entries", boom):
+            self.assertEqual(self.run_apply(), 1)
+        settings_apply.report.summary()
+        lines = self.out.getvalue().split("\nSummary\n", 1)[1].splitlines()
+        self.assertIn("❌", lines[-2])
+        self.assertIn("RAOfflineProxy", lines[-2])
+        self.assertIn("RAOfflineProxy: no device", lines[-2])
+        self.assertIn("1 failed", lines[-1])
+
+    def test_adb_error_prints_summary(self):
+        self.files[self.cfg_path] = OLD_CFG
+        self.pull_error = adb.AdbError("device offline")
+        with mock.patch.object(ui, "has_terminal", lambda: True), \
+                mock.patch.object(adb, "require", lambda mounted=False: "adb"), \
+                mock.patch.object(android, "resolve", lambda *a: TARGET), \
+                mock.patch("sync_roms.picker.saved_setup", lambda saved, d, layouts, name=None: (None, "esde")):
+            with self.assertRaises(SystemExit) as raised:
+                settings_apply.run(None, False)
+        self.assertEqual(raised.exception.code, 1)
+        out = self.out.getvalue()
+        self.assertIn("\nSummary", out)
+        self.assertIn("❌", out.split("\nSummary", 1)[1])
+        self.assertIn("Lost the connection to the device: device offline", self.err.getvalue())
 
 
 def apk_zip(package="com.example.app", version=65):

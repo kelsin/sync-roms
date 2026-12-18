@@ -1,5 +1,5 @@
 """Prepares ARMSX2 (Android PS2 emulator) on a device over adb for synced memory cards: its access and a folder memory card."""
-from . import adb, android, android_access, applied, spruce_syncthing, store, ui
+from . import adb, android, android_access, applied, report, spruce_syncthing, store, ui
 
 PACKAGE = "com.armsx2"
 WHERE = "ARMSX2"
@@ -40,6 +40,7 @@ def apply(serial, target, dry_run, failed):
             return f"package:{PACKAGE}" in adb.shell(serial, "pm", "list", "packages").split()
         if not (installed() if dry_run else android.wait_for("install ARMSX2 (from Obtainium)", installed)):
             print(ui.dim("ARMSX2 isn't installed: PS2 memory cards aren't shared"))
+            report.skipped("ARMSX2 isn't installed: PS2 memory cards aren't shared")
             return None
         access = [pair for pair in android_access.entries(serial, PACKAGE, WHERE) if pair[0].key != "battery optimization"]
         if not dry_run:
@@ -52,6 +53,7 @@ def apply(serial, target, dry_run, failed):
         elif adb.is_file(serial, card):
             ui.warn(f"ARMSX2's {card} is a file card: make a folder card named mcd001.ps2 in ARMSX2's Memory Cards screen "
                     "to sync PS2 saves per save")
+            report.skipped(f"{card} is a file card")
             return None
         else:
             entries.append(applied.Entry(WHERE, "memory card 1", None, "folder card", False))

@@ -114,11 +114,13 @@ def import_android(serial, tmp, dry_run):
         text = _read(local)
         if text is None:
             print(ui.dim("Quests history: no file on the device"))
+            report.skipped("no file on the device")
             return 0
         _report(text, dry_run)
     except adb.AdbError as e:
         if "No such file" in str(e) or "does not exist" in str(e):
             print(ui.dim("Quests history: no file on the device"))
+            report.skipped("no file on the device")
             return 0
         ui.warn(f"Quests history: {e}")
         return 0

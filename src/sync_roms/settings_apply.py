@@ -86,6 +86,7 @@ def run(card_arg, dry_run):
     catalog = store.load_catalog()
     if not card_arg:
         adb.require(mounted=True)
+    report.start(dry_run)
     try:
         target = android.resolve(card_arg, cards, catalog["layouts"]["esde"]["roms_dir"], dry_run)
         if guest.is_guest(cards[target.card]):
@@ -93,6 +94,9 @@ def run(card_arg, dry_run):
         setup = picker.saved_setup(cards[target.card], catalog["devices"], catalog["layouts"], target.card)
         if not setup:
             ui.fail(f"{target.card!r} has no usable layout. Set it with `sync-roms cards set {target.card} --layout NAME`", 2)
-        return android_settings.apply(target, catalog["layouts"][setup[1]], catalog["systems"], dry_run, setup[0]["id"] if setup[0] else None, cards[target.card], setup[0])
+        try:
+            return android_settings.apply(target, catalog["layouts"][setup[1]], catalog["systems"], dry_run, setup[0]["id"] if setup[0] else None, cards[target.card], setup[0])
+        finally:
+            report.summary()  # before the lost-connection failure below
     except adb.AdbError as e:
         ui.fail(f"Lost the connection to the device: {e}", 1)
