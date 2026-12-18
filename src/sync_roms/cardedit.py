@@ -30,7 +30,7 @@ LIST_KEYS = [("Enter", "the system's games"), ("f", "full system: every file in 
              ("a", "every game across this card's systems"),
              ("s", "narrow every game to tags (the filter stays on in every list), then list them"),
              ("c", "clear the tag filter"), ("l", "collections on this card"),
-             ("S", "settings menu: Surprise, theme, collections, RAOfflineProxy and Kids Mode on or off, and the systems Surprise may use"),
+             ("S", "settings menu: Surprise, theme, collections, RetroAchievements, RAOfflineProxy, Syncthing and Kids Mode on or off, and the systems Surprise may use"),
              ("F", "guest card: a friend's card; syncs only copy ROMs, BIOS and scrapes (again to undo)"),
              ("D", "clear every pick and full system from the card")]
 KEEP_HINT = " · K keep"

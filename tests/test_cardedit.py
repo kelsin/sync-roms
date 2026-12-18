@@ -413,7 +413,7 @@ class Flow(DataDir):
         self.assertIn(cardedit.SETTINGS_KEY, kw["hotkeys"])
         self.assertNotIn("u", kw["hotkeys"])
         self.assertIn("S settings", cardedit.LIST_HINT)
-        self.assertIn(("S", "settings menu: Surprise, theme, collections, RAOfflineProxy and Kids Mode on or off, and the systems Surprise may use"), kw["key_help"])
+        self.assertIn(("S", "settings menu: Surprise, theme, collections, RetroAchievements, RAOfflineProxy, Syncthing and Kids Mode on or off, and the systems Surprise may use"), kw["key_help"])
 
     def test_settings_menu_toggles_raofflineproxy_and_shifts_the_systems_entries(self):
         self.card()
