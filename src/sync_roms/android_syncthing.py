@@ -204,8 +204,10 @@ def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_t
     except urllib.error.HTTPError as e:
         if e.code != 403:
             raise
-        ui.warn(f"{where} refused the export's API key: export its settings again" if where == WHERE
-                else f"{where} refused the API key")
+        message = (f"{where} refused the export's API key: export its settings again" if where == WHERE
+                   else f"{where} refused the API key")
+        ui.warn(message)
+        report.skipped(message)
         return None
     entries, calls, warnings = plan(config, srv, device, default, paths, where, mod_time_window) if srv else ([], [], [])
     if login:

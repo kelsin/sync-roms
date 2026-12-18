@@ -85,8 +85,6 @@ def _report(text, dry_run):
     print(ui.dim(f"Quests history: +{added} new ({total} total)" + (" (dry run)" if dry_run else "")))
     if added:
         report.changed(added)
-    else:
-        report.unchanged()
 
 
 def import_card(card_name, layout, base, dry_run):

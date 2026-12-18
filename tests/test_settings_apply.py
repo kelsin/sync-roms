@@ -139,8 +139,20 @@ class Apply(helpers.Cmd):
         summary = out.split("Summary")[1]
         self.assertNotIn("changed", summary)
         self.assertNotIn("failed", summary)
-        for title in ("Spruce settings", "WiFi networks", "Quit hotkey", "RetroArch settings", "DOSBox Pure options", "Quests history"):
-            self.assertRegex(out, rf"▸ {title}\n(?:.*\n)*?   · \d+ already set\n")
+        for title in ("Spruce settings", "WiFi networks", "Quit hotkey", "RetroArch settings", "DOSBox Pure options"):
+            self.assertRegex(out, rf"▸ {title}\n(?:.*\n)*?   · \d+ already set")
+        self.assertRegex(out, r"▸ Quests history\n(?:.*\n)*?   · nothing to do\n")
+
+    def test_spruce_warning_is_the_skip_reason(self):
+        base, _ = self.spruce()
+        full = os.path.join(base, "Saves", "ra-configs", "retroarch-Brick.cfg")  # no spruce/scripts/platform/*/Brick.cfg
+        os.makedirs(os.path.dirname(full))
+        with open(full, "w") as f:
+            f.write('input_exit_emulator_btn = "0"\n')
+        code, out, _ = self.run_cmd("config", "apply", base)
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"▸ Quit hotkey\n   ⏭  skipped: Saves/ra-configs/retroarch-Brick.cfg: spruce's Start button "
+                              r"for Brick wasn't found; quit left on its default\n")
 
     def test_spruce_skip_reason(self):
         base, _ = self.spruce()

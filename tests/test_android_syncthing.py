@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import adb, android, android_syncthing, applied, local_ca, spruce_syncthing, ui  # noqa: E402
+from sync_roms import adb, android, android_syncthing, applied, local_ca, report, spruce_syncthing, ui  # noqa: E402
 
 SID = "-".join(["AAAAAAA"] * 8)
 USER_HASH = "$2y$10$" + "a1B2c3D4e5F6g7H8i9J0k." + "L" * 31
@@ -210,11 +210,15 @@ class Plan(unittest.TestCase):
             if path == "/rest/noauth/health":
                 return None
             raise error
-        err = io.StringIO()
-        with mock.patch.object(android_syncthing, "_api", api), contextlib.redirect_stderr(err):
-            self.assertIsNone(android_syncthing.configure(1, "secretkey", SRV, None, False))
+        err, out = io.StringIO(), io.StringIO()
+        report.start(False)
+        with mock.patch.object(android_syncthing, "_api", api), contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            with report.step("Syncthing-Fork"):
+                report.unchanged(2)  # an earlier part counted, so the warning alone wouldn't be the reason
+                self.assertIsNone(android_syncthing.configure(1, "secretkey", SRV, None, False))
         self.assertIn("refused", err.getvalue())
         self.assertNotIn("secretkey", err.getvalue())
+        self.assertIn("(skipped: Syncthing-Fork refused the export's API key: export its settings again)", out.getvalue())
 
     def test_gui_plan_differs_patches(self):
         entries, calls = android_syncthing.gui_plan({"user": "spruce", "password": spruce_syncthing.GUI_PASSWORD}, ("k", USER_HASH))

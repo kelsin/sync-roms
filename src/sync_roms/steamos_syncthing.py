@@ -249,7 +249,6 @@ def apply(paths, dry_run, failed):
             return
         key, port, scheme = config
         entries = _flatpak_access(found.flatpak, list(paths.values()), dry_run) if found.flatpak else []
-        down = False
         if srv or login:
             if android_syncthing._up(port, key, scheme):
                 entries += android_syncthing.configure(port, key, srv, paths, dry_run, scheme, where=WHERE,
@@ -258,11 +257,8 @@ def apply(paths, dry_run, failed):
                 message = f"Syncthing ({found.config}) doesn't answer on port {port}: start it, then run config apply again"
                 ui.warn(message)
                 report.skipped(message)
-                down = True
         if entries:
             applied.show(entries, dry_run)
-        elif not down:
-            report.unchanged()
         if found.flatpak and any(e.where.startswith("Flatpak") for e in entries) and not dry_run:
             print(ui.yellow(f"Quit and restart {found.flatpak} so its Syncthing can see the save folders"))
     except (OSError, ValueError, subprocess.CalledProcessError) as e:

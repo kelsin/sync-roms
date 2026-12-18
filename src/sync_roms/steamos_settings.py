@@ -213,7 +213,9 @@ def apply(base, layout, systems, dry_run):
             _wait_closed()
             text = _read(cfg)
             ra_entries = android_settings.cfg_entries(text, wanted)
-            if any(applied.changed(e) for e in ra_entries) and _write(cfg, android_settings.cfg_apply(text, ra_entries), failed):
+            if not any(applied.changed(e) for e in ra_entries):
+                report.unchanged(len(ra_entries))
+            elif _write(cfg, android_settings.cfg_apply(text, ra_entries), failed):
                 applied.show(ra_entries, False)
         else:
             report.unchanged(len(ra_entries))
@@ -228,7 +230,9 @@ def apply(base, layout, systems, dry_run):
             _wait_closed()  # RetroArch rewrites its option files on quit too
             opt_text = _read_opt(opt)
             opt_entries = dosbox_conf.option_entries(opt, opt_text) if opt_text is not None else []
-            if any(applied.changed(e) for e in opt_entries) and _write(opt, dosbox_conf.edit_options(opt_text), failed):
+            if not any(applied.changed(e) for e in opt_entries):
+                report.unchanged(len(opt_entries))
+            elif _write(opt, dosbox_conf.edit_options(opt_text), failed):
                 applied.show(opt_entries, False)
         else:
             report.unchanged(len(opt_entries))
@@ -247,8 +251,6 @@ def apply(base, layout, systems, dry_run):
         for warning in found:
             ui.warn(warning)
             report.skipped(warning)
-        if not found:
-            report.unchanged()
     with report.step("Syncthing", failed=failed):
         if text is None:
             report.skipped(cfg_problem)

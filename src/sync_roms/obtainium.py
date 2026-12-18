@@ -144,7 +144,7 @@ def apply(serial, card_name, play_store, dry_run):
                 sent = {k: v for k, v in sent.items() if k not in removed}
                 store.update_card(card_name, obtainium_sent=sent)
         if not entries:
-            report.unchanged()
+            report.unchanged(len(apps) - len(skipped))  # every app that fits was sent before
             return imported()
         names = ", ".join(e.get("name") or e["id"] for e in entries)
         if dry_run:

@@ -3,6 +3,7 @@ import io
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
@@ -50,6 +51,35 @@ class Report(unittest.TestCase):
     def test_nothing_to_do(self):
         self.assertIn("· nothing to do", one("A", lambda: None))
         self.assertIn("· 4 already set", one("B", lambda: report.unchanged(4)))
+
+    def test_warning_without_change_is_a_skip(self):
+        out = one("A", lambda: (ui.warn("x is missing"), ui.warn("y is missing"), ui.warn("x is missing")))
+        self.assertIn("   ⏭  skipped: x is missing; y is missing\n", out)
+        self.assertEqual(report._rows[-1][3], "skipped")
+
+    def test_skip_or_warning_with_counts_keeps_the_status(self):
+        out = one("A", lambda: (report.changed(2), report.unchanged(3), report.skipped("no file"), ui.warn("w")))
+        self.assertIn("   ✅ changed 2 (3 already set; skipped: no file)\n", out)
+        out = one("B", lambda: (report.changed(2), ui.warn("w")))
+        self.assertIn("   ✅ changed 2 (⚠ w)\n", out)
+        out = one("C", lambda: (report.unchanged(4), ui.warn("w")))
+        self.assertIn("   · 4 already set (⚠ w)\n", out)
+        self.assertEqual(report._rows[-1][3], "unchanged")
+        out = one("D", lambda: (report.unchanged(4), report.skipped("s")))
+        self.assertIn("   · 4 already set (skipped: s)\n", out)
+
+    def test_summary_cuts_long_details(self):
+        reason = "a very long reason " * 10
+        def go():
+            with report.step("one"):
+                report.skipped(reason)
+            report.summary()
+        with mock.patch("shutil.get_terminal_size", return_value=os.terminal_size((60, 24))):
+            out = run(go)
+        self.assertIn("   ⏭  skipped: " + reason + "\n", out)  # the step line keeps it whole
+        row = out.split("Summary\n")[1].splitlines()[0]
+        self.assertEqual(ui.cell_width(row), 60)
+        self.assertTrue(row.endswith("…"))
 
     def test_skipped(self):
         out = one("A", lambda: report.skipped("ARMSX2 isn't installed"))
@@ -135,12 +165,14 @@ class Report(unittest.TestCase):
                 report.failed("bad")
             with report.step("three"):
                 report.unchanged()
+            with report.step("four"):
+                pass
             report.summary()
         out = run(go)
         tail = out.split("Summary")[1].splitlines()
         rows = [ln for ln in tail if ln.strip()]
         self.assertIn("two", rows[-2])
-        self.assertEqual(rows[-1], "1 changed · 1 already set · 1 failed")
+        self.assertEqual(rows[-1], "1 changed · 1 already set · 1 nothing to do · 1 failed")
 
     def test_plain_markers(self):
         out = ui.plain(one("A", report.changed) + one("B", lambda: report.failed("x")))

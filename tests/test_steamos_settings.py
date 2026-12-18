@@ -297,6 +297,22 @@ class Apply(helpers.DataDir):
         self.assertIn('sort_savefiles_enable = "true"', read(self.cfg))
         self.assertNotIn('"inside"', out)
 
+    def test_emudeck_nothing_left_after_the_wait_counts_unchanged(self):
+        old = read(self.cfg)
+        self.run_apply(False)
+        right = read(self.cfg)
+        write(self.cfg, old)
+        self.running["org.libretro.RetroArch"] = True
+
+        def confirm(*a, **k):
+            write(self.cfg, right)  # RetroArch was closed after someone else set them
+            self.running["org.libretro.RetroArch"] = False
+            return True
+        with mock.patch.object(ui, "confirm", confirm):
+            code, out, _ = self.run_apply(False)
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"▸ RetroArch settings\n(?:.*\n)*?   · \d+ already set\n▸ DOSBox Pure options")
+
     def test_steamos_opt_waits_for_retroarch(self):
         self.run_apply(False)  # the cfg is right from now on
         opt = os.path.join(self.ra, "config", "DOSBox-pure", "DOSBox-pure.opt")
