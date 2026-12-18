@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import adb, android, android_emulators as em, ui, usersettings  # noqa: E402
+from sync_roms import adb, android, android_emulators as em, store, ui, usersettings  # noqa: E402
 
 EMU = {e["name"]: e for e in em.EMULATORS}
 TARGET = android.Target("S", "Model", "V", "card")
@@ -91,6 +91,31 @@ class Plan(unittest.TestCase):
         self.assertEqual(self.values("Dolphin", ra_username="kelsin")[0], [])
 
 
+class PlanOff(unittest.TestCase):
+    def off(self, name, text="", token=None):
+        return em.plan(EMU[name], text, token, {"ra_mode": "Hardcore", "ra_username": "kelsin", "ra_password": "pw"}, off=True)
+
+    def test_plan_off_clears_dolphin(self):
+        entries, values, login = self.off("Dolphin", "[Achievements]\nEnabled = True\nUsername = kelsin\nApiToken = t\n")
+        self.assertEqual(values, {"Enabled": "False", "Username": "", "ApiToken": ""})
+        self.assertFalse(login)
+        self.assertTrue([e for e in entries if e.key == "login"][0].secret)
+
+    def test_plan_off_armsx2_only_login(self):
+        _, values, _ = self.off("ARMSX2", "[Achievements]\nUsername = kelsin\nToken = t\n")
+        self.assertEqual(values, {"Username": "", "Token": ""})
+
+    def test_plan_off_flycast_words(self):
+        _, values, _ = self.off("Flycast", "[achievements]\nEnabled = yes\n")
+        self.assertEqual(values["Enabled"], "no")
+
+    def test_plan_off_already_clean(self):
+        entries, values, login = self.off("Dolphin", "[Achievements]\nEnabled = False\nUsername =\nApiToken =\n")
+        self.assertEqual(values, {})
+        self.assertFalse(login)
+        self.assertFalse(any(e.old != e.new for e in entries))
+
+
 class Token(unittest.TestCase):
     def reply(self, body):
         response = mock.MagicMock()
@@ -153,6 +178,7 @@ class Apply(unittest.TestCase):
         quiet.enter_context(contextlib.redirect_stdout(self.out))
         quiet.enter_context(contextlib.redirect_stderr(self.err))
         self.addCleanup(quiet.close)
+        store.write_cards({})
         self.packages, self.remote, self.dirs = [], {}, set()
         self.pushed, self.shells, self.running = {}, [], False
         self.settings = {}
@@ -430,6 +456,50 @@ class Apply(unittest.TestCase):
             failed = self.run_apply(dry_run=True)
         self.assertEqual(failed, ["ARMSX2"])
         self.assertIn("set the data folder to Custom → /storage/V/PS2", self.out.getvalue())
+
+
+    PPSSPP_INI = "/storage/V/PSP/SYSTEM/ppsspp.ini"
+    PPSSPP_DAT = "/storage/V/PSP/SYSTEM/ppsspp_retroachievements.dat"
+
+    def card_off(self):
+        store.write_cards({"card": {"retroachievements": False}})
+        self.settings = {"ra_mode": "Hardcore", "ra_username": "kelsin", "ra_password": "pw"}
+
+    def test_one_off_ppsspp_empties_token_file(self):
+        self.card_off()
+        self.packages = ["org.ppsspp.ppsspp"]
+        self.remote[self.PPSSPP_INI] = "[Achievements]\nAchievementsEnable = True\nAchievementsUserName = kelsin\n"
+        self.remote[self.PPSSPP_DAT] = "t"
+        self.run_apply()
+        self.assertEqual(self.pushed[self.PPSSPP_DAT], "")
+        self.assertIn("AchievementsUserName =", self.pushed[self.PPSSPP_INI])
+        self.assertIn("AchievementsEnable = False", self.pushed[self.PPSSPP_INI])
+
+    def test_one_off_ppsspp_without_token_file_creates_none(self):
+        self.card_off()
+        self.packages = ["org.ppsspp.ppsspp"]
+        self.remote[self.PPSSPP_INI] = "[Achievements]\nAchievementsEnable = True\nAchievementsUserName = kelsin\n"
+        self.run_apply()
+        self.assertIn(self.PPSSPP_INI, self.pushed)
+        self.assertNotIn(self.PPSSPP_DAT, self.pushed)
+
+    def test_apply_off_never_fetches_token(self):
+        self.card_off()
+        self.packages = ["com.flycast.emulator", "org.dolphinemu.dolphinemu"]
+        self.remote["/storage/emulated/0/Android/data/com.flycast.emulator/files/emu.cfg"] = "[achievements]\nEnabled = yes\n"
+        self.dirs.add("/storage/emulated/0/Android/data/org.dolphinemu.dolphinemu/files/Config")
+        self.run_apply()
+        self.assertEqual(self.token_calls, [])
+        self.assertEqual(len(self.pushed), 2)
+
+    def test_one_off_clean_device_does_not_stop_emulator(self):
+        self.card_off()
+        self.packages = ["com.flycast.emulator"]
+        self.remote["/storage/emulated/0/Android/data/com.flycast.emulator/files/emu.cfg"] = "[achievements]\nEnabled = no\nUserName =\nToken =\n"
+        self.running, self.assume_yes = True, True
+        with mock.patch.object(em, "_may_write", side_effect=AssertionError("asked")):
+            self.run_apply()
+        self.assertEqual(self.pushed, {})
 
 
 if __name__ == "__main__":
