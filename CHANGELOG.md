@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.15.0](https://github.com/kelsin/sync-roms/compare/v7.14.0...v7.15.0) (2026-12-18)
+
+
+### :video_game: Features
+
+* **config:** send a github_token setting with GitHub API requests ([#887](https://github.com/kelsin/sync-roms/issues/887)) ([984792b](https://github.com/kelsin/sync-roms/commit/984792bde79b7fc19bf6f763314401df384a3830))
+
 ## [7.14.0](https://github.com/kelsin/sync-roms/compare/v7.13.0...v7.14.0) (2026-12-17)
 
 
