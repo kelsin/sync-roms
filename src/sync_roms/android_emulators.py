@@ -125,10 +125,15 @@ def _bool_entry(emu, text, key, label, flag):
     return applied.Entry(emu["name"], label, old, new, False)
 
 
+def _clear_token(off, token_text):
+    """True when the card has RetroAchievements off and PPSSPP's token file holds a token to empty."""
+    return off and bool((token_text or "").strip())
+
+
 def _plan_off(emu, text, token_text):
     """(entries, values, False) that turn achievements off and clear the login: only the keys that differ are in values."""
     entries, values = [], {}
-    if emu["enabled"]:
+    if emu["enabled"] and ini_get(text, emu["section"], emu["enabled"]) is not None:  # an absent key already means off
         entry = _bool_entry(emu, text, emu["enabled"], "enabled", False)
         entries.append(entry)
         if applied.changed(entry):
@@ -268,7 +273,7 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id=
         return True
     text, token_text = read
     entries, values, login = plan(emu, text, token_text, settings, off)
-    clear_token = off and bool((token_text or "").strip())  # PPSSPP's token file, emptied only while it holds a token
+    clear_token = _clear_token(off, token_text)  # PPSSPP's token file, emptied only while it holds a token
     c_entries, c_writes = android_dolphin.plan(device_id, _controls(serial, device_id, tmp)) if name == "Dolphin" else ([], {})
     entries += c_entries
     if dry_run:
@@ -283,7 +288,7 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id=
     if stopped:  # it may have saved while stopping: edit what it left
         text, token_text = _read(serial, emu, ini, token_remote, tmp)
         entries, values, login = plan(emu, text, token_text, settings, off)
-        clear_token = off and bool((token_text or "").strip())
+        clear_token = _clear_token(off, token_text)
         c_entries, c_writes = android_dolphin.plan(device_id, _controls(serial, device_id, tmp)) if name == "Dolphin" else ([], {})
         entries += c_entries
         if not (values or login or c_writes or clear_token):

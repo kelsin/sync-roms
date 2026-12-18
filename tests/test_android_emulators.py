@@ -109,6 +109,12 @@ class PlanOff(unittest.TestCase):
         _, values, _ = self.off("Flycast", "[achievements]\nEnabled = yes\n")
         self.assertEqual(values["Enabled"], "no")
 
+    def test_plan_off_absent_enabled_key_is_left_alone(self):
+        for text in ("", "[Achievements]\nUsername =\n"):
+            entries, values, _ = self.off("Dolphin", text)
+            self.assertEqual(values, {}, text)
+            self.assertFalse(any(e.old != e.new for e in entries), text)
+
     def test_plan_off_already_clean(self):
         entries, values, login = self.off("Dolphin", "[Achievements]\nEnabled = False\nUsername =\nApiToken =\n")
         self.assertEqual(values, {})
@@ -490,7 +496,16 @@ class Apply(unittest.TestCase):
         self.dirs.add("/storage/emulated/0/Android/data/org.dolphinemu.dolphinemu/files/Config")
         self.run_apply()
         self.assertEqual(self.token_calls, [])
-        self.assertEqual(len(self.pushed), 2)
+        self.assertEqual(len(self.pushed), 1)
+
+    def test_one_off_fresh_dolphin_writes_nothing_and_stops_nothing(self):
+        self.card_off()
+        self.packages = ["org.dolphinemu.dolphinemu"]
+        self.dirs.add("/storage/emulated/0/Android/data/org.dolphinemu.dolphinemu/files/Config")
+        self.running, self.assume_yes = True, True
+        with mock.patch.object(em, "_may_write", side_effect=AssertionError("asked")):
+            self.run_apply()
+        self.assertEqual(self.pushed, {})
 
     def test_one_off_clean_device_does_not_stop_emulator(self):
         self.card_off()
