@@ -3,7 +3,7 @@ keys' lines change, everything else (other keys, comments, order) stays. The fil
 import os
 import re
 
-from . import applied, cardfs, dosbox_conf, spruce_wifi, store, ui, usersettings
+from . import applied, cardfs, dosbox_conf, report, spruce_wifi, store, ui, usersettings
 from .spruce_settings import API_KEY, MODES
 
 FILE = os.path.join("system", "knulli.conf")
@@ -129,6 +129,7 @@ def entries(base):
     path = os.path.join(base, FILE)
     if not os.path.isfile(path):
         ui.warn(f"{SHOWN} is missing; Knulli settings skipped (boot the card once in Knulli Scarab first)")
+        report.skipped(f"{SHOWN} is missing (boot the card once in Knulli Scarab first)")
         return []
     current = parse(cardfs.text(path))
     return [applied.Entry(SHOWN, key, current.get(key), value, key in SECRET) for key, value in wanted(current).items()]
@@ -139,7 +140,7 @@ def install(card, layout_name, base, dry_run):
     if layout_name != "knulli":
         return 0
     found = entries(base)
-    applied.show([e for e in found if applied.changed(e)] if not dry_run else found, dry_run)
+    applied.show(found, dry_run)  # a real run prints only the changed ones
     if dry_run or not any(applied.changed(e) for e in found):
         return 0
     path = os.path.join(base, FILE)

@@ -7,7 +7,7 @@ import shutil
 import tempfile
 import zipfile
 
-from . import drivers, github, inventory, runtime, s3, store, ui
+from . import drivers, github, inventory, report, runtime, s3, store, ui
 
 
 def load():
@@ -44,9 +44,11 @@ def _update(source, listed, dry_run):
     tag, asset = _latest(source)
     name = stored_name(source, tag, asset["name"])
     if runtime.APKS_PREFIX + name in listed:
+        report.unchanged()
         return
     if dry_run:
         print(ui.dim(f"🧪 Dry run: would store {source['name']} {tag}"))
+        report.changed()
         return
     owns = re.compile(source["owns"])
     with tempfile.TemporaryDirectory() as tmp:
@@ -61,6 +63,7 @@ def _update(source, listed, dry_run):
         for e in errors:
             ui.warn(f"Couldn't delete {e.get('Key')} from storage: {e.get('Message')}")
     print(f"📦 {source['name']}: {', '.join(old) or 'none in storage'} → {name}")
+    report.changed()
 
 
 def refresh(dry_run):
@@ -69,6 +72,7 @@ def refresh(dry_run):
         listed = inventory.files(runtime.APKS_PREFIX, sizes=False)
     except s3.ERRORS as e:
         ui.warn(f"Couldn't list the APKs in storage: {e}")
+        report.skipped(f"couldn't list the APKs in storage: {e}")
         return
     for source in load():
         try:
@@ -76,6 +80,7 @@ def refresh(dry_run):
         except (OSError, http.client.HTTPException, drivers.NoAsset, ValueError, KeyError, TypeError,
                 zipfile.BadZipFile, *s3.ERRORS) as e:
             ui.warn(f"Couldn't update {source['name']}: {e}")
+            report.skipped(f"couldn't update {source['name']}: {e}")
 
 
 def update(dry_run):
@@ -84,3 +89,4 @@ def update(dry_run):
         refresh(dry_run)
     else:
         print(ui.dim("📦 no write access to storage: using the APKs it has"))
+        report.skipped("no write access to storage")

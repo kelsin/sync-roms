@@ -4,7 +4,7 @@ import glob
 import os
 import re
 
-from . import applied, cardfs, spruce_syncthing, ui
+from . import applied, cardfs, report, spruce_syncthing, ui
 
 ASSIGN = re.compile(r'^(RA_HOTKEY_LINE|RA_START_VAL)=["\']?([^"\'\r\n]*)["\']?\s*$')
 SOURCE = re.compile(r"^\.\s+/mnt/SDCARD/(\S+)\s*$")
@@ -58,6 +58,7 @@ def _plan(base):
     """([(path, shown, key, old, new, text)], warnings): the cfgs a quit hotkey applies to."""
     paths = _configs(base)
     if not paths:
+        report.skipped("no RetroArch configs on the card")
         return [], ["Saves/ra-configs has no retroarch-*.cfg yet; launch a game once on the device, then sync again for the quit hotkey"]
     plan, warnings = [], []
     for path in paths:
@@ -107,6 +108,7 @@ def install(card, layout_name, base, dry_run):
     for path, shown, key, _, value, text in plan:
         new = _edit(text, key, value)
         if new == text:
+            report.unchanged()
             continue
         if not dry_run:
             try:
@@ -117,6 +119,7 @@ def install(card, layout_name, base, dry_run):
                 continue
         changed += 1
     if changed:
+        report.changed(changed)
         print(ui.dim(f"🧪 Would set the quit hotkey to hotkey + Start in {changed} RetroArch config(s)") if dry_run
               else f"🎮 Quit hotkey set to hotkey + Start in {changed} RetroArch config(s)")
     return failures

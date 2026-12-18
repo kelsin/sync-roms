@@ -7,7 +7,7 @@ import tempfile
 import time
 from collections import namedtuple
 
-from . import adb, picker, store, ui
+from . import adb, picker, report, store, ui
 from .saves_emulators import EMULATORS
 
 Folders = namedtuple("Folders", "saves states sort_saves sort_states")
@@ -112,6 +112,7 @@ def wait_closed(serial, pkg):
         print(f"{name} is open on the device: save in-game, then close {name} on the device.")
         if not ui.confirm("Closed it? (Enter checks again)", default=True):
             print(ui.yellow(f"↩️  Stopped: {name} is still open"))
+            report.skipped(f"stopped while {name} was open")
             raise SystemExit(0)
 
 

@@ -1,7 +1,7 @@
 """android-mdns (https://github.com/kelsin/android-mdns): names the device after its card in `device_name` and starts the app, which publishes `<name>.local`."""
 import re
 
-from . import adb, android, applied, ui
+from . import adb, android, applied, report, ui
 
 PACKAGE = "io.github.kelsin.mdns"
 ACTIVITY = f"{PACKAGE}/.MainActivity"
@@ -37,7 +37,9 @@ def apply(serial, card_name, dry_run, failed):
         else:
             ok = android.wait_for("install android-mdns (from Obtainium)", installed)
         if not ok:
-            print(ui.dim(f"android-mdns isn't installed: install it from Obtainium (https://github.com/kelsin/android-mdns) to publish {name}.local"))
+            message = f"android-mdns isn't installed: install it from Obtainium (https://github.com/kelsin/android-mdns) to publish {name}.local"
+            print(ui.dim(message))
+            report.skipped(message)
             return
         granted = secure_granted(serial)
         name_entries = entries(serial, card_name)
@@ -51,10 +53,12 @@ def apply(serial, card_name, dry_run, failed):
         applied.show(found, dry_run)
         if dry_run:
             print(ui.dim(f"🧪 Dry run: would start android-mdns ({name}.local)"))
+            report.changed()
             return
         # Android delivers the boot broadcast only to an app opened once; opening it starts the responder
         adb.shell(serial, "am", "start", "-n", ACTIVITY)
         print(f"📡 Started android-mdns: {name}.local")
+        report.changed()
     except adb.AdbError as e:
         ui.warn(f"android-mdns: {e}")
         failed.append("android-mdns")

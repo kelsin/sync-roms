@@ -8,7 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import __version__, adb, android, android_dolphin, android_ps2, applied, ui, usersettings
+from . import __version__, adb, android, android_dolphin, android_ps2, applied, report, ui, usersettings
 
 LOGIN_URL = "https://retroachievements.org/dorequest.php"
 INTERNAL = "/storage/emulated/0"
@@ -189,11 +189,13 @@ def _may_write(serial, emu, package):
         return True, False
     if ui.ASSUME_YES or not ui.has_terminal():
         ui.warn(f"{name} is open on the device: its settings weren't written")
+        report.skipped(f"{name} is open on the device")
         return False, False
     if ui.confirm(f"{name} is open: save in-game first. Stop it now?", default=False):
         adb.shell(serial, "am", "force-stop", package)
         return True, True
     print(ui.dim(f"{name}: left open, its settings weren't written"))
+    report.skipped(f"{name}: left open, its settings weren't written")
     return False, False
 
 
@@ -231,14 +233,17 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id=
                   "sync-roms made. Slot 2, mcd002.ps2, is a normal file card and syncs whole, the newest copy winning)")
     elif name == "Dolphin" and not adb.is_dir(serial, ini.rpartition("/")[0]):
         print(ui.dim("Dolphin: open it once, then run config apply again"))
+        report.skipped("Dolphin: open it once, then run config apply again")
         return True
     read = _read(serial, emu, ini, token_remote, tmp)
     if read is None:
         if name == "PPSSPP":
             print(f"📱 In PPSSPP, set Settings > System > Memory Stick folder to the SD card's root (/storage/{volume}), "
                   "then run config apply again for its RetroAchievements settings")
+            report.skipped("PPSSPP: set its Memory Stick folder to the SD card's root")
         else:
             print(ui.dim("Flycast: open it once, keeping its default folder, then run config apply again"))
+            report.skipped("Flycast: open it once, keeping its default folder, then run config apply again")
         return True
     text, token_text = read
     entries, values, login = plan(emu, text, token_text, settings)
@@ -248,6 +253,7 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id=
         applied.show(entries, dry_run)
         return True
     if not (values or login or c_writes):
+        report.unchanged(len(entries))
         return True
     ok, stopped = _may_write(serial, emu, package)
     if not ok:
@@ -258,12 +264,15 @@ def _one(serial, target, dry_run, emu, package, tmp, settings, fetch, device_id=
         c_entries, c_writes = android_dolphin.plan(device_id, _controls(serial, device_id, tmp)) if name == "Dolphin" else ([], {})
         entries += c_entries
         if not (values or login or c_writes):
+            report.unchanged(len(entries))
             return True
     token = fetch() if login else None
     if login and token is None:
         login = False
+        report.skipped(f"{name}: RetroAchievements login failed")
         entries = [e for e in entries if not e.secret]
         if not (values or c_writes):
+            report.unchanged(len(entries))
             return True
     applied.show(entries, dry_run)
     if login:

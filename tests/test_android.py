@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
-from sync_roms import adb, android, store, ui  # noqa: E402
+from sync_roms import adb, android, report, store, ui  # noqa: E402
 
 NOVA_CFG = '''savefile_directory = "/storage/emulated/0/RetroArch/saves"
 savefiles_in_content_dir = "false"
@@ -123,6 +123,18 @@ class AndroidTest(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 android.wait_closed("S", "com.retroarch")
         self.assertEqual(ctx.exception.code, 0)
+
+    def test_wait_closed_declined_is_a_skipped_step(self):
+        report.start(False)
+        self.addCleanup(report.start, False)
+        out = io.StringIO()
+        with mock.patch.object(android, "running", return_value=True), \
+                mock.patch.object(android.ui, "has_terminal", return_value=True), \
+                mock.patch.object(android.ui, "confirm", return_value=False), contextlib.redirect_stdout(out):
+            with self.assertRaises(SystemExit) as ctx, report.step("RetroArch settings"):
+                android.wait_closed("S", "com.retroarch")
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertIn("⏭  skipped: stopped while RetroArch was open", out.getvalue())
 
     def test_wait_closed_yes_fails_after_one_check(self):
         err = io.StringIO()

@@ -5,7 +5,7 @@ in devices.json (a radio that fails on 5GHz); "auto" opts out."""
 import os
 import re
 
-from . import applied, cardfs, store, ui, usersettings
+from . import applied, cardfs, report, store, ui, usersettings
 
 FILE = os.path.join("Saves", "spruce", "wpa_supplicant.conf")
 HEADER = "ctrl_interface=/var/run/wpa_supplicant\nupdate_config=1\n\n"
@@ -118,6 +118,8 @@ def entries(base, card=None):
     text = cardfs.text(path) if os.path.isfile(path) else ""
     shown = FILE.replace(os.sep, "/")
     found = networks(card)
+    if not found:
+        report.skipped("no wifi_networks in settings.json")
     if found and os.path.isfile(path) and broken(text):
         ui.warn(f"{shown} couldn't be parsed; it would be replaced (the old one is kept as {os.path.basename(path)}.broken)")
         text = ""
@@ -131,6 +133,7 @@ def install(card, layout_name, base, dry_run):
         return 0
     found = networks(card)
     if not found:
+        report.skipped("no wifi_networks in settings.json")
         return 0
     path = os.path.join(base, FILE)
     shown = FILE.replace(os.sep, "/")
@@ -154,6 +157,7 @@ def install(card, layout_name, base, dry_run):
             ui.warn(f"Couldn't write {shown}: {e}")
             return 1
     for ssid, change in changes:
+        (report.changed if change else report.unchanged)()
         if not change:
             print(ui.dim(f"📶 The {ssid} WiFi network is already on the card"))
         elif dry_run:

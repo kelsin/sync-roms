@@ -5,7 +5,7 @@ import json
 import os
 import re
 
-from . import applied, cardfs, store, ui, usersettings
+from . import applied, cardfs, report, store, ui, usersettings
 
 FILE = os.path.join("Saves", "spruce", "spruce-config.json")
 BLOCK = "RetroAchievements Settings"
@@ -59,8 +59,12 @@ def _key_entries(base):
 def _install_key(base, dry_run):
     """Write ra_api_key into the card's Saves/cheevos/apikey.txt when it differs."""
     found = _api_key(base)
-    if not found or found[0] == found[1]:
+    if not found:
         return
+    if found[0] == found[1]:
+        report.unchanged()
+        return
+    report.changed()
     shown = KEY_FILE.replace(os.sep, "/")
     if dry_run:
         print(ui.dim(f"🧪 Dry run: would write the RetroAchievements Web API key to {shown}"))
@@ -135,6 +139,7 @@ def _options(base, shown):
     path = os.path.join(base, FILE)
     if not os.path.isfile(path):
         ui.warn(f"{shown} is missing; spruce settings skipped (start the card in the device once first)")
+        report.skipped(f"{shown} is missing (start the card in the device once first)")
         return None
     old = cardfs.text(path)
     try:
@@ -144,6 +149,7 @@ def _options(base, shown):
     options = data.get("menuOptions") if isinstance(data, dict) else None
     if not isinstance(options, dict):
         ui.warn(f"{shown} can't be read as Spruce settings; spruce settings skipped")
+        report.skipped(f"{shown} can't be read as Spruce settings")
         return None
     return old, data, options
 
@@ -205,6 +211,13 @@ def entries(card, base):
     return result + keys
 
 
+def _count(same):
+    if same:
+        report.unchanged()
+    else:
+        report.changed()
+
+
 def install(card, layout_name, base, dry_run):
     """Set the saved spruce settings in a spruce card's spruce-config.json, keeping everything else in it: the RetroAchievements
     ones, and the allowlisted spruce_settings whose section and key the file already has.
@@ -229,6 +242,7 @@ def install(card, layout_name, base, dry_run):
             block = options[BLOCK] = {}
         for key, value in values.items():
             entry = block.get(key)
+            _count(isinstance(entry, dict) and entry.get("selected") == value)
             if isinstance(entry, dict):
                 entry["selected"] = value
             else:
@@ -236,14 +250,19 @@ def install(card, layout_name, base, dry_run):
         lines += _lines(values)
     for section, key, value in extra:
         entry = _selected(options, section, key)
-        if isinstance(entry, dict) and entry.get("selected") != value:
+        if not isinstance(entry, dict):
+            continue
+        _count(entry.get("selected") == value)
+        if entry.get("selected") != value:
             entry["selected"] = value
             lines.append(f"   {section} / {key} = {value}")
     for section, key, value, why in forced:
         entry = _selected(options, section, key)
         if not isinstance(entry, dict):
             _warn_missing(shown, options, section, key)
-        elif entry.get("selected") != value:
+            continue
+        _count(entry.get("selected") == value)
+        if entry.get("selected") != value:
             entry["selected"] = value
             lines.append(f"   {section} / {key} = {value} ({why})")
     if json.loads(old) == data:

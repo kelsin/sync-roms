@@ -263,6 +263,29 @@ class Apply(helpers.DataDir):
         self.run_apply(False)
         self.assertEqual(read(opt), dosbox_conf.edit_options('dosbox_pure_conf = "inside"\r\nother = "1"\r\n'))
 
+    def test_emudeck_lists_every_step(self):
+        code, out, _ = self.run_apply(True)
+        self.assertEqual(code, 0)
+        for title in ("RetroArch settings", "DOSBox Pure options", "ES-DE emulators", "EmuDeck checks", "Syncthing"):
+            self.assertIn(f"▸ {title}\n", out)
+        self.assertRegex(out, r"▸ RetroArch settings\n(?:.*\n)*?   ✅ changed")
+
+    def test_emudeck_unreadable_cfg_skips(self):
+        os.remove(self.cfg)
+        code, out, _ = self.run_apply(False)
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"▸ RetroArch settings\n   ⏭  skipped: can't read retroarch.cfg")
+        self.assertRegex(out, r"▸ DOSBox Pure options\n   ⏭  skipped: can't read retroarch.cfg")
+        self.assertRegex(out, r"▸ Syncthing\n   ⏭  skipped: can't read retroarch.cfg")
+
+    def test_emudeck_stopped_waiting_skips(self):
+        self.running["org.libretro.RetroArch"] = True
+        with mock.patch.object(ui, "confirm", lambda *a, **k: False):
+            code, out, _ = self.run_apply(False)
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"▸ RetroArch settings\n(?:.*\n)*?   ⏭  skipped: stopped while RetroArch was open")
+        self.assertNotIn("▸ DOSBox Pure options", out)
+
     def test_steamos_unreadable_opt_warns(self):
         opt = os.path.join(self.ra, "config", "DOSBox-pure", "DOSBox-pure.opt")
         os.makedirs(os.path.dirname(opt))
@@ -273,6 +296,22 @@ class Apply(helpers.DataDir):
         self.assertIn(f"Can't read {opt}", err)
         self.assertIn('sort_savefiles_enable = "true"', read(self.cfg))
         self.assertNotIn('"inside"', out)
+
+    def test_emudeck_nothing_left_after_the_wait_counts_unchanged(self):
+        old = read(self.cfg)
+        self.run_apply(False)
+        right = read(self.cfg)
+        write(self.cfg, old)
+        self.running["org.libretro.RetroArch"] = True
+
+        def confirm(*a, **k):
+            write(self.cfg, right)  # RetroArch was closed after someone else set them
+            self.running["org.libretro.RetroArch"] = False
+            return True
+        with mock.patch.object(ui, "confirm", confirm):
+            code, out, _ = self.run_apply(False)
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"▸ RetroArch settings\n(?:.*\n)*?   · \d+ already set\n▸ DOSBox Pure options")
 
     def test_steamos_opt_waits_for_retroarch(self):
         self.run_apply(False)  # the cfg is right from now on

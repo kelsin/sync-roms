@@ -216,6 +216,9 @@ class ApplyTest(Base):
         self.up.return_value = False
         failed, out, err = self.apply()
         self.assertIn("start it", err)
+        with mock.patch.object(st.report, "skipped") as skipped:
+            self.apply()
+        self.assertIn("doesn't answer on port 8384", skipped.call_args[0][0])
         self.configure.assert_not_called()
         self.install.assert_not_called()
         self.assertEqual(failed, [])

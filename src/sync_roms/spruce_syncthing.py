@@ -5,7 +5,7 @@ import os
 import re
 import xml.etree.ElementTree as ET
 
-from . import applied, cardfs, local_ca, onepassword, spruce_emu, store, ui, usersettings
+from . import applied, cardfs, local_ca, onepassword, report, spruce_emu, store, ui, usersettings
 
 NO_WIFI_SKIPS = ("Network Settings", "enableSyncthing")
 CARD_ROOT = "/mnt/SDCARD/"
@@ -468,7 +468,10 @@ def _cert_entries(card, base, srv, login):
 def entries(card, base):
     """[Entry] for every Syncthing core, RetroArch save setting and config.xml setting, changed or not; [] when Syncthing is off."""
     if not enabled(card):
+        report.skipped("Syncthing is off for this card")
         return []
+    if _no_wifi(card):
+        report.skipped("the device has no WiFi")
     warnings = []
     result = []
     for folder, core, _, _, config in _cores(base, warnings):
@@ -509,7 +512,10 @@ def _certs(card, base, dry_run):
 def run(card, layout_name, base, dry_run):
     """Set the Syncthing cores and RetroArch save settings on a spruce card. The failure count: 1 when the local CA can't
     be used (the certificate and tls are skipped), other problems are warnings."""
-    if layout_name != "spruce" or not enabled(card):
+    if layout_name != "spruce":
+        return 0
+    if not enabled(card):
+        report.skipped("Syncthing is off for this card")
         return 0
     writes, lines, warnings = [], [], []
     srv = server()
@@ -527,8 +533,15 @@ def run(card, layout_name, base, dry_run):
         warnings += part[2]
     for warning in warnings:
         ui.warn(warning)
+    before = []
+    if report.active():
+        with ui.silent_thread():  # its warnings were just printed
+            before = entries(card, base)  # read before writing, after the certificate is made, as a dry run lists them
+    differ = sum(applied.changed(e) for e in before)
+    report.unchanged(len(before) - differ)
     if not writes and not (dry_run and lines):
         return failed
+    report.changed(differ or len(lines))
     if dry_run:
         print(ui.dim("🧪 Dry run: would set for Syncthing:"))
         for line in lines:

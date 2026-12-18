@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_emulators, android_handheld, android_mdns, android_n64, android_ps2, android_quests, android_releases, android_syncthing, apk, applied, dosbox_conf, inventory, obtainium, overlays, quests_history, raofflineproxy, runtime, s3, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_emulators, android_handheld, android_mdns, android_n64, android_ps2, android_quests, android_releases, android_syncthing, apk, applied, dosbox_conf, inventory, obtainium, overlays, quests_history, raofflineproxy, report, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 SECRETS = ("cheevos_password", "webdav_password", "cheevos_token")
@@ -242,6 +242,7 @@ def _write_dosbox(serial, pkg, remote, tmp, failed):
         return
     entries = dosbox_conf.option_entries(remote, text)
     if not any(applied.changed(e) for e in entries):
+        report.unchanged(len(entries))
         return
     local = os.path.join(tmp, "new-" + posixpath.basename(remote))
     _write(local, dosbox_conf.edit_options(text))
@@ -318,6 +319,7 @@ def _write_retroarch(serial, pkg, remote, tmp, failed, overlay=None, device_id=N
     text = _pull_cfg(serial, remote, tmp)
     entries = cfg_entries(text, cfg_wanted(overlay, device_id=device_id))
     if not any(applied.changed(e) for e in entries):
+        report.unchanged(len(entries))
         return
     local = os.path.join(tmp, "new-" + CFG)
     _write(local, cfg_apply(text, entries))
@@ -328,6 +330,7 @@ def _write_retroarch(serial, pkg, remote, tmp, failed, overlay=None, device_id=N
 def _write_esde(serial, volume, gamelists, tmp, failed, find_rules=False):
     if not ui.confirm("ES-DE must restart to see the new emulators. Close it now?", default=True):
         print(ui.dim("↩️  Left ES-DE's gamelists as they are"))
+        report.skipped("ES-DE wasn't closed")
         return
     adb.shell(serial, "am", "force-stop", ESDE_PACKAGE)
     try:
@@ -338,6 +341,7 @@ def _write_esde(serial, volume, gamelists, tmp, failed, find_rules=False):
                 continue
             entry = gamelist_entry(folder, text, label)
             if not applied.changed(entry):
+                report.unchanged()
                 continue
             local = os.path.join(tmp, "new-gamelists", folder, "gamelist.xml")
             _write(local, gamelist_apply(text, label))
@@ -354,10 +358,13 @@ def _write_esde(serial, volume, gamelists, tmp, failed, find_rules=False):
                 adb.shell(serial, "mkdir", "-p", posixpath.dirname(remote))
                 if _push(serial, local, remote, failed):
                     applied.show(entries, False)
+            else:
+                report.unchanged(len(entries))
     finally:
         adb.shell(serial, "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
 
 
+NO_RETROARCH = "RetroArch isn't installed"
 PLAY_STORE = "com.android.vending"  # the Google Play Store's package
 OBTAINIUM = obtainium.PACKAGE
 
@@ -523,11 +530,14 @@ def _install_apks(serial, entries, tmp, failed):
         name, _, _, state, pkg, new, old, _, _ = entry
         if state not in ("install", "upgrade"):
             _forget(tmp, name)
+            if state in ("current", "newer"):
+                report.unchanged()
             continue
         print(f"📦 Installing {name}" if state == "install" else f"⬆️ Upgrading {name} ({old} → {new})")
         error = _install(serial, entry, tmp)
         _forget(tmp, name)
         if error is None:
+            report.changed()
             continue
         failed.append(name)
         if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in error:
@@ -550,6 +560,10 @@ def _apk_part(serial, target, tmp, dry_run, failed):
             for entry in entries:
                 shown.append(entry)
                 _forget(tmp, entry[0])
+                if entry[3] in ("install", "upgrade"):
+                    report.changed()
+                elif entry[3] in ("current", "newer"):
+                    report.unchanged()
             if shown:
                 _show_apks(shown)
         else:
@@ -563,25 +577,31 @@ def _obtainium_part(serial, dry_run):
     """Ask Obtainium, when installed, to check its apps for updates (it opens; updates install on its own schedule). An adb
     error only warns: nothing was changed."""
     if adb.installed_version(serial, OBTAINIUM) is None:
+        report.skipped("Obtainium isn't installed")
         return
     if dry_run:
         print(ui.dim("🧪 Dry run: would ask Obtainium to check for updates"))
+        report.changed()
         return
     try:
         adb.shell(serial, "am", "start", "-a", "android.intent.action.VIEW", "-d", "obtainium://refresh")
         print("🔄 Asked Obtainium to check for updates")
+        report.changed()
     except adb.AdbError as e:
         ui.warn(f"Couldn't ask Obtainium to check for updates: {e}")
+        report.skipped(f"couldn't ask Obtainium: {e}")
 
 
 def _obtainium_import(serial, target, dry_run):
     """Send the Obtainium list when it changed (adb errors warn inside)."""
     try:
         if adb.installed_version(serial, obtainium.PACKAGE) is None:
+            report.skipped("Obtainium isn't installed")
             return
         installed = adb.shell(serial, "pm", "list", "packages").split()
     except adb.AdbError as e:
         ui.warn(f"Couldn't list the packages for the Obtainium list: {e}")
+        report.skipped(f"couldn't list the packages: {e}")
         return
     ids = obtainium.apply(serial, target.card, f"package:{PLAY_STORE}" in installed, dry_run)
     if ids is not None:
@@ -593,11 +613,13 @@ def _proxy_part(serial, target, dry_run, failed):
     """RAOfflineProxy's All files access and battery exemption, when it's on for the card and installed; an adb error warns and counts as a failure."""
     try:
         if not store.card_flag(store.saved_card(target.card), "raofflineproxy"):
+            report.skipped("off for this card")
             return
         def installed():
             return f"package:{raofflineproxy.ANDROID_PACKAGE}" in adb.shell(serial, "pm", "list", "packages").split()
         if not (installed() if dry_run else android.wait_for("install RAOfflineProxy (from Obtainium)", installed)):
             print(ui.dim("RAOfflineProxy is on for this card but isn't installed: install it from Obtainium"))
+            report.skipped("RAOfflineProxy is on for this card but isn't installed: install it from Obtainium")
             return
         access = android_access.entries(serial, raofflineproxy.ANDROID_PACKAGE, "RAOfflineProxy")
         if not dry_run:
@@ -636,49 +658,71 @@ def apply(target, layout, systems, dry_run, device_id=None, card=None, device=No
     except s3.ERRORS as e:
         ui.warn(f"Can't list the overlays in storage: {e}")
     try:
-        android_releases.update(dry_run)
-        ra_entries, cfg_remote, cfg_text = _retroarch_part(serial, pkg, tmp, overlay, device_id) if pkg else ([], None, None)
-        opt_remote = core_options_path(cfg_text) if cfg_text is not None else None
-        opt_text = _pull_opt(serial, opt_remote, tmp) if opt_remote else None
-        opt_entries = dosbox_conf.option_entries(opt_remote, opt_text) if opt_text is not None else []
-        gamelists = _esde_part(serial, target.volume, layout["roms_dir"], systems, tmp)
-        esde_entries = [g[0] for g in gamelists]
-        rules_entries = _find_rules_part(serial, target.volume, tmp)
-        if dry_run:
-            applied.show(ra_entries + opt_entries + esde_entries + rules_entries, True)
-            _handheld_part(serial, device_id, True, failed)
-            _apk_part(serial, target, tmp, True, failed)
-            _obtainium_import(serial, target, True)
-            android_mdns.apply(serial, target.card, True, failed)
-            android_quests.apply(serial, target.volume, True, failed)
-            _proxy_part(serial, target, True, failed)
-            ps2 = android_ps2.apply(serial, target, True, failed)
-            n64 = android_n64.apply(serial, target, True, failed)
-            android_emulators.apply(serial, target, True, failed, device_id)
-            android_syncthing.apply(serial, True, failed, ps2, target.card, n64)
-            _obtainium_part(serial, True)
-            if quests_history.import_android(serial, tmp, True):
+        with report.step("APK releases", failed=failed):
+            android_releases.update(dry_run)
+        with report.step("RetroArch settings", failed=failed):
+            ra_entries, cfg_remote, cfg_text = _retroarch_part(serial, pkg, tmp, overlay, device_id) if pkg else ([], None, None)
+            if pkg is None:
+                report.skipped(NO_RETROARCH)
+            elif cfg_text is None:
+                report.skipped("can't read retroarch.cfg")
+            elif dry_run:
+                applied.show(ra_entries, True)
+            elif any(applied.changed(e) for e in ra_entries):
+                _write_retroarch(serial, pkg, cfg_remote, tmp, failed, overlay, device_id)
+            else:
+                report.unchanged(len(ra_entries))
+        with report.step("DOSBox Pure options", failed=failed):
+            opt_remote = core_options_path(cfg_text) if cfg_text is not None else None
+            opt_text = _pull_opt(serial, opt_remote, tmp) if opt_remote else None
+            opt_entries = dosbox_conf.option_entries(opt_remote, opt_text) if opt_text is not None else []
+            if pkg is None:
+                report.skipped(NO_RETROARCH)
+            elif cfg_text is None:
+                report.skipped("can't read retroarch.cfg")
+            elif opt_text is None:
+                report.skipped(f"can't read {opt_remote}")
+            elif dry_run:
+                applied.show(opt_entries, True)
+            elif any(applied.changed(e) for e in opt_entries):
+                _write_dosbox(serial, pkg, opt_remote, tmp, failed)
+            else:
+                report.unchanged(len(opt_entries))
+        with report.step("ES-DE emulators", failed=failed):
+            gamelists = _esde_part(serial, target.volume, layout["roms_dir"], systems, tmp)
+            esde_entries = [g[0] for g in gamelists]
+            rules_entries = _find_rules_part(serial, target.volume, tmp)
+            if dry_run:
+                applied.show(esde_entries + rules_entries, True)
+            elif any(applied.changed(e) for e in esde_entries + rules_entries):
+                _write_esde(serial, target.volume, gamelists, tmp, failed, bool(rules_entries))
+            else:
+                report.unchanged(len(esde_entries + rules_entries))
+        with report.step("Handheld settings", failed=failed):
+            _handheld_part(serial, device_id, dry_run, failed)
+        with report.step("APKs", failed=failed):
+            _apk_part(serial, target, tmp, dry_run, failed)
+        with report.step("Obtainium list", failed=failed):
+            _obtainium_import(serial, target, dry_run)
+        with report.step("android-mdns", failed=failed):
+            android_mdns.apply(serial, target.card, dry_run, failed)
+        with report.step("Quests", failed=failed):
+            android_quests.apply(serial, target.volume, dry_run, failed)
+        with report.step("RAOfflineProxy", failed=failed):
+            _proxy_part(serial, target, dry_run, failed)
+        with report.step("PS2 memory cards", failed=failed):
+            ps2 = android_ps2.apply(serial, target, dry_run, failed)
+        with report.step("N64 saves", failed=failed):
+            n64 = android_n64.apply(serial, target, dry_run, failed)
+        with report.step("Standalone emulators", failed=failed):
+            android_emulators.apply(serial, target, dry_run, failed, device_id)
+        with report.step("Syncthing-Fork", failed=failed):
+            android_syncthing.apply(serial, dry_run, failed, ps2, target.card, n64)
+        with report.step("Obtainium updates", failed=failed):
+            _obtainium_part(serial, dry_run)
+        with report.step("Quests history", failed=failed):
+            if quests_history.import_android(serial, tmp, dry_run):
                 failed.append("Quests history")
-            return 1 if failed else 0
-        if any(applied.changed(e) for e in ra_entries):
-            _write_retroarch(serial, pkg, cfg_remote, tmp, failed, overlay, device_id)
-        if any(applied.changed(e) for e in opt_entries):
-            _write_dosbox(serial, pkg, opt_remote, tmp, failed)
-        if any(applied.changed(e) for e in esde_entries + rules_entries):
-            _write_esde(serial, target.volume, gamelists, tmp, failed, bool(rules_entries))
-        _handheld_part(serial, device_id, False, failed)
-        _apk_part(serial, target, tmp, False, failed)
-        _obtainium_import(serial, target, False)
-        android_mdns.apply(serial, target.card, False, failed)
-        android_quests.apply(serial, target.volume, False, failed)
-        _proxy_part(serial, target, False, failed)
-        ps2 = android_ps2.apply(serial, target, False, failed)
-        n64 = android_n64.apply(serial, target, False, failed)
-        android_emulators.apply(serial, target, False, failed, device_id)
-        android_syncthing.apply(serial, False, failed, ps2, target.card, n64)
-        _obtainium_part(serial, False)
-        if quests_history.import_android(serial, tmp, False):
-            failed.append("Quests history")
         return 1 if failed else 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

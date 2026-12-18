@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import sys
 import unittest
 from unittest import mock
@@ -102,6 +103,101 @@ class Apply(helpers.Cmd):
         code, out, _ = self.run_cmd("config", "apply", base, "--dry-run")
         self.assertEqual(code, 0)
         self.assertIn("input_exit_emulator_btn", out)
+
+    STEPS = ("Spruce settings", "WiFi networks", "Syncthing", "Quit hotkey", "RetroArch settings", "DOSBox Pure options", "Quests history")
+
+    def full_spruce(self):
+        """A spruce card every step has something to write to: a WiFi network, a RetroArch config, RetroArch/ and a Quests history."""
+        base, cfg = self.spruce(value="Disabled")
+        usersettings.save_settings({"ra_mode": "Casual", "syncthing": False, "wifi_networks": [{"ssid": "home", "psk": "password1"}]})
+        for path, text in ((("spruce", "scripts", "platform", "tina-stock", "Brick.cfg"), 'RA_HOTKEY_LINE="input_enable_hotkey_btn"\nRA_START_VAL="6"\n'),
+                           (("Saves", "ra-configs", "retroarch-Brick.cfg"), 'input_exit_emulator_btn = "0"\n')):
+            full = os.path.join(base, *path)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w") as f:
+                f.write(text)
+        os.makedirs(os.path.join(base, "RetroArch"))
+        self.history(base)
+        return base, cfg
+
+    def test_spruce_lists_every_step(self):
+        base, _ = self.full_spruce()
+        code, out, _ = self.run_cmd("config", "apply", base)
+        self.assertEqual(code, 0)
+        for title in self.STEPS:
+            self.assertIn(f"▸ {title}\n", out)
+        self.assertLess(out.index("▸ Spruce settings"), out.index("▸ Quests history"))
+        self.assertIn("Summary", out)
+        self.assertIn("✅ changed", out)
+        self.assertIn("⏭  skipped: Syncthing is off for this card", out)
+
+    def test_spruce_second_run_is_all_noop(self):
+        base, _ = self.full_spruce()
+        self.assertEqual(self.run_cmd("config", "apply", base)[0], 0)
+        code, out, _ = self.run_cmd("config", "apply", base)
+        self.assertEqual(code, 0)
+        summary = out.split("Summary")[1]
+        self.assertNotIn("changed", summary)
+        self.assertNotIn("failed", summary)
+        for title in ("Spruce settings", "WiFi networks", "Quit hotkey", "RetroArch settings", "DOSBox Pure options"):
+            self.assertRegex(out, rf"▸ {title}\n(?:.*\n)*?   · \d+ already set")
+        self.assertRegex(out, r"▸ Quests history\n(?:.*\n)*?   · nothing to do\n")
+
+    def test_spruce_warning_is_the_skip_reason(self):
+        base, _ = self.spruce()
+        full = os.path.join(base, "Saves", "ra-configs", "retroarch-Brick.cfg")  # no spruce/scripts/platform/*/Brick.cfg
+        os.makedirs(os.path.dirname(full))
+        with open(full, "w") as f:
+            f.write('input_exit_emulator_btn = "0"\n')
+        code, out, _ = self.run_cmd("config", "apply", base)
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"▸ Quit hotkey\n   ⏭  skipped: Saves/ra-configs/retroarch-Brick.cfg: spruce's Start button "
+                              r"for Brick wasn't found; quit left on its default\n")
+
+    def test_spruce_skip_reason(self):
+        base, _ = self.spruce()
+        shutil.rmtree(os.path.join(base, "Saves"))
+        code, out, _ = self.run_cmd("config", "apply", base)
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"▸ Spruce settings\n(?:.*\n)*?   ⏭  skipped: Saves/spruce/spruce-config.json is missing")
+        self.assertIn("⏭  skipped: no wifi_networks in settings.json", out)
+        self.assertIn("⏭  skipped: no RetroArch configs on the card", out)
+        self.assertIn("⏭  skipped: RetroArch/ isn't on the card", out)
+        self.assertIn("⏭  skipped: no file on the card", out)
+
+    def test_spruce_dry_run_headers(self):
+        base, cfg = self.full_spruce()
+        with open(cfg) as f:
+            before = f.read()
+        code, out, _ = self.run_cmd("config", "apply", base, "--dry-run")
+        self.assertEqual(code, 0)
+        for title in self.STEPS:
+            self.assertIn(f"▸ {title}\n", out)
+        self.assertIn("would change", out.split("Summary")[1])
+        self.assertIn("   would set   input_exit_emulator_btn", out)
+        with open(cfg) as f:
+            self.assertEqual(f.read(), before)
+
+    def test_knulli_step(self):
+        base = self.card("k", "knulli")
+        conf = os.path.join(base, "system", "knulli.conf")
+        os.makedirs(os.path.dirname(conf))
+        with open(conf, "w") as f:
+            f.write("a=1\n")
+        usersettings.save_settings({"ra_username": "bob"})
+        code, out, _ = self.run_cmd("config", "apply", base)
+        self.assertEqual(code, 0)
+        self.assertIn("▸ Knulli settings\n", out)
+        self.assertIn("✅ changed", out)
+        self.assertIn("Summary", out)
+        code, out, _ = self.run_cmd("config", "apply", base)
+        self.assertRegex(out, r"   · \d+ already set\n")
+
+    def test_knulli_missing_file_skipped(self):
+        base = self.card("k", "knulli")
+        code, out, _ = self.run_cmd("config", "apply", base)
+        self.assertEqual(code, 0)
+        self.assertIn("⏭  skipped: system/knulli.conf is missing", out)
 
     def test_apply_other_layout_cwd_refused(self):
         base = self.card("o", "onion")
@@ -208,6 +304,19 @@ class Apply(helpers.Cmd):
         self.assertEqual(code, 0)
         self.assertEqual(apply.call_args[0], (base, CATALOG["layouts"]["emudeck"], CATALOG["systems"], True))
         self.resolve.assert_not_called()
+
+    def test_emudeck_prints_summary(self):
+        base = self.card("deck", "emudeck", "steam-deck")
+        os.makedirs(os.path.join(base, "Emulation"))
+
+        def apply(*args):
+            with settings_apply.report.step("RetroArch settings"):
+                settings_apply.report.unchanged(2)
+            return 0
+        with mock.patch.object(steamos_settings, "apply", side_effect=apply):
+            code, out, _ = self.run_cmd("config", "apply", base)
+        self.assertEqual(code, 0)
+        self.assertIn("Summary", out)
 
     def test_emudeck_failure_exits_1(self):
         base = self.card("deck", "emudeck", "steam-deck")

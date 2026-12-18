@@ -4,7 +4,7 @@ import re
 import shutil
 import tempfile
 
-from . import adb, android, android_access, applied, ui
+from . import adb, android, android_access, applied, report, ui
 
 PACKAGE = "io.github.kelsin.quests"
 WHERE = "Quests"
@@ -61,7 +61,9 @@ def apply(serial, volume, dry_run, failed):
     tmp = None
     try:
         if adb.installed_version(serial, PACKAGE) is None:
-            print(ui.dim(f"Quests isn't installed: add {URL} to Obtainium to install it"))
+            message = f"Quests isn't installed: add {URL} to Obtainium to install it"
+            print(ui.dim(message))
+            report.skipped(message)
             return
         perms = entries(serial)
         if not dry_run:
@@ -69,7 +71,9 @@ def apply(serial, volume, dry_run, failed):
         shown = [e for e, _ in perms]
         remote = f"/storage/{volume}/ES-DE/settings/es_settings.xml"
         if not adb.is_file(serial, remote):
-            print(ui.dim("ES-DE has no settings file yet: open ES-DE once, then run config apply again to turn on its custom event scripts for Quests"))
+            message = "ES-DE has no settings file yet: open ES-DE once, then run config apply again to turn on its custom event scripts for Quests"
+            print(ui.dim(message))
+            report.skipped(message)
         else:
             tmp = tempfile.mkdtemp()
             text = _pull(serial, remote, tmp)
@@ -93,6 +97,7 @@ def _write(serial, remote, tmp, text):
     if android.running(serial, ESDE):
         if not ui.confirm("ES-DE must close to turn on custom event scripts for Quests. Close it now?", default=True):
             print(ui.dim("↩️  Left ES-DE's custom event scripts off"))
+            report.skipped("ES-DE wasn't closed")
             return False
         adb.shell(serial, "am", "force-stop", ESDE)
         stopped = True

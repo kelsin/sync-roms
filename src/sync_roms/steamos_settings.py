@@ -3,7 +3,7 @@ Flatpak RetroArch, ES-DE's emulator per system, and Syncthing for RetroArch's sa
 import os
 import subprocess
 
-from . import android, android_settings, applied, dosbox_conf, frontend, scummvm_games, steamos_syncthing, store, ui
+from . import android, android_settings, applied, dosbox_conf, frontend, report, scummvm_games, steamos_syncthing, store, ui
 
 RA_DIR = "~/.var/app/org.libretro.RetroArch/config/retroarch"
 RA_PROCESS = "org.libretro.RetroArch"
@@ -115,6 +115,7 @@ def _wait_closed():
         print("RetroArch is open: save in-game, then close RetroArch.")
         if not ui.confirm("Closed it? (Enter checks again)", default=True):
             print(ui.yellow("↩️  Stopped: RetroArch is still open"))
+            report.skipped("stopped while RetroArch was open")
             raise SystemExit(0)
 
 
@@ -158,6 +159,7 @@ def _esde_part(base, layout, systems):
     problem = frontend.emudeck_problem(base, roms)
     if problem:
         ui.warn(f"{problem}: skipping ES-DE's emulators")
+        report.skipped(problem)
         return []
     gamelists = os.path.join(frontend.esde_dir("emudeck", base), "gamelists")
     result = []
@@ -174,6 +176,7 @@ def _write_esde(gamelists, failed):
     if _running(ESDE_PROCESS) and not ui.confirm(
             "ES-DE is open and rewrites its gamelists when it quits: quit it first. Write the gamelists now?", default=False):
         print(ui.dim("↩️  Left ES-DE's gamelists as they are"))
+        report.skipped("ES-DE's gamelists left as they are")
         return
     for _, path, _, label, folder in gamelists:
         # ES-DE saves its gamelists as it quits: write into what is there now, not what was read before
@@ -196,32 +199,61 @@ def apply(base, layout, systems, dry_run):
     except (OSError, UnicodeDecodeError):
         text = None
         ui.warn(f"Can't read RetroArch's settings at {cfg}: skipping them and Syncthing (open RetroArch once, then run again)")
+    cfg_problem = "can't read retroarch.cfg"
     ra_entries = android_settings.cfg_entries(text, wanted) if text is not None else []
     opt = core_options_path(text, ra_dir) if text is not None else None
     opt_text = _read_opt(opt) if opt else None
     opt_entries = dosbox_conf.option_entries(opt, opt_text) if opt_text is not None else []
-    gamelists = _esde_part(base, layout, systems)
-    if dry_run:
-        applied.show(ra_entries + opt_entries + [g[0] for g in gamelists], True)
-    else:
-        if any(applied.changed(e) for e in ra_entries):
+    with report.step("RetroArch settings", failed=failed):
+        if text is None:
+            report.skipped(cfg_problem)
+        elif dry_run:
+            applied.show(ra_entries, True)
+        elif any(applied.changed(e) for e in ra_entries):
             _wait_closed()
             text = _read(cfg)
             ra_entries = android_settings.cfg_entries(text, wanted)
-            if any(applied.changed(e) for e in ra_entries) and _write(cfg, android_settings.cfg_apply(text, ra_entries), failed):
+            if not any(applied.changed(e) for e in ra_entries):
+                report.unchanged(len(ra_entries))
+            elif _write(cfg, android_settings.cfg_apply(text, ra_entries), failed):
                 applied.show(ra_entries, False)
-        if any(applied.changed(e) for e in opt_entries):
+        else:
+            report.unchanged(len(ra_entries))
+    with report.step("DOSBox Pure options", failed=failed):
+        if text is None:
+            report.skipped(cfg_problem)
+        elif opt_text is None:
+            report.skipped(f"can't read {opt}")
+        elif dry_run:
+            applied.show(opt_entries, True)
+        elif any(applied.changed(e) for e in opt_entries):
             _wait_closed()  # RetroArch rewrites its option files on quit too
             opt_text = _read_opt(opt)
             opt_entries = dosbox_conf.option_entries(opt, opt_text) if opt_text is not None else []
-            if any(applied.changed(e) for e in opt_entries) and _write(opt, dosbox_conf.edit_options(opt_text), failed):
+            if not any(applied.changed(e) for e in opt_entries):
+                report.unchanged(len(opt_entries))
+            elif _write(opt, dosbox_conf.edit_options(opt_text), failed):
                 applied.show(opt_entries, False)
-        if any(applied.changed(g[0]) for g in gamelists):
+        else:
+            report.unchanged(len(opt_entries))
+        if opt_entries:
+            print(ui.dim(EMUDECK_NOTE))
+    with report.step("ES-DE emulators", failed=failed):
+        gamelists = _esde_part(base, layout, systems)
+        if dry_run:
+            applied.show([g[0] for g in gamelists], True)
+        elif any(applied.changed(g[0]) for g in gamelists):
             _write_esde(gamelists, failed)
-    for warning in warnings(ra_dir, _emudeck_settings()):
-        ui.warn(warning)
-    if opt_entries:
-        print(ui.dim(EMUDECK_NOTE))
-    if text is not None:
-        steamos_syncthing.apply(folders(text, ra_dir), dry_run, failed)
+        else:
+            report.unchanged(len(gamelists))
+    with report.step("EmuDeck checks", failed=failed):
+        found = warnings(ra_dir, _emudeck_settings())
+        for warning in found:
+            ui.warn(warning)
+            report.skipped(warning)
+    with report.step("Syncthing", failed=failed):
+        if text is None:
+            report.skipped(cfg_problem)
+        else:
+            steamos_syncthing.apply(folders(text, ra_dir), dry_run, failed)
     return 1 if failed else 0
