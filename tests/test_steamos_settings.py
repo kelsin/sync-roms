@@ -263,6 +263,21 @@ class Apply(helpers.DataDir):
         self.run_apply(False)
         self.assertEqual(read(opt), dosbox_conf.edit_options('dosbox_pure_conf = "inside"\r\nother = "1"\r\n'))
 
+    def test_emudeck_lists_every_step(self):
+        code, out, _ = self.run_apply(True)
+        self.assertEqual(code, 0)
+        for title in ("RetroArch settings", "DOSBox Pure options", "ES-DE emulators", "EmuDeck checks", "Syncthing"):
+            self.assertIn(f"▸ {title}\n", out)
+        self.assertRegex(out, r"▸ RetroArch settings\n(?:.*\n)*?   ✅ changed 21")
+
+    def test_emudeck_unreadable_cfg_skips(self):
+        os.remove(self.cfg)
+        code, out, _ = self.run_apply(False)
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"▸ RetroArch settings\n   ⏭  skipped: can't read retroarch.cfg")
+        self.assertRegex(out, r"▸ DOSBox Pure options\n   ⏭  skipped: can't read retroarch.cfg")
+        self.assertRegex(out, r"▸ Syncthing\n   ⏭  skipped: can't read retroarch.cfg")
+
     def test_steamos_unreadable_opt_warns(self):
         opt = os.path.join(self.ra, "config", "DOSBox-pure", "DOSBox-pure.opt")
         os.makedirs(os.path.dirname(opt))

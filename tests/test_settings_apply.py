@@ -293,6 +293,19 @@ class Apply(helpers.Cmd):
         self.assertEqual(apply.call_args[0], (base, CATALOG["layouts"]["emudeck"], CATALOG["systems"], True))
         self.resolve.assert_not_called()
 
+    def test_emudeck_prints_summary(self):
+        base = self.card("deck", "emudeck", "steam-deck")
+        os.makedirs(os.path.join(base, "Emulation"))
+
+        def apply(*args):
+            with settings_apply.report.step("RetroArch settings"):
+                settings_apply.report.unchanged(2)
+            return 0
+        with mock.patch.object(steamos_settings, "apply", side_effect=apply):
+            code, out, _ = self.run_cmd("config", "apply", base)
+        self.assertEqual(code, 0)
+        self.assertIn("Summary", out)
+
     def test_emudeck_failure_exits_1(self):
         base = self.card("deck", "emudeck", "steam-deck")
         os.makedirs(os.path.join(base, "Emulation"))

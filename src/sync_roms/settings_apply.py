@@ -69,7 +69,11 @@ def run(card_arg, dry_run):
             if not os.path.isdir(os.path.join(base, "Emulation")):
                 ui.fail(f"No Emulation/ folder in {base}: give the folder that holds Emulation/, or run from it", 2)
             catalog = store.load_catalog()
-            return 1 if steamos_settings.apply(base, catalog["layouts"]["emudeck"], catalog["systems"], dry_run) else 0
+            report.start(dry_run)
+            try:
+                return 1 if steamos_settings.apply(base, catalog["layouts"]["emudeck"], catalog["systems"], dry_run) else 0
+            finally:
+                report.summary()
         if not os.path.isdir(base):
             ui.fail(store.no_folder_message(base, name, "`sync-roms config apply ") + "`", 2)
         report.start(dry_run)

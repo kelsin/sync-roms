@@ -12,7 +12,7 @@ import time
 import xml.etree.ElementTree as ET
 from collections import namedtuple
 
-from . import android_syncthing, applied, github, spruce_syncthing, ui
+from . import android_syncthing, applied, github, report, spruce_syncthing, ui
 
 Install = namedtuple("Install", "config flatpak")  # config.xml's path, the Flatpak app id or None
 
@@ -216,6 +216,7 @@ def _flatpak_access(app, folders, dry_run):
 def apply(paths, dry_run, failed):
     """Make sure one Syncthing runs and give it the server and the folders at `paths` ({"saves", "states"})."""
     if not spruce_syncthing.enabled():
+        report.skipped("Syncthing is off")
         return
     try:
         home = os.path.expanduser("~")
@@ -230,11 +231,13 @@ def apply(paths, dry_run, failed):
         srv, login = spruce_syncthing.server(), spruce_syncthing.gui_login()
         if found is None and not srv:
             print(ui.dim("Syncthing isn't installed, since syncthing_server isn't set in settings.json"))
+            report.skipped("Syncthing isn't installed, since syncthing_server isn't set")
             return
         if found is None:
             if dry_run:
                 print(ui.dim("🧪 Dry run: no Syncthing found; would install the official one as a systemd user service "
                              "and add the server and folders"))
+                report.changed()
                 return
             found = Install(install(home), None)
         with open(found.config, encoding="utf-8") as f:
@@ -250,7 +253,10 @@ def apply(paths, dry_run, failed):
                                                        mod_time_window=2, wait=False, login=login) or []
             else:
                 ui.warn(f"Syncthing ({found.config}) doesn't answer on port {port}: start it, then run config apply again")
-        applied.show(entries, dry_run)
+        if entries:
+            applied.show(entries, dry_run)
+        else:
+            report.unchanged()
         if found.flatpak and any(e.where.startswith("Flatpak") for e in entries) and not dry_run:
             print(ui.yellow(f"Quit and restart {found.flatpak} so its Syncthing can see the save folders"))
     except (OSError, ValueError, subprocess.CalledProcessError) as e:
