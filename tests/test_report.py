@@ -95,6 +95,19 @@ class Report(unittest.TestCase):
                     go()
             self.assertIn(f"❌ failed: {reason}\n", out.getvalue())
 
+    def test_clean_exit_is_not_a_failure(self):
+        def go():
+            with report.step("A"):
+                report.skipped("stopped")
+                raise SystemExit(0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            with self.assertRaises(SystemExit):
+                go()
+            report.summary()
+        self.assertIn("   ⏭  skipped: stopped\n", out.getvalue())
+        self.assertNotIn("failed", out.getvalue())
+
     def test_nested_step_records_into_inner_then_restores_outer(self):
         def go():
             with report.step("outer"):

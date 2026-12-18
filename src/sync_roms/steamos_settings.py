@@ -108,16 +108,15 @@ def _running(pattern):
 
 
 def _wait_closed():
-    """Wait for RetroArch to close (it rewrites its cfg on quit); without a terminal, fail. False when the user stopped."""
+    """Wait for RetroArch to close (it rewrites its cfg on quit); without a terminal, fail."""
     while _running(RA_PROCESS):
         if ui.ASSUME_YES or not ui.has_terminal():
             ui.fail("RetroArch is open: save in-game, close it, then run again", 1)
         print("RetroArch is open: save in-game, then close RetroArch.")
         if not ui.confirm("Closed it? (Enter checks again)", default=True):
             print(ui.yellow("↩️  Stopped: RetroArch is still open"))
-            report.skipped("RetroArch is still open")
-            return False
-    return True
+            report.skipped("stopped while RetroArch was open")
+            raise SystemExit(0)
 
 
 def _write(path, text, failed):
@@ -210,13 +209,12 @@ def apply(base, layout, systems, dry_run):
             report.skipped(cfg_problem)
         elif dry_run:
             applied.show(ra_entries, True)
-        elif any(applied.changed(e) for e in ra_entries) and _wait_closed():
+        elif any(applied.changed(e) for e in ra_entries):
+            _wait_closed()
             text = _read(cfg)
             ra_entries = android_settings.cfg_entries(text, wanted)
             if any(applied.changed(e) for e in ra_entries) and _write(cfg, android_settings.cfg_apply(text, ra_entries), failed):
                 applied.show(ra_entries, False)
-        elif any(applied.changed(e) for e in ra_entries):
-            pass  # RetroArch is still open: _wait_closed recorded why
         else:
             report.unchanged(len(ra_entries))
     with report.step("DOSBox Pure options", failed=failed):
@@ -226,13 +224,12 @@ def apply(base, layout, systems, dry_run):
             report.skipped(f"can't read {opt}")
         elif dry_run:
             applied.show(opt_entries, True)
-        elif any(applied.changed(e) for e in opt_entries) and _wait_closed():  # RetroArch rewrites its option files on quit too
+        elif any(applied.changed(e) for e in opt_entries):
+            _wait_closed()  # RetroArch rewrites its option files on quit too
             opt_text = _read_opt(opt)
             opt_entries = dosbox_conf.option_entries(opt, opt_text) if opt_text is not None else []
             if any(applied.changed(e) for e in opt_entries) and _write(opt, dosbox_conf.edit_options(opt_text), failed):
                 applied.show(opt_entries, False)
-        elif any(applied.changed(e) for e in opt_entries):
-            pass  # RetroArch is still open: _wait_closed recorded why
         else:
             report.unchanged(len(opt_entries))
         if opt_entries:

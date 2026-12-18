@@ -91,7 +91,8 @@ def step(title, failed=None):
     try:
         yield
     except BaseException as e:
-        s.is_failed = True
+        if not (isinstance(e, SystemExit) and e.code in (0, None)):  # a clean exit isn't a failure
+            s.is_failed = True
         if str(e) and not isinstance(e, SystemExit):  # an exit code or a blank message isn't a reason: fall back to the warnings
             s.failures.append(str(e))
         raise

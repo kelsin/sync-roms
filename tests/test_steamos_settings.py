@@ -283,7 +283,8 @@ class Apply(helpers.DataDir):
         with mock.patch.object(ui, "confirm", lambda *a, **k: False):
             code, out, _ = self.run_apply(False)
         self.assertEqual(code, 0)
-        self.assertRegex(out, r"▸ RetroArch settings\n(?:.*\n)*?   ⏭  skipped: RetroArch is still open")
+        self.assertRegex(out, r"▸ RetroArch settings\n(?:.*\n)*?   ⏭  skipped: stopped while RetroArch was open")
+        self.assertNotIn("▸ DOSBox Pure options", out)
 
     def test_steamos_unreadable_opt_warns(self):
         opt = os.path.join(self.ra, "config", "DOSBox-pure", "DOSBox-pure.opt")
