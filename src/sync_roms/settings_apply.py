@@ -71,7 +71,7 @@ def run(card_arg, dry_run):
             catalog = store.load_catalog()
             report.start(dry_run)
             try:
-                return 1 if steamos_settings.apply(base, catalog["layouts"]["emudeck"], catalog["systems"], dry_run) else 0
+                return 1 if steamos_settings.apply(base, catalog["layouts"]["emudeck"], catalog["systems"], dry_run, name) else 0
             finally:
                 report.summary()
         if not os.path.isdir(base):

@@ -117,11 +117,11 @@ class Apply(helpers.DataDir):
         self.syncthing = self.enterContext(mock.patch.object(steamos_syncthing, "apply"))
         self.systems = store.load_catalog()["systems"]
 
-    def run_apply(self, dry_run):
+    def run_apply(self, dry_run, card=None):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
-                code = ss.apply(self.base, LAYOUT, self.systems, dry_run)
+                code = ss.apply(self.base, LAYOUT, self.systems, dry_run, card)
             except SystemExit as e:
                 code = e.code
         return code, out.getvalue(), err.getvalue()
@@ -156,6 +156,17 @@ class Apply(helpers.DataDir):
         self.assertEqual(code, 0)
         self.assertEqual([os.stat(p).st_mtime_ns for p in mtimes], [1, 1])
         self.assertNotIn("sort_savefiles_enable", out)
+
+    def test_apply_ra_off_clears_the_login(self):
+        store.update_card("c", retroachievements=False)
+        write(self.cfg, read(self.cfg) + 'cheevos_enable = "true"\ncheevos_username = "bob"\ncheevos_token = "abc"\n')
+        code, out, _ = self.run_apply(False, "c")
+        self.assertEqual(code, 0)
+        text = read(self.cfg)
+        self.assertIn('cheevos_enable = "false"', text)
+        self.assertIn('cheevos_username = ""', text)
+        self.assertIn('cheevos_token = ""', text)
+        self.assertNotIn("abc", out)
 
     def test_apply_sets_scummvms_libretro_core(self):
         os.makedirs(os.path.join(self.roms, "scummvm"))

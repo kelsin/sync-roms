@@ -22,6 +22,40 @@ class CfgWanted(helpers.DataDir):
         d = "/storage/ABCD-1234/Bezels/retroarch"
         self.assertEqual(android_settings.cfg_wanted(d)["overlay_directory"], d)
 
+    def test_cfg_wanted_ra_off_clears(self):
+        usersettings.save_settings({"ra_mode": "Hardcore", "ra_username": "bob", "ra_password": "pw"})
+        store.update_card("c", retroachievements=False)
+        w = android_settings.cfg_wanted(card="c")
+        self.assertEqual({k: v for k, v in w.items() if k.startswith("cheevos_")}, android_settings.RA_CLEARED)
+
+    def test_cfg_wanted_ra_off_without_settings(self):
+        store.update_card("c", retroachievements=False)
+        w = android_settings.cfg_wanted(card="c")
+        self.assertEqual({k: v for k, v in w.items() if k.startswith("cheevos_")}, android_settings.RA_CLEARED)
+
+    def test_cfg_entries_ra_off_clears_token(self):
+        text = 'cheevos_enable = "true"\ncheevos_username = ""\ncheevos_password = ""\ncheevos_token = "abc"\n'
+        entries = android_settings.cfg_entries(text, android_settings.RA_CLEARED)
+        self.assertEqual([e.key for e in entries].count("cheevos_token"), 1)
+        token = by_key(entries)["cheevos_token"]
+        self.assertTrue(applied.changed(token))
+        self.assertEqual(token.new, "")
+        self.assertTrue(token.secret)
+        self.assertEqual(len({e.key for e in entries}), len(entries))
+
+    def test_cfg_entries_ra_off_already_clean(self):
+        text = 'cheevos_enable = "false"\ncheevos_username = ""\ncheevos_password = ""\ncheevos_token = ""\n'
+        entries = android_settings.cfg_entries(text, android_settings.RA_CLEARED)
+        self.assertFalse(any(applied.changed(e) for e in entries))
+
+    def test_cfg_wanted_syncthing_off_for_card(self):
+        store.update_card("c", syncthing=False)
+        w = android_settings.cfg_wanted(card="c")
+        for key in store.repo_json("syncthing")["retroarch"]:
+            self.assertNotIn(key, w)
+        for key in ("savefile_directory", "savestate_directory", "savestate_auto_save"):
+            self.assertNotIn(key, w)
+
     def test_cfg_wanted_no_overlay(self):
         self.assertNotIn("overlay_directory", android_settings.cfg_wanted())
 
