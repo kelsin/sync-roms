@@ -130,6 +130,27 @@ class Config(helpers.DataDir):
         self.assertEqual(spruce_syncthing.data()["android"]["folders"]["n64"],
                          {"path": "N64/GameData", "label": "n64-gamedata"})
 
+    def test_data_has_android_save_folders(self):
+        folders = spruce_syncthing.data()["android"]["folders"]
+        self.assertEqual(folders["psp-saves"], {"path": "PSP/SAVEDATA", "label": "psp-saves"})
+        self.assertEqual(folders["psp-states"], {"path": "PSP/PPSSPP_STATE", "label": "psp-states"})
+        self.assertEqual(folders["3ds-saves"], {"path": "3DS/sdmc/Nintendo 3DS", "label": "3ds-saves",
+                                                "ignore": ["/*/*/title/0004000e", "/*/*/title/0004008c"]})
+        self.assertEqual(folders["3ds-states"], {"path": "3DS/states", "label": "3ds-states"})
+        self.assertEqual(folders["nds"], {"path": "NDS", "label": "nds"})
+
+    def test_server_reads_every_android_folder_id(self):
+        srv = self.server({**SETTING, "folders": {**SETTING["folders"], "psp-saves": "a", "3ds-states": "b", "nds": "c"}})
+        self.assertEqual((srv["psp-saves"], srv["3ds-states"], srv["nds"]), ("a", "b", "c"))
+        self.assertIsNone(srv["psp-states"])
+        self.assertIsNone(srv["3ds-saves"])
+
+    def test_server_bad_nds_warns(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            srv = self.server({**SETTING, "folders": {**SETTING["folders"], "nds": 5}})
+        self.assertIsNone(srv["nds"])
+        self.assertIn("folders.nds", err.getvalue())
+
     def test_server_n64_id(self):
         srv = self.server({**SETTING, "folders": {**SETTING["folders"], "n64": "n64-gamedata"}})
         self.assertEqual(srv["n64"], "n64-gamedata")
