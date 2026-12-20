@@ -137,7 +137,8 @@ class Config(helpers.DataDir):
         self.assertEqual(folders["3ds-saves"], {"path": "3DS/sdmc/Nintendo 3DS", "label": "3ds-saves",
                                                 "ignore": ["/*/*/title/0004000e", "/*/*/title/0004008c"]})
         self.assertEqual(folders["3ds-states"], {"path": "3DS/states", "label": "3ds-states"})
-        self.assertEqual(folders["nds"], {"path": "NDS", "label": "nds"})
+        self.assertEqual(folders["nds"], {"path": "NDS", "label": "nds",
+                                           "ignore": ["!/*.sav", "!/*.ml[0-9]*", "*"]})
 
     def test_server_reads_every_android_folder_id(self):
         srv = self.server({**SETTING, "folders": {**SETTING["folders"], "psp-saves": "a", "3ds-states": "b", "nds": "c"}})

@@ -98,12 +98,16 @@ def _settings_differ(found):
 
 
 def _ignore_part(folder_id, role, current, where):
-    """(entry, calls) adding the role's wanted ignore patterns that `current` (the folder's ignore lines) lacks."""
+    """(entry, calls) putting the role's wanted ignore patterns, in their order, after the folder's other lines.
+
+    The first matching pattern wins, so unless `current` already ends with the wanted block, the device's other lines
+    come first and the wanted ones follow in order (a device `*` ahead of a wanted `!` pattern would swallow it)."""
     wanted = wanted_ignores(role)
     missing = [w for w in wanted if w not in current]
+    ordered = current[-len(wanted):] == wanted if wanted else True
     entry = applied.Entry(where, f"folder {folder_id} ignores", ", ".join(w for w in wanted if w in current) or None,
                           ", ".join(wanted), False)
-    calls = [("POST", f"/rest/db/ignores?folder={folder_id}", {"ignore": current + missing})] if missing else []
+    calls = [("POST", f"/rest/db/ignores?folder={folder_id}", {"ignore": [c for c in current if c not in wanted] + wanted})] if missing or not ordered else []
     return entry, calls
 
 
@@ -146,6 +150,9 @@ def plan(config, srv, defaults_device, defaults_folder, paths=None, where=WHERE,
                     entry, ignore_calls = _ignore_part(folder_id, role, ignores[folder_id], where)
                     entries.append(entry)
                     calls += ignore_calls
+                    if found.get("paused"):  # left paused by a run that failed before unpausing it
+                        entries.append(applied.Entry(where, f"folder {folder_id} paused", "true", "false", False))
+                        calls.append(("PATCH", f"/rest/config/folders/{folder_id}", {"paused": False}))
             continue
         other = next((f for f in folders if f["path"].rstrip("/") == path), None)
         if other is not None:

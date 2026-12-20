@@ -32,5 +32,6 @@
                        "3ds-saves": {"path": "3DS/sdmc/Nintendo 3DS", "label": "3ds-saves",
                                      "ignore": ["/*/*/title/0004000e", "/*/*/title/0004008c"]},
                        "3ds-states": {"path": "3DS/states", "label": "3ds-states"},
-                       "nds": {"path": "NDS", "label": "nds"}}}
+                       "nds": {"path": "NDS", "label": "nds",
+                               "ignore": ["!/*.sav", "!/*.ml[0-9]*", "*"]}}}
 }
