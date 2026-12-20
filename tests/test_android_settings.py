@@ -1224,6 +1224,16 @@ class Apply(helpers.DataDir):
             self.assertEqual(self.run_apply(True), 0)
         self.assertIn("⏭  skipped: ARMSX2 isn't installed", self.step_text("PS2 memory cards"))
 
+    def test_save_folders_reach_syncthing(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        seen = {}
+        with mock.patch.object(android_settings.android_save_folders, "apply", lambda *a: {"nds": "/storage/V/NDS"}), \
+                mock.patch.object(android_syncthing, "apply", lambda serial, dry_run, failed, folders=None, card_name=None: seen.update(folders)):
+            settings_apply.report.start(True)
+            self.assertEqual(self.run_apply(True), 0)
+        self.assertEqual(seen["nds"], "/storage/V/NDS")
+        self.assertIn("PSP, 3DS and NDS saves", self.out.getvalue())
+
     def test_failed_step_in_summary(self):
         self.proxy_setup()
 

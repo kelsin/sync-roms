@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from xml.sax.saxutils import escape, unescape
 
-from . import adb, android, android_access, android_emulators, android_handheld, android_mdns, android_n64, android_ps2, android_quests, android_releases, android_syncthing, apk, applied, dosbox_conf, inventory, obtainium, overlays, quests_history, raofflineproxy, report, runtime, s3, spruce_syncthing, store, ui, usersettings
+from . import adb, android, android_access, android_emulators, android_handheld, android_mdns, android_n64, android_ps2, android_quests, android_releases, android_save_folders, android_syncthing, apk, applied, dosbox_conf, inventory, obtainium, overlays, quests_history, raofflineproxy, report, runtime, s3, spruce_syncthing, store, ui, usersettings
 
 CFG = "retroarch.cfg"
 RA_CLEARED = {"cheevos_enable": "false", "cheevos_username": "", "cheevos_password": "", "cheevos_token": ""}
@@ -721,10 +721,12 @@ def apply(target, layout, systems, dry_run, device_id=None, card=None, device=No
             ps2 = android_ps2.apply(serial, target, dry_run, failed)
         with report.step("N64 saves", failed=failed):
             n64 = android_n64.apply(serial, target, dry_run, failed)
+        with report.step("PSP, 3DS and NDS saves", failed=failed):
+            shared = android_save_folders.apply(serial, target, dry_run, failed)
         with report.step("Standalone emulators", failed=failed):
             android_emulators.apply(serial, target, dry_run, failed, device_id)
         with report.step("Syncthing-Fork", failed=failed):
-            android_syncthing.apply(serial, dry_run, failed, {"ps2": ps2, "n64": n64}, target.card)
+            android_syncthing.apply(serial, dry_run, failed, {"ps2": ps2, "n64": n64, **shared}, target.card)
         with report.step("Obtainium updates", failed=failed):
             _obtainium_part(serial, dry_run)
         with report.step("Quests history", failed=failed):
