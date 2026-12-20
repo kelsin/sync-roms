@@ -64,12 +64,6 @@ def read_export(data):
     return key, int(match.group(1)) if match else 8384
 
 
-def folder_paths(srv, paths=None):
-    """[(folder id, label, path)] of the server's folders, at `paths` ({"saves", "states"}; Android's by default)."""
-    paths = paths or PATHS
-    return [(folder_id, label, paths[role]) for role, folder_id, label, _ in srv["folders"]]
-
-
 def wanted_ignores(role):
     """The ignore patterns the Android folder `role` gets (`android.folders` `ignore`), [] for any other."""
     return list(spruce_syncthing.data()["android"]["folders"].get(role, {}).get("ignore", []))
@@ -148,8 +142,8 @@ def plan(config, srv, defaults_device, defaults_folder, paths=None, where=WHERE,
                     extra = {} if mod_time_window is None else {"modTimeWindowS": mod_time_window}
                     calls.append(("PUT", f"/rest/config/folders/{folder_id}",
                                   {**found, **_wanted_folder(), **extra, "label": label, "devices": devices}))
-                if wanted_ignores(role):
-                    entry, ignore_calls = _ignore_part(folder_id, role, ignores.get(folder_id, []), where)
+                if wanted_ignores(role) and folder_id in ignores:
+                    entry, ignore_calls = _ignore_part(folder_id, role, ignores[folder_id], where)
                     entries.append(entry)
                     calls += ignore_calls
             continue
@@ -162,14 +156,15 @@ def plan(config, srv, defaults_device, defaults_folder, paths=None, where=WHERE,
         entries += _settings_entries(folder_id, None, where)
         if mod_time_window is not None:
             entries.append(applied.Entry(where, f"folder {folder_id} modTimeWindowS", None, str(mod_time_window), False))
+        hold = bool(wanted_ignores(role))  # created paused so no scan runs before its ignores are in place
         calls.append(("PUT", f"/rest/config/folders/{folder_id}",
                       {**defaults_folder, "id": folder_id, "label": label, "path": path, "type": "sendreceive",
                        **_wanted_folder(), **({} if mod_time_window is None else {"modTimeWindowS": mod_time_window}),
-                       "devices": [{"deviceID": server}]}))
-        if wanted_ignores(role):
+                       **({"paused": True} if hold else {}), "devices": [{"deviceID": server}]}))
+        if hold:
             entry, ignore_calls = _ignore_part(folder_id, role, [], where)
             entries.append(entry)
-            calls += ignore_calls
+            calls += ignore_calls + [("PATCH", f"/rest/config/folders/{folder_id}", {"paused": False})]
     return entries, calls, warnings
 
 
@@ -238,8 +233,12 @@ def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_t
     ignores = {}
     if srv:
         for role, folder_id, _, _ in srv["folders"]:
-            if wanted_ignores(role) and any(f["id"] == folder_id for f in config.get("folders", [])):
-                ignores[folder_id] = (_api(port, key, "GET", f"/rest/db/ignores?folder={folder_id}", scheme=scheme) or {}).get("ignore") or []
+            found = next((f for f in config.get("folders", []) if f["id"] == folder_id), None)
+            if wanted_ignores(role) and found is not None and found["path"].rstrip("/") == (paths or PATHS)[role]:
+                try:
+                    ignores[folder_id] = (_api(port, key, "GET", f"/rest/db/ignores?folder={folder_id}", scheme=scheme) or {}).get("ignore") or []
+                except urllib.error.HTTPError as e:
+                    ui.warn(f"{where} folder {folder_id}'s ignore patterns can't be read ({e}); left as they are")
     entries, calls, warnings = (plan(config, srv, device, default, paths, where, mod_time_window, ignores)
                                 if srv else ([], [], []))
     if login:

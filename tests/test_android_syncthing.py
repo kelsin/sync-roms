@@ -92,7 +92,10 @@ class Plan(unittest.TestCase):
     def test_new_folder_with_ignores_posts_them_after_its_put(self):
         _, calls, _ = android_syncthing.plan({"devices": [], "folders": []}, SRV_3DS, DD, DF, paths=PATHS_3DS)
         paths = [p for _, p, _ in calls]
-        self.assertLess(paths.index("/rest/config/folders/3ds-id"), paths.index("/rest/db/ignores?folder=3ds-id"))
+        self.assertEqual(paths, [f"/rest/config/devices/{SID}", "/rest/config/folders/3ds-id",
+                                 "/rest/db/ignores?folder=3ds-id", "/rest/config/folders/3ds-id"])
+        self.assertTrue(calls[1][2]["paused"])
+        self.assertEqual((calls[3][0], calls[3][2]), ("PATCH", {"paused": False}))
         self.assertEqual(calls[paths.index("/rest/db/ignores?folder=3ds-id")][2],
                          {"ignore": ["/*/*/title/0004000e", "/*/*/title/0004008c"]})
 
@@ -115,15 +118,15 @@ class Plan(unittest.TestCase):
         self.assertFalse(any("ignores" in p for _, p, _ in calls))
         self.assertTrue(warns)
 
+    def test_new_folder_without_ignores_is_not_paused(self):
+        srv = {**SRV_3DS, "folders": [("nds", "nds-id", "nds", None)]}
+        _, calls, _ = android_syncthing.plan({"devices": [], "folders": []}, srv, DD, DF, paths={"nds": "/storage/V/NDS"})
+        self.assertFalse(any("paused" in b or m == "PATCH" for m, _, b in calls if b))
+
     def test_wanted_ignores(self):
         self.assertEqual(android_syncthing.wanted_ignores("3ds-saves"), ["/*/*/title/0004000e", "/*/*/title/0004008c"])
         self.assertEqual(android_syncthing.wanted_ignores("nds"), [])
         self.assertEqual(android_syncthing.wanted_ignores("saves"), [])
-
-    def test_folder_paths(self):
-        self.assertEqual(android_syncthing.folder_paths(SRV),
-                         [("ra-saves", "ra-saves", android.DEFAULT_SAVES),
-                          ("ra-states", "ra-states", android.DEFAULT_STATES)])
 
     def test_plan_empty_config_adds_device_and_folders(self):
         entries, calls, warns = plan({"devices": [], "folders": []})
@@ -404,6 +407,39 @@ class Apply(unittest.TestCase):
         android_syncthing.apply("S", False, [], {"3ds-saves": P3DS})
         body = next(b for m, p, b in self.written() if p == "/rest/db/ignores?folder=3ds-id")
         self.assertEqual(body["ignore"][0], "mine")
+
+    def ignore_gets(self):
+        return [p for m, p, _ in self.api_calls if m == "GET" and p.startswith("/rest/db/ignores")]
+
+    def test_no_ignores_read_for_new_folder_or_role_without_ignores(self):
+        self.srv = {**SRV, "3ds-saves": "3ds-id", "nds": "nds-id"}
+        android_syncthing.apply("S", False, [], {"3ds-saves": P3DS, "nds": "/storage/V/NDS"})
+        self.assertEqual(self.ignore_gets(), [])
+        self.assertTrue(any(p == "/rest/db/ignores?folder=3ds-id" for _, p, _ in self.written()))
+
+    def test_no_ignores_read_for_folder_at_another_path(self):
+        self.srv = {**SRV, "3ds-saves": "3ds-id"}
+        self.config = {"devices": [], "folders": [{**CONFIG_3DS["folders"][0], "path": "/elsewhere"}]}
+        android_syncthing.apply("S", False, [], {"3ds-saves": P3DS})
+        self.assertEqual(self.ignore_gets(), [])
+
+    def test_unreadable_ignores_warn_and_post_nothing_for_that_folder(self):
+        self.srv = {**SRV, "3ds-saves": "3ds-id", "nds": "nds-id"}
+        self.config = CONFIG_3DS
+        real = self.api
+
+        def api(port, key, method, path, body=None, scheme="https"):
+            if method == "GET" and path.startswith("/rest/db/ignores"):
+                self.api_calls.append((method, path, body))
+                raise urllib.error.HTTPError(path, 500, "boom", {}, None)
+            return real(port, key, method, path, body, scheme)
+        failed = []
+        with mock.patch.object(android_syncthing, "_api", api):
+            android_syncthing.apply("S", False, failed, {"3ds-saves": P3DS, "nds": "/storage/V/NDS"})
+        self.assertEqual(failed, [])
+        self.assertIn("ignore patterns can't be read", self.err.getvalue())
+        self.assertFalse(any("ignores" in p for _, p, _ in self.written()))
+        self.assertTrue(any(p == "/rest/config/folders/nds-id" for _, p, _ in self.written()))
 
     def test_dry_run_sends_no_ignores(self):
         self.srv = {**SRV, "3ds-saves": "3ds-id"}
