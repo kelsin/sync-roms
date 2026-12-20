@@ -724,7 +724,7 @@ def apply(target, layout, systems, dry_run, device_id=None, card=None, device=No
         with report.step("Standalone emulators", failed=failed):
             android_emulators.apply(serial, target, dry_run, failed, device_id)
         with report.step("Syncthing-Fork", failed=failed):
-            android_syncthing.apply(serial, dry_run, failed, ps2, target.card, n64)
+            android_syncthing.apply(serial, dry_run, failed, {"ps2": ps2, "n64": n64}, target.card)
         with report.step("Obtainium updates", failed=failed):
             _obtainium_part(serial, dry_run)
         with report.step("Quests history", failed=failed):

@@ -23,6 +23,14 @@ SRV = {"id": SID, "address": "tcp://server:22000",
                    ("states", "ra-states", "ra-states", "/mnt/SDCARD/Saves/states")]}
 DD = {"compression": "metadata", "introducer": False}
 DF = {"fsWatcherEnabled": True, "rescanIntervalS": 3600}
+P3DS = "/storage/V/3DS/sdmc/Nintendo 3DS"
+SRV_3DS = {"id": SID, "address": "tcp://server:22000", "folders": [("3ds-saves", "3ds-id", "3ds-saves", None)]}
+PATHS_3DS = {"3ds-saves": P3DS}
+CONFIG_3DS = {"devices": [{"deviceID": SID}],
+              "folders": [{"id": "3ds-id", "path": P3DS, "label": "3ds-saves", "type": "sendreceive", "ignorePerms": True,
+                           "maxConflicts": 0, "devices": [{"deviceID": SID}],
+                           "versioning": {"type": "simple", "params": {"keep": "5"}, "cleanupIntervalS": 3600,
+                                          "fsPath": "", "fsType": "basic"}}]}
 
 
 def export(config_xml="<configuration><gui><address>127.0.0.1:8385</address><apikey>abc</apikey></gui></configuration>",
@@ -81,6 +89,37 @@ class ReadExport(unittest.TestCase):
 
 
 class Plan(unittest.TestCase):
+    def test_new_folder_with_ignores_posts_them_after_its_put(self):
+        _, calls, _ = android_syncthing.plan({"devices": [], "folders": []}, SRV_3DS, DD, DF, paths=PATHS_3DS)
+        paths = [p for _, p, _ in calls]
+        self.assertLess(paths.index("/rest/config/folders/3ds-id"), paths.index("/rest/db/ignores?folder=3ds-id"))
+        self.assertEqual(calls[paths.index("/rest/db/ignores?folder=3ds-id")][2],
+                         {"ignore": ["/*/*/title/0004000e", "/*/*/title/0004008c"]})
+
+    def test_existing_ignores_are_kept_and_only_missing_added(self):
+        _, calls, _ = android_syncthing.plan(CONFIG_3DS, SRV_3DS, DD, DF, paths=PATHS_3DS,
+                                             ignores={"3ds-id": ["mine", "/*/*/title/0004000e"]})
+        body = next(b for m, p, b in calls if p == "/rest/db/ignores?folder=3ds-id")
+        self.assertEqual(body, {"ignore": ["mine", "/*/*/title/0004000e", "/*/*/title/0004008c"]})
+
+    def test_ignores_already_there_send_nothing(self):
+        entries, calls, _ = android_syncthing.plan(CONFIG_3DS, SRV_3DS, DD, DF, paths=PATHS_3DS,
+                                                   ignores={"3ds-id": ["/*/*/title/0004008c", "/*/*/title/0004000e"]})
+        self.assertFalse(any("ignores" in p for _, p, _ in calls))
+        entry = next(e for e in entries if e.key == "folder 3ds-id ignores")
+        self.assertEqual(entry.old, entry.new)
+
+    def test_folder_at_another_path_gets_no_ignores(self):
+        config = {"devices": [], "folders": [{"id": "3ds-id", "path": "/elsewhere", "devices": []}]}
+        _, calls, warns = android_syncthing.plan(config, SRV_3DS, DD, DF, paths=PATHS_3DS, ignores={"3ds-id": []})
+        self.assertFalse(any("ignores" in p for _, p, _ in calls))
+        self.assertTrue(warns)
+
+    def test_wanted_ignores(self):
+        self.assertEqual(android_syncthing.wanted_ignores("3ds-saves"), ["/*/*/title/0004000e", "/*/*/title/0004008c"])
+        self.assertEqual(android_syncthing.wanted_ignores("nds"), [])
+        self.assertEqual(android_syncthing.wanted_ignores("saves"), [])
+
     def test_folder_paths(self):
         self.assertEqual(android_syncthing.folder_paths(SRV),
                          [("ra-saves", "ra-saves", android.DEFAULT_SAVES),
@@ -272,6 +311,7 @@ class Apply(unittest.TestCase):
         self.sdk, self.packages = "30", f"package:{android_syncthing.PACKAGE}\npackage:other"
         self.whitelist, self.appops, self.dumpsys = "", "MANAGE_EXTERNAL_STORAGE: default", ""
         self.has_export, self.exported = True, export()
+        self.ignores = ["mine"]
         self.srv, self.config, self.health, self.config_error = SRV, {"devices": [], "folders": []}, True, None
         self.login, self.gui = None, {"user": "spruce", "password": spruce_syncthing.GUI_PASSWORD}
         for target, name, value in ((spruce_syncthing, "enabled", lambda card=None: True),
@@ -308,6 +348,8 @@ class Apply(unittest.TestCase):
             return {"status": "OK"}
         if self.config_error:
             raise self.config_error
+        if path.startswith("/rest/db/ignores") and method == "GET":
+            return {"ignore": self.ignores, "expanded": []}
         return {"/rest/config": self.config, "/rest/config/defaults/device": DD,
                 "/rest/config/defaults/folder": DF, "/rest/config/gui": self.gui}.get(path)
 
@@ -318,8 +360,7 @@ class Apply(unittest.TestCase):
 
     def test_ps2_folder_added_with_the_given_path(self):
         self.srv = {**SRV, "ps2": "ps2-memcards"}
-        failed = []
-        android_syncthing.apply("S", False, failed, "/storage/V/PS2/memcards")
+        android_syncthing.apply("S", False, [], {"ps2": "/storage/V/PS2/memcards"})
         body = next(b for m, p, b in self.written() if p == "/rest/config/folders/ps2-memcards")
         self.assertEqual((body["path"], body["label"]), ("/storage/V/PS2/memcards", "ps2-memcards"))
 
@@ -327,12 +368,12 @@ class Apply(unittest.TestCase):
         self.srv = {**SRV, "ps2": "ps2-memcards"}
         self.run_apply()
         self.srv = {**SRV, "ps2": None}
-        android_syncthing.apply("S", False, [], "/storage/V/PS2/memcards")
+        android_syncthing.apply("S", False, [], {"ps2": "/storage/V/PS2/memcards"})
         self.assertFalse(any("ps2" in p for _, p, _ in self.written()))
 
     def test_n64_folder_added_with_the_given_path(self):
         self.srv = {**SRV, "n64": "n64-gamedata"}
-        android_syncthing.apply("S", False, [], n64="/storage/V/N64/GameData")
+        android_syncthing.apply("S", False, [], {"n64": "/storage/V/N64/GameData"})
         body = next(b for m, p, b in self.written() if p == "/rest/config/folders/n64-gamedata")
         self.assertEqual((body["path"], body["label"]), ("/storage/V/N64/GameData", "n64-gamedata"))
 
@@ -340,15 +381,34 @@ class Apply(unittest.TestCase):
         self.srv = {**SRV, "n64": "n64-gamedata"}
         self.run_apply()
         self.srv = {**SRV, "n64": None}
-        android_syncthing.apply("S", False, [], n64="/storage/V/N64/GameData")
+        android_syncthing.apply("S", False, [], {"n64": "/storage/V/N64/GameData"})
         self.assertFalse(any("n64" in p for _, p, _ in self.written()))
 
     def test_ps2_and_n64_folders_together(self):
         self.srv = {**SRV, "ps2": "ps2-memcards", "n64": "n64-gamedata"}
-        android_syncthing.apply("S", False, [], "/storage/V/PS2/memcards", n64="/storage/V/N64/GameData")
+        android_syncthing.apply("S", False, [], {"ps2": "/storage/V/PS2/memcards", "n64": "/storage/V/N64/GameData"})
         paths = [p for _, p, _ in self.written()]
         self.assertIn("/rest/config/folders/ps2-memcards", paths)
         self.assertIn("/rest/config/folders/n64-gamedata", paths)
+
+    def test_new_folders_added_from_the_dict(self):
+        self.srv = {**SRV, "nds": "nds-id", "psp-saves": None}
+        android_syncthing.apply("S", False, [], {"nds": "/storage/V/NDS", "psp-saves": "/storage/V/PSP/SAVEDATA"})
+        body = next(b for m, p, b in self.written() if p == "/rest/config/folders/nds-id")
+        self.assertEqual((body["path"], body["label"]), ("/storage/V/NDS", "nds"))
+        self.assertFalse(any("psp" in p for _, p, _ in self.written()))
+
+    def test_existing_folder_ignores_are_read(self):
+        self.srv = {**SRV, "3ds-saves": "3ds-id"}
+        self.config = CONFIG_3DS
+        android_syncthing.apply("S", False, [], {"3ds-saves": P3DS})
+        body = next(b for m, p, b in self.written() if p == "/rest/db/ignores?folder=3ds-id")
+        self.assertEqual(body["ignore"][0], "mine")
+
+    def test_dry_run_sends_no_ignores(self):
+        self.srv = {**SRV, "3ds-saves": "3ds-id"}
+        android_syncthing.apply("S", True, [], {"3ds-saves": P3DS})
+        self.assertEqual(self.written(), [])
 
     def cert_apply(self, served, dry_run=False, wait=None, srv=None, card="Retro Handheld", terminal=True, yes=False):
         """apply with the card's certificate step on: Fork serves `served` (PEM, None for an SSL error, or a callable)."""

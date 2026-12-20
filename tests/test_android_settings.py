@@ -447,7 +447,7 @@ class Apply(helpers.DataDir):
         for dry_run in (True, False):
             order = []
             with mock.patch.object(android_settings, "_apk_part", lambda *a: order.append("apks")), \
-                    mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed, ps2=None, card=None, n64=None: order.append(("syncthing", serial, dry, ps2, n64))), \
+                    mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed, folders=None, card=None: order.append(("syncthing", serial, dry, folders["ps2"], folders["n64"]))), \
                     mock.patch.object(android_settings.android_ps2, "apply", lambda serial, target, dry, failed: order.append("ps2") or "/p"), \
                     mock.patch.object(android_settings.android_n64, "apply", lambda serial, target, dry, failed: order.append("n64") or "/n"), \
                     mock.patch.object(android_settings.android_emulators, "apply", lambda serial, target, dry, failed, device_id=None: order.append("emulators")):
@@ -577,7 +577,7 @@ class Apply(helpers.DataDir):
             order = []
             with mock.patch.object(android_settings, "_apk_part", lambda *a: order.append("apks")), \
                     mock.patch.object(android_access, "entries", lambda *a: order.append("proxy") or self.access), \
-                    mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed, ps2=None, card=None, n64=None: order.append("syncthing")):
+                    mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed, folders=None, card=None: order.append("syncthing")):
                 self.run_apply(dry_run)
             self.assertEqual(order, ["apks", "proxy", "syncthing"])
 
