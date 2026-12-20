@@ -26,5 +26,12 @@
             "folders": {"saves": {"path": "Saves/saves", "label": "ra-saves"},
                         "states": {"path": "Saves/states", "label": "ra-states"}}},
   "android": {"folders": {"ps2": {"path": "PS2/memcards", "label": "ps2-memcards"},
-                       "n64": {"path": "N64/GameData", "label": "n64-gamedata"}}}
+                       "n64": {"path": "N64/GameData", "label": "n64-gamedata"},
+                       "psp-saves": {"path": "PSP/SAVEDATA", "label": "psp-saves"},
+                       "psp-states": {"path": "PSP/PPSSPP_STATE", "label": "psp-states"},
+                       "3ds-saves": {"path": "3DS/sdmc/Nintendo 3DS", "label": "3ds-saves",
+                                     "ignore": ["/*/*/title/0004000e", "/*/*/title/0004008c"]},
+                       "3ds-states": {"path": "3DS/states", "label": "3ds-states"},
+                       "nds": {"path": "NDS", "label": "nds",
+                               "ignore": ["!/*.sav", "!/*.ml[0-9]*", "*"]}}}
 }

@@ -447,7 +447,7 @@ class Apply(helpers.DataDir):
         for dry_run in (True, False):
             order = []
             with mock.patch.object(android_settings, "_apk_part", lambda *a: order.append("apks")), \
-                    mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed, ps2=None, card=None, n64=None: order.append(("syncthing", serial, dry, ps2, n64))), \
+                    mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed, folders=None, card=None: order.append(("syncthing", serial, dry, folders["ps2"], folders["n64"]))), \
                     mock.patch.object(android_settings.android_ps2, "apply", lambda serial, target, dry, failed: order.append("ps2") or "/p"), \
                     mock.patch.object(android_settings.android_n64, "apply", lambda serial, target, dry, failed: order.append("n64") or "/n"), \
                     mock.patch.object(android_settings.android_emulators, "apply", lambda serial, target, dry, failed, device_id=None: order.append("emulators")):
@@ -577,7 +577,7 @@ class Apply(helpers.DataDir):
             order = []
             with mock.patch.object(android_settings, "_apk_part", lambda *a: order.append("apks")), \
                     mock.patch.object(android_access, "entries", lambda *a: order.append("proxy") or self.access), \
-                    mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed, ps2=None, card=None, n64=None: order.append("syncthing")):
+                    mock.patch.object(android_syncthing, "apply", lambda serial, dry, failed, folders=None, card=None: order.append("syncthing")):
                 self.run_apply(dry_run)
             self.assertEqual(order, ["apks", "proxy", "syncthing"])
 
@@ -1223,6 +1223,16 @@ class Apply(helpers.DataDir):
             settings_apply.report.start(True)
             self.assertEqual(self.run_apply(True), 0)
         self.assertIn("⏭  skipped: ARMSX2 isn't installed", self.step_text("PS2 memory cards"))
+
+    def test_save_folders_reach_syncthing(self):
+        self.files[self.cfg_path] = RIGHT_CFG
+        seen = {}
+        with mock.patch.object(android_settings.android_save_folders, "apply", lambda *a: {"nds": "/storage/V/NDS"}), \
+                mock.patch.object(android_syncthing, "apply", lambda serial, dry_run, failed, folders=None, card_name=None: seen.update(folders)):
+            settings_apply.report.start(True)
+            self.assertEqual(self.run_apply(True), 0)
+        self.assertEqual(seen["nds"], "/storage/V/NDS")
+        self.assertIn("PSP, 3DS and NDS saves", self.out.getvalue())
 
     def test_failed_step_in_summary(self):
         self.proxy_setup()

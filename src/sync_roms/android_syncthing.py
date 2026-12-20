@@ -64,10 +64,9 @@ def read_export(data):
     return key, int(match.group(1)) if match else 8384
 
 
-def folder_paths(srv, paths=None):
-    """[(folder id, label, path)] of the server's folders, at `paths` ({"saves", "states"}; Android's by default)."""
-    paths = paths or PATHS
-    return [(folder_id, label, paths[role]) for role, folder_id, label, _ in srv["folders"]]
+def wanted_ignores(role):
+    """The ignore patterns the Android folder `role` gets (`android.folders` `ignore`), [] for any other."""
+    return list(spruce_syncthing.data()["android"]["folders"].get(role, {}).get("ignore", []))
 
 
 def _wanted_folder():
@@ -98,10 +97,25 @@ def _settings_differ(found):
             or (old.get("params") or {}).get("keep") != wanted["versioning"]["params"]["keep"])
 
 
-def plan(config, srv, defaults_device, defaults_folder, paths=None, where=WHERE, mod_time_window=None):
+def _ignore_part(folder_id, role, current, where):
+    """(entry, calls) putting the role's wanted ignore patterns, in their order, after the folder's other lines.
+
+    The first matching pattern wins, so unless `current` already ends with the wanted block, the device's other lines
+    come first and the wanted ones follow in order (a device `*` ahead of a wanted `!` pattern would swallow it)."""
+    wanted = wanted_ignores(role)
+    missing = [w for w in wanted if w not in current]
+    ordered = current[-len(wanted):] == wanted if wanted else True
+    entry = applied.Entry(where, f"folder {folder_id} ignores", ", ".join(w for w in wanted if w in current) or None,
+                          ", ".join(wanted), False)
+    calls = [("POST", f"/rest/db/ignores?folder={folder_id}", {"ignore": [c for c in current if c not in wanted] + wanted})] if missing or not ordered else []
+    return entry, calls
+
+
+def plan(config, srv, defaults_device, defaults_folder, paths=None, where=WHERE, mod_time_window=None, ignores=None):
     """(entries, REST calls (method, path, body), warnings) to add the server and its folders to `config`.
 
-    `paths` is {"saves", "states"} (Android's by default); `mod_time_window` sets modTimeWindowS on the folders."""
+    `paths` is {role: path} (Android's saves and states by default); `mod_time_window` sets modTimeWindowS on the folders;
+    `ignores` is {folder id: its current ignore lines} for existing folders, to which a role's wanted ignores are added."""
     server = srv["id"]
     entries, calls, warnings = [], [], []
     known = any(d["deviceID"].upper() == server for d in config.get("devices", []))
@@ -110,7 +124,9 @@ def plan(config, srv, defaults_device, defaults_folder, paths=None, where=WHERE,
         calls.append(("PUT", f"/rest/config/devices/{server}",
                       {**defaults_device, "deviceID": server, "name": "server", "addresses": [srv["address"]]}))
     folders = config.get("folders", [])
-    for folder_id, label, path in folder_paths(srv, paths):
+    ignores = ignores or {}
+    for role, folder_id, label, _ in srv["folders"]:
+        path = (paths or PATHS)[role]
         want = f"{path}, shared with the server"
         found = next((f for f in folders if f["id"] == folder_id), None)
         if found is not None:
@@ -130,6 +146,13 @@ def plan(config, srv, defaults_device, defaults_folder, paths=None, where=WHERE,
                     extra = {} if mod_time_window is None else {"modTimeWindowS": mod_time_window}
                     calls.append(("PUT", f"/rest/config/folders/{folder_id}",
                                   {**found, **_wanted_folder(), **extra, "label": label, "devices": devices}))
+                if wanted_ignores(role) and folder_id in ignores:
+                    entry, ignore_calls = _ignore_part(folder_id, role, ignores[folder_id], where)
+                    entries.append(entry)
+                    calls += ignore_calls
+                    if found.get("paused"):  # left paused by a run that failed before unpausing it
+                        entries.append(applied.Entry(where, f"folder {folder_id} paused", "true", "false", False))
+                        calls.append(("PATCH", f"/rest/config/folders/{folder_id}", {"paused": False}))
             continue
         other = next((f for f in folders if f["path"].rstrip("/") == path), None)
         if other is not None:
@@ -140,10 +163,15 @@ def plan(config, srv, defaults_device, defaults_folder, paths=None, where=WHERE,
         entries += _settings_entries(folder_id, None, where)
         if mod_time_window is not None:
             entries.append(applied.Entry(where, f"folder {folder_id} modTimeWindowS", None, str(mod_time_window), False))
+        hold = bool(wanted_ignores(role))  # created paused so no scan runs before its ignores are in place
         calls.append(("PUT", f"/rest/config/folders/{folder_id}",
                       {**defaults_folder, "id": folder_id, "label": label, "path": path, "type": "sendreceive",
                        **_wanted_folder(), **({} if mod_time_window is None else {"modTimeWindowS": mod_time_window}),
-                       "devices": [{"deviceID": server}]}))
+                       **({"paused": True} if hold else {}), "devices": [{"deviceID": server}]}))
+        if hold:
+            entry, ignore_calls = _ignore_part(folder_id, role, [], where)
+            entries.append(entry)
+            calls += ignore_calls + [("PATCH", f"/rest/config/folders/{folder_id}", {"paused": False})]
     return entries, calls, warnings
 
 
@@ -209,7 +237,17 @@ def configure(port, key, srv, paths, dry_run, scheme="https", where=WHERE, mod_t
         ui.warn(message)
         report.skipped(message)
         return None
-    entries, calls, warnings = plan(config, srv, device, default, paths, where, mod_time_window) if srv else ([], [], [])
+    ignores = {}
+    if srv:
+        for role, folder_id, _, _ in srv["folders"]:
+            found = next((f for f in config.get("folders", []) if f["id"] == folder_id), None)
+            if wanted_ignores(role) and found is not None and found["path"].rstrip("/") == (paths or PATHS)[role]:
+                try:
+                    ignores[folder_id] = (_api(port, key, "GET", f"/rest/db/ignores?folder={folder_id}", scheme=scheme) or {}).get("ignore") or []
+                except urllib.error.HTTPError as e:
+                    ui.warn(f"{where} folder {folder_id}'s ignore patterns can't be read ({e}); left as they are")
+    entries, calls, warnings = (plan(config, srv, device, default, paths, where, mod_time_window, ignores)
+                                if srv else ([], [], []))
     if login:
         gui_entries, gui_calls = gui_plan(gui, login, where)
         entries, calls = entries + gui_entries, calls + gui_calls
@@ -256,7 +294,7 @@ def _reachable(serial, port, key, dry_run, not_set_text):
     return True
 
 
-def _rest_part(serial, srv, login, cert, dry_run, ps2=None, n64=None):
+def _rest_part(serial, srv, login, cert, dry_run, folders=None):
     """entries for the server and folders, the GUI `login` (their REST calls sent unless a dry run) and the GUI certificate
     (`cert`: (host, DER) or None), over one read of Fork's export and one forwarded port; [] with a warning when Fork can't
     be reached. A missing export is waited for (android.wait_for) unless a dry run."""
@@ -268,23 +306,24 @@ def _rest_part(serial, srv, login, cert, dry_run, ps2=None, n64=None):
     try:
         if not _reachable(serial, port, key, dry_run, not_set(srv, login, cert)):
             return []
-        entries = _folder_part(port, key, srv, dry_run, ps2, login, n64) if srv or login else []
+        entries = _folder_part(port, key, srv, dry_run, folders, login) if srv or login else []
         return entries + (_cert_part(serial, port, key, *cert, dry_run) if cert else [])
     finally:
         adb.forward_remove(serial, port)
 
 
-def _folder_part(port, key, srv, dry_run, ps2=None, login=None, n64=None):
-    """entries for the server and folders and the GUI `login` (their REST calls sent unless a dry run)."""
+def _folder_part(port, key, srv, dry_run, folders=None, login=None):
+    """entries for the server and folders and the GUI `login` (their REST calls sent unless a dry run).
+
+    `folders` is {Android folder key: device path or None}: each with a path and a folder id in `srv` is shared too."""
     paths = None
-    if srv and ps2 and srv.get("ps2"):
-        label = spruce_syncthing.data()["android"]["folders"]["ps2"]["label"]
-        srv = {**srv, "folders": srv["folders"] + [("ps2", srv["ps2"], label, None)]}
-        paths = {**PATHS, "ps2": ps2}
-    if srv and n64 and srv.get("n64"):
-        label = spruce_syncthing.data()["android"]["folders"]["n64"]["label"]
-        srv = {**srv, "folders": srv["folders"] + [("n64", srv["n64"], label, None)]}
-        paths = {**(paths or PATHS), "n64": n64}
+    if srv:
+        android_folders = spruce_syncthing.data()["android"]["folders"]
+        extra = [(role, srv[role], android_folders[role]["label"], None) for role, path in (folders or {}).items()
+                 if path and srv.get(role)]
+        if extra:
+            srv = {**srv, "folders": srv["folders"] + extra}
+            paths = {**PATHS, **{role: folders[role] for role, *_ in extra}}
     return configure(port, key, srv, paths, dry_run, wait=False, login=login) or []
 
 
@@ -375,10 +414,11 @@ def _cert_part(serial, port, key, host, ours, dry_run):
     return [entry]
 
 
-def apply(serial, dry_run, failed, ps2=None, card_name=None, n64=None):
+def apply(serial, dry_run, failed, folders=None, card_name=None):
     """Give Syncthing-Fork its access and, from its config export, the server and folders; trouble is warned about, adb and REST errors counted in `failed`.
 
-    With `card_name`, also the web UI's certificate from the local CA."""
+    `folders` is {Android folder key: device path or None} (`ps2`, `n64`, the PSP, 3DS and NDS keys); a key is shared when it has a path
+    and `syncthing_server` gives it an id. With `card_name`, also the web UI's certificate from the local CA."""
     if not spruce_syncthing.enabled(card_name):
         report.skipped("Syncthing is off")
         return
@@ -397,7 +437,7 @@ def apply(serial, dry_run, failed, ps2=None, card_name=None, n64=None):
             applied.show([e for e, _ in access], False)
         srv, login = spruce_syncthing.server(), spruce_syncthing.gui_login()
         cert = _cert_wanted(card_name, dry_run, failed) if card_name else None
-        entries = _rest_part(serial, srv, login, cert, dry_run, ps2, n64) if srv or login or cert else []
+        entries = _rest_part(serial, srv, login, cert, dry_run, folders) if srv or login or cert else []
         applied.show(([e for e, _ in access] if dry_run else []) + entries, dry_run)
         if not dry_run and any(e.key in ("gui user", "gui password") and applied.changed(e) for e in entries):
             print(ui.yellow("Syncthing-Fork's Web GUI screen now asks for your syncthing_gui login"))

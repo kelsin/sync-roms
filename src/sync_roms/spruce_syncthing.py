@@ -77,8 +77,8 @@ def server():
     """The validated `syncthing_server` setting, or None when unset or malformed (malformed warns once).
 
     {"id": uppercased device ID, "address": str, "folders": [(role, folder id, label, card path)],
-    "ps2": the optional `folders.ps2` folder id, None when absent, empty or invalid (invalid warns),
-    "n64": the same for `folders.n64`."""
+    plus one key per `syncthing.json` `android.folders` key (`ps2`, `n64`, `psp-saves`, ...): that folder's id from
+    `folders`, None when absent, empty or invalid (invalid warns)."""
     setting = usersettings.load_settings().get("syncthing_server")
     if setting is None:
         return None
@@ -98,17 +98,16 @@ def server():
     if problem:
         ui.warn(f"syncthing_server in settings.json is ignored: {problem}")
         return None
-    ps2 = setting["folders"].get("ps2")
-    if ps2 is not None and ps2 != "" and not isinstance(ps2, str):
-        ui.warn('syncthing_server in settings.json: "folders.ps2" must be a folder id; PS2 saves aren\'t shared')
-    n64 = setting["folders"].get("n64")
-    if n64 is not None and n64 != "" and not isinstance(n64, str):
-        ui.warn('syncthing_server in settings.json: "folders.n64" must be a folder id; N64 saves aren\'t shared')
+    optional = {}
+    for key in data()["android"]["folders"]:
+        value = setting["folders"].get(key)
+        if value is not None and value != "" and not isinstance(value, str):
+            ui.warn(f'syncthing_server in settings.json: "folders.{key}" must be a folder id; that folder isn\'t shared')
+        optional[key] = value if isinstance(value, str) and value else None
     return {"id": setting["id"].upper(), "address": setting.get("address", "dynamic"),
             "folders": [(role, setting["folders"][role], folder["label"], CARD_ROOT + folder["path"])
                         for role, folder in shared.items()],
-            "ps2": ps2 if isinstance(ps2, str) and ps2 else None,
-            "n64": n64 if isinstance(n64, str) and n64 else None}
+            **optional}
 
 
 def gui_login():
