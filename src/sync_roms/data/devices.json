@@ -389,6 +389,17 @@
     ]
   },
   {
+    "id": "anbernic-rg-47g1",
+    "name": "Anbernic RG47G1",
+    "soc": "Snapdragon G1 Gen 2",
+    "gpu": "adreno-a12",
+    "screen": "4:3",
+    "resolution": "1280x960",
+    "firmwares": [
+      "esde"
+    ]
+  },
+  {
     "id": "anbernic-rg-503",
     "name": "Anbernic RG503",
     "soc": "Rockchip RK3566",

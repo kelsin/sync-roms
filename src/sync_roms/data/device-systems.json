@@ -264,6 +264,9 @@
       "tier": "switch",
       "note": "Dimensity 8300 is a step below the Snapdragon 8 Gen 2. The Retroid Pocket 6's list without Xbox and Xbox 360 (Mali GPU), with Switch, Vita and the heavier GameCube, Wii and PS2 titles game-dependent."
     },
+    "anbernic-rg-47g1": {
+      "tier": "saturn"
+    },
     "anbernic-rg-503": {
       "tier": "nds",
       "note": "Stable through PS1 and NDS. N64, Dreamcast, Saturn and PSP are inconsistent, so left off."
