@@ -153,10 +153,16 @@ def saved_device_cert(host):
     return _read(crt) if os.path.exists(crt) else None
 
 
-def ensure_device_cert(host):
-    """(certificate PEM, key PEM, made, ca_made) for `<host>.local`, signed by the CA (made first when there is none): made when a new certificate was written, ca_made when this call made the CA."""
+def fork_bundle(pem):
+    """Syncthing-Fork's `https-cert.pem`: the CA, which Fork pins, labeled `X509 CERTIFICATE` so Go serves only the leaf `pem` after it."""
+    ca = _pem_cert(x509.load_pem_x509_certificate(_read(ca_cert_path())))
+    return ca.replace(b" CERTIFICATE-----", b" X509 CERTIFICATE-----") + pem
+
+
+def ensure_device_cert(host, renew=False):
+    """(certificate PEM, key PEM, made, ca_made) for `<host>.local`, signed by the CA (made first when there is none): made when a new certificate was written (always with `renew`), ca_made when this call made the CA."""
     ca, ca_key, ca_made = ensure_ca()
-    saved = _saved(host, ca)
+    saved = None if renew else _saved(host, ca)
     if saved:
         return (*saved, False, ca_made)
     key = ec.generate_private_key(ec.SECP256R1())
