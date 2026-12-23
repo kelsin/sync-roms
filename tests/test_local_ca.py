@@ -3,6 +3,7 @@ import datetime
 import io
 import os
 import shlex
+import ssl
 import stat
 import subprocess
 import sys
@@ -106,6 +107,24 @@ class DeviceCert(helpers.DataDir):
         again = local_ca.ensure_device_cert("pocketnova")
         self.assertEqual(again[2:], (False, False))
         self.assertEqual(again[:2], first[:2])
+
+    def test_renew_makes_a_new_pair(self):
+        first = local_ca.ensure_device_cert("pocketnova")
+        again = local_ca.ensure_device_cert("pocketnova", renew=True)
+        self.assertEqual(again[2:], (True, False))
+        self.assertNotEqual(again[0], first[0])
+        self.assertEqual(local_ca.ensure_device_cert("pocketnova")[:2], again[:2])
+
+    def test_fork_bundle_is_the_pinned_ca_then_the_leaf(self):
+        leaf = local_ca.ensure_device_cert("pocketnova")[0]
+        ca = local_ca.load()[0]
+        bundle = local_ca.fork_bundle(leaf)
+        self.assertTrue(bundle.startswith(b"-----BEGIN X509 CERTIFICATE-----\n"))
+        first = bundle[:bundle.index(b"-----BEGIN CERTIFICATE-----")].decode().replace("X509 CERTIFICATE", "CERTIFICATE")
+        self.assertEqual(ssl.PEM_cert_to_DER_cert(first.strip()), ca.public_bytes(serialization.Encoding.DER))
+        self.assertEqual(bundle.count(b"-----BEGIN CERTIFICATE-----"), 1)
+        self.assertEqual(bundle[bundle.index(b"-----BEGIN CERTIFICATE-----"):], leaf)
+        x509.load_pem_x509_certificate(leaf).verify_directly_issued_by(ca)
 
     def test_renews_when_expiring(self):
         first = local_ca.ensure_device_cert("pocketnova")
