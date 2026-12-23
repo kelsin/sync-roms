@@ -61,6 +61,19 @@ def fork_export(https=None, config_flag=0, leave_out=()):
     return buf.getvalue()
 
 
+def damaged(name, compression=zipfile.ZIP_DEFLATED):
+    """fork_export() with `name`'s data overwritten: a zip whose directory reads, with one entry that doesn't."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression) as z:
+        for entry, data in entries_of(fork_export(https="old cert")):
+            z.writestr(entry, data)
+        info = z.getinfo(name)
+    out = bytearray(buf.getvalue())
+    start = info.header_offset + 30 + len(info.filename)
+    out[start:start + info.compress_size] = b"\xff" * info.compress_size
+    return bytes(out)
+
+
 def entries_of(data):
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         return [(i.filename, z.read(i)) for i in z.infolist()]
@@ -132,10 +145,17 @@ class PatchExport(unittest.TestCase):
     def test_adds_a_missing_pair(self):
         self.patched(fork_export())
 
+    def test_damage_in_any_entry_is_said_not_raised(self):
+        for name in ("config.xml", "index-v2/main.db", "https-cert.pem"):
+            for compression in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED):  # zlib.error, a bad CRC
+                with self.subTest(name=name, compression=compression):
+                    self.assertEqual(android_syncthing.patch_export(damaged(name, compression), b"c", b"k"), "is damaged")
+
     def test_says_why_it_cant_be_used(self):
         for data, why in ((fork_export()[:-30], "isn't a zip"), (fork_export(config_flag=1), android_syncthing.ENCRYPTED),
                           (fork_export(leave_out=("key.pem",)), "has no key.pem"),
                           (fork_export(leave_out=("cert.pem",)), "has no cert.pem"),
+                          (fork_export(leave_out=("sharedpreferences.dat",)), "has no sharedpreferences.dat"),
                           (export(None), "has no config.xml")):
             with self.subTest(why=why):
                 self.assertEqual(android_syncthing.patch_export(data, b"c", b"k"), why)
@@ -412,6 +432,7 @@ class Apply(unittest.TestCase):
         self.whitelist, self.appops, self.dumpsys = "", "MANAGE_EXTERNAL_STORAGE: default", ""
         self.has_export, self.exported = True, export()
         self.ignores = ["mine"]
+        self.stat_errors, self.during_pull, self.pulls = [], [], 0
         self.srv, self.config, self.health, self.config_error = SRV, {"devices": [], "folders": []}, True, None
         self.login, self.gui = None, {"user": "spruce", "password": spruce_syncthing.GUI_PASSWORD}
         for target, name, value in ((spruce_syncthing, "enabled", lambda card=None: True),
@@ -439,6 +460,8 @@ class Apply(unittest.TestCase):
         if words[:2] == ("dumpsys", "package"):
             return self.dumpsys
         if words[:2] == ("stat", "-c"):
+            if self.stat_errors:
+                raise self.stat_errors.pop(0)
             if self.zip is None:
                 raise adb.AdbError("No such file or directory")
             return f"{self.mtime} {0 if isinstance(self.zip, Exception) else len(self.zip)}\n"
@@ -582,8 +605,11 @@ class Apply(unittest.TestCase):
         def pull(s, remote, local):
             if isinstance(self.zip, Exception):
                 raise self.zip
+            self.pulls += 1
             with open(local, "wb") as f:
                 f.write(self.zip)
+            if self.during_pull:
+                self.during_pull.pop(0)()
         def push(s, local, remote):
             with open(local, "rb") as f:
                 self.zip = f.read()
@@ -674,6 +700,68 @@ class Apply(unittest.TestCase):
         self.assertEqual(self.cert_apply(other, on_export=[gone, unreadable, self.new_export]), [])
         self.assertEqual((len(self.pushed), len(self.presses)), (1, 4))
 
+    def test_cert_failed_first_stat_patches_nothing(self):
+        other = self.other()
+        for yes in (False, True):
+            with self.subTest(yes=yes):
+                self.stat_errors = [adb.AdbError("lost")]
+                self.assertEqual(self.cert_apply(other, yes=yes), ["Syncthing-Fork"])
+                self.assertEqual(self.pushed, [])
+
+    def test_cert_export_still_being_written_is_asked_again(self):
+        other = self.other()
+        def half():
+            self.new_export(fork_export(leave_out=("sharedpreferences.dat", "index-v2/", "index-v2/main.db")))
+        self.assertEqual(self.cert_apply(other, on_export=[half, self.new_export]), [])
+        self.assertIn("new export has no sharedpreferences.dat", self.err.getvalue())
+        self.assertEqual((len(self.pushed), len(self.presses)), (1, 3))
+
+    def test_cert_export_that_grows_during_the_pull_is_asked_again(self):
+        other = self.other()
+        self.during_pull = [lambda: self.new_export()]
+        self.assertEqual(self.cert_apply(other, on_export=[self.new_export, lambda: None]), [])
+        self.assertEqual((self.pulls, len(self.pushed), len(self.presses)), (2, 1, 3))
+
+    def test_cert_export_isnt_pulled_until_fork_answers(self):
+        other = self.other()
+        def stopped():
+            self.new_export()
+            self.health = False
+        def back():
+            self.health = True
+        self.assertEqual(self.cert_apply(other, on_export=[stopped, back]), [])
+        self.assertEqual((self.pulls, len(self.pushed), len(self.presses)), (1, 1, 3))
+
+    def test_cert_damaged_entry_is_said_and_asked_again(self):
+        other = self.other()
+        self.exported = damaged("https-cert.pem")
+        self.assertEqual(self.cert_apply(other, on_export=[lambda: self.new_export(damaged("index-v2/main.db")), self.new_export]), [])
+        self.assertIn("new export is damaged", self.err.getvalue())
+        self.assertEqual(len(self.pushed), 1)
+
+    def test_cert_old_layout_gets_a_new_leaf_when_the_first_look_fails(self):
+        mine = self.old_layout()
+        calls = []
+        def served():
+            calls.append(1)
+            if len(calls) == 1:
+                raise ConnectionResetError("restarting")
+            return mine
+        def imported():
+            self.do_import()
+        self.assertEqual(self.cert_apply(served, on_export=[lambda: self.new_export(self.exported)], on_import=[imported]), [])
+        self.assertNotEqual(self.ours(), mine)
+        self.assertEqual(dict(entries_of(self.pushed[0][1]))["https-cert.pem"], local_ca.fork_bundle(self.ours().encode()))
+        self.assertEqual(len(self.presses), 2)
+
+    def test_cert_dry_run_without_a_ca_makes_nothing(self):
+        self.ours()
+        for path in local_ca._paths():
+            os.remove(path)
+        self.assertEqual(self.cert_apply(dry_run=True), [])
+        self.assertIn("would make a certificate for retro-handheld.local", self.out.getvalue())
+        self.assertFalse(os.path.exists(local_ca.ca_cert_path()))
+
     def test_cert_encrypted_export_is_said_and_asked_again(self):
         other = self.other()
         self.cert_apply(other, on_export=[lambda: self.new_export(fork_export(config_flag=1)), self.new_export])
@@ -689,7 +777,7 @@ class Apply(unittest.TestCase):
 
     def test_cert_old_layout_gets_a_new_leaf(self):
         mine = self.old_layout()
-        self.assertEqual(self.cert_apply(mine), [])
+        self.assertEqual(self.cert_apply(mine, on_export=[lambda: self.new_export(self.exported)]), [])
         new = self.ours()
         self.assertNotEqual(new, mine)
         self.assertEqual(len(self.waits), 2)

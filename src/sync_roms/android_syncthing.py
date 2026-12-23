@@ -1,4 +1,5 @@
 """Sets up Syncthing-Fork on an Android device over adb: its access, battery exemption, and the server and folders through its REST API."""
+import base64
 import io
 import json
 import os
@@ -9,6 +10,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 import xml.etree.ElementTree as ET
 
 from . import adb, android, android_access, applied, local_ca, onepassword, report, spruce_syncthing, store, ui
@@ -51,7 +53,7 @@ def read_export(data):
                 raw = z.read(info)
             except (RuntimeError, NotImplementedError):
                 return ENCRYPTED
-    except zipfile.BadZipFile:
+    except (zipfile.BadZipFile, zlib.error):
         return "isn't a zip"
     try:
         root = ET.fromstring(raw)
@@ -65,14 +67,38 @@ def read_export(data):
 
 
 def _unusable(data):
-    """Why a config export can't be patched and imported, None when it can."""
-    found = read_export(data)
-    if isinstance(found, str):
-        return found
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
+    """Why a config export can't be patched and imported, None when it can. A half-made one can be a valid zip lacking entries."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        return "isn't a zip"
+    with z:
         if any(i.flag_bits & 0x1 for i in z.infolist()):
             return ENCRYPTED
-        return next((f"has no {name}" for name in ("key.pem", "cert.pem") if name not in z.namelist()), None)
+        try:
+            if z.testzip() is not None:
+                return "is damaged"
+        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError):
+            return "is damaged"
+        found = read_export(data)
+        if isinstance(found, str):
+            return found
+        return next((f"has no {name}" for name in ("key.pem", "cert.pem", "sharedpreferences.dat") if name not in z.namelist()), None)
+
+
+def _https_cert(data):
+    """The export's https-cert.pem, None when it has none or it can't be read."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            return z.read("https-cert.pem")
+    except (KeyError, RuntimeError, NotImplementedError, EOFError, zipfile.BadZipFile, zlib.error):
+        return None
+
+
+def _holds(bundle, pem):
+    """Whether `bundle`, under either label, has the certificate `pem`."""
+    der = ssl.PEM_cert_to_DER_cert(pem.decode())
+    return any(base64.b64decode(body) == der for body in re.findall(rb"-----BEGIN [^-]*CERTIFICATE-----(.*?)-----END", bundle, re.S))
 
 
 def patch_export(data, cert, key):
@@ -302,8 +328,7 @@ def _export(serial, dry_run, skipped_what, not_set_text):
         ui.warn(f"Syncthing-Fork's export {found}; {not_set_text}")
         report.skipped(f"its export {found}; {not_set_text}")
         return None
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        return (*found, z.read("https-cert.pem") if "https-cert.pem" in z.namelist() else None)
+    return (*found, _https_cert(data))
 
 
 def _reachable(serial, port, key, dry_run, not_set_text):
@@ -373,27 +398,28 @@ def _serves(port, ours):
 
 
 def _stat(serial):
-    """The export's modification time and size, None when it can't be read (Fork deletes it before writing a new one)."""
-    try:
-        return adb.shell(serial, "stat", "-c", "%Y %s", EXPORT).strip()
-    except adb.AdbError:
-        return None
+    """The export's modification time and size; AdbError when it can't be read (Fork deletes it before writing a new one)."""
+    return adb.shell(serial, "stat", "-c", "%Y %s", EXPORT).strip()
 
 
-def _hand_over(serial, host, port, renew):
-    """Wait for a new export, put the certificate and key of `<host>.local` in it (`renew`: a new pair, so the import shows in
-    what Fork serves), push it over the export and wait until Fork serves the certificate after the user imports it. An export
-    from before this run's REST calls would undo them, so only a newer one is patched. False when a wait is skipped."""
+def _hand_over(serial, host, port, api_key):
+    """Wait for a new export, put the certificate and key of `<host>.local` in it (a new pair when it already holds the saved
+    certificate in another layout, so the import shows in what Fork serves), push it over the export and wait until Fork serves
+    the certificate after the user imports it. An export from before this run's REST calls would undo them, so only a newer one
+    is patched, once it is whole: Fork restarts Syncthing only after writing it. False when a wait is skipped."""
     before = _stat(serial)
     export = {}
     with tempfile.TemporaryDirectory() as tmp:
         local = os.path.join(tmp, "config.zip")
 
         def fresh():
-            if _stat(serial) in (None, before):
-                return False
             try:
+                now = _stat(serial)
+                if now == before or not _up(port, api_key):
+                    return False
                 adb.pull(serial, EXPORT, local)
+                if _stat(serial) != now:
+                    return False
                 with open(local, "rb") as f:
                     export["data"] = f.read()
             except (adb.AdbError, OSError):
@@ -405,9 +431,12 @@ def _hand_over(serial, host, port, renew):
         if not android.wait_for("export Syncthing-Fork's settings again (Settings > Import and Export > Export Configuration, no "
                                 "backup password): importing an older export would undo newer settings", fresh):
             return False
-        pem, key, _, _ = local_ca.ensure_device_cert(host, renew=renew)
+        pem, cert_key, _, _ = local_ca.ensure_device_cert(host)
+        old = _https_cert(export["data"])
+        if old and old != local_ca.fork_bundle(pem) and _holds(old, pem):
+            pem, cert_key, _, _ = local_ca.ensure_device_cert(host, renew=True)
         with open(local, "wb") as f:
-            f.write(patch_export(export["data"], local_ca.fork_bundle(pem), key))
+            f.write(patch_export(export["data"], local_ca.fork_bundle(pem), cert_key))
         adb.push(serial, local, EXPORT)
     ours = ssl.PEM_cert_to_DER_cert(pem.decode())
     return android.wait_for("import them back right away (Settings > Import and Export > Import Configuration): this sets the "
@@ -423,7 +452,7 @@ def _cert_wanted(card_name, dry_run, failed):
     try:
         if dry_run:
             pem = local_ca.saved_device_cert(host)
-            if pem is None:
+            if pem is None or not os.path.exists(local_ca.ca_cert_path()):
                 print(ui.dim(f"🧪 Dry run: would make a certificate for {host}.local"))
                 return None
         else:
@@ -449,7 +478,7 @@ def _cert_part(serial, port, key, https_cert, host, ours, bundle, dry_run):
     serves = _serves(port, ours)
     right = serves and https_cert == bundle
     old = fqdn if right else f"{fqdn}, old layout" if serves else "another certificate"
-    if not (right or dry_run or _hand_over(serial, host, port, serves)):
+    if not (right or dry_run or _hand_over(serial, host, port, key)):
         message = f"Syncthing-Fork's web UI certificate for {fqdn} isn't set"
         ui.warn(message)
         report.skipped(message)
