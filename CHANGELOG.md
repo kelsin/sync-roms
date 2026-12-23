@@ -1,5 +1,18 @@
 # Changelog
 
+## [7.17.0](https://github.com/kelsin/sync-roms/compare/v7.16.0...v7.17.0) (2026-12-23)
+
+
+### :video_game: Features
+
+* **config:** share psp, 3ds and nds saves over syncthing on android ([#892](https://github.com/kelsin/sync-roms/issues/892)) ([5472f0d](https://github.com/kelsin/sync-roms/commit/5472f0de60f65c859aa6e1cf9ee6b65b7dd5fe10))
+* **devices:** add anbernic rg47g1 ([#894](https://github.com/kelsin/sync-roms/issues/894)) ([57015fe](https://github.com/kelsin/sync-roms/commit/57015fed52e60ddfbbde00cda81874bea3b01b86))
+
+
+### :bug: Bug Fixes
+
+* **config:** set syncthing-fork's certificate by importing its config ([#895](https://github.com/kelsin/sync-roms/issues/895)) ([77aceb2](https://github.com/kelsin/sync-roms/commit/77aceb2b6d7b5d377a1e8c80753455711dfbddd2))
+
 ## [7.16.0](https://github.com/kelsin/sync-roms/compare/v7.15.0...v7.16.0) (2026-12-18)
 
 
