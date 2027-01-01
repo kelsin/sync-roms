@@ -1,8 +1,20 @@
 {
-  "note": "ES-DE's alternative emulator for the systems Android plays best outside RetroArch's synced cores, as labelled in ES-DE's Android es_systems.xml (ES-DE on Linux names them differently). find_rules are ES-DE custom find rules ({emulator name: androidpackage entries}) for forks ES-DE's bundled es_find_rules.xml doesn't know; a custom emulator entry replaces the bundled one, so each lists the original package too.",
+  "note": "ES-DE's alternative emulator for the systems Android plays best outside RetroArch's synced cores, as labelled in ES-DE's Android es_systems.xml (ES-DE on Linux names them differently). find_rules are ES-DE custom find rules ({emulator name: androidpackage entries}) for forks ES-DE's bundled es_find_rules.xml doesn't know; a custom emulator entry replaces the bundled one, so each lists the original package too. systems are ES-DE custom systems ({ES-DE system name: entry}): copies of ES-DE 3.5.0's Android es_systems.xml entries with extensions added (switch: .nsz and .xcz, which Eden loads). A custom system replaces the bundled one whole, so each must be kept in step with ES-DE's.",
   "android": {"psx": "DuckStation (Standalone)", "ps2": "ARMSX2 (Standalone)", "psp": "PPSSPP (Standalone)", "gc": "Dolphin (Standalone)", "wii": "Dolphin (Standalone)",
               "xbox": "hakuX (Standalone)", "xbox360": "XenDroid (Standalone)", "dreamcast": "Flycast",
               "nds": "WatermelonDS (Standalone)", "3ds": "Azahar (Standalone)", "wiiu": "Cemu (Standalone)",
-              "ps3": "ARMSX3 Directory or ISO (Standalone)", "psvita": "Vita3K (Standalone)"},
-  "find_rules": {"XENDROID": ["xendroid.compose.fork/xendroid.compose.EmulatorHostActivity", "xendroid.compose/.EmulatorHostActivity"]}
+              "ps3": "ARMSX3 Directory or ISO (Standalone)", "psvita": "Vita3K (Standalone)", "switch": "Eden Nightly (Standalone)"},
+  "find_rules": {"XENDROID": ["xendroid.compose.fork/xendroid.compose.EmulatorHostActivity", "xendroid.compose/.EmulatorHostActivity"]},
+  "systems": {"switch": {
+    "fullname": "Nintendo Switch",
+    "extension": ".nca .NCA .nro .NRO .nso .NSO .nsp .NSP .nsz .NSZ .xci .XCI .xcz .XCZ",
+    "commands": {
+      "Eden (Standalone)": "%EMULATOR_EDEN% %ACTION%=android.nfc.action.TECH_DISCOVERED %DATA%=%ROMPROVIDER%",
+      "Eden Nightly (Standalone)": "%EMULATOR_EDEN-NIGHTLY% %ACTION%=android.nfc.action.TECH_DISCOVERED %DATA%=%ROMPROVIDER%",
+      "Kenji-NX (Standalone)": "%EMULATOR_KENJI-NX% %ACTION%=org.kenjinx.android.LAUNCH_GAME %EXTRA_bootPath%=%ROMSAF%",
+      "Skyline (Standalone)": "%EMULATOR_SKYLINE% %ACTION%=android.intent.action.VIEW %DATA%=%ROMPROVIDER%"
+    },
+    "platform": "switch",
+    "theme": "switch"
+  }}
 }

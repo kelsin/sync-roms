@@ -5,7 +5,8 @@ import re
 import shutil
 import tempfile
 import zipfile
-from xml.sax.saxutils import escape, unescape
+from xml.etree import ElementTree
+from xml.sax.saxutils import escape, quoteattr, unescape
 
 from . import adb, android, android_access, android_emulators, android_handheld, android_mdns, android_n64, android_ps2, android_quests, android_releases, android_save_folders, android_syncthing, apk, applied, dosbox_conf, inventory, obtainium, overlays, quests_history, raofflineproxy, report, runtime, s3, spruce_syncthing, store, ui, usersettings
 
@@ -22,6 +23,7 @@ INTERNAL = "/storage/emulated/0"
 CONFIG_DIR = INTERNAL + "/RetroArch/config"  # RetroArch's default rgui_config_directory
 OPT = "DOSBox-pure/DOSBox-pure.opt"
 FIND_RULES = "ES-DE/custom_systems/es_find_rules.xml"
+SYSTEMS = "ES-DE/custom_systems/es_systems.xml"
 BLOCK = re.compile(r"<alternativeEmulator>\s*<label>(.*?)</label>\s*</alternativeEmulator>[ \t]*\r?\n?", re.S)
 
 
@@ -161,6 +163,99 @@ def find_rules_apply(text, wanted):
     return text
 
 
+SYSTEM_LIST_END = re.compile(r"[ \t]*</systemList\s*>")
+SYSTEM_LIST_EMPTY = re.compile(r"<systemList(?:\s[^>]*)?/>")
+
+
+def _mask_comments(text):
+    """text with its XML comments blanked out, at the same offsets."""
+    return re.sub(r"<!--.*?-->", lambda m: "#" * len(m.group(0)), text, flags=re.S)
+
+
+def _find_system(text, name):
+    """(match, element) of the first `<system>` named name in parsable systems text, commented-out ones left out; else None."""
+    for found in re.finditer(r"(?:^[ \t]*)?<system(?:\s[^>]*)?(?<!/)>.*?</system\s*>([ \t]*\r?\n)?", _mask_comments(text), re.S | re.M):
+        element = ElementTree.fromstring(text[found.start():found.end()].strip())
+        if element.findtext("name") == name:
+            return found, element
+    return None
+
+
+def _system_fields(element):
+    tags = ("fullname", "path", "extension", "platform", "theme")
+    return ([(element.findtext(tag) or "").strip() for tag in tags],
+            [(c.get("label"), (c.text or "").strip()) for c in element.findall("command")])
+
+
+def systems_entries(text, wanted):
+    """[Entry] for each wanted system ({name: fields}) in ES-DE's custom systems text (None or blank: no file yet); None when
+    the text is there but doesn't parse, has no `<systemList>` or can't be edited as text (CDATA holding tags, namespaces)."""
+    if text and text.strip():
+        # ES-DE allows `<loadExclusive/>` beside `<systemList>`: parse under a root of our own
+        try:
+            root = ElementTree.fromstring("<root>" + re.sub(r"^\ufeff?\s*<\?xml[^>]*\?>", "", text) + "</root>")
+        except ElementTree.ParseError:
+            return None
+        if root.find("systemList") is None:
+            return None
+        masked = _mask_comments(text)
+        if not SYSTEM_LIST_END.search(masked) and not SYSTEM_LIST_EMPTY.search(masked):
+            return None
+    result = []
+    for name, system in wanted.items():
+        try:
+            found = _find_system(text, name) if text and text.strip() else None
+        except ElementTree.ParseError:
+            return None
+        old = None
+        if found:
+            fields = _system_fields(found[1])
+            want = ([system["fullname"], f"%ROMPATH%/{name}", system["extension"], system["platform"], system["theme"]],
+                    list(system["commands"].items()))
+            old = fields[0][2]
+            if fields != want and old == system["extension"]:
+                old += " (other settings differ)"
+        result.append(applied.Entry(SYSTEMS, name, old, system["extension"], False))
+    return result
+
+
+def systems_apply(text, wanted):
+    """The systems text with each wanted system replaced, or added before `</systemList>`; a missing file is made, line ends
+    and everything else kept."""
+    if text is None or not text.strip():
+        text = XML_DECLARATION + "<systemList>\n</systemList>\n"
+    eol = "\r\n" if "\r\n" in text else "\n"
+    for name, system in wanted.items():
+        lines = ["    <system>", f"        <name>{escape(name)}</name>", f"        <fullname>{escape(system['fullname'])}</fullname>",
+                 f"        <path>%ROMPATH%/{escape(name)}</path>", f"        <extension>{escape(system['extension'])}</extension>"]
+        lines += [f"        <command label={quoteattr(label)}>{escape(command)}</command>" for label, command in system["commands"].items()]
+        lines += [f"        <platform>{escape(system['platform'])}</platform>", f"        <theme>{escape(system['theme'])}</theme>",
+                  "    </system>"]
+        block = eol.join(lines)
+        found = _find_system(text, name)
+        if found:
+            match = found[0]
+            if text[:match.start()] and not text[:match.start()].endswith("\n"):  # on a line with something else
+                block = block.lstrip()
+            text = text[:match.start()] + block + (eol if match.group(1) else "") + text[match.end():]
+            continue
+        masked = _mask_comments(text)
+        ends = list(SYSTEM_LIST_END.finditer(masked))
+        if not ends:  # `<systemList/>`
+            empty = SYSTEM_LIST_EMPTY.search(masked)
+            text = text[:empty.start()] + f"<systemList>{eol}{block}{eol}</systemList>" + text[empty.end():]
+            continue
+        at = ends[-1].start()
+        lead = "" if not text[:at] or text[:at].endswith("\n") else eol
+        text = text[:at] + lead + block + eol + text[at:]
+    return text
+
+
+# ES-DE's custom files: (path on the card, key in esde-emulators.json, entries, apply, what it should be)
+CUSTOM = ((FIND_RULES, "find_rules", find_rules_entries, find_rules_apply, "ES-DE find rules"),
+          (SYSTEMS, "systems", systems_entries, systems_apply, "an ES-DE systems file"))
+
+
 def esde_wanted(folders, platform="android"):
     """[(ES-DE ROM folder, emulator label)] in systems.json order for the folders the card has: the Syncthing cores' labels and, on Android, esde-emulators.json's (which win)."""
     have = set(folders)
@@ -296,28 +391,30 @@ def _esde_part(serial, volume, roms_dir, systems, tmp):
     return result
 
 
-def _pull_find_rules(serial, volume, tmp, warn=True):
-    """(remote path, text or None, ok) for ES-DE's custom find rules on the device; not ok, with a warning (when warn), when the
-    file isn't a find-rules file."""
-    remote = f"/storage/{volume}/{FIND_RULES}"
+def _pull_custom(serial, volume, custom, tmp, warn=True):
+    """(remote path, text or None, [Entry]) for one of ES-DE's custom files on the device; no entries, with a warning (when
+    warn), when the file can't be used."""
+    path, key, entries_of, _, what = custom
+    remote = f"/storage/{volume}/{path}"
     text = None
-    if adb.is_file(serial, remote):
-        local = os.path.join(tmp, "es_find_rules.xml")
-        adb.pull(serial, remote, local)
-        text = _read(local)
-    if find_rules_entries(text, {}) is None:
-        if warn:
-            ui.warn(f"Can't read {remote} as ES-DE find rules: skipping it")
-        return remote, text, False
-    return remote, text, True
+    try:
+        if adb.is_file(serial, remote):
+            local = os.path.join(tmp, posixpath.basename(path))
+            adb.pull(serial, remote, local)
+            text = _read(local)
+        entries = entries_of(text, store.repo_json("esde-emulators")[key])
+    except UnicodeDecodeError:
+        entries = None
+    if entries is None and warn:
+        ui.warn(f"Can't read {remote} as {what}: skipping it")
+    return remote, text, entries or []
 
 
-def _find_rules_part(serial, volume, tmp):
-    """[Entry] for ES-DE's custom find rules; [] when ES-DE isn't set up on the device or the file isn't one."""
+def _custom_part(serial, volume, tmp):
+    """[Entry] for ES-DE's custom files; [] when ES-DE isn't set up on the device."""
     if not adb.is_dir(serial, f"/storage/{volume}/ES-DE"):
         return []
-    _, text, ok = _pull_find_rules(serial, volume, tmp)
-    return find_rules_entries(text, store.repo_json("esde-emulators")["find_rules"]) if ok else []
+    return [e for custom in CUSTOM for e in _pull_custom(serial, volume, custom, tmp)[2]]
 
 
 def _write_retroarch(serial, pkg, remote, tmp, failed, overlay=None, device_id=None, card=None):
@@ -334,7 +431,7 @@ def _write_retroarch(serial, pkg, remote, tmp, failed, overlay=None, device_id=N
         applied.show(entries, False)
 
 
-def _write_esde(serial, volume, gamelists, tmp, failed, find_rules=False):
+def _write_esde(serial, volume, gamelists, tmp, failed, custom=False):
     if not ui.confirm("ES-DE must restart to see the new emulators. Close it now?", default=True):
         print(ui.dim("↩️  Left ES-DE's gamelists as they are"))
         report.skipped("ES-DE wasn't closed")
@@ -355,13 +452,12 @@ def _write_esde(serial, volume, gamelists, tmp, failed, find_rules=False):
             adb.shell(serial, "mkdir", "-p", posixpath.dirname(remote))
             if _push(serial, local, remote, failed):
                 applied.show([entry], False)
-        if find_rules:
-            wanted = store.repo_json("esde-emulators")["find_rules"]
-            remote, text, ok = _pull_find_rules(serial, volume, tmp, warn=False)
-            entries = find_rules_entries(text, wanted) if ok else []
+        for item in CUSTOM if custom else ():
+            _, key, _, apply_to, _ = item
+            remote, text, entries = _pull_custom(serial, volume, item, tmp, warn=False)
             if any(applied.changed(e) for e in entries):
-                local = os.path.join(tmp, "new-es_find_rules.xml")
-                _write(local, find_rules_apply(text, wanted))
+                local = os.path.join(tmp, "new-" + posixpath.basename(remote))
+                _write(local, apply_to(text, store.repo_json("esde-emulators")[key]))
                 adb.shell(serial, "mkdir", "-p", posixpath.dirname(remote))
                 if _push(serial, local, remote, failed):
                     applied.show(entries, False)
@@ -698,13 +794,13 @@ def apply(target, layout, systems, dry_run, device_id=None, card=None, device=No
         with report.step("ES-DE emulators", failed=failed):
             gamelists = _esde_part(serial, target.volume, layout["roms_dir"], systems, tmp)
             esde_entries = [g[0] for g in gamelists]
-            rules_entries = _find_rules_part(serial, target.volume, tmp)
+            custom_entries = _custom_part(serial, target.volume, tmp)
             if dry_run:
-                applied.show(esde_entries + rules_entries, True)
-            elif any(applied.changed(e) for e in esde_entries + rules_entries):
-                _write_esde(serial, target.volume, gamelists, tmp, failed, bool(rules_entries))
+                applied.show(esde_entries + custom_entries, True)
+            elif any(applied.changed(e) for e in esde_entries + custom_entries):
+                _write_esde(serial, target.volume, gamelists, tmp, failed, bool(custom_entries))
             else:
-                report.unchanged(len(esde_entries + rules_entries))
+                report.unchanged(len(esde_entries + custom_entries))
         with report.step("Handheld settings", failed=failed):
             _handheld_part(serial, device_id, dry_run, failed)
         with report.step("APKs", failed=failed):
