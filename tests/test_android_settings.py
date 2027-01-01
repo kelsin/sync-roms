@@ -285,10 +285,119 @@ class FindRules(unittest.TestCase):
         self.assertIsNone(android_settings.find_rules_entries("<html>oops</html>", RULES))
 
 
+SYSTEMS = {"switch": {"fullname": "Nintendo Switch", "extension": ".nsp .xcz", "platform": "switch", "theme": "switch",
+                      "commands": {"A": "%EMULATOR_A% %DATA%=%ROMPROVIDER%", "B <2>": "%EMULATOR_B% & x"}}}
+SYSTEM_BLOCK = """    <system>
+        <name>switch</name>
+        <fullname>Nintendo Switch</fullname>
+        <path>%ROMPATH%/switch</path>
+        <extension>.nsp .xcz</extension>
+        <command label="A">%EMULATOR_A% %DATA%=%ROMPROVIDER%</command>
+        <command label="B &lt;2&gt;">%EMULATOR_B% &amp; x</command>
+        <platform>switch</platform>
+        <theme>switch</theme>
+    </system>
+"""
+OTHER_SYSTEM = "    <system>\n        <name>nes</name>\n        <extension>.nes</extension>\n    </system>\n"
+
+
+def system_list(*blocks):
+    return '<?xml version="1.0"?>\n<systemList>\n' + "".join(blocks) + "</systemList>\n"
+
+
+class CustomSystems(unittest.TestCase):
+    def entry(self, text):
+        [entry] = android_settings.systems_entries(text, SYSTEMS)
+        return entry
+
+    def apply(self, text):
+        return android_settings.systems_apply(text, SYSTEMS)
+
+    def test_missing_and_blank_file_are_made(self):
+        for text in (None, "", " \n"):
+            self.assertEqual(self.apply(text), system_list(SYSTEM_BLOCK))
+            self.assertEqual(self.entry(text), applied.Entry(android_settings.SYSTEMS, "switch", None, ".nsp .xcz", False))
+
+    def test_inserted_before_systemlist_keeping_others_and_comments(self):
+        text = system_list("    <!-- mine </systemList> -->\n", OTHER_SYSTEM) + "<!-- </systemList> -->\n"
+        self.assertIsNone(self.entry(text).old)
+        self.assertEqual(self.apply(text), system_list("    <!-- mine </systemList> -->\n", OTHER_SYSTEM, SYSTEM_BLOCK) + "<!-- </systemList> -->\n")
+
+    def test_replaced_without_touching_neighbours(self):
+        old = "    <system>\n        <name>switch</name>\n        <extension>.xci</extension>\n    </system>\n"
+        after = OTHER_SYSTEM.replace("nes", "switch2")
+        text = system_list(OTHER_SYSTEM, old, after)
+        self.assertEqual(self.entry(text).old, ".xci")
+        self.assertEqual(self.apply(text), system_list(OTHER_SYSTEM, SYSTEM_BLOCK, after))
+
+    def test_comments_on_the_same_lines_are_kept(self):
+        old = "<!-- a --> <system><name>switch</name></system> <!-- b -->\n"
+        out = self.apply(system_list(old))
+        self.assertEqual(out, system_list("<!-- a --> " + SYSTEM_BLOCK.rstrip("\n").lstrip() + " <!-- b -->\n"))
+
+    def test_commented_out_system_left_alone(self):
+        comment = "    <!--\n    <system>\n        <name>switch</name>\n    </system>\n    -->\n"
+        text = system_list(comment, OTHER_SYSTEM)
+        self.assertIsNone(self.entry(text).old)
+        self.assertEqual(self.apply(text), system_list(comment, OTHER_SYSTEM, SYSTEM_BLOCK))
+
+    def test_self_closing_systemlist_is_opened(self):
+        self.assertEqual(self.apply('<?xml version="1.0"?>\n<systemList />\n'), system_list(SYSTEM_BLOCK))
+
+    def test_crlf_kept(self):
+        out = self.apply("<systemList>\r\n</systemList>\r\n")
+        self.assertEqual(out, ("<systemList>\n" + SYSTEM_BLOCK + "</systemList>\n").replace("\n", "\r\n"))
+
+    def test_already_right_is_unchanged(self):
+        spaced = SYSTEM_BLOCK.replace("<extension>.nsp .xcz</extension>", "<extension>\n  .nsp .xcz\n </extension>")
+        for block in (SYSTEM_BLOCK, spaced):
+            self.assertFalse(applied.changed(self.entry(system_list(block))))
+
+    def test_right_extensions_but_other_settings_differ(self):
+        a, b = SYSTEM_BLOCK.splitlines(True)[5:7]
+        for block in (SYSTEM_BLOCK.replace("& x", "y").replace("&amp; x", "y"), SYSTEM_BLOCK.replace(a + b, b + a),
+                      SYSTEM_BLOCK.replace('label="A"', 'label="C"'), SYSTEM_BLOCK.replace("<theme>switch", "<theme>x")):
+            self.assertEqual(self.entry(system_list(block)).old, ".nsp .xcz (other settings differ)")
+
+    def test_unusable_text_is_skipped(self):
+        for text in ("<systemList>", "<html>oops</html>", "<!-- <systemList></systemList> -->",
+                     "<systemList></systemList><oops>"):
+            self.assertIsNone(android_settings.systems_entries(text, SYSTEMS), text)
+
+    def test_load_exclusive_beside_systemlist_is_accepted(self):
+        text = '\ufeff<?xml version="1.0"?>\n<loadExclusive/>\n<systemList>\n</systemList>\n'
+        self.assertIsNone(self.entry(text).old)
+        self.assertEqual(self.apply(text), text.replace("</systemList>", SYSTEM_BLOCK + "</systemList>"))
+
+
+class CustomSystemsOddFiles(unittest.TestCase):
+    def test_valid_xml_the_text_edit_cant_handle_is_skipped(self):
+        for text in ("<systemList><system><name>a</name><fullname><![CDATA[a </system> b]]></fullname></system></systemList>",
+                     '<systemList xmlns:x="u"><system><x:name>a</x:name></system></systemList>',
+                     "<systemList><system><name><![CDATA[<!--]]></name></system></systemList><!-- -->"):
+            self.assertIsNone(android_settings.systems_entries(text, SYSTEMS), text)
+
+    def test_system_and_list_tags_with_attributes(self):
+        text = '<systemList a="1">\n<system b="2"/>\n<system a="1"><name>switch</name></system>\n</systemList>\n'
+        out = android_settings.systems_apply(text, SYSTEMS)
+        self.assertEqual(out.count("<name>switch</name>"), 1)
+        self.assertIn('<system b="2"/>', out)
+        for made in (out, android_settings.systems_apply('<systemList a="1"/>', SYSTEMS)):
+            [entry] = android_settings.systems_entries(made, SYSTEMS)
+            self.assertFalse(applied.changed(entry))
+
+
 class EsdeEmulatorsData(unittest.TestCase):
     def test_shape(self):
         d = store.repo_json("esde-emulators")
-        self.assertEqual(set(d), {"note", "android", "find_rules"})
+        self.assertEqual(set(d), {"note", "android", "find_rules", "systems"})
+        for name, system in d["systems"].items():
+            self.assertEqual(set(system), {"fullname", "extension", "commands", "platform", "theme"})
+            self.assertTrue(all(e.startswith(".") for e in system["extension"].split()))
+            self.assertIn(d["android"][name], system["commands"])
+        self.assertTrue({".xcz", ".XCZ", ".nsz", ".NSZ"} <= set(d["systems"]["switch"]["extension"].split()))
+        self.assertEqual(d["android"]["switch"], "Eden Nightly (Standalone)")
+        self.assertIsNotNone(android_settings.systems_entries(android_settings.systems_apply(None, d["systems"]), d["systems"]))
         for name, entries in d["find_rules"].items():
             self.assertEqual(name, name.upper())
             self.assertTrue(entries)
@@ -311,6 +420,15 @@ CARD_APK = "/storage/6AF3-53E9/APKs/app.apk"
 OPT = "/storage/emulated/0/RetroArch/config/DOSBox-pure/DOSBox-pure.opt"
 GAMELIST = "/storage/6AF3-53E9/ES-DE/gamelists/nes/gamelist.xml"
 FIND_RULES_PATH = "/storage/6AF3-53E9/ES-DE/custom_systems/es_find_rules.xml"
+SYSTEMS_PATH = "/storage/6AF3-53E9/ES-DE/custom_systems/es_systems.xml"
+
+
+def wanted_systems():
+    return android_settings.systems_apply(None, store.repo_json("esde-emulators")["systems"])
+
+
+def wanted_rules():
+    return android_settings.find_rules_apply(None, store.repo_json("esde-emulators")["find_rules"])
 
 
 class Apply(helpers.DataDir):
@@ -959,7 +1077,8 @@ class Apply(helpers.DataDir):
         self.rules_setup()
         self.assertEqual(self.run_apply(), 0)
         names = self.names()
-        self.assertEqual([n for n in names if n in ("force-stop", "push", "start")], ["force-stop", "push", "start"])
+        self.assertEqual([n for n in names if n in ("force-stop", "push", "start")], ["force-stop", "push", "push", "start"])
+        self.assertEqual(self.files[SYSTEMS_PATH], wanted_systems())
         self.assertIn(("shell", "mkdir", "-p", "/storage/6AF3-53E9/ES-DE/custom_systems"), self.calls)
         wanted = store.repo_json("esde-emulators")["find_rules"]
         self.assertEqual(self.files[FIND_RULES_PATH], android_settings.find_rules_apply(None, wanted))
@@ -968,6 +1087,7 @@ class Apply(helpers.DataDir):
     def test_apply_right_find_rules_do_not_restart_esde(self):
         wanted = store.repo_json("esde-emulators")["find_rules"]
         self.rules_setup(android_settings.find_rules_apply(None, wanted))
+        self.files[SYSTEMS_PATH] = wanted_systems()
         self.assertEqual(self.run_apply(), 0)
         self.assertNotIn("force-stop", self.names())
         self.assertNotIn(("push", FIND_RULES_PATH), self.calls)
@@ -976,6 +1096,7 @@ class Apply(helpers.DataDir):
         self.files[self.cfg_path] = self.synced_cfg()
         self.assertEqual(self.run_apply(), 0)
         self.assertNotIn(("push", FIND_RULES_PATH), self.calls)
+        self.assertNotIn(("push", SYSTEMS_PATH), self.calls)
         self.assertNotIn("force-stop", self.names())
 
     def test_apply_declined_esde_skips_find_rules(self):
@@ -983,21 +1104,68 @@ class Apply(helpers.DataDir):
         self.confirm = False
         self.assertEqual(self.run_apply(), 0)
         self.assertNotIn(FIND_RULES_PATH, self.files)
+        self.assertNotIn(SYSTEMS_PATH, self.files)
         self.assertNotIn("force-stop", self.names())
 
     def test_apply_dry_run_lists_find_rules(self):
         self.rules_setup()
         self.assertEqual(self.run_apply(dry_run=True), 0)
         self.assertIn("XENDROID", self.out.getvalue())
+        self.assertIn(android_settings.SYSTEMS, self.out.getvalue())
         self.assertNotIn("push", self.names())
         self.assertNotIn(FIND_RULES_PATH, self.files)
+        self.assertNotIn(SYSTEMS_PATH, self.files)
 
     def test_apply_skips_find_rules_that_are_not_find_rules(self):
         self.rules_setup("<html>oops</html>")
+        self.files[SYSTEMS_PATH] = wanted_systems()
         self.assertEqual(self.run_apply(), 0)
         self.assertEqual(self.files[FIND_RULES_PATH], "<html>oops</html>")
         self.assertNotIn("force-stop", self.names())
         self.assertEqual(self.err.getvalue().count("find rules"), 1)
+
+    def test_apply_bad_systems_file_still_writes_find_rules(self):
+        self.rules_setup()
+        self.files[SYSTEMS_PATH] = "<systemList>"
+        self.assertEqual(self.run_apply(), 0)
+        self.assertEqual(self.files[SYSTEMS_PATH], "<systemList>")
+        self.assertEqual(self.files[FIND_RULES_PATH], wanted_rules())
+        self.assertEqual(self.err.getvalue().count(SYSTEMS_PATH), 1)
+
+    def test_apply_bad_find_rules_still_write_systems(self):
+        self.rules_setup("<html>oops</html>")
+        self.assertEqual(self.run_apply(), 0)
+        self.assertEqual(self.files[FIND_RULES_PATH], "<html>oops</html>")
+        self.assertEqual(self.files[SYSTEMS_PATH], wanted_systems())
+
+    def test_apply_repulls_systems_after_esde_stops(self):
+        self.rules_setup(wanted_rules())
+        real = self.shell
+
+        def shell(serial, *words, check=True):
+            if words[:2] == ("am", "force-stop"):
+                self.files[SYSTEMS_PATH] = system_list(OTHER_SYSTEM)
+            return real(serial, *words, check=check)
+        with mock.patch.object(adb, "shell", shell):
+            self.assertEqual(self.run_apply(), 0)
+        self.assertIn(OTHER_SYSTEM, self.files[SYSTEMS_PATH])
+        self.assertIn("<name>switch</name>", self.files[SYSTEMS_PATH])
+
+    def test_apply_systems_file_that_is_not_utf8_is_skipped(self):
+        self.rules_setup()
+        self.files[SYSTEMS_PATH] = ""
+        real = self.pull
+
+        def pull(serial, remote, local):
+            if remote != SYSTEMS_PATH:
+                return real(serial, remote, local)
+            with open(local, "wb") as f:
+                f.write(b"<systemList>Pok\xe9mon</systemList>")
+        with mock.patch.object(adb, "pull", pull):
+            self.assertEqual(self.run_apply(), 0)
+        self.assertIn(("push", FIND_RULES_PATH), self.calls)
+        self.assertNotIn(("push", SYSTEMS_PATH), self.calls)
+        self.assertEqual(self.err.getvalue().count(SYSTEMS_PATH), 1)
 
     def test_apply_skips_gamelist_that_is_not_a_gamelist(self):
         gamelist = GAMELIST
