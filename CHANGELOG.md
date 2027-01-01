@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.18.0](https://github.com/kelsin/sync-roms/compare/v7.17.0...v7.18.0) (2027-01-01)
+
+
+### :video_game: Features
+
+* **android:** list xcz and nsz switch games in ES-DE and launch them in Eden Nightly ([#896](https://github.com/kelsin/sync-roms/issues/896)) ([2df9d08](https://github.com/kelsin/sync-roms/commit/2df9d08ad57a774bb0c3be8eb76a929cddead214))
+
 ## [7.17.0](https://github.com/kelsin/sync-roms/compare/v7.16.0...v7.17.0) (2026-12-23)
 
 
