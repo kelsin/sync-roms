@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.18.1](https://github.com/kelsin/sync-roms/compare/v7.18.0...v7.18.1) (2027-01-02)
+
+
+### :bug: Bug Fixes
+
+* **android:** launch Eden Nightly from ES-DE with a storage URI it can read ([#898](https://github.com/kelsin/sync-roms/issues/898)) ([2b13b88](https://github.com/kelsin/sync-roms/commit/2b13b88218d7306cbbeecd0d54ca1588836b8758))
+
 ## [7.18.0](https://github.com/kelsin/sync-roms/compare/v7.17.0...v7.18.0) (2027-01-01)
 
 
