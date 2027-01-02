@@ -403,6 +403,7 @@ class EsdeEmulatorsData(unittest.TestCase):
             self.assertTrue(entries)
             for entry in entries:
                 self.assertRegex(entry, r"^[\w.]+/[\w.]+$")
+        self.assertTrue(d["systems"]["switch"]["commands"]["Eden Nightly (Standalone)"].endswith("%DATA%=%ROMSAF%"))
         self.assertIsInstance(d["note"], str)
         folders = {s["bucket"]: s.get("folders", {}).get("esde") for s in store.repo_json("systems")}
         for system, label in d["android"].items():
